@@ -243,6 +243,36 @@ catch (DewawiMigrationException $e) { check($e->getMessage() === 'invalid_snapsh
 check(in_array('invalid_history', $changedMigrator->inspect()['issues'], true), 'Recorded snapshot accepted against a changed catalog');
 check($inspector('install_release')->inspect()['issues'] === [], 'Unchanged catalog no longer validates the snapshot installation');
 
+// A release without SQL changes keeps the sources of the release before it, so several references match: the highest version
+// is the release installed, whatever the file order and also where the names sort differently (1.1.10 before 1.1.9), and any
+// unusable matching reference still stops the installation.
+$twice = $work . '/twice-catalog';
+mkdir($twice);
+foreach (['structure.sql', 'data.sql'] as $file) file_put_contents($twice . '/' . $file, $release($file));
+shell_exec('cp -r ' . escapeshellarg($root . '/install/config/migrations') . ' ' . escapeshellarg($twice . '/migrations'));
+$twin = json_decode(file_get_contents($root . '/tools/migrations/snapshots/1.1.9.json'), true);
+foreach (['1.1.10', '1.1.1', 'candidate'] as $version) file_put_contents($twice . '/' . $version . '.json', json_encode(['id' => 'snapshot/' . $version, 'version' => $version] + $twin));
+$matching = static function (array $added) use ($snapshotDb, $twice): string {
+    $migrator = new class($snapshotDb('install_release'), $twice . '/migrations', $added, $twice) extends DewawiSqlMigrator {
+        public function __construct(Zend_Db_Adapter_Abstract $db, string $root, array $added, string $files)
+        {
+            parent::__construct($db, $root);
+            foreach ($added as [$version, $usable, $first]) {
+                $file = $files . '/' . $version . '.json';
+                $entry = ['snapshot/' . $version => ['checksum' => hash_file('sha256', $file), 'file' => $file, 'covers' => $usable ? $this->snapshots['snapshot/1.1.9']['covers'] : null]];
+                $this->snapshots = $first ? $entry + $this->snapshots : $this->snapshots + $entry;
+            }
+        }
+    };
+    try { return (string)$migrator->snapshotForSources(); } catch (DewawiMigrationException $e) { return $e->getMessage(); }
+};
+check($matching([]) === 'snapshot/1.1.9', 'One matching reference: ' . $matching([]));
+check($matching([['1.1.10', true, true]]) === 'snapshot/1.1.10' && $matching([['1.1.10', true, false]]) === 'snapshot/1.1.10', 'The highest matching reference is not chosen in every order: ' . $matching([['1.1.10', true, true]]) . ', ' . $matching([['1.1.10', true, false]]));
+check($matching([['1.1.10', true, false], ['1.1.1', true, true]]) === 'snapshot/1.1.10', 'A lower matching reference was chosen');
+check($matching([['1.1.10', false, false]]) === 'invalid_snapshot_reference: snapshot/1.1.10', 'Unusable higher matching reference accepted: ' . $matching([['1.1.10', false, false]]));
+check($matching([['1.1.10', true, false], ['1.1.1', false, false]]) === 'invalid_snapshot_reference: snapshot/1.1.1', 'Unusable lower matching reference skipped: ' . $matching([['1.1.10', true, false], ['1.1.1', false, false]]));
+check($matching([['candidate', true, false]]) === 'invalid_snapshot_reference: snapshot/candidate', 'Matching reference without a release version accepted: ' . $matching([['candidate', true, false]]));
+
 $structure = 'CREATE TABLE import_before (id INT);';
 $data = 'INSERT INTO import_before VALUES (1);';
 foreach (['structure', 'data'] as $file) {

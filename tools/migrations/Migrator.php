@@ -120,18 +120,21 @@ class DewawiSqlMigrator extends DewawiMigrationInspector
         return array_map([self::class, 'canonical'], $value);
     }
 
-    // Snapshot reference whose installation SQL sources equal the files on disk, if any.
+    // Snapshot reference whose installation SQL sources equal the files on disk, if any. A release without SQL changes keeps
+    // the sources of the release before it; of the matching references the highest version is the release installed.
     public function snapshotForSources(): ?string
     {
         $sources = ['structure.sql' => hash_file('sha256', $this->source . '/structure.sql'), 'data.sql' => hash_file('sha256', $this->source . '/data.sql')];
+        $found = null;
         foreach ($this->snapshots as $id => $snapshot) {
             $reference = json_decode((string)file_get_contents($snapshot['file']), true);
             if (($reference['sources'] ?? null) !== $sources) continue;
-            // Matching release sources with an unusable reference must not install without history.
-            if ($snapshot['covers'] === null) throw new DewawiMigrationException('invalid_snapshot_reference: ' . $id);
-            return $id;
+            // Matching release sources with an unusable reference, or one not named by a release version, must not install
+            // without history.
+            if ($snapshot['covers'] === null || !preg_match('/^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/D', substr($id, strlen(self::SNAPSHOT_PREFIX)))) throw new DewawiMigrationException('invalid_snapshot_reference: ' . $id);
+            if ($found === null || version_compare(substr($id, strlen(self::SNAPSHOT_PREFIX)), substr($found, strlen(self::SNAPSHOT_PREFIX)), '>')) $found = $id;
         }
-        return null;
+        return $found;
     }
 
     /**

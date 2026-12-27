@@ -2,6 +2,7 @@
 database update, no maintenance, no DDL right and no new operator; a direct upgrade from the previous release still
 runs the registered transition once; a fresh installation of the patch registers the matching release snapshot."""
 import hashlib
+import itertools
 import json
 import re
 import subprocess
@@ -14,8 +15,13 @@ def run(c, h):
     # The published chain ends at the newest release snapshot. A patch package of that release carries exactly this
     # catalog and the release's installation sources; transitions after it belong to the next development version.
     registry = json.loads((c['ROOT']/'install/config/migrations/registry.json').read_text())
-    released = max((json.loads(p.read_text())['version'] for p in (c['ROOT']/'tools/migrations/snapshots').glob('*.json')), key=lambda v: tuple(map(int, v.split('.'))))
-    published = registry['transitions'][:[t['to'] for t in registry['transitions']].index(released) + 1]
+    # A release without SQL changes has its own snapshot over the catalog of the release before it: the database migration
+    # level stays the end of the last released transition.
+    newest = max((json.loads(p.read_text()) for p in (c['ROOT']/'tools/migrations/snapshots').glob('*.json')), key=lambda s: tuple(map(int, s['version'].split('.'))))
+    released = newest['version']
+    ends = list(itertools.accumulate(len(t['migrations']) for t in registry['transitions']))
+    published = registry['transitions'][:ends.index(len(newest['migrations'])) + 1]
+    level = published[-1]['to']
     development = registry['transitions'][len(published):]
     previous = published[-1]['from']
     major, minor, patch = map(int, released.split('.'))
@@ -84,7 +90,7 @@ def run(c, h):
         reference = older/'tools/migrations/snapshots'/(previous + '.json')
         if not reference.exists(): reference.write_bytes((c['ROOT']/'tools/migrations/snapshots'/(previous + '.json')).read_bytes())
         code(first)
-        expected = [previous + '-' + released + '/' + m['file'] for m in published[-1]['migrations']]
+        expected = [previous + '-' + level + '/' + m['file'] for m in published[-1]['migrations']]
         designation = any(m.endswith('-user-system-operator.sql') for m in expected)
         snapshot, operators = install('patch_older', (older/'install/config/structure.sql').read_text(), (older/'install/config/data.sql').read_text(), older, not designation)
         check(snapshot == 'snapshot/' + previous, 'Release installer of ' + previous + ' did not register its snapshot: ' + snapshot)
@@ -112,7 +118,7 @@ def run(c, h):
         check([line.split('\t')[0] for line in history if line.startswith(previous + '-')] == expected and all(line.endswith('\tcompleted') for line in history)
               and any(line.startswith('snapshot/' + previous + '\t') for line in history), 'Direct upgrade history incomplete or out of order: ' + str(history))
         body = get()
-        check(head(body) == 'current' and shows(body, first, released) and not prepare_form.search(body) and 'updates-operator-notice' not in body, 'Completed direct upgrade not shown as current')
+        check(head(body) == 'current' and shows(body, first, level) and not prepare_form.search(body) and 'updates-operator-notice' not in body, 'Completed direct upgrade not shown as current')
         before = state()
         replay = subprocess.run(cli_args(data), capture_output=True, text=True)
         check(replay.returncode != 0 and 'executed no migration' in replay.stderr and state()[1] == before[1], 'Repeated update command ran again or rewrote history: ' + replay.stderr)
@@ -122,7 +128,7 @@ def run(c, h):
         code(second)
         for locale in ['', '?locale=en_US']:
             body = get(locale)
-            check(head(body) == 'current' and shows(body, second, released, 'en' if locale else 'de'), 'Patch without SQL not shown as current: ' + locale)
+            check(head(body) == 'current' and shows(body, second, level, 'en' if locale else 'de'), 'Patch without SQL not shown as current: ' + locale)
             check(not prepare_form.search(body) and 'updates-operator-notice' not in body and 'id="update-sql-' not in body and 'nreleased (' not in body and 'Unveröffentlicht (' not in body, 'Patch without SQL offers an update step: ' + locale)
         check(request('/ordinary-write')[0] == 200 and state() == before, 'Patch without SQL paused the application or wrote update state')
         status = subprocess.run(['php', str(source/'tools/migrate.php'), '--config=' + str(source/'configs/database.ini'), '--environment=production'], capture_output=True, text=True)
@@ -150,15 +156,15 @@ def run(c, h):
         code(first)
         sources = {name: hashlib.sha256(content).hexdigest() for name, content in release_sources.items()}
         matching = [json.loads(p.read_text())['id'] for p in sorted((source/'tools/migrations/snapshots').glob('*.json')) if json.loads(p.read_text()).get('sources') == sources]
-        check(matching == ['snapshot/' + released], 'Installation sources of ' + released + ' do not match exactly its release snapshot: ' + str(matching))
+        check('snapshot/' + released in matching, 'Installation sources of ' + released + ' do not match its release snapshot: ' + str(matching))
         snapshot, operators = install('patch_fresh', (source/'install/config/structure.sql').read_text(), (source/'install/config/data.sql').read_text(), source, True)
         check(snapshot == 'snapshot/' + released and operators == '1', 'Fresh patch installation: snapshot ' + snapshot + ', operators ' + str(operators))
         check(request('/ordinary-write')[0] == 200, 'Fresh patch installation paused')
         body = get()
-        check(head(body) == 'current' and shows(body, first, released) and not prepare_form.search(body) and 'updates-operator-notice' not in body, 'Fresh patch installation not shown as current')
+        check(head(body) == 'current' and shows(body, first, level) and not prepare_form.search(body) and 'updates-operator-notice' not in body, 'Fresh patch installation not shown as current')
         check(sql("SELECT COUNT(*) FROM dewawi_schema_migration WHERE status <> 'completed' OR statement_number <> 0", c['database']) == '0'
               and sql("SHOW TABLES LIKE 'dewawi_system_update'", c['database']) == '', 'Fresh patch installation executed or recorded work')
     finally:
         label.write_bytes(original)
     print('PASS: ' + str(c['checks'] - start) + ' checks of patch labels without SQL above the last published catalog (' + previous + ' -> ' + first + ' -> ' + second + ', fresh ' + first
-          + (', catalog up to ' + released + ' without ' + ', '.join(t['from'] + '-' + t['to'] for t in development) if development else '') + ')', flush=True)
+          + (', catalog up to ' + level + ' without ' + ', '.join(t['from'] + '-' + t['to'] for t in development) if development else '') + ')', flush=True)

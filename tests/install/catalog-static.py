@@ -80,7 +80,7 @@ count = sum(len(t['migrations']) for t in published)
 
 # Each snapshot reference covers an unchanged catalog prefix: a released one exactly its release's migrations and sources,
 # one without tag (a release candidate above the newest release) the whole catalog and the current sources.
-candidates = []
+candidates, covering = [], {}
 for file in sorted((ROOT/'tools/migrations/snapshots').glob('*.json')):
     snapshot = json.loads(file.read_text()); name = file.stem
     check(snapshot.get('id') == 'snapshot/'+name and snapshot.get('version') == name, 'Snapshot reference named inconsistently: '+file.name)
@@ -94,7 +94,11 @@ for file in sorted((ROOT/'tools/migrations/snapshots').glob('*.json')):
         check(version(name) > version(newest) and covered == ids, 'Snapshot '+name+' without release tag does not cover the whole catalog above '+newest)
         sources = {n: hashlib.sha256((ROOT/'install/config'/n).read_bytes()).hexdigest() for n in ['structure.sql', 'data.sql']}
     check(snapshot.get('sources') == sources, 'Snapshot '+name+' does not describe the installation sources of its release')
+    covering.setdefault(json.dumps(sources, sort_keys=True), {})[name] = covered
 check(len(candidates) <= 1, 'More than one unreleased snapshot reference: '+', '.join(candidates))
+# A release without SQL changes keeps the sources of the release before it; references of the same sources install the
+# same schema, so they cover the same migrations (the installer registers the highest of them).
+for names in covering.values(): check(len({tuple(c) for c in names.values()}) == 1, 'Snapshot references with the same installation sources cover different migrations: '+', '.join(sorted(names)))
 
 # Installation sources differ from the newest release only together with a development transition.
 development = registry['transitions'][len(published):]
