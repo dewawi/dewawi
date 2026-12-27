@@ -155,7 +155,7 @@ foreach([
 	[$rows, $errors] = $read($csv($lines));
 	check(reasons(fn() => $prices->preview($rows, $header, str_repeat('a', 64), $errors)) === $expected, 'Refused rows ' . json_encode([$lines, reasons(fn() => $prices->preview($rows, $header, str_repeat('a', 64), $errors))]));
 }
-check(refused(fn() => $read($csv(['manufacturersku;price', 'M-1;5'])), Items_Service_ImportValidation::class, 'CSV validation incomplete (header): CSV row 1: missing_column listprice'), 'A list without listprice column');
+check(refused(fn() => $read($csv(['manufacturersku;rabatt', 'M-1;5'])), Items_Service_ImportValidation::class, 'CSV validation incomplete (header): CSV row 1: missing_column listprice'), 'A list without listprice column');
 
 // The preview names new prices and reports rows without item, with several items, with conflicts or without price, each on
 // its own; the items a row could mean are the tenant's own. It writes nothing.
@@ -275,7 +275,25 @@ unlink($path);
 $xlsxRows = $reader->rows($workbook, $reader->mapping($workbook))['pricelist'];
 check($reader->mapping($workbook) === ['pricelist' => 'Tabelle2'] && array_map(static fn($r) => [$r['_line'], $r['manufacturersku'], $r['listprice']], $xlsxRows) === [[3, 'M-1', '101.25'], [4, 'M-9', '7']], 'Workbook rows ' . json_encode($xlsxRows));
 check(array_column($prices->preview($xlsxRows, $header, str_repeat('b', 64), $workbook['sheets']['Tabelle2']['errors'])['prices'], 'amount') === ['101.2500', '7.0000'], 'Workbook prices');
-// The product import keeps its areas: its header rows are still found by sku and parentsku.
+// Usual column names of manufacturer lists are read as their fields, in CSV and Excel, and named with the preview; a list
+// number is the manufacturer's, never the own item number. Two names of one field are refused like a doubled column.
+$aliased = Items_Service_CsvImport::workbook($csv(['Bestellnummer;EAN;Listenpreis;Bezeichnung', 'M-1;4006381333931;99,50;Kühler']), 'liste.csv', ';', '"', 'pricelist', [Items_Service_PriceList::class, 'known'], Items_Service_PriceList::reader());
+$sheet = $aliased['sheets']['liste.csv'];
+check($sheet['columns'] === ['manufacturersku', 'gtin', 'listprice', 'title'] && $sheet['renamed'] === ['manufacturersku' => 'Bestellnummer', 'gtin' => 'EAN', 'listprice' => 'Listenpreis', 'title' => 'Bezeichnung'] && $aliased['warnings'] === [],
+	'Usual column names ' . json_encode([$sheet['columns'], $sheet['renamed'] ?? null, $aliased['warnings']]));
+check(array_map(static fn($p) => [$p['itemid'], $p['amount']], $prices->preview($sheet['rows'], $header, str_repeat('c', 64), $sheet['errors'])['prices']) === [[1, '99.5000']], 'Prices under usual column names');
+check(reasons(fn() => $read($csv(['Artikelnummer;Herstellernummer;Preis', 'M-1;M-1;5']))) === [[1, 'manufacturersku', 'duplicate_header'], [0, '', 'fatal_header']], 'Two names of one field accepted ' . json_encode(reasons(fn() => $read($csv(['Artikelnummer;Herstellernummer;Preis', 'M-1;M-1;5'])))));
+check(!isset($read($csv(['sku;listprice', 'A-1;5']))[0][0]['manufacturersku']) && !array_key_exists('renamed', Items_Service_CsvImport::workbook($csv(['sku;listprice', 'A-1;5']), 'l.csv', ';', '"', 'pricelist', [Items_Service_PriceList::class, 'known'], Items_Service_PriceList::reader())['sheets']['l.csv']), 'Technical names renamed');
+$book = new PhpOffice\PhpSpreadsheet\Spreadsheet();
+$book->getActiveSheet()->setTitle('Preise')->fromArray([['Kälte AG 2027'], ['Art.-Nr.', 'Preis'], ['M-1', 12]]);
+$path = tempnam(sys_get_temp_dir(), 'dewawi-pricelist-');
+(new PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($path);
+$workbook = $reader->read($path, 'xlsx', [], [Items_Service_PriceList::class, 'known']);
+unlink($path);
+$xlsxRows = $reader->rows($workbook, $reader->mapping($workbook))['pricelist'];
+check($workbook['sheets']['Preise']['renamed'] === ['manufacturersku' => 'Art.-Nr.', 'listprice' => 'Preis'] && array_map(static fn($r) => [$r['_line'], $r['manufacturersku'], $r['listprice']], $xlsxRows) === [[3, 'M-1', '12']], 'Workbook under usual column names ' . json_encode($xlsxRows));
+// The product import keeps its areas and its own column names: its header rows are still found by sku and parentsku.
+check((new Items_Service_ExcelImport())->column('Artikelnummer') === 'Artikelnummer' && (new Items_Service_ExcelImport())->column('Preis') === 'Preis', 'The product import reads usual price list names');
 check(array_keys((new Items_Service_ExcelImport())->required()) === ['item', 'attribute', 'option', 'relation', 'document', 'supplier', 'term'], 'Product import areas changed');
 
 // The next version of a list starts from its header: title, manufacturer, currency and unit of the tenant's own list, never

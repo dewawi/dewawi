@@ -35,16 +35,22 @@ class Items_Service_ExcelImport
 	private $known = null;
 	private array $required;
 	private array $aliases;
+	private array $columns = [];
 
 	// The areas of an import with their required columns and sheet names; the product import's by default. The first required
-	// column of each area marks its header row.
-	public function __construct(array $required = self::REQUIRED, array $aliases = self::ALIASES)
+	// column of each area marks its header row. $columns are further fixed names of a column (field => names), read as the
+	// field regardless of case; a file naming one field twice is refused as before.
+	public function __construct(array $required = self::REQUIRED, array $aliases = self::ALIASES, array $columns = [])
 	{
 		$this->required = $required;
 		$this->aliases = array_intersect_key($aliases, $required);
+		foreach($columns as $field => $names) foreach($names as $name) $this->columns[mb_strtolower($name)] = $field;
 	}
 
 	public function required(): array { return $this->required; }
+
+	// The field a column name stands for: one of the fixed names, otherwise the name itself.
+	public function column(string $name): string { return $this->columns[mb_strtolower(trim($name))] ?? $name; }
 
 	// The rows of each imported sheet are serialized while the workbook is read: its many small objects and the rows built
 	// beside them share memory pages, and the rows alone would keep those pages taken after the workbook is freed (about
@@ -132,7 +138,7 @@ class Items_Service_ExcelImport
 			$sheets = []; $headers = [];
 			foreach($book->getAllSheets() as $sheet) {
 				$header = $headers[$sheet->getTitle()] = $this->header($sheet);
-				$sheets[$sheet->getTitle()] = ['columns' => array_values($header['columns']), 'rows' => [], 'header' => $header['line'], 'content' => $header['content']];
+				$sheets[$sheet->getTitle()] = ['columns' => array_values($header['columns']), 'rows' => [], 'header' => $header['line'], 'content' => $header['content']] + ($header['renamed'] ? ['renamed' => $header['renamed']] : []);
 			}
 			$areas = $this->areas(['sheets' => $sheets], $selected);
 			$warnings = [];
@@ -317,9 +323,9 @@ class Items_Service_ExcelImport
 			$value = $sheet->getCell($address)->getValue();
 			if($value instanceof RichText) $value = $value->getPlainText();
 			if($value !== null && $value !== '') $content = true;
-			if(!is_string($value) || !in_array(mb_strtolower(trim($value)), array_column($this->required, 0), true)) continue;
+			if(!is_string($value) || !in_array(mb_strtolower(trim($this->column($value))), array_column($this->required, 0), true)) continue;
 			[, $line] = Coordinate::coordinateFromString($address);
-			$columns = []; $error = '';
+			$columns = []; $renamed = []; $error = '';
 			for($index = 1; $index <= self::MAX_COLUMNS; $index++) {
 				$cellAddress = Coordinate::stringFromColumnIndex($index).$line;
 				if(!$sheet->cellExists($cellAddress)) continue;
@@ -329,15 +335,16 @@ class Items_Service_ExcelImport
 				if($field === null || trim((string)$field) === '') continue;
 				if(!is_string($field) || $cell->getDataType() === DataType::TYPE_FORMULA) { $error = $sheet->getTitle().'!'.$cellAddress; continue; }
 				$field = trim($field);
+				if(($name = $this->column($field)) !== $field) { $renamed[$name] = $field; $field = $name; }
 				// Known names are matched regardless of case (SKU, Title, PRICE); a name that then occurs twice is ambiguous.
 				$lower = mb_strtolower($field);
 				if($lower !== $field && (in_array($lower, self::CORE, true) || $this->known && ($this->known)($lower))) $field = $lower;
 				if(in_array($field, $columns, true) || str_starts_with($field, '_')) $error = $sheet->getTitle().'!'.$cellAddress;
 				$columns[$index] = $field;
 			}
-			return ['line' => $line, 'columns' => $columns, 'error' => $error, 'content' => true];
+			return ['line' => $line, 'columns' => $columns, 'renamed' => $renamed, 'error' => $error, 'content' => true];
 		}
-		return ['line' => null, 'columns' => [], 'error' => '', 'content' => $content];
+		return ['line' => null, 'columns' => [], 'renamed' => [], 'error' => '', 'content' => $content];
 	}
 
 	private function value($cell, Calculation $calculation, array &$warnings, string $sheet, string $field, string $address): array

@@ -12,7 +12,9 @@ class Items_Service_CsvImport
 	const PRICE_RULE_ACTIONS = ['bypercent', 'byfixed', 'topercent', 'tofixed'];
 
 	// $known matches column names regardless of case like the workbook import; $columns receives the header names.
-	public static function read($stream, string $separator, string $enclosure, array $required, ?Items_Service_ImportValidation $validation = null, ?callable $known = null, ?array &$columns = null): array
+	// $rename gives the field of a column name (Items_Service_ExcelImport::column()); $renamed receives field => name of the
+	// columns it renamed.
+	public static function read($stream, string $separator, string $enclosure, array $required, ?Items_Service_ImportValidation $validation = null, ?callable $known = null, ?array &$columns = null, ?callable $rename = null, ?array &$renamed = null): array
 	{
 		$ownReport = $validation === null;
 		$validation = $validation ?? new Items_Service_ImportValidation();
@@ -24,11 +26,13 @@ class Items_Service_CsvImport
 		if(!$header) $validation->abort('header');
 		if(count($header) > self::MAX_COLUMNS) $validation->abort('limit');
 		$map = [];
+		$renamed = [];
 		$headerErrors = false;
 		foreach($header as $index => $column) {
 			$column = trim($column);
 			if($column === '') continue;
 			if(!mb_check_encoding($column, 'UTF-8') || strpos($column, "\0") !== false) $validation->abort('header');
+			if($rename && ($name = $rename($column)) !== $column) { $renamed[$name] = $column; $column = $name; }
 			$lower = mb_strtolower($column);
 			if($known && $lower !== $column && (in_array($lower, Items_Service_ExcelImport::CORE, true) || $known($lower))) $column = $lower;
 			if(isset($map[$column])) { $validation->add(['_line' => 1], $column, 'duplicate_header'); $headerErrors = true; }
@@ -100,13 +104,13 @@ class Items_Service_CsvImport
 		try {
 			fwrite($stream, $bytes);
 			rewind($stream);
-			$rows = self::read($stream, $separator, $enclosure, $required, $validation, $known, $columns);
+			$rows = self::read($stream, $separator, $enclosure, $required, $validation, $known, $columns, $excel ? [$excel, 'column'] : null, $renamed);
 		} finally { fclose($stream); }
 		if($restore) foreach($rows as &$row) foreach($row as $field => $value) if(!str_starts_with((string)$field, '_') && is_string($value)) $row[$field] = DEEC_List::restoreFormula($value);
 		unset($row);
 		$errors = array_map(static fn($error) => ['line' => $error['record'], 'field' => $error['field'], 'reason' => $error['reason']], $validation->report()['errors']);
 		$fields = array_column($errors, 'field');
-		$sheet = ['columns' => $columns, 'rows' => $rows, 'header' => 1, 'content' => true, 'errors' => $errors, 'numeric' => [], 'readable' => true, 'identities' => !in_array('', $fields, true) && !in_array($required[0], $fields, true), 'total' => count($rows)];
+		$sheet = ['columns' => $columns, 'rows' => $rows, 'header' => 1, 'content' => true, 'errors' => $errors, 'numeric' => [], 'readable' => true, 'identities' => !in_array('', $fields, true) && !in_array($required[0], $fields, true), 'total' => count($rows)] + ($renamed ? ['renamed' => $renamed] : []);
 		$warnings = [];
 		foreach(Items_Service_ExcelImport::unknownColumns($columns, $rows, $area, $known) as $column) $warnings[] = ['sheet' => $name, 'column' => $column, 'message' => 'ITEMS_EXCEL_UNKNOWN_COLUMN', 'count' => 1, 'cells' => []];
 		return [$sheet, $warnings];

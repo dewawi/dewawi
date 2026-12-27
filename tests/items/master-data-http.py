@@ -1236,8 +1236,10 @@ try:
         section = listprices(path)
         verify("Listenpreise des Herstellers" in section and "<strong>105,50 EUR</strong>" in section and "Liste 2027 · 1" in section and "aktuell" in section, f"List price on {path}: {section}")
     # A later preview compares with the stored price; discarding it writes nothing.
-    changed = pricelist_post(header, b"manufacturersku;listprice\r\nHN-1;110\r\n")
-    verify("1 geändert" in changed and "+4,3 %" in changed and "105,50 EUR" in changed, "Price list change: " + re.sub(r"<[^>]+>", " ", changed)[-1500:])
+    # The usual column names of a manufacturer list are read and named.
+    changed = pricelist_post(header, "Bestellnummer;Listenpreis\r\nHN-1;110\r\n".encode())
+    verify("1 geändert" in changed and "+4,3 %" in changed and "105,50 EUR" in changed and "Gelesene Spalten: „Bestellnummer“ = Herstellernummer, „Listenpreis“ = Listenpreis" in changed,
+           "Price list change: " + re.sub(r"<[^>]+>", " ", changed)[-1500:])
     request(pricelist_url, {"step": "cancel", "import_csrf": token})
     verify(sql("SELECT COUNT(*) FROM pricelist") == "1", "A discarded preview was stored")
     listed = request(pricelist_url)
@@ -1384,7 +1386,7 @@ try:
             driver.execute("""var form = document.querySelector('#upload'); form.querySelector('[name=title]').value = 'Browserliste';
                 form.querySelector('[name=manufacturerid]').value = arguments[0]; form.querySelector('[name=pricedate]').value = '2027-02-01';
                 var files = new DataTransfer(); files.items.add(new File([arguments[1]], 'browser.csv', {type: 'text/csv'}));
-                form.querySelector('[name=separator]').value = 'semicolon'; form.querySelector('input[type=file]').files = files.files; form.requestSubmit();""", [maker, "manufacturersku;listprice\nHN-1;110\nHN-2;250\nHN-7;1\nHN-D;3\n"])
+                form.querySelector('[name=separator]').value = 'semicolon'; form.querySelector('input[type=file]').files = files.files; form.requestSubmit();""", [maker, "Bestellnummer;Listenpreis\nHN-1;110\nHN-2;250\nHN-7;1\nHN-D;3\n"])
             driver.wait("return document.readyState === 'complete' && !!document.querySelector('button[value=confirm]')", 15)
             shown = driver.execute("""document.querySelectorAll('details').forEach(d => { if (!d.querySelector('#upload')) d.open = true; });
                 var fields = [...document.querySelectorAll('#upload input:not([type=hidden]), #upload select')];
@@ -1395,7 +1397,8 @@ try:
                     candidates: [...document.querySelectorAll('details td a')].map(a => a.innerText + '=' + a.getAttribute('href').split('/id/')[1]).join(','),
                     badges: [...document.querySelectorAll('.dw-badge')].map(b => b.innerText.trim()).join('|'), text: document.body.innerText};""")
             verify(shown["overflow"] <= 1 and not shown["errors"] and not shown["raw"] and shown["labelled"] and shown["rows"] == 2 and shown["button"] and all(text in shown["text"] for text in ["2 erster Listenpreis", "1 ungeklärt", "1 ohne Artikel",
-                   "Zeilen, zu denen mehrere Artikel passen (werden nicht übernommen): 1", "PL-D1, PL-D2", "Zeilen ohne passenden Artikel (werden nicht übernommen): 1", "Abhilfe: In der Liste die eigene Artikelnummer"])
+                   "Zeilen, zu denen mehrere Artikel passen (werden nicht übernommen): 1", "PL-D1, PL-D2", "Zeilen ohne passenden Artikel (werden nicht übernommen): 1", "Abhilfe: In der Liste die eigene Artikelnummer",
+                   "Gelesene Spalten: „Bestellnummer“ = Herstellernummer, „Listenpreis“ = Listenpreis"])
                    and shown["badges"] == "2 erster Listenpreis|1 ungeklärt|1 ohne Artikel" and shown["columns"] == "Artikel|Neu|Bisher|Zeile" and "Arbeitsblatt" not in shown["text"]
                    and shown["candidates"] == ",".join(f"PL-D{n}={ids[n - 1]}" for n in (1, 2)),
                    f"Price list preview at {width}px: { {k: v for k, v in shown.items() if k != 'text'} } {shown['text'][-800:]}")

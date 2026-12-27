@@ -64,7 +64,7 @@ class Items_Service_PriceListPage
 			$upload->store($form->upload() + ['area' => 'pricelist', 'separator' => $data['separator'] === 'semicolon' ? ';' : ',', 'enclosure' => $data['delimiter'] === 'single' ? "'" : '"', 'header' => $header]);
 		}
 		$confirmed = $step === 'confirm' ? $upload->confirmation(is_string($data['confirmation'] ?? null) ? $data['confirmation'] : '') : null;
-		[$rows, $errors, $source, $view->priceListWarnings] = $this->rows($upload);
+		[$rows, $errors, $source, $view->priceListWarnings, $view->priceListColumns] = $this->rows($upload);
 		$header = $source['header'];
 		$view->priceListHeader = $header + ['manufacturer' => $service->manufacturers()[$header['manufacturerid']] ?? '', 'filename' => $source['name']];
 		if($confirmed) {
@@ -79,7 +79,8 @@ class Items_Service_PriceListPage
 		$view->confirmation = $upload->nonce();
 	}
 
-	// The price sheet of the stored upload with the errors of unreadable cells; the file's own SHA-256 identifies it.
+	// The price sheet of the stored upload with the errors of unreadable cells and the columns read under a usual name; the
+	// file's own SHA-256 identifies it.
 	private function rows(Items_Service_WorkbookUpload $upload): array
 	{
 		$reader = Items_Service_PriceList::reader();
@@ -89,6 +90,6 @@ class Items_Service_PriceListPage
 		$rows = $reader->rows($workbook, ['pricelist' => $sheet])['pricelist'];
 		$source = $upload->source();
 		if(!isset($source['header'])) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
-		return [$rows, $workbook['sheets'][$sheet]['errors'] ?? [], $source, $workbook['warnings'] ?? []];
+		return [$rows, $workbook['sheets'][$sheet]['errors'] ?? [], $source, $workbook['warnings'] ?? [], $workbook['sheets'][$sheet]['renamed'] ?? []];
 	}
 }

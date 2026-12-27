@@ -93,6 +93,9 @@ $counts = array_map(fn(string $key): string => $this->translate('ITEMS_PRICELIST
 	</table></div>
 </details>
 <?php endforeach; ?>
+<?php if($this->priceListColumns): ?>
+<p><small><?php echo $e($this->translate('ITEMS_PRICELIST_COLUMNS_READ').' '.implode(', ', array_map(fn($field, $name) => '„'.$name.'“ = '.$this->translate('ITEMS_PRICELIST_COLUMN_'.$field), array_keys($this->priceListColumns), $this->priceListColumns))); ?></small></p>
+<?php endif; ?>
 <?php if($this->priceListWarnings): ?>
 <ul>
 <?php foreach($this->priceListWarnings as $warning): ?>

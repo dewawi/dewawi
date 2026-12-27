@@ -11,6 +11,15 @@ class Items_Service_PriceList
 	public const AREAS = ['pricelist' => ['listprice']];
 	public const ALIASES = ['pricelist' => ['pricelist', 'prices', 'preisliste', 'preise']];
 	public const FIELDS = ['sku', 'manufacturersku', 'gtin', 'listprice', 'title'];
+	// Usual column names of manufacturer lists, read as the field. A number of the list is the manufacturer's, never the own
+	// item number: sku keeps its technical name. On this page every price is a list price, so a plain "Preis" is one too.
+	public const COLUMNS = [
+		'manufacturersku' => ['Herstellernummer', 'Herstellerartikelnummer', 'Hersteller-Artikelnummer', 'Artikelnummer', 'Artikel-Nr.', 'Art.-Nr.', 'Bestellnummer', 'Bestell-Nr.',
+			'Manufacturer part number', 'Part number', 'Part no.', 'Article number', 'Order number', 'MPN'],
+		'gtin' => ['EAN', 'EAN-Code', 'EAN/GTIN', 'GTIN/EAN'],
+		'listprice' => ['Listenpreis', 'Preis', 'Nettopreis', 'Listenpreis netto', 'List price', 'Price', 'Net price'],
+		'title' => ['Bezeichnung', 'Artikelbezeichnung', 'Produktbezeichnung', 'Description', 'Product name'],
+	];
 	public const UNITS = [1, 10, 100];
 	// A list price that changes by more than this share is marked in the preview, never refused.
 	public const DEVIATION = 0.1;
@@ -32,7 +41,7 @@ class Items_Service_PriceList
 
 	public static function known(string $column, ?string $area = null): bool { return in_array($column, self::FIELDS, true); }
 
-	public static function reader(): Items_Service_ExcelImport { return new Items_Service_ExcelImport(self::AREAS, self::ALIASES); }
+	public static function reader(): Items_Service_ExcelImport { return new Items_Service_ExcelImport(self::AREAS, self::ALIASES, self::COLUMNS); }
 
 	public static function allowed(string $permission = 'edit'): bool
 	{
