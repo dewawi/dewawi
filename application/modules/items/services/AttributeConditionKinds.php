@@ -4,6 +4,9 @@
 // code review only, each with a test: every parameter has a type, a unit of the catalog, a range and whether it is
 // required. Parameters are never formulas or schemas entered by users. normalize() accepts exactly these parameters
 // and returns them in canonical form; label() formats them for display, e.g. "A35/W7".
+// The contract of a kind only grows: new kinds, new optional parameters and new choices; a parameter is never renamed,
+// narrowed in range or choices, or made required, so every stored condition stays valid and keeps its point. A changed
+// meaning becomes a new kind.
 class Items_Service_AttributeConditionKinds
 {
 	// Parameter: [type, required, unit or choices or kinds, min, max]; number values are canonical strings.
@@ -14,6 +17,11 @@ class Items_Service_AttributeConditionKinds
 			'water_out' => ['number', true, 'degC', '-20', '100'],
 			'water_in' => ['number', false, 'degC', '-20', '100'],
 			'spread' => ['number', false, 'K', '0', '50'],
+			// Wet bulb temperature of the outdoor air, at most its dry bulb temperature (air_in).
+			'air_wet' => ['number', false, 'degC', '-50', '60'],
+			// The fluid of the water side; left out, the source does not say. Glycol needs its share, water none.
+			'fluid' => ['choice', false, ['water', 'ethylene_glycol', 'propylene_glycol']],
+			'fluid_share' => ['number', false, 'percent', '1', '100'],
 		],
 		'rating_point_water_water' => [
 			'mode' => ['choice', true, ['cooling', 'heating']],
@@ -26,6 +34,19 @@ class Items_Service_AttributeConditionKinds
 			'standard' => ['choice', true, ['EN 14825']],
 			'climate' => ['choice', true, ['warmer', 'average', 'colder']],
 			'application' => ['number', true, 'degC', '-20', '100'],
+		],
+		// A part load point of the heating season (EN 14825): the outdoor temperature Tj, or the bivalent temperature or
+		// the operation limit, whose value the item names in attributes of its own.
+		'part_load_point' => [
+			'standard' => ['choice', true, ['EN 14825']],
+			'climate' => ['choice', true, ['warmer', 'average', 'colder']],
+			'application' => ['number', true, 'degC', '-20', '100'],
+			'outdoor' => ['number', false, 'degC', '-30', '20'],
+			'limit' => ['choice', false, ['bivalent', 'operation_limit']],
+		],
+		// A part load value of chillers whose rating conditions the standard fixes, e.g. the IPLV.
+		'integrated_part_load' => [
+			'standard' => ['choice', true, ['AHRI 551/591']],
 		],
 		'sound_power' => [
 			'standard' => ['choice', true, ['EN ISO 9614', 'EN ISO 3744', 'EN 12102']],
@@ -69,7 +90,12 @@ class Items_Service_AttributeConditionKinds
 			if(!is_string($value) && !is_int($value) && !is_float($value)) throw new DomainException('ITEMS_CONDITION_INVALID_PARAMETER');
 			$result[$name] = self::parameter($definition, (string)$value);
 		}
-		if($kind === 'rating_point_air_water' && isset($result['water_in'], $result['spread'])) throw new DomainException('ITEMS_CONDITION_INLET_OR_SPREAD');
+		if($kind === 'rating_point_air_water') {
+			if(isset($result['water_in'], $result['spread'])) throw new DomainException('ITEMS_CONDITION_INLET_OR_SPREAD');
+			if(isset($result['air_wet']) && (float)$result['air_wet'] > (float)$result['air_in']) throw new DomainException('ITEMS_CONDITION_PARAMETER_RANGE');
+			if(isset($result['fluid_share']) !== (isset($result['fluid']) && $result['fluid'] !== 'water')) throw new DomainException('ITEMS_CONDITION_FLUID_SHARE');
+		}
+		if($kind === 'part_load_point' && isset($result['outdoor']) === isset($result['limit'])) throw new DomainException('ITEMS_CONDITION_OUTDOOR_OR_LIMIT');
 		return $result;
 	}
 
@@ -95,13 +121,20 @@ class Items_Service_AttributeConditionKinds
 		switch($kind) {
 			case 'rating_point_air_water':
 				$water = isset($p['water_in']) ? $n('water_in') . '-' . $n('water_out') : $n('water_out');
-				return 'A' . $n('air_in') . '/W' . $water . (isset($p['spread']) ? ' ΔT ' . $n('spread') . ' K' : '');
+				$fluid = ['ethylene_glycol' => ' EG ', 'propylene_glycol' => ' PG '][$p['fluid'] ?? ''] ?? null;
+				return 'A' . $n('air_in') . (isset($p['air_wet']) ? '(' . $n('air_wet') . ')' : '') . '/W' . $water . (isset($p['spread']) ? ' ΔT ' . $n('spread') . ' K' : '')
+					. ($fluid !== null ? $fluid . $n('fluid_share') . ' %' : '');
 			case 'rating_point_water_water':
 				$source = isset($p['source_out']) ? $n('source_in') . '-' . $n('source_out') : $n('source_in');
 				$sink = isset($p['sink_in']) ? $n('sink_in') . '-' . $n('sink_out') : $n('sink_out');
 				return 'W' . $source . '/W' . $sink;
 			case 'seasonal_efficiency':
 				return $n('standard') . ', ' . $n('application') . ' °C';
+			case 'part_load_point':
+				$point = isset($p['outdoor']) ? 'Tj ' . $n('outdoor') . ' °C' : ['bivalent' => 'Tbiv', 'operation_limit' => 'TOL'][$p['limit'] ?? ''] ?? '';
+				return $n('standard') . ', ' . $n('application') . ' °C, ' . $point;
+			case 'integrated_part_load':
+				return $n('standard');
 			case 'sound_power':
 			case 'sound_pressure':
 				$parts = [$n('standard')];

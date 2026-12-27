@@ -14,6 +14,11 @@
   auf einen Klick, in Schritten von 500. Ältere Werte ohne Datentyp, die eindeutig eine Zahl sind, werden dabei zur
   Zahl mit dieser Einheit („12,5“ wird zu 12.5). Nichts wird selbsttätig gesetzt oder umgerechnet; mehrdeutige Texte
   wie „K“ oder „KW“ bekommen keinen Vorschlag, Artikel in Bearbeitung werden übersprungen.
+- Artikel › Bezugsbedingungen: Neue Arten für Werte aus Herstellerdatenblättern: *Teillastpunkt* nach EN 14825 (Klima,
+  Anwendungstemperatur und Außentemperatur Tj oder Bivalenztemperatur bzw. Einsatzgrenze) und *Integrierte Teillast
+  (IPLV)* nach AHRI 551/591. Ein Leistungspunkt Luft/Wasser kann zusätzlich die Feuchtkugeltemperatur der Außenluft
+  („A7(6)/W35“) und den Wärmeträger mit Glykolanteil nennen. Vorhandene Bezugsbedingungen bleiben unverändert; fehlt
+  eine Angabe im Datenblatt, bleibt sie leer.
 
 ### Verbesserungen
 

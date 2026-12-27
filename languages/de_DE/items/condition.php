@@ -15,6 +15,7 @@ return [
 	'ITEMS_CONDITION_KEY_HINT' => 'Leer lassen: wird aus der Bezeichnung gebildet. Änderbar, solange die Bezugsbedingung nicht verwendet wird.',
 	'ITEMS_CONDITION_RANGE' => '%s bis %s %s',
 	'ITEMS_CONDITION_NO_POINT' => 'ohne Betriebspunkt',
+	'ITEMS_CONDITION_NOT_GIVEN' => 'nicht angegeben',
 	'ITEMS_CONDITION_REVISION' => 'Revision',
 	'ITEMS_CONDITION_USES' => 'Verwendet',
 	'ITEMS_CONDITION_ACTIONS' => 'Aktionen',

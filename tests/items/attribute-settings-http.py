@@ -423,6 +423,37 @@ try:
         verify(sql(f"SELECT deleted FROM itematrcondition WHERE id = {supply}") == "1", "unused condition not removed")
         open_conditions(390)
         shot("conditions-390")
+        # Kinds of real data sheets at 390 px: a part load point at the bivalent temperature through the form, and the
+        # air/water point with wet bulb and glycol fits the narrow form; a part load point without Tj is refused.
+        driver.execute("document.querySelector('[data-condition-new]').click()")
+        driver.execute("""var f = document.querySelector('[data-condition-form]'); f.elements.kind.value = 'part_load_point'; f.elements.kind.dispatchEvent(new Event('change', {bubbles: true}));
+            f.elements.title.value = 'Teillast ohne Punkt'; var p = f.querySelector('[data-condition-parameters="part_load_point"]');
+            p.querySelector('[data-parameter="standard"]').value = 'EN 14825'; p.querySelector('[data-parameter="climate"]').value = 'average'; p.querySelector('[data-parameter="application"]').value = '35';""")
+        small = driver.execute("return [...document.querySelectorAll('[data-condition-parameters=\"part_load_point\"] [data-parameter]')].filter(e => e.getBoundingClientRect().height < 44).map(e => e.getAttribute('data-parameter'))")
+        verify(not small, f"part load fields lower than 44 px at 390: {small}")
+        shot("conditions-part-load-390")
+        driver.execute("document.querySelector('[data-condition-form]').requestSubmit()")
+        wait_idle()
+        error = driver.execute("var e = document.querySelector('[data-condition-error]'); return e.hidden ? null : e.textContent")
+        verify(error and "Tj" in error and "TOL" in error and sql("SELECT COUNT(*) FROM itematrcondition WHERE title = 'Teillast ohne Punkt'") == "0", f"part load point without Tj not refused: {error}")
+        shot("conditions-part-load-error-390")
+        driver.execute("""var f = document.querySelector('[data-condition-form]'); f.elements.title.value = 'Teillast 35 °C mittel Tbiv';
+            f.querySelector('[data-condition-parameters="part_load_point"] [data-parameter="limit"]').value = 'bivalent'; f.requestSubmit();""")
+        driver.wait("return document.readyState === 'complete' && document.body.textContent.includes('EN 14825, 35 °C, Tbiv')", 15)
+        verify(sql("SELECT CONCAT(kind, '/', parameters_json) FROM itematrcondition WHERE title = 'Teillast 35 °C mittel Tbiv'") == 'part_load_point/{"standard":"EN 14825","climate":"average","application":"35","limit":"bivalent"}', "part load point not saved")
+        driver.execute("document.querySelector('[data-condition-new]').click()")
+        driver.execute("var f = document.querySelector('[data-condition-form]'); f.elements.kind.value = 'rating_point_air_water'; f.elements.kind.dispatchEvent(new Event('change', {bubbles: true}));")
+        form = driver.execute("""var p = document.querySelector('[data-condition-parameters="rating_point_air_water"]'), vw = window.innerWidth;
+            var small = k => [...document.querySelectorAll('[data-condition-parameters="' + k + '"] [data-parameter]')].filter(e => e.getBoundingClientRect().height < 44).map(e => k + '.' + e.getAttribute('data-parameter'));
+            return {names: [...p.querySelectorAll('[data-parameter]')].map(e => e.getAttribute('data-parameter')), fluids: [...p.querySelectorAll('[data-parameter="fluid"] option')].map(o => o.textContent.trim()),
+                    note: document.getElementById(p.querySelector('[data-parameter="fluid_share"]').getAttribute('aria-describedby')).textContent.trim(),
+                    small: small('rating_point_air_water'), outside: [...p.querySelectorAll('*')].filter(e => { var r = e.getBoundingClientRect(); return r.width && r.right > vw + 1; }).length, overflow: document.documentElement.scrollWidth - vw}""")
+        report.append({"airWaterForm390": form})
+        verify(form["names"][-3:] == ["air_wet", "fluid", "fluid_share"] and form["fluids"] == ["nicht angegeben", "Wasser", "Ethylenglykol", "Propylenglykol"] and form["note"] == "1 bis 100 %, nur bei Glykol"
+               and not form["small"] and not form["outside"] and form["overflow"] <= 0, f"air/water form at 390 px: {form}")
+        shot("conditions-air-water-390")
+        driver.emulate_viewport(1280)
+        shot("conditions-air-water-1280")
         # Template of the technical product group: created from the attribute tab, lines added in the form and by request,
         # a number without unit refused, a line changed and one removed; the item then lists its gaps and takes values over.
         sql(f"INSERT INTO category (parentid, shopid, title, type, clientid, created) VALUES (0, 0, 'Verflüssigungssätze', 'technical', {client_id}, {now})")

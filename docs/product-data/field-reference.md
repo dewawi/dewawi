@@ -337,7 +337,7 @@ Nur im Export Vollständig als Excel-Arbeitsmappe oder CSV-Archiv, als letztes B
 | `multivalue` | Mehrere Werte | boolean | `0`, `1` |  |
 | `filterable` | Filterbar | boolean | `0`, `1` |  |
 | `comparable` | Vergleichbar | boolean | `0`, `1` |  |
-| `conditionkind` | Bezugsbedingung | text (40) | `rating_point_air_water`, `rating_point_water_water`, `seasonal_efficiency`, `sound_power`, `sound_pressure`, `electrical_supply` | Art der Bezugsbedingung der Werte; leer ohne. |
+| `conditionkind` | Bezugsbedingung | text (40) | `rating_point_air_water`, `rating_point_water_water`, `seasonal_efficiency`, `part_load_point`, `integrated_part_load`, `sound_power`, `sound_pressure`, `electrical_supply` | Art der Bezugsbedingung der Werte; leer ohne. |
 
 ## Lücken (`gaps`, nur lesbar)
 

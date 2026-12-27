@@ -6477,6 +6477,8 @@
                         "rating_point_air_water",
                         "rating_point_water_water",
                         "seasonal_efficiency",
+                        "part_load_point",
+                        "integrated_part_load",
                         "sound_power",
                         "sound_pressure",
                         "electrical_supply"

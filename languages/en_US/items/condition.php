@@ -15,6 +15,7 @@ return [
 	'ITEMS_CONDITION_KEY_HINT' => 'Leave empty to derive it from the name. It can be changed as long as the reference condition is not in use.',
 	'ITEMS_CONDITION_RANGE' => '%s to %s %s',
 	'ITEMS_CONDITION_NO_POINT' => 'no operating point',
+	'ITEMS_CONDITION_NOT_GIVEN' => 'not specified',
 	'ITEMS_CONDITION_REVISION' => 'Revision',
 	'ITEMS_CONDITION_USES' => 'In use',
 	'ITEMS_CONDITION_ACTIONS' => 'Actions',

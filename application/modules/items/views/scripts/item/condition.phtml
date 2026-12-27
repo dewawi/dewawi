@@ -61,10 +61,10 @@ $points = array_filter($conditions, static fn(array $condition): bool => $condit
 										<input class="dw-input" type="text" inputmode="decimal" id="<?php echo $e($id); ?>" name="<?php echo $e($name); ?>" data-parameter="<?php echo $e($parameter['name']); ?>"<?php if($parameter['required']) echo ' required'; ?> aria-describedby="<?php echo $e($id); ?>-range">
 										<span><?php echo $e($parameter['unit']); ?></span>
 									</span>
-									<span class="dw-field__description" id="<?php echo $e($id); ?>-range"><?php echo $e($t('ITEMS_CONDITION_RANGE', [$parameter['min'], $parameter['max'], $parameter['unit']])); ?></span>
+									<span class="dw-field__description" id="<?php echo $e($id); ?>-range"><?php echo $e($t('ITEMS_CONDITION_RANGE', [$parameter['min'], $parameter['max'], $parameter['unit']]) . (isset($parameter['note']) ? ', ' . $parameter['note'] : '')); ?></span>
 								<?php elseif($parameter['type'] === 'choice'): ?>
 									<select class="dw-select" id="<?php echo $e($id); ?>" name="<?php echo $e($name); ?>" data-parameter="<?php echo $e($parameter['name']); ?>">
-										<?php if(!$parameter['required']): ?><option value=""></option><?php endif; ?>
+										<?php if(!$parameter['required']): ?><option value=""><?php echo $e($t('ITEMS_CONDITION_NOT_GIVEN')); ?></option><?php endif; ?>
 										<?php foreach($parameter['choices'] as $value => $label): ?><option value="<?php echo $e($value); ?>"><?php echo $e($label); ?></option><?php endforeach; ?>
 									</select>
 								<?php elseif($parameter['type'] === 'condition'): ?>

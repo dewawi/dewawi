@@ -389,6 +389,8 @@
 	.dw-item-catalog__flags .dw-checkbox,
 	.dw-item-template__input .dw-input,
 	.dw-item-template__input .dw-select,
+	.dw-item-catalog__form .dw-input,
+	.dw-item-catalog__form .dw-select,
 	.dw-item-catalog__actions .dw-btn,
 	.dw-item-catalog__row-actions .dw-btn {
 		min-height: 44px;

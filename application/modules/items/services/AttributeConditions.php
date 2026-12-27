@@ -43,6 +43,9 @@ class Items_Service_AttributeConditions
 			$fields = [];
 			foreach($parameters as $name => $definition) {
 				$field = ['name' => $name, 'type' => $definition[0], 'required' => $definition[1], 'label' => $this->text('ITEMS_CONDITION_PARAMETER_' . strtoupper($name))];
+				// A parameter that only applies with another one says so next to its range, e.g. the share of glycol.
+				$note = 'ITEMS_CONDITION_NOTE_' . strtoupper($name);
+				if($this->text($note) !== $note) $field['note'] = $this->text($note);
 				if($definition[0] === 'number') $field += ['unit' => Items_Service_AttributeUnits::symbol($definition[2]), 'min' => $definition[3], 'max' => $definition[4]];
 				if($definition[0] === 'choice') $field['choices'] = array_combine($definition[2], array_map(fn(string $choice): string => $this->choice($choice), $definition[2]));
 				if($definition[0] === 'condition') $field['kinds'] = $definition[2];

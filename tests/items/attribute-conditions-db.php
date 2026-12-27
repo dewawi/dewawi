@@ -259,4 +259,22 @@ check(Items_Service_AttributeConditions::publicText($published[$a2['id']]) === '
 Zend_Registry::set('SiteContext', new class { public function getClientId(): int { return 8; } });
 check(array_keys($conditions->published([$a2['id'], 900])) === [900], 'A site read conditions of another owner');
 
+// The kinds of real data sheets: part load points of EN 14825, the IPLV and an air/water point with wet bulb and
+// glycol are stored canonically, labelled and offered by the form; a broken cross rule stores nothing.
+Zend_Registry::set('SiteContext', new class { public function getClientId(): int { return 7; } });
+$count = (int)$adapter->fetchOne('SELECT COUNT(*) FROM itematrcondition');
+$tbiv = $conditions->create(['kind' => 'part_load_point', 'title' => 'Teillast 55 °C mittel Tbiv', 'conditionkey' => 'pl55_avg_tbiv', 'parameters' => ['standard' => 'EN 14825', 'climate' => 'average', 'application' => '55', 'limit' => 'bivalent']]);
+$tj = $conditions->create(['kind' => 'part_load_point', 'title' => 'Teillast 55 °C mittel Tj -7', 'conditionkey' => 'pl55_avg_m7', 'parameters' => ['standard' => 'EN 14825', 'climate' => 'average', 'application' => '55', 'outdoor' => '-7,0']]);
+$iplv = $conditions->create(['kind' => 'integrated_part_load', 'title' => 'IPLV', 'conditionkey' => 'iplv', 'parameters' => ['standard' => 'AHRI 551/591']]);
+$brine = $conditions->create(['kind' => 'rating_point_air_water', 'title' => 'A35/W-3-8 Glykol', 'conditionkey' => 'a35_brine', 'basis' => 'EN 14511', 'parameters' => ['mode' => 'cooling', 'air_in' => '35', 'water_in' => '-3', 'water_out' => '-8', 'fluid' => 'ethylene_glycol', 'fluid_share' => '35']]);
+$wet = $conditions->create(['kind' => 'rating_point_air_water', 'title' => 'A7(6)/W30-35', 'conditionkey' => 'a7_6_w35', 'basis' => 'EN 14511', 'parameters' => ['mode' => 'heating', 'air_in' => '7', 'air_wet' => '6', 'water_in' => '30', 'water_out' => '35']]);
+check([$tbiv['label'], $tj['label'], $iplv['label'], $brine['label'], $wet['label']] === ['EN 14825, 55 °C, Tbiv', 'EN 14825, 55 °C, Tj -7.0 °C', 'AHRI 551/591', 'A35/W-3--8 EG 35 %', 'A7(6)/W30-35'], 'Labels of the new kinds: ' . json_encode([$tbiv['label'], $tj['label'], $iplv['label'], $brine['label'], $wet['label']]));
+check($adapter->fetchOne('SELECT parameters_json FROM itematrcondition WHERE id = ?', [$brine['id']]) === '{"mode":"cooling","air_in":"35","water_out":"-8","water_in":"-3","fluid":"ethylene_glycol","fluid_share":"35"}', 'Stored glycol point not canonical');
+check(refused(fn() => $conditions->create(['kind' => 'part_load_point', 'title' => 'Teillast ohne Punkt', 'parameters' => ['standard' => 'EN 14825', 'climate' => 'average', 'application' => '35']]), 'ITEMS_CONDITION_OUTDOOR_OR_LIMIT'), 'Part load point without Tj or reference point');
+check(refused(fn() => $conditions->create(['kind' => 'rating_point_air_water', 'title' => 'Glykol ohne Anteil', 'parameters' => ['mode' => 'cooling', 'air_in' => '35', 'water_out' => '-8', 'fluid' => 'ethylene_glycol']]), 'ITEMS_CONDITION_FLUID_SHARE'), 'Glycol without share');
+check((int)$adapter->fetchOne('SELECT COUNT(*) FROM itematrcondition') === $count + 5, 'A refused condition of a new kind was stored');
+$kinds = $conditions->kinds();
+check(array_column($kinds['part_load_point']['parameters'], 'name') === ['standard', 'climate', 'application', 'outdoor', 'limit'] && $kinds['part_load_point']['parameters'][3]['unit'] === '°C' && $kinds['integrated_part_load']['parameters'][0]['choices'] === ['AHRI 551/591' => 'AHRI 551/591'], 'Form of the new kinds: ' . json_encode([$kinds['part_load_point'], $kinds['integrated_part_load']]));
+check(array_column($kinds['rating_point_air_water']['parameters'], 'name') === ['mode', 'air_in', 'water_out', 'water_in', 'spread', 'air_wet', 'fluid', 'fluid_share'] && $kinds['rating_point_air_water']['parameters'][7]['unit'] === '%', 'Form of the air/water point');
+
 echo "PASS attribute-conditions-db ($checks checks)\n";
