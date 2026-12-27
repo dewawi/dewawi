@@ -393,15 +393,22 @@ reservation list, never as empty or placeholder steps. The release snapshot of a
 generated in the approved release task; installations of the previous release then plan only the
 new migrations.
 
-A **release without SQL changes** (for example a later 1.3.2) needs nothing of
-this: no transition, migration, catalog entry or snapshot. The code label in
+A **release without SQL changes** (such as 1.3.2) needs no transition, migration or
+catalog entry, only its own snapshot reference: the release check requires
+`snapshots/<version>.json` for every tag. It covers the same migrations as the reference of
+the release before it and records the same `structure.sql`/`data.sql`
+(`tests/install/catalog-static.py` requires references of the same sources to cover the same
+migrations). The next transition still starts from the end of the last one, so the
+migrations after 1.3.2 form `1.3.1` → `1.3.3`. The code label in
 `configs/version.php` is not stored in the database and decides no migration; only the
 history does. Installations of the previous release therefore find nothing pending,
 show the database as current, enter no maintenance and keep their operator. Older
 installations run the registered transitions in order up to the last one. A fresh
-installation of such a release registers the release snapshot whose sources its unchanged
-`structure.sql`/`data.sql` match (`tests/install/catalog-static.py` refuses changed sources without a
-transition). A
+installation of such a release registers the highest release snapshot whose sources its
+unchanged `structure.sql`/`data.sql` match, so a fresh 1.3.2 records `snapshot/1.3.2`;
+installations recorded with an earlier reference of the same sources stay valid. A matching
+reference that is unusable or not named by a release version stops the installation.
+`tests/install/catalog-static.py` refuses changed sources without a transition; a
 change to either file is SQL-relevant and needs its agreed transition and
 snapshot. `tests/admin/update-patch.py` covers these cases.
 
