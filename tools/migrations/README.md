@@ -377,7 +377,7 @@ published 1.1.7 → 1.1.8 path plus 001–007 with a fresh install (excluding th
 table); the snapshot reference equals that fresh schema exactly.
 
 The published `snapshots/1.1.9.json`, `snapshots/1.2.0.json`, `snapshots/1.2.1.json`,
-`snapshots/1.2.2.json`, `snapshots/1.3.0.json` and `snapshots/1.3.1.json` are immutable. The transition `1.2.0` → `1.2.1`
+`snapshots/1.2.2.json`, `snapshots/1.3.0.json`, `snapshots/1.3.1.json` and `snapshots/1.3.2.json` are immutable. The transition `1.2.0` → `1.2.1`
 was released with 1.2.1 (migration 001 only); its snapshot reference was added after the tag,
 generated from the tag's unchanged sources ([release notes](../../docs/release-1.2.1.md)). The
 transition `1.2.1` → `1.2.2` was released with 1.2.2 (migrations 001–004), whose tag carries its

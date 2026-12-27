@@ -16,7 +16,7 @@ It is free software; you can redistribute it and/or modify it under the terms of
   * Releases are published as the source code archive of their tag. After unpacking, install the locked runtime libraries into `vendor/` with `composer install --no-dev --prefer-dist --no-scripts` (Composer 2; check the target PHP SAPI with `composer check-platform-reqs`). A new installation requires an empty database. Servers that do not read `.htaccess` (nginx, Apache with `AllowOverride None`) need equivalent rules for the whole `.htaccess`.
   * DEWAWI is OS / server independent
 
-Fresh installation and upgrades are described in [docs/release-1.3.1.md](docs/release-1.3.1.md) and [docs/upgrade-1.3.1.md](docs/upgrade-1.3.1.md) (from 1.3.0 and earlier); older notes in [docs/release-1.2.1.md](docs/release-1.2.1.md) and [docs/upgrade-1.2.1.md](docs/upgrade-1.2.1.md) (from 1.2.0), [docs/release-1.2.0.md](docs/release-1.2.0.md) and [docs/upgrade-1.2.0.md](docs/upgrade-1.2.0.md) (from 1.1.9); older upgrades from 1.1.8 in [docs/release-1.1.9.md](docs/release-1.1.9.md). See the [architecture and dependency audit](docs/architecture-audit-2026-12.md) for verified versions, remaining compatibility gaps and the modernization plan.
+Fresh installation and upgrades are described in [docs/release-1.3.2.md](docs/release-1.3.2.md) and [docs/upgrade-1.3.2.md](docs/upgrade-1.3.2.md) (from 1.3.1), [docs/release-1.3.1.md](docs/release-1.3.1.md) and [docs/upgrade-1.3.1.md](docs/upgrade-1.3.1.md) (from 1.3.0 and earlier); older notes in [docs/release-1.2.1.md](docs/release-1.2.1.md) and [docs/upgrade-1.2.1.md](docs/upgrade-1.2.1.md) (from 1.2.0), [docs/release-1.2.0.md](docs/release-1.2.0.md) and [docs/upgrade-1.2.0.md](docs/upgrade-1.2.0.md) (from 1.1.9); older upgrades from 1.1.8 in [docs/release-1.1.9.md](docs/release-1.1.9.md). See the [architecture and dependency audit](docs/architecture-audit-2026-12.md) for verified versions, remaining compatibility gaps and the modernization plan.
 
 ## Excel-Gesamtimport
 
@@ -54,7 +54,7 @@ Phase 4B replaces TinyMCE 5.2.1 with local TinyMCE 8.11.1 Community (`license_ke
 
 Phase 4C.2 integrates **native tc-lib-pdf 8.90.1** into the existing document and item/catalog flows. The TCPDF 7 facade is unused and TCPDF 6 is removed. DEWAWI owns complete byte writes and atomic original publication; stored originals and business calculations retain their contracts. Fonts are committed and reproducible offline, without HTTP downloads or Composer scripts. See the [native PDF decision, historical comparisons, tests and deployment steps](docs/pdf-engine-compatibility.md), [font build](tools/pdf/README.md) and [audit evidence](docs/architecture-audit-evidence.json). Deploy the locked dependencies, renderer, fonts and notices together; no SQL or application version change is included.
 
-The current release is 1.3.1, published on 2026-12-26 as the source code archive of its tag (run `composer install --no-dev` after unpacking); development continues on one line, and the next release will contain all completed fixes, optimizations, improvements and features. See the [CHANGELOG](CHANGELOG.md).
+The current release is 1.3.2, a security release published on 2026-12-28 as the source code archive of its tag (run `composer install --no-dev` after unpacking; no database update from 1.3.1); development continues on one line, and the next release will contain all completed fixes, optimizations, improvements and features. See the [CHANGELOG](CHANGELOG.md).
 
 ## Shopbestellungen bearbeiten
 

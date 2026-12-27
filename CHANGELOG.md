@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 1.3.2 – 28.12.2026
+
+Sicherheitsrelease der gemeinsamen Entwicklungslinie (Tag `1.3.2`): Die E-Mail-KI erkennt Einmalcodes und Kennwörter
+auch im Fließtext und schickt solche Nachrichten nicht mehr an den KI-Anbieter. Dazu die seit 1.3.1 fertigen
+Fehlerbehebungen und Verbesserungen, vor allem für Herstellerpreislisten, den Produktdaten-Austausch und
+Bezugsbedingungen. Keine SQL-Migration; die Datenbank einer 1.3.1-Installation bleibt unverändert. Veröffentlicht als
+Quellcodearchiv des Tags; nach dem Entpacken `composer install --no-dev`. Upgrade:
+[docs/upgrade-1.3.2.md](docs/upgrade-1.3.2.md); Release-Notizen: [docs/release-1.3.2.md](docs/release-1.3.2.md).
+
 ### Neue Funktionen
 
 - Artikel: Die Sammelbearbeitung der Artikelliste setzt oder entfernt auch die *Technische Produktgruppe*, mit Vorschau
@@ -97,6 +106,45 @@
   Kontingent und bleibt zur Prüfung von Hand; ebenso bleiben Anlagen, Firmenunterlagen, frühere Nachrichten und
   Vorschläge mit einem solchen Wert hier. Bestell-, Rechnungs-, Auftrags- und Sendungsnummern sowie Gutscheincodes
   bleiben nutzbar ([E-Mail-Dokumentation](docs/mail-inbox.md)).
+- Betroffen sind die Versionen 1.2.0 bis 1.3.1, wenn die E-Mail-KI für ein Postfach eingeschaltet war: Einmalcodes und
+  Kennwörter, die nicht in den wenigen bisher erkannten Schreibweisen standen, konnten mit Betreff und Text zur
+  Einstufung und mit Anlagen, Firmenunterlagen und Verlauf zu Antwortvorschlägen an den KI-Anbieter gehen, den der
+  Mandant selbst eingerichtet hat. Andere Mandanten oder Benutzer erhielten dadurch keinen Zugriff. Wer noch nicht
+  aktualisiert, schaltet die E-Mail-KI bis dahin aus: als Betreiber mit `enabled = 0` im Abschnitt `[ai]` von
+  `configs/mail.ini`, als Administrator eines Unternehmens unter *Künstliche Intelligenz* (*KI-Hinweise für dieses
+  Unternehmen einschalten* abwählen) oder mit KI-Modus *Aus* je Postfach. Kennwörter und Wiederherstellungscodes, die
+  per E-Mail einschließlich Anlagen in ein Postfach mit eingeschalteter E-Mail-KI kamen oder in den Firmenunterlagen
+  der E-Mail-KI stehen und noch gelten, etwa für Portale oder WLAN, sollten geändert beziehungsweise neu erzeugt
+  werden; Einmalcodes verfallen in der Regel von selbst.
+- Grenzen der Erkennung: Sie erkennt Einmalcodes und Kennwörter an deutschen, englischen und türkischen Wörtern wie
+  Kennwort, Code, PIN oder TAN in ihrer Nähe, dazu Schlüssel und Token in bekannten Formen. Nicht erkannt werden und
+  können weiter an den KI-Anbieter gehen: Werte ohne ein solches Wort in der Nähe, Wörter für Kennwort oder Code in
+  anderen Sprachen, Codes ohne Ziffer (außer der Form ABCD-EFGH-IJKL), Werte unter vier Zeichen und Kennwörter ohne
+  Ziffer, die nicht direkt nach „lautet“, „ist“, „:“ oder „=“ stehen. Bankleitzahlen („Bank code“),
+  Bestell-, Rechnungs-, Auftrags- und Sendungsnummern sowie Gutscheincodes gelten bewusst nicht als Zugangsdaten. Wer
+  in einem Postfach solche Nachrichten erwartet, lässt die E-Mail-KI dort aus. Eine zurückgehaltene Nachricht bleibt
+  zur Prüfung von Hand im Posteingang.
+
+### Datenbank und Migrationen
+
+- Keine neue Migration. Installationen von 1.3.1 finden kein ausstehendes Datenbank-Update und gehen nicht in Wartung.
+  Eine Neuinstallation registriert die Snapshot-Referenz `tools/migrations/snapshots/1.3.2.json`; sie deckt dieselben
+  Migrationen bis `1.3.0-1.3.1/016` und dieselben Quellen wie `1.3.1.json` ab. Unter mehreren passenden Referenzen
+  registriert der Installer die höchste Version. <!-- betrieb -->
+
+### Upgrade-Hinweise
+
+- Programmdateien aus dem Quellcodearchiv ersetzen, eigene `configs/`, `files/` und `media/` behalten und
+  `composer install --no-dev` ausführen; ein Datenbank-Update ist nicht nötig
+  ([docs/upgrade-1.3.2.md](docs/upgrade-1.3.2.md)).
+  Von 1.3.0 und älter zuerst die Schritte nach [docs/upgrade-1.3.1.md](docs/upgrade-1.3.1.md).
+
+### Bekannte Einschränkungen
+
+- Artikel › Import › Preisliste: Nennt eine Liste dieselbe Herstellernummer zweimal, wird die ganze Liste mit Grund
+  abgewiesen, wie in 1.3.1.
+- Produktdaten: Fehlende Merkmale lassen sich nur über die Excel-Datei des KI-Exports ergänzen; das CSV-Archiv nimmt
+  nur die exportierten Zeilen zurück und lehnt neue Zeilen ab.
 
 ## 1.3.1 – 26.12.2026
 
