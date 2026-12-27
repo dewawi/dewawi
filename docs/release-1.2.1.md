@@ -37,7 +37,8 @@ byte-identical. `master` received the same two files in separate commits.
 
 To rebuild: clone the repository, `git checkout --detach 1.2.1`, add the two files above, commit them with
 author and committer `kseones <remzi@dewawi.com>`, date `2026-12-22T12:00:00+01:00` and the message
-`package release 1.2.1 with its snapshot reference and version label` (body: `Package basis of release 1.2.1:
+`package release 1.2.1 with its snapshot reference and version label` (body, as one line without a line break:
+`Package basis of release 1.2.1:
 tag 1.2.1 (11fb0f36) plus tools/migrations/snapshots/1.2.1.json and the version label 1.2.1. Built only for
 the release files; not part of master history.`). This gives commit `9bb2ce30be24157d127648c9babe8b905f113b67`;
 then

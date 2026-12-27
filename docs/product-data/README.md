@@ -168,7 +168,8 @@ und [Neu in 1.3.2](#3-neu-in-132) genannten Spalten und Blätter.
   Umbenennen gelesen, Netto- oder Rabattspalten (*Nettopreis*, *Net price*, *Sconto*) nie als Listenpreis; die
   Vorschau nennt, welche Spalte wofür gelesen wurde. Sie zählt Zeilen mit mehreren passenden Artikeln oder einem
   Widerspruch als *ungeklärt* und Zeilen ohne Artikel getrennt; übernommen wird aus ihnen nichts. *Neue Fassung* füllt
-  Titel, Hersteller, Währung und Preiseinheit der nächsten Liste vor; Fassung und Preisstand trägt man selbst ein.
+  Titel, Hersteller, Währung und Preiseinheit der nächsten Liste vor; die Fassung trägt man selbst ein, der
+  Preisstand steht wie bei jeder neuen Liste zunächst auf dem heutigen Tag.
 - Neue Arten von Bezugsbedingungen (Teillastpunkt nach EN 14825, IPLV nach AHRI 551/591) und bei Luft/Wasser-Punkten
   optional Feuchtkugeltemperatur und Wärmeträger mit Glykolanteil; angelegt werden sie auf der Seite der
   Bezugsbedingungen, im Austausch stehen sie wie jede Bezugsbedingung als Schlüssel mit Revision in `condition`.

@@ -57,7 +57,8 @@ Quellcodearchiv des Tags; nach dem Entpacken `composer install --no-dev`. Upgrad
   Artikel*. Zu einer Zeile mit mehreren passenden Artikeln verlinkt sie die Artikel und sagt, wie sich die Zeile
   eindeutig machen lässt; übernommen wird aus diesen Zeilen weiterhin nichts.
 - Artikel › Import › Preisliste: *Neue Fassung* bei der jüngsten Liste eines Herstellers füllt Titel, Hersteller,
-  Währung und Preiseinheit für die nächste Liste vor; Version und Preisstand trägt der Benutzer für die neue Liste ein.
+  Währung und Preiseinheit für die nächste Liste vor; die Version trägt der Benutzer ein, der Preisstand steht wie bei
+  jeder neuen Liste zunächst auf dem heutigen Tag.
 - Artikel › Import › Preisliste: Übliche Spaltennamen von Herstellerlisten werden ohne Umbenennen gelesen, etwa
   *Bestellnummer*, *Artikelnummer* oder *Art.-Nr.* als Herstellernummer, *EAN* als GTIN, *Listenpreis* oder *Preis*
   als Listenpreis und *Bezeichnung*; die Vorschau nennt, welche Spalte wofür gelesen wurde. Die eigene Artikelnummer
@@ -81,7 +82,7 @@ Quellcodearchiv des Tags; nach dem Entpacken `composer install --no-dev`. Upgrad
   angehängte Dateien; nach dem Entpacken installiert `composer install --no-dev` die Laufzeitbibliotheken aus
   `composer.lock`. Die Release-Prüfung auf GitHub prüft das Quellcodearchiv des Tags (`tools/release/check-source.py`)
   und installiert daraus; sie baut kein Paket mehr. Server, die `.htaccess` nicht lesen, brauchen gleichwertige Regeln
-  für die ganze `.htaccess` ([tools/release/README.md](tools/release/README.md)). <!-- betrieb -->
+  für die ganze `.htaccess`. <!-- betrieb -->
 - Artikel › Import: Merkmalswerte, die eine zurückgespielte KI-Exportdatei neu bringt oder ändert, werden als „KI,
   ungeprüft“ gespeichert statt als Import; unveränderte Werte behalten Herkunft und Prüfung. Die Vorschau sagt das. Die
   Herkunft „KI“ zählt nur als ungeprüft und gibt keine Rechte.
