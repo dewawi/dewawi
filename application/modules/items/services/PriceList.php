@@ -72,6 +72,17 @@ class Items_Service_PriceList
 		return ['title' => $title, 'manufacturerid' => $manufacturer, 'version' => $version === '' ? null : $version, 'pricedate' => $data['pricedate'], 'currency' => $data['currency'], 'priceunit' => $unit];
 	}
 
+	// The header of the next version of an earlier list of the tenant: its title, manufacturer, currency and price unit, as
+	// far as the tenant still offers them; version and price date are those of the new list.
+	public function next(int $id): array
+	{
+		$this->require('edit');
+		$list = $this->db->fetchRow('SELECT title, manufacturerid, currency, priceunit FROM pricelist WHERE clientid = ? AND id = ? AND deleted = 0', [$this->clientId, $id]);
+		if(!$list) throw new DomainException('ITEMS_PRICELIST_NOT_FOUND');
+		return array_filter(['title' => $list['title'], 'manufacturerid' => isset($this->manufacturers()[(int)$list['manufacturerid']]) ? (int)$list['manufacturerid'] : null,
+			'currency' => in_array($list['currency'], $this->currencies(), true) ? $list['currency'] : null, 'priceunit' => in_array((int)$list['priceunit'], self::UNITS, true) ? (int)$list['priceunit'] : null], static fn($value) => $value !== null);
+	}
+
 	// The preview of a list: nothing is written. Unreadable rows block the list; rows that name no item, several items or
 	// conflicting items are only reported, each kind on its own, and never taken.
 	public function preview(array $rows, array $header, string $sha256, array $errors = []): array

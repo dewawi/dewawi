@@ -87,7 +87,7 @@ $counts = array_map(fn(string $key): string => $this->translate('ITEMS_PRICELIST
 		<thead><tr><th scope="col"><?php echo $this->translate('ITEMS_PRICELIST_LINE'); ?></th><th scope="col"><?php echo $this->translate('ITEMS_IMPORT_REPORT_IDENTIFIER'); ?></th><?php if($detail): ?><th scope="col"><?php echo $this->translate($detail); ?></th><?php endif; ?></tr></thead>
 		<tbody>
 		<?php foreach($preview[$kind] as $row): ?>
-		<tr><td><?php echo (int)$row['line']; ?></td><td><?php echo $e($row['identifier']); ?></td><?php if($kind === 'conflicts'): ?><td><?php echo $this->translate('ITEMS_PRICELIST_CONFLICT_'.$row['reason']); ?></td><?php elseif($kind === 'ambiguous'): ?><td><?php echo implode(', ', array_map(fn(array $item): string => '<a href="'.$this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item['id']], null, true).'">'.$e($item['sku']).'</a>', $row['items'])); ?></td><?php endif; ?></tr>
+		<tr><td><?php echo (int)$row['line']; ?></td><td><?php echo $e($row['identifier']); ?></td><?php if($kind === 'conflicts'): ?><td><?php echo $this->translate('ITEMS_PRICELIST_CONFLICT_'.$row['reason']); ?></td><?php elseif($kind === 'ambiguous'): ?><td><?php echo implode(', ', array_map(fn(array $item): string => '<a href="'.$e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item['id']], null, true)).'">'.$e($item['sku']).'</a>', $row['items'])); ?></td><?php endif; ?></tr>
 		<?php endforeach; ?>
 		</tbody>
 	</table></div>
@@ -113,6 +113,7 @@ $counts = array_map(fn(string $key): string => $this->translate('ITEMS_PRICELIST
 <?php $another = (bool)$this->priceListPreview;
 $limit = 'CSV / XLS / XLSX · '.$this->translate('ITEMS_EXCEL_MAX').' 10 MB (PHP: '.ini_get('upload_max_filesize').')'; ?>
 <?php if($another): ?><details class="dw-filter-card"><summary><?php echo $this->translate('ITEMS_IMPORT_OTHER_FILE'); ?></summary><?php endif; ?>
+<?php if($this->priceListNext): ?><p role="status"><?php echo $e($this->translate('ITEMS_PRICELIST_NEXT_TAKEN', [$this->priceListNext])); ?></p><?php endif; ?>
 <form id="upload" class="<?php echo $another ? 'dw-filter-card__body' : 'dw-filter-card dw-filter-card__body'; ?>" enctype="multipart/form-data" action="" method="post">
 	<input type="hidden" name="step" value="upload">
 	<?php echo $this->FormField($form->getElement('import_csrf')); ?>
@@ -146,14 +147,16 @@ $limit = 'CSV / XLS / XLSX · '.$this->translate('ITEMS_EXCEL_MAX').' 10 MB (PHP
 	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">
 		<thead><tr><?php foreach(['ITEMS_PRICELIST_FIELD_TITLE', 'ITEMS_PRICELIST_FIELD_MANUFACTURER', 'ITEMS_PRICELIST_FIELD_DATE', 'ITEMS_PRICELIST_PRICES', 'ITEMS_PRICELIST_STATE', ''] as $key): ?><th scope="col"><?php echo $key === '' ? '' : $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
 		<tbody>
-		<?php foreach($this->priceLists as $list): ?>
+		<?php $next = []; foreach($this->priceLists as $list): ?>
 		<tr>
 			<td><?php echo $e($list['title']); ?><?php if($list['version'] !== null && $list['version'] !== ''): ?><br><small><?php echo $e($list['version']); ?></small><?php endif; ?></td>
 			<td><?php echo $e($list['manufacturer']); ?></td>
 			<td><?php echo $e($list['pricedate']); ?></td>
 			<td><?php echo (int)$list['prices']; ?> · <?php echo $e($list['currency'].((int)$list['priceunit'] > 1 ? ' / '.(int)$list['priceunit'] : '')); ?></td>
 			<td><?php echo $this->translate('ITEMS_PRICELIST_STATE_'.($list['state'] === 'active' ? 'active' : 'withdrawn')); ?></td>
-			<td><?php if($list['withdrawable']): ?><form method="post" action="">
+			<td><?php // The newest list of each manufacturer offers its next version. ?>
+			<?php if(!isset($next[(string)$list['manufacturerid']])): $next[(string)$list['manufacturerid']] = true; ?><a class="dw-btn" href="<?php echo $e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'import'], null, true).'?format=pricelist&from='.(int)$list['id']); ?>"><?php echo $this->translate('ITEMS_PRICELIST_NEXT'); ?></a><?php endif; ?>
+			<?php if($list['withdrawable']): ?><form method="post" action="">
 				<input type="hidden" name="import_csrf" value="<?php echo $e($form->import_csrf->getValue()); ?>">
 				<input type="hidden" name="pricelist" value="<?php echo (int)$list['id']; ?>">
 				<button class="dw-btn" type="submit" name="step" value="withdraw"><?php echo $this->translate('ITEMS_PRICELIST_WITHDRAW'); ?></button>

@@ -116,7 +116,7 @@ $header = ['title' => 'Preisliste 2027', 'manufacturerid' => '3', 'version' => '
 $prices = new Items_Service_PriceList();
 foreach([['item' => ['view', 'edit'], 'purchaseprice' => []], ['item' => ['view', 'edit'], 'purchaseprice' => ['view']], ['item' => ['view'], 'purchaseprice' => ['view', 'edit']]] as $rights) {
 	$permission($rights);
-	foreach([fn() => $prices->header($header), fn() => $prices->manufacturers(), fn() => $prices->preview([], [], ''), fn() => $prices->save([], [], '', '', ''), fn() => $prices->withdraw(1)] as $call)
+	foreach([fn() => $prices->header($header), fn() => $prices->manufacturers(), fn() => $prices->preview([], [], ''), fn() => $prices->save([], [], '', '', ''), fn() => $prices->withdraw(1), fn() => $prices->next(1)] as $call)
 		check(refused($call, DomainException::class, 'MESSAGES_ACCESS_DENIED'), 'Price list allowed with ' . json_encode($rights));
 }
 $permission(['item' => ['view'], 'purchaseprice' => ['view']]);
@@ -277,5 +277,14 @@ check($reader->mapping($workbook) === ['pricelist' => 'Tabelle2'] && array_map(s
 check(array_column($prices->preview($xlsxRows, $header, str_repeat('b', 64), $workbook['sheets']['Tabelle2']['errors'])['prices'], 'amount') === ['101.2500', '7.0000'], 'Workbook prices');
 // The product import keeps its areas: its header rows are still found by sku and parentsku.
 check(array_keys((new Items_Service_ExcelImport())->required()) === ['item', 'attribute', 'option', 'relation', 'document', 'supplier', 'term'], 'Product import areas changed');
+
+// The next version of a list starts from its header: title, manufacturer, currency and unit of the tenant's own list, never
+// those of another tenant; a manufacturer the tenant no longer has is left for the user to choose.
+check($prices->next(1) === ['title' => 'Preisliste 2027', 'manufacturerid' => 3, 'currency' => 'EUR', 'priceunit' => 1], 'Next version ' . json_encode($prices->next(1)));
+$adapter->insert('pricelist', ['id' => 90, 'clientid' => 8, 'title' => 'Fremd', 'manufacturerid' => 9, 'pricedate' => '2027-01-01', 'currency' => 'USD', 'sha256' => str_repeat('f', 64), 'created' => '2026-12-01 08:00:00']);
+$adapter->insert('pricelist', ['id' => 91, 'clientid' => 7, 'title' => 'Alt', 'manufacturerid' => 5, 'pricedate' => '2026-01-01', 'currency' => 'GBP', 'priceunit' => 10, 'sha256' => str_repeat('e', 64), 'created' => '2026-12-01 08:00:00']);
+check(refused(fn() => $prices->next(90), DomainException::class, 'ITEMS_PRICELIST_NOT_FOUND') && refused(fn() => $prices->next(999), DomainException::class, 'ITEMS_PRICELIST_NOT_FOUND'), 'Next version of a foreign or missing list');
+check($prices->next(91) === ['title' => 'Alt', 'priceunit' => 10], 'Next version kept a manufacturer or currency the tenant has not: ' . json_encode($prices->next(91)));
+$adapter->delete('pricelist', 'id IN (90, 91)');
 
 echo 'PASS: ' . $checks . " price list checks on isolated MariaDB (rights, header, matching, conflicts, preview, fingerprint, saving, withdrawal, lock, tenants, workbook)\n";

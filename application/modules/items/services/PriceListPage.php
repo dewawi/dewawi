@@ -23,6 +23,11 @@ class Items_Service_PriceListPage
 		$request = $this->controller->getRequest();
 		try {
 			if($request->isPost()) $this->post($request->getPost(), $form, $upload, $service);
+			// A recurring list starts from the header of the earlier one; the user checks version and price date.
+			elseif($from = filter_var($request->getQuery('from'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])) {
+				$form->populate($next = $service->next($from));
+				$view->priceListNext = $next['title'];
+			}
 		} catch(Items_Service_ImportValidation $e) {
 			$upload->invalidate();
 			(new Items_Service_ImportReport($this->controller))->show($e);

@@ -46,6 +46,8 @@
   von den Zeilen, die die Liste offenlässt: *ungeklärt* (mehrere passende Artikel oder ein Widerspruch) und *ohne
   Artikel*. Zu einer Zeile mit mehreren passenden Artikeln verlinkt sie die Artikel und sagt, wie sich die Zeile
   eindeutig machen lässt; übernommen wird aus diesen Zeilen weiterhin nichts.
+- Artikel › Import › Preisliste: *Neue Fassung* bei der jüngsten Liste eines Herstellers füllt Titel, Hersteller,
+  Währung und Preiseinheit für die nächste Liste vor; Version und Preisstand trägt der Benutzer für die neue Liste ein.
 - Listen auf dem Smartphone: Die Aktionen der Werkzeugleiste stehen in einer Zeile, die sich wie die Reiter seitlich
   verschieben lässt; Suche und Liste folgen direkt darunter statt erst nach mehreren Zeilen Schaltflächen.
   Artikelnummern wie „CHK-1“ brechen in Listen nicht mehr um.

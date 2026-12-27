@@ -526,6 +526,8 @@
 	'ITEMS_PRICELIST_STATE_active' => 'valid',
 	'ITEMS_PRICELIST_STATE_withdrawn' => 'withdrawn',
 	'ITEMS_PRICELIST_WITHDRAW' => 'Withdraw',
+	'ITEMS_PRICELIST_NEXT' => 'New version',
+	'ITEMS_PRICELIST_NEXT_TAKEN' => 'The details are taken from the list “%s”. Please check the version and price date of the new list.',
 	'ITEMS_PRICELIST_WITHDRAW_HINT' => 'The latest list of a manufacturer can be withdrawn while no later list prices the same items. Its prices stay as history.',
 	'ITEMS_IMPORT_REASON_price_negative' => 'The list price must not be negative.',
 );

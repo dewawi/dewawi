@@ -1243,6 +1243,12 @@ try:
     listed = request(pricelist_url)
     list_id = sql("SELECT id FROM pricelist")
     verify("Liste 2027" in listed and f'name="pricelist" value="{list_id}"' in listed, "The price list is not listed with its withdrawal")
+    # The next version of the list starts from its header; version and price date are left for the new list.
+    verify(f"format=pricelist&amp;from={list_id}" in listed and "Neue Fassung" in listed, "The price list offers no next version")
+    following = request(pricelist_url + f"&from={list_id}")
+    verify("Die Angaben sind aus der Liste „Liste 2027“ übernommen" in following and re.search(r'<input[^>]*name="title"[^>]*value="Liste 2027"', following)
+           and re.search(rf'<option value="{maker}"[^>]*selected', following) and re.search(r'<input(?![^>]*value="[^"])[^>]*name="version"', following), "Next version: " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", following))[-1200:])
+    verify("nicht gefunden" in request(pricelist_url + "&from=999999") and sql("SELECT COUNT(*) FROM pricelist") == "1", "A missing list was offered as next version")
     verify("zurückgezogen; für ihre Artikel gelten wieder" in request(pricelist_url, {"step": "withdraw", "import_csrf": token, "pricelist": list_id}) and sql("SELECT state FROM pricelist") == "withdrawn"
            and sql("SELECT COUNT(*) FROM itemprice") == "2", "The price list was not withdrawn")
     verify(request(pricelist_url, {"step": "withdraw", "import_csrf": "0" * 64, "pricelist": list_id}).count("Die Vorschau fehlt") == 1, "A withdrawal without the page token was accepted")
@@ -1398,6 +1404,18 @@ try:
                 (shots / f"pricelist-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
             driver.execute("document.querySelector('button[value=cancel]').click();")
             driver.wait("return document.readyState === 'complete' && !document.querySelector('button[value=confirm]')", 10)
+            # The next version of the stored list: its link in the list of price lists and the prefilled form.
+            driver.navigate(f"http://127.0.0.1:{port}{pricelist_url}&from={list_id}")
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('#upload')", 10)
+            shown = driver.execute("""var form = document.querySelector('#upload'), link = document.querySelector('#pricelist-lists ~ div a[href*="from="]'), box = link ? link.getBoundingClientRect() : null;
+                return {overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors, raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText),
+                    title: form.querySelector('[name=title]').value, maker: form.querySelector('[name=manufacturerid]').value, version: form.querySelector('[name=version]').value,
+                    status: [...document.querySelectorAll('[role=status]')].map(p => p.innerText).join(' | '), link: link ? link.innerText.trim() : ''};""")
+            verify(shown["overflow"] <= 1 and not shown["errors"] and not shown["raw"] and shown["title"] == "Liste 2027" and shown["maker"] == str(maker) and shown["version"] == ""
+                   and "Die Angaben sind aus der Liste „Liste 2027“ übernommen" in shown["status"] and shown["link"] == "Neue Fassung", f"Next version of a price list at {width}px: {shown}")
+            if shots:
+                driver.execute("document.querySelector('#pricelist-lists').scrollIntoView({block: 'start'});")
+                (shots / f"pricelist-next-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
             # The list prices on the prices tab of the item.
             driver.navigate(f"http://127.0.0.1:{port}/items/item/edit/id/{priced}")
             driver.wait("return document.readyState === 'complete' && !!document.querySelector('.dw-item-listprices')", 10)

@@ -527,6 +527,8 @@
 	'ITEMS_PRICELIST_STATE_active' => 'gültig',
 	'ITEMS_PRICELIST_STATE_withdrawn' => 'zurückgezogen',
 	'ITEMS_PRICELIST_WITHDRAW' => 'Zurückziehen',
+	'ITEMS_PRICELIST_NEXT' => 'Neue Fassung',
+	'ITEMS_PRICELIST_NEXT_TAKEN' => 'Die Angaben sind aus der Liste „%s“ übernommen. Bitte Version und Preisstand der neuen Liste prüfen.',
 	'ITEMS_PRICELIST_WITHDRAW_HINT' => 'Zurückziehen lässt sich die jüngste Liste eines Herstellers, solange keine spätere Liste dieselben Artikel bepreist. Ihre Preise bleiben als Verlauf erhalten.',
 	'ITEMS_IMPORT_REASON_price_negative' => 'Der Listenpreis darf nicht negativ sein.',
 );
