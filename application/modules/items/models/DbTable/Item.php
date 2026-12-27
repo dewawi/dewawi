@@ -194,13 +194,17 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 						if($column === $field && isset(self::IMPORT_REFERENCES[$field])) $row[$column] = '0';
 						continue;
 					}
-					// A new item writes empty cells as the CSV import does; only the price, cost and tax rate get their defaults.
+					// A new item writes empty text cells as the CSV import does; the price, cost and tax rate get their defaults,
+					// number cells those of their columns below.
 					if(!$item && !in_array($field, ['price', 'cost', 'taxid'], true)) continue;
 					unset($row[$column]);
 					if($item && ($item[$field] ?? null) !== null && $item[$field] !== '') $kept[$field] = $item[$field];
 				}
 				if(!$item && !$missing && trim((string)($row['title'] ?? '')) === '') $validation->add($row, 'title', 'required');
 			}
+			// An empty number cell of a new item takes the default of its column, in a CSV file as in a workbook; a stored
+			// item keeps the rules above.
+			if(!$item) foreach($row as $column => $value) if(is_string($value) && trim($value) === '' && preg_match('/^(?:tinyint|int)\b/', $columns[$column]['COLUMN_TYPE'] ?? '')) unset($row[$column]);
 			$shopId = (int)($item['shopid'] ?? 0);
 			if(array_key_exists('shopid', $row)) {
 				$shopValues = $validation->fields(['shopid' => $row['shopid']], $columns, $row);

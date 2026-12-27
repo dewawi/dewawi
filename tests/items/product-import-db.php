@@ -545,6 +545,19 @@ $groupRefused("sku;title;technicalgroup\nTG-NEW2;Neu;Kälte\n", "sku;set;title;v
 $groupRefused("sku;technicalgroup\nPRODUCT;Kälte\n", "sku;set;title;value;attrkey;datatype\nPRODUCT;Technik;Kältemittel;r290;refrigerant;enum\n", 'attribute_choice_without_template', 'A choice the group of the file lacks while the stored group has it');
 $groupRefused("sku;title\nTG-NEW2;Neu\n", "sku;set;title;value;attrkey;datatype\nTG-NEW2;Technik;Kältemittel;r290;refrigerant;enum\n", 'attribute_choice_without_template', 'A choice of a new item without a group');
 $groupRefused("sku;technicalgroup\nPRODUCT;Alt\n", "sku;set;title;value;attrkey;datatype\nPRODUCT;Technik;Kältemittel;r290;refrigerant;enum\n", 'technicalgroup_missing', 'A deleted group in the workbook');
+// A new item takes the defaults of its empty number cells, in a workbook as in a CSV file; a stored item keeps its values
+// for empty workbook cells, and a CSV file still refuses them for it.
+$numbers = 'shopenabled;albiseligible;ebayenabled;amazonenabled;deliverytime;deliverytimeoos';
+$numbered = static fn(string $sku): ?array => $adapter->fetchRow('SELECT shopenabled, albiseligible, ebayenabled, amazonenabled, deliverytime, deliverytimeoos, lifecycle FROM item WHERE clientid = 7 AND sku = ? AND deleted = 0', [$sku]) ?: null;
+$defaults = ['shopenabled' => '0', 'albiseligible' => '0', 'ebayenabled' => '0', 'amazonenabled' => '0', 'deliverytime' => '0', 'deliverytimeoos' => '0', 'lifecycle' => 'in_development'];
+$groupImport("sku;title;lifecycle;$numbers\nDEF-WB;Neu im Workbook;in_development;;;;;;\n");
+checkImport($numbered('DEF-WB') === $defaults, 'A new workbook item did not take the defaults of its empty number cells: '.json_encode($numbered('DEF-WB')));
+productCsv($itemDb, "sku;title;lifecycle;$numbers\nDEF-CSV;Neu als CSV;in_development;;;;;;\n");
+checkImport($numbered('DEF-CSV') === $defaults, 'A new CSV item did not take the defaults of its empty number cells: '.json_encode($numbered('DEF-CSV')));
+$adapter->update('item', ['albiseligible' => 1, 'deliverytime' => 1, 'deliverytimeoos' => 1], "clientid = 7 AND sku = 'DEF-WB'");
+$groupImport("sku;title;$numbers\nDEF-WB;Neu im Workbook;;;;;;\n");
+checkImport(array_intersect_key($numbered('DEF-WB'), array_flip(['albiseligible', 'deliverytime', 'deliverytimeoos'])) === ['albiseligible' => '1', 'deliverytime' => '1', 'deliverytimeoos' => '1'], 'Empty number cells changed a stored item: '.json_encode($numbered('DEF-WB')));
+invalidProduct($itemDb, "sku;deliverytime\nDEF-WB;\n", 'An empty number cell of a stored CSV item', 'integer');
 $adapter->update('item', ['techgroupid' => null], 'clientid = 7');
 foreach($last as $table => $id) $adapter->delete($table, ['id > ?' => $id]);
 $adapter->delete('itematrtemplateline');

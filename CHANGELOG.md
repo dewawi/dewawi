@@ -56,6 +56,12 @@
   abgeschnitten, etwa *GTIN/Hersteller-Nr. doppelt* oder *Shop-Kategorie nicht erreichbar*; die Hinweise am Artikel
   nennen dieselben Bezeichnungen.
 
+### Fehlerbehebungen
+
+- Artikel › Import: Ein neuer Artikel mit leeren Zahlenzellen, etwa *shopenabled* oder *deliverytime* in einer
+  zurückgespielten KI- oder Gesamtmappe, wird nicht mehr abgewiesen, sondern erhält die Standardwerte, wie die
+  Produktdaten-Dokumentation es beschreibt. Vorhandene Artikel bleiben bei leeren Zellen unverändert.
+
 ## 1.3.1 – 26.12.2026
 
 Release der gemeinsamen Entwicklungslinie (Tag `1.3.1`): Fehlerbehebungen, Sicherheitskorrekturen,
