@@ -81,6 +81,15 @@
   zurückgespielten KI- oder Gesamtmappe, wird nicht mehr abgewiesen, sondern erhält die Standardwerte, wie die
   Produktdaten-Dokumentation es beschreibt. Vorhandene Artikel bleiben bei leeren Zellen unverändert.
 
+### Sicherheit
+
+- E-Mail › KI: Einmalcodes und Kennwörter werden auch im Fließtext erkannt, etwa „Ihr Bestätigungscode lautet …“,
+  „Use … to sign in“, eine PIN ohne Doppelpunkt oder ein WLAN-Passwort, auf Deutsch, Englisch und Türkisch. Eine
+  solche Nachricht geht weder zur Einstufung noch für einen Antwortvorschlag an den KI-Anbieter, verbraucht kein
+  Kontingent und bleibt zur Prüfung von Hand; ebenso bleiben Anlagen, Firmenunterlagen, frühere Nachrichten und
+  Vorschläge mit einem solchen Wert hier. Bestell-, Rechnungs-, Auftrags- und Sendungsnummern sowie Gutscheincodes
+  bleiben nutzbar ([E-Mail-Dokumentation](docs/mail-inbox.md)).
+
 ## 1.3.1 – 26.12.2026
 
 Release der gemeinsamen Entwicklungslinie (Tag `1.3.1`): Fehlerbehebungen, Sicherheitskorrekturen,

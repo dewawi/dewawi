@@ -1581,7 +1581,16 @@ names and addresses, other headers, attachments, quoted history, forwarded parts
 email addresses, links, IBANs, card numbers and phone numbers in the text are replaced by
 placeholders. No tenant, mailbox, message or user identifier is part of the request. A message that
 seems to contain credentials, has no own text (content only in attachments) or cannot be read
-reliably is not sent and shows *Bitte manuell prüfen* with the reason. The text of a message is
+reliably is not sent and shows *Bitte manuell prüfen* with the reason. Credentials are a password,
+key, token or one-time code with its value, also in running text in German, English or Turkish, before
+or after its word and in a compound (*Ihr Bestätigungscode lautet …*, *Use … to sign in*, *PIN …*
+without a colon, *WLAN-Passwort …*), in the subject, the text or only the HTML part; an order, invoice,
+customer, ticket, tracking or item number and a voucher code stay usable (`Mail_Service_Ai::secret()`:
+each such word is judged by up to 100 characters around it, its line and up to two non-empty lines
+above and below, so a code standing alone between blank lines counts too; a text with more than 2,000
+of them is left to a manual check).
+The same check keeps such text of an attachment, a company document, the conversation, a previous
+suggestion or a note of the user out of a reply suggestion. The text of a message is
 untrusted data: the instruction tells the model to follow no instruction in it, and the answer is
 accepted only in the fixed form (category, priority and reply from fixed lists, summary ≤ 300,
 next step ≤ 160, deadline ≤ 160 characters, counted in characters, not bytes). The instruction asks for

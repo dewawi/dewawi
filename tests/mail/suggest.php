@@ -756,6 +756,78 @@ check(!str_contains($input, 'GESCHLOSSEN-77') && !str_contains($input, 'INTERN-7
 $work(3201, $k77, 'done');
 $db->query('DELETE FROM mailsuggest WHERE mailmessageid = ?', [$k77]);
 
+// One-time codes and passwords (SEC-MAIL-OTP-1): in the message, in an earlier mail or an own reply of its conversation,
+// in the previous suggestion or in the user's note; prepared, asked for or waiting, in the shared and the personal
+// mailbox. Nothing of the value goes to the provider, a message that holds one costs no call, and the value is stored
+// nowhere. Synthetic values only; a failure names the case only.
+$values = ['482913', '48291377', 'Xk9!pq2Lm', '4821'];
+$leaked = static function (int $from) use ($provider, $values): bool {
+	foreach (array_slice($provider->sent, $from) as $sent) foreach ($values as $value) if (str_contains($sent['instruction'] . $sent['content'], $value)) return true;
+	return false;
+};
+$remains = static function (array $ids) use ($db, $values): bool {
+	$text = json_encode([$db->fetchAll('SELECT error, detail, text, instruction, notes, previous, missing FROM mailsuggest WHERE mailmessageid IN (' . implode(',', $ids) . ')'),
+		$db->fetchAll('SELECT * FROM mailaifailure WHERE clientid = 1')], JSON_UNESCAPED_UNICODE);
+	foreach ($values as $value) if (str_contains($text, $value)) return true;
+	return false;
+};
+$coded = [];
+// Prepared without a request: the message holds a code after its word, before it or a PIN without a colon.
+foreach (['Ihr Bestätigungscode lautet 482913', 'Use 482913 to sign in', 'PIN 4821'] as $case => $code) {
+	$id = $coded[] = $import($team, 'Anfrage Zugang', "Bitte um Angebot.\n$code");
+	$checked($id);
+	$work(3201, $id, 'take');
+	[$count, $before] = [count($provider->sent), $calls()];
+	check($prepare()['calls'] === 0 && $row($id)['state'] === 'discarded' && $row($id)['error'] === 'manual' && count($provider->sent) === $count && $calls() === $before, "Code $case prepared: nothing sent, dropped");
+}
+// Asked for, also waiting while the key cannot be opened, and in the personal mailbox by its owner.
+$asks = [[3201, $import($team, 'Konto', "Guten Tag,\nIhr neues Passwort lautet Xk9!pq2Lm\nBitte um Rückruf.")], [3201, $import($team, 'Login', "Your verification code is 482913\nPlease send an offer.")],
+	[3205, $import($private, 'Zugang', "Guten Tag,\nEinmalpasswort: 48291377\nBitte um ein Angebot.")]];
+foreach ($asks as [$user, $id]) {
+	$coded[] = $id;
+	check($service($user)->request($message($user, $id), 'standard', 0, '', $service($user)->state($message($user, $id))['shown'] ?? '') === 'suggest_requested', "Code in mail $id: requested");
+}
+[$count, $before] = [count($provider->sent), $calls()];
+$waiting = Mail_Service_Suggest::run($db, $noKey, 5);
+check($waiting['calls'] === 0 && $row($asks[0][1])['state'] === 'queued', 'Waiting while the key cannot be opened');
+$run();
+foreach ($asks as $case => [$user, $id]) check($row($id, $user)['state'] === 'failed' && $row($id, $user)['error'] === 'manual' && $row($id, $user)['detail'] === 'credentials', "Code request $case: ended for a manual check");
+check(count($provider->sent) === $count && $calls() === $before, 'Requests with a code: no call, no quota');
+// In the conversation: an earlier mail of the customer and our own reply hold a code; the new mail is sent without them.
+$threaded($team, 'otp-1@kunde.test', null, "Guten Tag,\nmein Freischaltcode lautet 482913.\nGruß, Frau Süd", 7200);
+$threaded($team, 'otp-2@kunde.test', 'otp-1@kunde.test', "Guten Tag,\nIhr Portal-Kennwort Xk9!pq2Lm gilt ab sofort.\nGruß", 5400);
+$db->update('mailmessage', ['fromaddress' => 'anfragen@suggest.test'], ['messageid = ?' => 'otp-2@kunde.test']);
+$later = $threaded($team, 'otp-3@kunde.test', 'otp-2@kunde.test', "Guten Tag,\nbitte ein Angebot über 2 Ventile DN 25.\nGruß, Frau Süd", 3600);
+$conversation = $service(3201)->conversation($message(3201, $later));
+check($conversation['skipped'] === 2 && $conversation['items'] === [] && $conversation['known'] === [], 'The earlier mail and our reply with a code are left out of the conversation');
+[$count, $before] = [count($provider->sent), $calls()];
+$provider->answers = [$auto];
+$service(3201)->request($message(3201, $later), 'standard', 0, '', $service(3201)->state($message(3201, $later))['shown'] ?? '');
+$run();
+check($row($later)['state'] === 'done' && count($provider->sent) === $count + 1 && $calls() === $before + 1 && str_contains($provider->sent[$count]['content'], 'Ventile DN 25') && !$leaked($count),
+	'The new mail is written, nothing of the code in its conversation sent');
+// The user's note and a revision note with a code are refused; a previous suggestion holding one is never sent back.
+$shown = $service(3201)->state($message(3201, $later))['shown'];
+check(fails(fn() => $service(3201)->revise($message(3201, $later), (int)$row($later)['generation'], 'Code 482913 nennen', $shown)) === 'MAIL_SUGGEST_INSTRUCTION/0'
+	&& fails(fn() => $service(3201)->revise($message(3201, $later), (int)$row($later)['generation'], 'Use 482913 to sign in erwähnen', $shown)) === 'MAIL_SUGGEST_INSTRUCTION/0'
+	&& fails(fn() => $service(3201)->request($message(3201, $later), 'standard', (int)$row($later)['generation'], 'PIN 4821 angeben', $shown)) === 'MAIL_SUGGEST_INSTRUCTION/0'
+	&& $row($later)['state'] === 'done' && (int)$row($later)['generation'] === 1, 'A note with a code: refused, nothing requested');
+$db->update('mailsuggest', ['text' => "Guten Tag,\n\nIhr Zugangscode lautet 482913.\n\nGruß"], ['mailmessageid = ?' => $later, 'userid = ?' => 3201]);
+check($service(3201)->revise($message(3201, $later), (int)$row($later)['generation'], 'Kürzer', $shown) === 'suggest_requested', 'A revision of a suggestion holding a code: requested');
+[$count, $before] = [count($provider->sent), $calls()];
+$run();
+check($row($later)['state'] === 'failed' && $row($later)['error'] === 'invalid' && $row($later)['detail'] === 'secret' && count($provider->sent) === $count && $calls() === $before, 'Never sent back: ended, no call');
+// The text put there by this test leaves before the check that no value is stored.
+$db->update('mailsuggest', ['text' => null, 'previous' => null], ['mailmessageid = ?' => $later, 'userid = ?' => 3201]);
+// Prepared in the personal mailbox: its owner gets none for a message with a code.
+$mineCoded = $coded[] = $import($private, 'Rückfrage Zugang', "Können Sie mir ein Angebot schicken?\n482913 is your code");
+$checked($mineCoded);
+[$count, $before] = [count($provider->sent), $calls()];
+check($prepare()['calls'] === 0 && $row($mineCoded, 3205)['state'] === 'discarded' && $row($mineCoded, 3205)['error'] === 'manual' && count($provider->sent) === $count && $calls() === $before, 'Personal mailbox: prepared none');
+check(!$remains(array_merge($coded, [$later])), 'No value stored with a request, a suggestion or a failure');
+foreach ($coded as $id) $db->query('DELETE FROM mailsuggest WHERE mailmessageid = ?', [$id]);
+$db->query('DELETE FROM mailsuggest WHERE mailmessageid = ?', [$later]);
+
 $company(false);
 $admin()->reply($team, false);
 mailActor(3205, 1);

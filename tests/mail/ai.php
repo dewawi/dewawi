@@ -1112,6 +1112,119 @@ $db->delete('mailmessage', ['mailboxid = ?' => $shareBox]);
 $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $shareBox]);
 $release();
 
+// --- One-time codes and passwords (SEC-MAIL-OTP-1) ---
+// A code or password with its value is never sent: in the subject, the text or only the HTML part, in German, English or
+// Turkish, before or after its word, in a compound, also PWD and PIN without a colon, and a value alone after a subject
+// "PWD". Every way to the AI ends in input() before reserve(): automatic, requested, selected, a check of existing
+// messages, a retry and work waiting from before, in the shared and the personal mailbox; no call, no quota, the value
+// stored nowhere. Its validity ("10 Minuten gültig") makes no deadline, since nothing is sent. Numbers of business stay
+// usable. All values are synthetic; a failure names the case number only.
+$codes = ['Ihr Bestätigungscode lautet 482913', 'Ihr Code: 482913', 'Einmalpasswort: 48291377', 'Ihr neues Passwort lautet Xk9!pq2Lm', 'Anmeldecode 482913',
+	'Your verification code is 482913', 'Use 482913 to sign in', 'Your one-time password is Xk9!pq2Lm', '2FA code: 482913', 'Login code 482913',
+	'Doğrulama kodunuz: 482913', 'Giriş kodunuz 482913', 'Tek kullanımlık şifreniz: Xk9!pq2Lm', 'PWD: Xk9!pq2Lm', 'PIN 4821', '482913 is your code',
+	'Passwort: Sommer2026!', 'TAN: 482913', 'Kennwort = Xk9!pq2Lm', "Ihr Passwort:\nXk9!pq2Lm", 'SMS-Code 482913', 'Bestätigungs-Code: 482913', 'ŞİFRE: Xk9!pq2Lm',
+	'Der Code 482913 ist 10 Minuten gültig', 'Use code 482913 to log in', 'Bestätigen Sie Ihre Bestellung mit dem Code 482913', 'Ihr Code zur Bestellung lautet 482913',
+	'Login-Code: A7K9Q2', 'Your security code: 4821. It expires in 10 minutes.', 'Onay kodu 482913', 'Portal-Kennwort Xk9!pq2Lm', 'Das WLAN-Passwort lautet Xk9!pq2Lm',
+	'Händlerpasswort: Xk9!pq2Lm',
+	// The review of SEC-MAIL-OTP-1: a value after a blank line, words of business before or between, a number noun of the word,
+	// TAN and code compounds, a long gap, the value above, without a digit, a recovery code, spaced digits.
+	"Ihr Bestätigungscode:\n\n482913\n\nDer Code ist 10 Minuten gültig.", "Your verification code is:\n\n482913\n\nIt expires in 10 minutes.", "Onay kodunuz:\n\n482913",
+	'Ihr Kundenpasswort lautet Xk39mmQ1', 'Ihr Kundenkennwort: Xk39mmQ1', 'Kunden-Passwort: Xk39mmQ1', 'Ihr Kundenkonto-Passwort lautet Xk39mmQ1', 'Ihr Passwort für das Kundenportal: Xk39mmQ1',
+	'Das Kennwort für die Rechnung 2026-117 lautet Xk39mmQ1', 'Passwort zur Rechnung: Xk39mmQ1', 'Ihr Code für Bestellung 4711 lautet 482913', 'Kennwort zur Rechnung Nr. 2026-117: Xk39mmQ1',
+	'Ihre TAN-Nummer: 482913', 'PIN-Nummer 4821', 'Ihre mTAN lautet 482913', 'Ihre pushTAN: 482913', 'Ihre SMS-TAN lautet 482913', 'Ihr Wiederherstellungscode: 4829-1377', 'Backup-Code: 48291377',
+	'Verifikationscode: 482913', 'Prüfcode: 482913', 'Geheimzahl: 4821', 'Transaktionsnummer 482913', 'Ihr Bestätigungscode für die Anmeldung bei Musterbank Online lautet: 482913',
+	"482913\nist Ihr Bestätigungscode.", 'Ihr neues Passwort lautet Sommerwiese', 'Recovery code: ABCD-EFGH-IJKL', 'Ihr Code lautet 4 8 2 9 1 3', 'G-482913 is your Google verification code.',
+	'Ihr Zugangscode zum Kundenportal: 482913', "Kundenportal\nPasswort: Xk39mmQ1", 'Ihr Code zur Auftragsbestätigung: 482913', 'Bitte geben Sie zur Bestätigung Ihrer Bestellung den Code 482913 ein.',
+	'Ihr Passwort für Ihre Bestellung 4711: Xk39mmQ1', 'Ihr Ticket-Passwort: Xk39mmQ1', 'Sipariş şifreniz: 482913', 'Ihre chipTAN: 482913', 'Autorisierungscode 482913', 'Registrierungscode: 482913',
+	'Geheimcode 482913'];
+// HTML only, as mail programs write it: paragraphs and table cells.
+$htmlCodes = ["<p>Ihr Code:</p>\n<p><b>482913</b></p>", '<table><tr><td>Ihr Code</td><td>482913</td></tr></table>', "<div>Your verification code is:</div>\n<div><br></div>\n<div>482913</div>"];
+$numbers = ['Bestellnummer 482913', 'Order 482913', 'Rechnung Nr. 482913', 'Artikelnummer 482913', 'Ihre Bestellung 482913 wurde versandt', 'Invoice 482913 attached',
+	'Rabattcode SOMMER25 für Bestellung 482913', 'Gutscheincode SOMMER25', 'Gutschein-Code SOMMER25', 'HS-Code 84181020', 'Ticket 482913: please log in to view it',
+	'Kundennummer 482913, Code für die Bestellung 482913', 'Lieferung am 15.01.2027', 'Wir haben den Code geprüft.', 'Sipariş numaranız 482913', 'Tracking code 1Z999AA10123456784',
+	'Angebot 2027-4711 für 12 Geräte', 'Eine sechsstellige Zahl 482913 ohne weiteres Wort', 'Auftrag 482913, bitte melden Sie sich bei Fragen',
+	'Passwortänderung für Bestellung 482913', 'Sultan 4711, Pinnwand 2027', 'Ihre Kundennummer 12345, Auftrag 4711, Lieferung KW 52.', 'Gutschein-Code: SAVE2026',
+	'Rechnung 2026-117 über 482,13 EUR, bitte bis 10.01. zahlen.', 'Ihre Bestellung 482913: Code der Zahlung bitte angeben', 'Bankcode und Bestellung 482913 wie vereinbart'];
+$manual = ['status' => 'manual', 'reason' => 'credentials'];
+foreach ($codes as $case => $code) foreach (['subject' => $message($code, 'Guten Tag'), 'text' => $message('Hinweis', "Guten Tag,\n\n$code\n\nDanke"), 'html' => $message('Hinweis', null, "<p>Guten Tag,</p><p>$code</p>")] as $where => $sample)
+	check(Mail_Service_Ai::input($sample) === $manual, "Code $case ($where): manual check");
+foreach ($htmlCodes as $case => $html) check(Mail_Service_Ai::input($message('Hinweis', null, $html)) === $manual, "HTML code $case: manual check");
+// A code alone between blank lines, its word in the subject or below it (SEC probe p1, p2): as text and as HTML paragraphs.
+foreach ([['Your verification code', "Hi Max,\n\n482913\n\nThis code expires in 10 minutes."], ['Ihr Bestätigungscode', "Hallo,\n\n482913\n\nViele Grüße"]] as $case => [$subject, $text]) {
+	check(Mail_Service_Ai::input($message($subject, $text)) === $manual, "Code alone $case (text): manual check");
+	check(Mail_Service_Ai::input($message($subject, null, '<p>' . implode("</p>\n<p>", explode("\n\n", $text)) . '</p>')) === $manual, "Code alone $case (HTML): manual check");
+}
+foreach ($numbers as $case => $number) {
+	$sample = Mail_Service_Ai::input($message('Bestellung', "Guten Tag,\n\n$number\n\nDanke"));
+	check($sample['status'] === 'ok' && (!str_contains($number, '482913') || str_contains($sample['content'], '482913')), "Number $case: sent, the number kept");
+}
+check(Mail_Service_Ai::input($message('PWD', "Xk9!pq2Lm\n\nDanke")) === $manual && Mail_Service_Ai::input($message('PWD', "Hallo, anbei das Angebot 4711.\n"))['status'] === 'ok'
+	&& Mail_Service_Ai::input($message('Ihr Code', "482913\n"))['status'] === 'manual', 'A subject "PWD" or "Ihr Code": a value alone on the first line is one, a sentence is none');
+// In bounded time also on a text of 4 MiB and on many such words: each word is judged on its window, and more
+// than SECRET_TERMS of them count as a secret at once.
+$mib = 4 * 1024 * 1024;
+$long = static fn(string $unit) => substr(str_repeat($unit, intdiv($mib, strlen($unit)) + 1), 0, $mib);
+$secretTimes = [];
+foreach (['digits' => [$long('1234 '), 'ok'], 'codes' => [$long('code '), 'manual'], 'code lines' => [$long("Ihr Code für Bestellung 4711\n"), 'manual'], 'lines' => [$long("Bitte ein Angebot für 20 Stück Artikel 4711 bis Freitag.\n"), 'ok'],
+	'words of business' => [str_repeat("Die PIN-Regeln gelten für Bestellung 4711 ab Freitag.\n", 1999) . $long('x '), 'ok']] as $case => [$text, $status]) {
+	$start = microtime(true);
+	$checked = Mail_Service_Ai::input($message('Anfrage', $text))['status'];
+	$secretTimes[$case] = round(microtime(true) - $start, 3);
+	check($checked === $status, "Long text $case: $status");
+}
+$start = microtime(true);
+Mail_Service_Ai::secret(mb_substr($long("Anlage zu Bestellung 4711, Code der Lieferung, PIN-Regeln.\n"), 0, Mail_Service_AttachmentText::TERMS));
+$secretTimes['attachment'] = round(microtime(true) - $start, 3);
+check(max($secretTimes) < 1.5, 'Credentials found in bounded time on 4 MiB and on an attachment text: ' . json_encode($secretTimes));
+$fake = new FakeProvider();
+$reset();
+$codeBox = $box(1, 'Codes', [1551 => 1, 1554 => 0]);
+$ownBox = $box(1, 'Eigenes', [1557 => 0], 'personal', 'manual', 1557);
+$db->update('mailbox', ['imaphost' => 'mail.test', 'imapport' => 993, 'imapsecurity' => 'tls', 'imapuser' => 'x'], ['id = ?' => $ownBox]);
+$db->insert('mailboxlog', ['clientid' => 1, 'mailboxid' => $ownBox, 'action' => 'ai_manual', 'actor' => 1557, 'created' => $now]);
+$code = static fn(int $case) => $codes[$case % count($codes)];
+$ways = [];
+// Automatic: on arrival.
+$db->update('mailbox', ['aimode' => 'auto'], ['id = ?' => $codeBox]);
+$ways['auto'] = [$import($codeBox, 'Anmeldung', "Guten Tag,\n\n" . $code(0) . "\n"), $import($codeBox, 'Ihr Code', "Hallo,\n\n" . $code(6) . "\n")];
+$plain = [$import($codeBox, 'Bestellung', "Guten Tag,\n\nBestellnummer 731205, bitte liefern.\n")];
+// Worked while the mode is automatic (switched back, waiting automatic work ends unsent).
+$calls = $worker()->run(fn() => $fake)['calls'];
+$db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $codeBox]);
+// Requested, selected, a check of existing messages, a retry of a failed check, work waiting from before.
+$ways['request'] = [$import($codeBox, 'Konto', "Guten Tag,\n\n" . $code(10) . "\n", false)];
+$ways['select'] = [$import($codeBox, 'Login', $code(13) . "\n", false)];
+$ways['retry'] = [$import($codeBox, 'Neues Passwort', $code(3) . "\n", false)];
+$ways['waiting'] = [$import($codeBox, 'Wartend', $code(14) . "\n", false)];
+$ways['personal'] = [$import($ownBox, 'Persönlicher Code', "Hallo,\n\n" . $code(5) . "\n", false)];
+$plain[] = $import($codeBox, 'Rechnung', "Guten Tag,\n\nRechnung Nr. 731206 liegt bei.\n", false);
+check($inbox(1551)->analyse($ways['request'][0], false) === 'requested' && $inbox(1551)->analyse($plain[1], false) === 'requested' && $inbox(1557)->analyse($ways['personal'][0], false) === 'requested', 'Requested');
+$inbox(1551)->analyse($ways['select'][0], false, null, true);
+$db->insert('mailai', ['clientid' => 1, 'mailboxid' => $codeBox, 'mailmessageid' => $ways['retry'][0], 'rawsha256' => $db->fetchOne('SELECT rawsha256 FROM mailmessage WHERE id = ?', [$ways['retry'][0]]), 'origin' => 'manual',
+	'requestedby' => 1551, 'state' => 'failed', 'error' => 'timeout', 'created' => $now, 'requested' => $now, 'finished' => $now]);
+check($inbox(1551)->analyse($ways['retry'][0], true) === 'requested', 'Retry of a failed check requested');
+$db->insert('mailai', ['clientid' => 1, 'mailboxid' => $codeBox, 'mailmessageid' => $ways['waiting'][0], 'rawsha256' => $db->fetchOne('SELECT rawsha256 FROM mailmessage WHERE id = ?', [$ways['waiting'][0]]), 'origin' => 'manual',
+	'requestedby' => 1551, 'state' => 'waiting', 'created' => $now, 'requested' => $now]);
+$ways['bulk'] = [$import($codeBox, 'Bestand 1', $code(11) . "\n", false), $import($codeBox, 'Bestand 2', "Guten Tag,\n" . $code(16) . "\n", false)];
+$bulkOffer = $inbox(1551)->bulkOffer($codeBox, null, [], $utc);
+check($inbox(1551)->bulkStart($codeBox, null, [], $utc, $bulkOffer['upto'], $bulkOffer['digest']) === count($ways['bulk']), 'Check of existing messages started for the two left');
+for ($round = 0; $round < 10 && $jobs("mailboxid IN ($codeBox, $ownBox) AND state IN ('queued', 'waiting')") > 0; $round++) $calls += $worker()->run(fn() => $fake)['calls'];
+$secrets = array_merge(...array_values($ways));
+$states = array_map(static fn(int $id) => ($row = $job($id)) ? $row['state'] . '/' . $row['error'] : 'none', array_combine($secrets, $secrets));
+$sent = implode("\n", array_column($fake->sent, 'content'));
+// The text columns of the work items and the failure counts; the hash of the stored message may contain any digits.
+$stored = json_encode([$db->fetchAll("SELECT error, detail, category, priority, reply, summary, nextstep, deadline, omitted FROM mailai WHERE mailboxid IN ($codeBox, $ownBox)"), $db->fetchAll('SELECT * FROM mailaifailure'),
+	$db->fetchAll("SELECT action FROM mailboxlog WHERE mailboxid IN ($codeBox, $ownBox)")], JSON_UNESCAPED_UNICODE);
+$leaked = array_values(array_filter(['482913', '48291377', 'Xk9!pq2Lm', '4821', 'A7K9Q2'], static fn(string $value) => str_contains($sent, $value) || str_contains($stored, $value)));
+check(array_unique(array_values($states)) === ['manual/credentials'] && $calls === count($plain) && count($fake->sent) === count($plain) && (int)$db->fetchOne('SELECT COALESCE(SUM(calls), 0) FROM mailaiusage') === count($plain)
+	&& $leaked === [] && str_contains($sent, '731205') && str_contains($sent, '731206') && $job($plain[0])['state'] === 'done' && $job($plain[1])['state'] === 'done',
+	'Every way ends in a manual check without a call or quota; numbers of business are sent: ' . json_encode(['states' => array_count_values($states), 'calls' => $calls, 'leaked' => count($leaked)]));
+check(!$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE mailboxid IN ($codeBox, $ownBox) AND (deadline <> '' OR priority = 'dringend') AND mailmessageid IN (" . implode(',', $secrets) . ')'), 'No deadline and no urgency from a code');
+$db->delete('mailaibulk', ['mailboxid = ?' => $codeBox]);
+// Later suites count the mailboxes with hints switched on (ai_personal.php: released personal mailboxes).
+$db->update('mailbox', ['aimode' => 'off'], ['id IN (?)' => [$codeBox, $ownBox]]);
+$reset();
+
 // --- 20,000 messages: list, hints and AI filters stay fast ---
 $perf = $box(1, 'Perf', [1551 => 1]);
 $db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $perf]);

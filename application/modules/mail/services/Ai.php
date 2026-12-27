@@ -269,6 +269,8 @@ TEXT;
 	{
 		$html = preg_replace('#<(script|style|head|title|blockquote)\b[^>]*>.*?</\1\s*>#is', ' ', $html) ?? '';
 		$html = preg_replace('#<(br|/p|/div|/li|/tr|/h[1-6])\b[^>]*>#i', "\n", $html) ?? '';
+		// Table cells stay apart ("Ihr Code" | "482913").
+		$html = preg_replace('#</t[dh]\s*>#i', "\t", $html) ?? '';
 		return html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 	}
 
@@ -294,11 +296,101 @@ TEXT;
 		return trim(preg_replace("/\n{3,}/", "\n\n", implode("\n", $kept)) ?? '');
 	}
 
-	// Obvious credentials: such a message is never sent and is shown for a manual check.
+	// Words naming a one-time code or a password (de, en, tr), found by position and judged by what is next to them
+	// (secret()). A password word also ends any compound (WLAN-Passwort, Kundenkennwort); a code word stands alone or ends a
+	// compound (Bestätigungscode, Backup-Code, mTAN, SMS-PIN), never one of SECRET_NOT (Rabattcode, HS-Code, Sultan, Pinnwand).
+	private const SECRET_TERM = '/(passw(?:or)?[dt]|kennwort|passcode|passphrase|geheimzahl|transaktionsnummer|[şŞ][iİı]fre(?:n|niz|si)?|parola(?:n|nız)?'
+		. '|codes?|kod(?:u|un|unuz)?|otp|tan|pin|pwd|pw|(?:sign|log)[ -]?(?:in|on))(?!\p{L})/iu';
+	// Words before "code" that make it no secret: vouchers, goods, shipping and technical codes.
+	private const SECRET_NOT = ['rabatt', 'gutschein', 'aktion', 'aktions', 'promo', 'promotion', 'coupon', 'voucher', 'discount', 'geschenk', 'gift', 'hs', 'zoll', 'zolltarif',
+		'bar', 'qr', 'post', 'zip', 'farb', 'color', 'colour', 'quell', 'source', 'fehler', 'error', 'status', 'produkt', 'product', 'artikel', 'waren', 'länder', 'country',
+		'iso', 'ean', 'sap', 'tracking', 'sendungs', 'versand', 'shipping', 'empfehlungs', 'referral', 'steuer', 'tax', 'bank', 'sort', 'swift', 'bic', 'html', 'programm', 'program'];
+	// Prefixes that make "tan" a transaction number (mTAN, pushTAN, chipTAN); other words merely end in it (Sultan).
+	private const SECRET_TAN = ['m', 'push', 'chip', 'sms', 'photo', 'i', 'e', 'mobile', 'app', 'smart'];
+	// A word right before a number that names it as one of business: "Bestellung 4711", "Kundennummer 482913".
+	private const SECRET_BUSINESS = ['nr', 'no', 'nummer', 'number', 'bestellung', 'bestellnummer', 'bestell-nr', 'rechnung', 'rechnungsnummer', 'rechnungs-nr', 'auftrag',
+		'auftragsnummer', 'auftrags-nr', 'ticket', 'ticketnummer', 'sendung', 'sendungsnummer', 'tracking', 'trackingnummer', 'artikel', 'artikelnummer', 'art.-nr', 'kundennummer',
+		'kunden-nr', 'order', 'invoice', 'fatura', 'sipariş', 'siparişiniz', 'angebot', 'angebotsnummer', 'offer', 'quote', 'lieferschein', 'vertrag', 'vertragsnummer', 'projekt',
+		'projektnummer', 'vorgang', 'vorgangsnummer'];
+	// More of these words in one text than this are no ordinary mail: judged a secret rather than read at length.
+	private const SECRET_TERMS = 2000;
+
+	/**
+	 * Obvious credentials: such a message is never sent and is shown for a manual check. A key, token or private key, a
+	 * word of credentials with ":" or "=" and its value; or a word of SECRET_TERM with a value next to it, within 100
+	 * characters (secretLines()): after it on its line or the next two non-empty lines ("Your code\n\n482913"), or a short
+	 * value before it on its line or the two non-empty lines above ("482913 is your code", "482913\n\nThis code expires").
+	 * A value has at least 4 characters with a digit, or is a
+	 * recovery code (ABCD-EFGH-IJKL), spaced digits (4 8 2 9 1 3) or any word after "lautet"/"is"/":" of a password. Only
+	 * for a code word, a value right after a word of business (SECRET_BUSINESS) is a number of business; a password word
+	 * has no such exception. Each word is judged on its own window (linear in the text); a wrong hit costs a manual check,
+	 * a missed one would send the secret, so a text the patterns cannot read (a PCRE error) or with more than SECRET_TERMS
+	 * of these words counts as one.
+	 */
 	public static function secret(string $text): bool
 	{
-		return (bool)preg_match('/\b(passw(or)?[dt]|kennwort|passcode|pin|tan|zugangsdaten|benutzername|username|api[ _-]?key|access[ _-]?token|token|secret|client[ _-]?secret)\b\s*[:=]\s*\S{4,}'
-			. '|-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}/iu', $text);
+		if (preg_match('/\b(passw(or)?[dt]|kennwort|passcode|pin|tan|pwd|zugangsdaten|benutzername|username|api[ _-]?key|access[ _-]?token|token|secret|client[ _-]?secret)\b\s*[:=]\s*\S{4,}'
+			. '|(?<!\p{L})([şŞ][iİı]fre(niz|si)?|parola(nız)?)\s*[:=]\s*\S{4,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}/iu', $text) !== 0) return true;
+		// A window of bytes around a word, a character cut at its edges replaced (no scan of the whole text).
+		$cut = static fn(int $from, int $length): string => mb_scrub(substr($text, $from, $length), 'UTF-8');
+		// The words one by one from where the last one ended: the text is read once, at most SECRET_TERMS of them.
+		for ($count = 0, $at = 0; ($found = preg_match(self::SECRET_TERM, $text, $term, PREG_OFFSET_CAPTURE, $at)) === 1; $at = $offset + strlen($word)) {
+			if (++$count > self::SECRET_TERMS) return true;
+			[$word, $offset] = $term[1];
+			$kind = self::secretKind(mb_strtolower($word, 'UTF-8'), $cut(max(0, $offset - 40), min($offset, 40)));
+			if ($kind === null) continue;
+			// Before it: its line and up to two non-empty lines above, values of letters, digits and hyphens only.
+			$before = self::secretLines($cut(max(0, $offset - 100), min($offset, 100)), true);
+			$previous = null;
+			foreach (preg_split('/\s+/u', $before, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $token) {
+				$value = trim($token, '.,;:!?()[]<>"\'„“”‚‘«»');
+				if (preg_match('/^(?=[\p{L}\p{N}-]{0,15}\d)[\p{L}\p{N}-]{4,16}$/u', $value) && !self::business($previous)) return true;
+				$previous = $token;
+			}
+			if ($kind === 'signin') continue;
+			// After it: up to 100 characters, the rest of its line and up to two non-empty lines below.
+			$after = self::secretLines($cut($offset + strlen($word), 100), false);
+			// Its own noun (TAN-Nummer, PIN-Nr.) is part of the word, no word of business.
+			$after = preg_replace('/^-?\s?(?:nummer|number|nr\.?|no\.)(?!\p{L})/iu', '', $after) ?? '';
+			if ($kind === 'password' && preg_match('/^\s*(?:lautet|ist|is|was|:|=)\s*:?\s*\S{6,}/iu', $after)) return true;
+			if (preg_match('/(?<!\d)\d(?: \d){3,}(?!\d)|(?<![\p{L}\p{N}])[\p{Lu}\p{N}]{4}(?:-[\p{Lu}\p{N}]{4}){2,}/u', $after)) return true;
+			$previous = null;
+			foreach (preg_split('/\s+/u', $after, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $token) {
+				$value = trim($token, '.,;:!?()[]<>"\'„“”‚‘«»');
+				if (mb_strlen($value, 'UTF-8') >= 4 && mb_strlen($value, 'UTF-8') <= 64 && preg_match('/\d/', $value) && ($kind === 'password' || !self::business($previous))) return true;
+				$previous = $token;
+			}
+		}
+		return $found === false;
+	}
+
+	// The line of a word and up to two non-empty lines before ($before) or after it: a code may stand alone between blank
+	// lines, below a greeting or above "This code expires".
+	private static function secretLines(string $text, bool $before): string
+	{
+		$lines = explode("\n", $text);
+		if ($before) $lines = array_reverse($lines);
+		$keep = [array_shift($lines)];
+		foreach ($lines as $line) if (trim($line) !== '' && array_push($keep, $line) === 3) break;
+		return implode("\n", $before ? array_reverse($keep) : $keep);
+	}
+
+	// What a word of SECRET_TERM found is by the letters joined to it ($before: the text before it): password, code, signin, or none.
+	private static function secretKind(string $word, string $before): ?string
+	{
+		preg_match('/(?:(\p{L}+)[ \t]+)?(\p{L}*)(-?)\z/u', $before, $parts);
+		[$separate, $prefix, $hyphen] = [mb_strtolower($parts[1] ?? '', 'UTF-8'), mb_strtolower($parts[2] ?? '', 'UTF-8'), ($parts[3] ?? '') === '-'];
+		if (preg_match('/^(?:passw|kennwort|passcode|passphrase|geheimzahl|transaktionsnummer|[şŞ][iİı]fre|parola)/iu', $word)) return 'password';
+		if (preg_match('/^(?:sign|log)/i', $word)) return $prefix === '' ? 'signin' : null;
+		if (str_starts_with($word, 'code')) return in_array($prefix !== '' ? $prefix : $separate, self::SECRET_NOT, true) ? null : 'code';
+		if ($word === 'tan') return $prefix === '' || $hyphen || in_array($prefix, self::SECRET_TAN, true) ? 'code' : null;
+		return $prefix === '' || $hyphen ? 'code' : null;
+	}
+
+	// $token (the word before a value, as written) names a number of business.
+	private static function business(?string $token): bool
+	{
+		return $token !== null && in_array(mb_strtolower(rtrim($token, '.:,;#'), 'UTF-8'), self::SECRET_BUSINESS, true);
 	}
 
 	// Contact and payment data that is not needed for the hint: addresses, links, bank and card numbers, phone lines and

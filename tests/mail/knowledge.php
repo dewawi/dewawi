@@ -474,4 +474,30 @@ $set($v5['id'], ['audience' => 'customer', 'external' => 1]);
 check($service(3501)->stale($expiring) && str_contains((string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$expiring]), 'B-26'), 'Replaced by a newer released version: marked for review, the text kept');
 $release(false);
 
+// --- One-time codes and passwords in the sources (SEC-MAIL-OTP-1) --------------------------------------------------------
+// A checked attachment or a released passage that holds a code or a password stays here: shown, never sent, and its value
+// neither passed along nor kept as a known detail of the conversation. Synthetic values only; a failure names the case.
+$release(true);
+$vault = $admin->add('Zugang K91.txt', 'text/plain', "Händlerbereich K91\nArtikel DEMO-91-Z\nDas Portal-Kennwort Xk9!pq2Lm gilt für den Händlerbereich.", 'text');
+$staff();
+$set($vault['id'], ['audience' => 'customer', 'external' => 1]);
+$coded = $import(1, $team, 'k91-1@ost.test', 'K91', "Guten Tag,\nwas gehört zu DEMO-91-Z? Die Bestellung steht im Anhang.\nGruß", ['Bestellung K91.txt' => ['text/plain', "Bestellung DEMO-91-Z\nMenge: 2\nIhr Bestätigungscode lautet 582917."]], [], 200);
+$checker(3501)->check($attachment($coded));
+$follow = $import(1, $team, 'k91-2@ost.test', 'AW: K91', "Guten Tag,\nwann können Sie liefern?\nGruß", [], ['k91-1@ost.test'], 100);
+$sends = static function (int $id) use ($state): array {
+	$kinds = [];
+	foreach ($state(3501, $id)['sources'] as $source) $kinds[$source['kind']][] = $source['send'];
+	return $kinds;
+};
+check($sends($coded) === ['attachment' => [false], 'knowledge' => [false]] && $sends($follow) === ['attachment' => [false], 'knowledge' => [false]], 'Attachment and passage with a code: shown, staying here: ' . json_encode($used($state(3501, $follow)['sources'])));
+check(!str_contains(json_encode($service(3501)->conversation($message(3501, $follow))['known']), '582917'), 'The code of the attachment is no known detail');
+$count = $calls();
+check($request($follow) === 'suggest_requested', 'Requested with the sources staying here');
+$run();
+$sent = implode("\n", array_map(static fn(array $sent) => $sent['instruction'] . $sent['content'], array_slice($provider->sent, $count)));
+check($calls() === $count + 1 && str_contains($sent, 'wann können Sie liefern') && !str_contains($sent, '582917') && !str_contains($sent, 'Xk9!pq2Lm') && !str_contains($sent, 'Bestellung K91.txt') && !str_contains($sent, 'Zugang K91'),
+	'Written from the mails only, nothing of the attachment or the passage with a code sent');
+$admin->withdraw($vault['id'], (int)$file($vault['id'])['revision']);
+$release(false);
+
 echo "PASS: $checks checks of attachments and company knowledge (versions, releases, K40 with correction in the attachment, withdrawals before, during and after, unclear variant, language, injected instruction, scan, defect, no reader, private mailbox, other tenant)\n";
