@@ -67,6 +67,9 @@ class Items_Service_AttributeConditionKinds
 		],
 	];
 
+	// Parameters of which a condition names exactly one; the form shows the rule ITEMS_CONDITION_ONE_OF_<KIND> with them.
+	public const ONE_OF = ['part_load_point' => ['outdoor', 'limit']];
+
 	public static function known(?string $kind): bool
 	{
 		return $kind !== null && isset(self::KINDS[$kind]);
@@ -95,7 +98,7 @@ class Items_Service_AttributeConditionKinds
 			if(isset($result['air_wet']) && (float)$result['air_wet'] > (float)$result['air_in']) throw new DomainException('ITEMS_CONDITION_PARAMETER_RANGE');
 			if(isset($result['fluid_share']) !== (isset($result['fluid']) && $result['fluid'] !== 'water')) throw new DomainException('ITEMS_CONDITION_FLUID_SHARE');
 		}
-		if($kind === 'part_load_point' && isset($result['outdoor']) === isset($result['limit'])) throw new DomainException('ITEMS_CONDITION_OUTDOOR_OR_LIMIT');
+		if(isset(self::ONE_OF[$kind]) && count(array_intersect_key($result, array_flip(self::ONE_OF[$kind]))) !== 1) throw new DomainException('ITEMS_CONDITION_ONE_OF_' . strtoupper($kind));
 		return $result;
 	}
 

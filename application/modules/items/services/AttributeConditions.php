@@ -42,7 +42,7 @@ class Items_Service_AttributeConditions
 		foreach(Items_Service_AttributeConditionKinds::KINDS as $kind => $parameters) {
 			$fields = [];
 			foreach($parameters as $name => $definition) {
-				$field = ['name' => $name, 'type' => $definition[0], 'required' => $definition[1], 'label' => $this->text('ITEMS_CONDITION_PARAMETER_' . strtoupper($name))];
+				$field = ['name' => $name, 'type' => $definition[0], 'required' => $definition[1], 'oneOf' => in_array($name, Items_Service_AttributeConditionKinds::ONE_OF[$kind] ?? [], true), 'label' => $this->text('ITEMS_CONDITION_PARAMETER_' . strtoupper($name))];
 				// A parameter that only applies with another one says so next to its range, e.g. the share of glycol.
 				$note = 'ITEMS_CONDITION_NOTE_' . strtoupper($name);
 				if($this->text($note) !== $note) $field['note'] = $this->text($note);
@@ -53,6 +53,7 @@ class Items_Service_AttributeConditions
 				$fields[] = $field;
 			}
 			$kinds[$kind] = ['title' => $this->text('ITEMS_CONDITION_KIND_' . strtoupper($kind)), 'parameters' => $fields];
+			if(isset(Items_Service_AttributeConditionKinds::ONE_OF[$kind])) $kinds[$kind]['rule'] = $this->text('ITEMS_CONDITION_ONE_OF_' . strtoupper($kind));
 		}
 		return $kinds;
 	}

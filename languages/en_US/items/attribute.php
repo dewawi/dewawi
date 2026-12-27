@@ -131,7 +131,7 @@
 	'ITEMS_CONDITION_PARAMETER_RANGE' => 'A value is outside the permitted range.',
 	'ITEMS_CONDITION_INLET_OR_SPREAD' => 'Please enter either the water inlet or the temperature spread, not both.',
 	'ITEMS_CONDITION_FLUID_SHARE' => 'Please enter the share of glycol, and none for water or when the fluid is not given.',
-	'ITEMS_CONDITION_OUTDOOR_OR_LIMIT' => 'Please enter either the outdoor temperature Tj or a reference point (Tbiv or TOL), not both.',
+	'ITEMS_CONDITION_ONE_OF_PART_LOAD_POINT' => 'Give either the outdoor temperature Tj or a reference point (Tbiv or TOL), not both.',
 	'ITEMS_CONDITION_INVALID_REFERENCE' => 'The operating point must be a rating point of this tenant.',
 	'ITEMS_CONDITION_INVALID_KEY' => 'The key may contain only lower-case letters, digits and underscores and starts with a letter.',
 	'ITEMS_CONDITION_TITLE_REQUIRED' => 'Please enter a title.',

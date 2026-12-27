@@ -132,7 +132,7 @@
 	'ITEMS_CONDITION_PARAMETER_RANGE' => 'Ein Wert liegt außerhalb des zulässigen Bereichs.',
 	'ITEMS_CONDITION_INLET_OR_SPREAD' => 'Bitte entweder den Wassereintritt oder die Spreizung angeben, nicht beides.',
 	'ITEMS_CONDITION_FLUID_SHARE' => 'Bitte bei Glykol dessen Anteil angeben, bei Wasser oder ohne Angabe des Wärmeträgers keinen.',
-	'ITEMS_CONDITION_OUTDOOR_OR_LIMIT' => 'Bitte entweder die Außentemperatur Tj oder einen Bezugspunkt (Tbiv oder TOL) angeben, nicht beides.',
+	'ITEMS_CONDITION_ONE_OF_PART_LOAD_POINT' => 'Entweder die Außentemperatur Tj oder einen Bezugspunkt (Tbiv oder TOL) angeben, nicht beides.',
 	'ITEMS_CONDITION_INVALID_REFERENCE' => 'Der Betriebspunkt muss ein Leistungspunkt dieses Mandanten sein.',
 	'ITEMS_CONDITION_INVALID_KEY' => 'Der Schlüssel darf nur Kleinbuchstaben, Ziffern und Unterstriche enthalten und beginnt mit einem Buchstaben.',
 	'ITEMS_CONDITION_TITLE_REQUIRED' => 'Bitte einen Titel angeben.',

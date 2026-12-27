@@ -431,6 +431,11 @@ try:
             p.querySelector('[data-parameter="standard"]').value = 'EN 14825'; p.querySelector('[data-parameter="climate"]').value = 'average'; p.querySelector('[data-parameter="application"]').value = '35';""")
         small = driver.execute("return [...document.querySelectorAll('[data-condition-parameters=\"part_load_point\"] [data-parameter]')].filter(e => e.getBoundingClientRect().height < 44).map(e => e.getAttribute('data-parameter'))")
         verify(not small, f"part load fields lower than 44 px at 390: {small}")
+        rule = driver.execute("""var p = document.querySelector('[data-condition-parameters="part_load_point"]'), r = p.querySelector('#condition-part_load_point-rule');
+            return {rule: r && r.checkVisibility() ? r.textContent.trim() : null, labels: ['outdoor', 'limit', 'application'].map(n => p.querySelector('[data-parameter="' + n + '"]').closest('.dw-field').querySelector('label').textContent.trim()),
+                    described: ['outdoor', 'limit'].map(n => (p.querySelector('[data-parameter="' + n + '"]').getAttribute('aria-describedby') || '').split(' ').includes('condition-part_load_point-rule'))}""")
+        report.append({"partLoadRule": rule})
+        verify(rule["rule"] and rule["rule"].startswith("Entweder") and rule["labels"][:2] == ["Außentemperatur Tj", "Bezugspunkt"] and rule["described"] == [True, True], f"either-or rule of the part load point: {rule}")
         shot("conditions-part-load-390")
         driver.execute("document.querySelector('[data-condition-form]').requestSubmit()")
         wait_idle()

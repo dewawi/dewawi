@@ -38,6 +38,9 @@ foreach($k::KINDS as $kind => $parameters) {
 		if($definition[0] === 'condition') check(array_diff($definition[2], array_keys($k::KINDS)) === [] && !array_filter($definition[2], static fn(string $target): bool => (bool)array_filter($k::KINDS[$target], static fn(array $d): bool => $d[0] === 'condition')), "A reference of $kind.$name could form a cycle");
 	}
 }
+foreach($k::ONE_OF as $kind => $names) {
+	check(count($names) > 1 && !array_filter($names, static fn(string $name): bool => !isset($k::KINDS[$kind][$name]) || $k::KINDS[$kind][$name][1]), "One-of parameters of $kind must be optional parameters of the kind");
+}
 foreach(['', 'formula', 'RATING_POINT_AIR_WATER', 'rating_point_air_water ', 'constructor'] as $kind) {
 	check(!$k::known($kind) && refused(fn() => $k::normalize($kind, []), 'ITEMS_CONDITION_INVALID_KIND'), "Unknown kind accepted: '$kind'");
 }
@@ -116,7 +119,7 @@ check($tj === ['standard' => 'EN 14825', 'climate' => 'average', 'application' =
 check($k::label('part_load_point', $k::normalize('part_load_point', ['standard' => 'EN 14825', 'climate' => 'colder', 'application' => '35', 'limit' => 'bivalent'])) === 'EN 14825, 35 °C, Tbiv', 'Part load at the bivalent point');
 check($k::label('part_load_point', $k::normalize('part_load_point', ['standard' => 'EN 14825', 'climate' => 'warmer', 'application' => '35', 'limit' => 'operation_limit'])) === 'EN 14825, 35 °C, TOL', 'Part load at the operation limit');
 foreach([[], ['outdoor' => '-7', 'limit' => 'bivalent'], ['outdoor' => '', 'limit' => '']] as $point) {
-	check(refused(fn() => $k::normalize('part_load_point', ['standard' => 'EN 14825', 'climate' => 'average', 'application' => '35'] + $point), 'ITEMS_CONDITION_OUTDOOR_OR_LIMIT'), 'Part load point rule: ' . json_encode($point));
+	check(refused(fn() => $k::normalize('part_load_point', ['standard' => 'EN 14825', 'climate' => 'average', 'application' => '35'] + $point), 'ITEMS_CONDITION_ONE_OF_PART_LOAD_POINT'), 'Part load point rule: ' . json_encode($point));
 }
 check(refused(fn() => $k::normalize('part_load_point', ['standard' => 'EN 14825', 'climate' => 'average', 'application' => '35', 'limit' => 'TOL']), 'ITEMS_CONDITION_INVALID_PARAMETER'), 'Unknown reference point accepted');
 check(refused(fn() => $k::normalize('part_load_point', ['standard' => 'EN 14825', 'climate' => 'average', 'application' => '35', 'outdoor' => '25']), 'ITEMS_CONDITION_PARAMETER_RANGE'), 'Tj above the heating season accepted');

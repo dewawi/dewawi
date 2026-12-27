@@ -52,18 +52,19 @@ $points = array_filter($conditions, static fn(array $condition): bool => $condit
 			<?php foreach($this->kinds as $kind => $definition): ?>
 				<fieldset class="dw-item-catalog__parameters" data-condition-parameters="<?php echo $e($kind); ?>" hidden disabled>
 					<legend><?php echo $e($definition['title']); ?></legend>
+					<?php if(isset($definition['rule'])): ?><p class="dw-field__description" id="condition-<?php echo $e($kind); ?>-rule"><?php echo $e($definition['rule']); ?></p><?php endif; ?>
 					<div class="dw-item-catalog__fields">
 						<?php foreach($definition['parameters'] as $parameter): $id = 'condition-' . $kind . '-' . $parameter['name']; $name = 'parameters[' . $parameter['name'] . ']'; ?>
 							<div class="dw-field">
-								<label class="dw-label" for="<?php echo $e($id); ?>"><?php echo $e($parameter['label']); ?><?php if(!$parameter['required']): ?> <span class="dw-item-catalog__optional"><?php echo $e($t('ITEMS_CONDITION_OPTIONAL')); ?></span><?php endif; ?></label>
+								<label class="dw-label" for="<?php echo $e($id); ?>"><?php echo $e($parameter['label']); ?><?php if(!$parameter['required'] && !$parameter['oneOf']): ?> <span class="dw-item-catalog__optional"><?php echo $e($t('ITEMS_CONDITION_OPTIONAL')); ?></span><?php endif; ?></label>
 								<?php if($parameter['type'] === 'number'): ?>
 									<span class="dw-item-catalog__number">
-										<input class="dw-input" type="text" inputmode="decimal" id="<?php echo $e($id); ?>" name="<?php echo $e($name); ?>" data-parameter="<?php echo $e($parameter['name']); ?>"<?php if($parameter['required']) echo ' required'; ?> aria-describedby="<?php echo $e($id); ?>-range">
+										<input class="dw-input" type="text" inputmode="decimal" id="<?php echo $e($id); ?>" name="<?php echo $e($name); ?>" data-parameter="<?php echo $e($parameter['name']); ?>"<?php if($parameter['required']) echo ' required'; ?> aria-describedby="<?php echo $e($id); ?>-range<?php if($parameter['oneOf']) echo ' condition-' . $e($kind) . '-rule'; ?>">
 										<span><?php echo $e($parameter['unit']); ?></span>
 									</span>
 									<span class="dw-field__description" id="<?php echo $e($id); ?>-range"><?php echo $e($t('ITEMS_CONDITION_RANGE', [$parameter['min'], $parameter['max'], $parameter['unit']]) . (isset($parameter['note']) ? ', ' . $parameter['note'] : '')); ?></span>
 								<?php elseif($parameter['type'] === 'choice'): ?>
-									<select class="dw-select" id="<?php echo $e($id); ?>" name="<?php echo $e($name); ?>" data-parameter="<?php echo $e($parameter['name']); ?>">
+									<select class="dw-select" id="<?php echo $e($id); ?>" name="<?php echo $e($name); ?>" data-parameter="<?php echo $e($parameter['name']); ?>"<?php if($parameter['oneOf']): ?> aria-describedby="condition-<?php echo $e($kind); ?>-rule"<?php endif; ?>>
 										<?php if(!$parameter['required']): ?><option value=""><?php echo $e($t('ITEMS_CONDITION_NOT_GIVEN')); ?></option><?php endif; ?>
 										<?php foreach($parameter['choices'] as $value => $label): ?><option value="<?php echo $e($value); ?>"><?php echo $e($label); ?></option><?php endforeach; ?>
 									</select>
