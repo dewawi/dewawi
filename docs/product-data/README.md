@@ -1,6 +1,6 @@
 # Produktdaten: Import und Export
 
-Stand 25.12.2026, veröffentlichte Version 1.3.0. Beschreibt die vorhandenen Wege; keine produktiven Importe. Alle
+Stand 27.12.2026, Version 1.3.2. Beschreibt die vorhandenen Wege; keine produktiven Importe. Alle
 Beispielwerte sind synthetisch.
 
 | Datei | Inhalt |
@@ -20,9 +20,9 @@ Erzeugung entsprechen.
 
 ## Stand der Unterstützung
 
-Stand 26.12.2026. Für die Arbeit an Produktdaten außerhalb von DEWAWI gilt, was die installierte Version kann.
-Veröffentlicht ist 1.3.1: [Unterstützt seit 1.3.0](#1-unterstützt-seit-130) und [Neu in 1.3.1](#2-neu-in-131);
-was 1.2.2 noch anders machte, steht am Ende des ersten Teils.
+Stand 27.12.2026. Für die Arbeit an Produktdaten außerhalb von DEWAWI gilt, was die installierte Version kann.
+Beschrieben ist 1.3.2: [Unterstützt seit 1.3.0](#1-unterstützt-seit-130), [Neu in 1.3.1](#2-neu-in-131) und
+[Neu in 1.3.2](#3-neu-in-132); was 1.2.2 noch anders machte, steht am Ende des ersten Teils.
 
 ### 1. Unterstützt seit 1.3.0
 
@@ -96,8 +96,8 @@ was 1.2.2 noch anders machte, steht am Ende des ersten Teils.
   waren.
 - Artikel-Downloads erschienen nicht auf der Shop-Artikelseite.
 
-Feldreferenz und Vorlagen entsprechen 1.3.1; neu gegenüber 1.3.0 sind die unter [Neu in 1.3.1](#2-neu-in-131)
-genannten Spalten und Blätter.
+Feldreferenz und Vorlagen entsprechen 1.3.2; neu gegenüber 1.3.0 sind die unter [Neu in 1.3.1](#2-neu-in-131)
+und [Neu in 1.3.2](#3-neu-in-132) genannten Spalten und Blätter.
 
 ### 2. Neu in 1.3.1
 
@@ -145,6 +145,33 @@ genannten Spalten und Blätter.
 - Übersetzte Websitetexte als Spalten `<feld>:<sprache>` auf dem Blatt *Artikel* (L13), siehe [Export](#export).
 - Aktueller Listenpreis des Herstellers in den Profilen *Vollständig* und *Preise* (`listprice`, `listpricecurrency`,
   `listpriceunit`, `listpricedate`, nur lesbar, nur mit dem Recht *Einkaufspreise*).
+
+### 3. Neu in 1.3.2
+
+- Export für einen Hersteller, allein oder beschränkt auf eine Kategorie; Varianten kommen mit ihrem Artikel (siehe
+  [Export](#export)).
+- Im Profil *KI* die nur lesbaren Blätter *Lücken* (öffentliche Merkmale der Merkmalsvorlage ohne Wert) und *Hinweise*
+  (Bearbeitungsregeln und jede Spalte mit Bezeichnung und Hinweis, deutsch oder englisch nach der Sprache des
+  Benutzers); kein Import liest sie. Ein fehlendes Merkmal wird als neue Zeile im Blatt *Attribute* der Excel-Datei
+  eingetragen, mit Datentyp und Einheitencode aus *Lücken*; das CSV-Archiv nimmt nur die exportierten Zeilen zurück
+  und wird mit neuen Zeilen abgelehnt (siehe [Export](#export)).
+- Eine zurückgespielte Datei des Profils *KI* (Arbeitsmappe oder ZIP, erkannt am Manifest) speichert neue oder
+  geänderte Merkmalswerte als „KI, ungeprüft“; unveränderte Werte behalten Herkunft und Prüfung, und die Vorschau sagt
+  das. Die Herkunft „KI“ gibt keine Rechte; geprüft werden die Werte wie bisher am Artikel.
+- Neue Artikel mit leeren Zahlenzellen (etwa `shopenabled`, `deliverytime`) erhalten ihre Standardwerte, statt
+  abgewiesen zu werden, in einer Arbeitsmappe wie im CSV-Import; vorhandene Artikel behalten bei leeren Zellen einer
+  Arbeitsmappe ihre Werte, im CSV-Import wird eine leere Zahlenzelle eines vorhandenen Artikels weiterhin abgewiesen.
+- Bei der Größengrenze einer Excel-Datei zählen nur Zellen mit Inhalt; Mappen, deren Spaltenformat bis zur letzten
+  Spalte reicht, werden nicht mehr als zu groß abgewiesen. Das gilt für Produktmappen und Herstellerpreislisten; die
+  Grenze selbst bleibt gleich.
+- Herstellerpreislisten: übliche Spaltennamen wie *Bestellnummer*, *Art.-Nr.*, *EAN* oder *Listenpreis* werden ohne
+  Umbenennen gelesen, Netto- oder Rabattspalten (*Nettopreis*, *Net price*, *Sconto*) nie als Listenpreis; die
+  Vorschau nennt, welche Spalte wofür gelesen wurde. Sie zählt Zeilen mit mehreren passenden Artikeln oder einem
+  Widerspruch als *ungeklärt* und Zeilen ohne Artikel getrennt; übernommen wird aus ihnen nichts. *Neue Fassung* füllt
+  Titel, Hersteller, Währung und Preiseinheit der nächsten Liste vor; Fassung und Preisstand trägt man selbst ein.
+- Neue Arten von Bezugsbedingungen (Teillastpunkt nach EN 14825, IPLV nach AHRI 551/591) und bei Luft/Wasser-Punkten
+  optional Feuchtkugeltemperatur und Wärmeträger mit Glykolanteil; angelegt werden sie auf der Seite der
+  Bezugsbedingungen, im Austausch stehen sie wie jede Bezugsbedingung als Schlüssel mit Revision in `condition`.
 
 Noch offen (nicht zugesagt):
 
@@ -526,8 +553,9 @@ Aufwand in Personentagen (PT) inklusive Tests, grob. Die folgenden Lücken sind 
 
 ## Export
 
-Die Excel-Importseite exportiert alle Artikel oder eine Kategorie samt Unterkategorien, Varianten als eigene Zeilen
-nach ihrem Artikel, in einem der Profile von `Items_Service_ProductProfiles`:
+Die Excel-Importseite exportiert alle Artikel, eine Kategorie samt Unterkategorien oder die Artikel eines Herstellers
+(mit einer Kategorie: nur die des Herstellers darin), Varianten als eigene Zeilen nach ihrem Artikel, in einem der
+Profile von `Items_Service_ProductProfiles`:
 
 - als Excel-Arbeitsmappe mit den Blättern der Vorlage (`Artikel`, `Attribute`, `Optionen`, `Beziehungen`), reinen Textzellen und der
   Kennung in der Dokumenteigenschaft `dewawi-product-data`,
@@ -544,10 +572,12 @@ jeder Import überspringt es mit einem Hinweis ([Feldreferenz](field-reference.m
 Im Profil *KI* nennt das nur lesbare Blatt *Lücken* (`gaps.csv`, in JSON Lines je Artikel unter `gaps`) je Artikel die
 öffentlichen Merkmale der Vorlage seiner technischen Produktgruppe, für die er noch keinen Wert hat, mit Datentyp,
 Einheit und den erlaubten Codes einer Auswahl; interne Merkmale und die Namen von Gruppen und Vorlagen stehen nicht
-darin. Ein Wert wird im Blatt *Attribute* ergänzt, das Blatt selbst liest kein Import
-([Feldreferenz](field-reference.md#lücken-gaps-nur-lesbar)). Das ebenfalls nur lesbare Blatt *Hinweise* (`hints.csv`,
-nicht in JSON Lines) erklärt zuerst das Bearbeiten der Datei und dann jede Spalte der Datenblätter mit Bezeichnung und
-Hinweis in der Sprache des Benutzers ([Feldreferenz](field-reference.md#hinweise-hints-nur-lesbar)).
+darin. Ein fehlendes Merkmal wird als neue Zeile im Blatt *Attribute* der Excel-Datei eingetragen, mit Datentyp und
+Einheitencode aus *Lücken*; das CSV-Archiv nimmt nur die exportierten Zeilen zurück und wird mit neuen Zeilen
+abgelehnt. Das Blatt selbst liest kein Import ([Feldreferenz](field-reference.md#lücken-gaps-nur-lesbar)).
+Das ebenfalls nur lesbare Blatt *Hinweise* (`hints.csv`, nicht in JSON Lines) erklärt zuerst das Bearbeiten der
+Datei und dann jede Spalte der Datenblätter mit Bezeichnung und Hinweis in der Sprache des Benutzers
+([Feldreferenz](field-reference.md#hinweise-hints-nur-lesbar)).
 
 Die Artikelliste exportiert mit *Exportieren* die ausgewählten Artikel oder alle Treffer ihres Filters
 (`Items_Service_ItemSelection`), jeweils mit ihren Varianten, in denselben Profilen und Formaten. Eine Auswahl über

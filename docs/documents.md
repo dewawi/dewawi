@@ -193,7 +193,8 @@ without text need OCR, which DEWAWI does not do: they are named and not read. It
 and process limits as the text above (`DEEC_Pdf_Reader`), so `[documents] pdftotext = off` in
 `configs/mail.ini` switches it off as well; it reads at most 200 pages, five per run of the reader,
 and stops with *limit* when a document gives too much output, too many words or table cells, or
-takes too long.
+takes too long. No screen of DEWAWI reads PDF tables yet: product data still come from the
+import and the price lists.
 
 ## Attaching to an email
 
