@@ -40,7 +40,7 @@
 	'ITEMS_EXPORT_HINT_EMPTY' => 'Leere Zellen',
 	'ITEMS_EXPORT_HINT_EMPTY_NOTE' => 'Eine leere Zelle lässt den gespeicherten Wert unverändert. Was sich aus den Unterlagen nicht sicher ergibt, nicht schätzen, sondern leer lassen.',
 	'ITEMS_EXPORT_HINT_ATTRIBUTES' => 'Merkmale',
-	'ITEMS_EXPORT_HINT_ATTRIBUTES_NOTE' => 'Die Merkmale eines Artikels werden ergänzt, nie als Liste ersetzt; nicht aufgeführte bleiben erhalten. Ein fehlendes Merkmal aus „Lücken“ (gaps.csv) als neue Zeile in „Attribute“ (attributes.csv) mit Artikelnummer, Schlüssel (attrkey), Titel und Wert eintragen: Zahlen mit Punkt als Dezimalzeichen und dem Einheitencode (unitcode), Ja/Nein als 1 oder 0, bei einer Auswahl den Schlüssel eines erlaubten Werts (choices).',
+	'ITEMS_EXPORT_HINT_ATTRIBUTES_NOTE' => 'Die Merkmale eines Artikels werden ergänzt, nie als Liste ersetzt; nicht aufgeführte bleiben erhalten. Ein fehlendes Merkmal aus „Lücken“ in der Excel-Datei als neue Zeile in „Attribute“ eintragen: Artikelnummer, Schlüssel (attrkey), Titel und Wert, dazu Datentyp (datatype) und Einheitencode (unitcode) wie in „Lücken“. Zahlen mit Punkt als Dezimalzeichen, Ja/Nein als 1 oder 0, bei einer Auswahl einer der Codes aus choices. Das CSV-Archiv nimmt nur die exportierten Zeilen geändert zurück; mit neuen Zeilen wird es abgelehnt.',
 	'ITEMS_EXPORT_HINT_READONLY' => 'Nur zum Lesen',
 	'ITEMS_EXPORT_HINT_READONLY_NOTE' => '„Hinweise“ (hints.csv) und „Lücken“ (gaps.csv) werden beim Import nicht gelesen; Änderungen dort haben keine Wirkung.',
 );

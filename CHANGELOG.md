@@ -79,6 +79,9 @@
 
 ### Fehlerbehebungen
 
+- Artikel › Import › Produktdaten exportieren: Das Blatt „Hinweise“ des KI-Exports nennt für fehlende Merkmale die
+  Excel-Datei, sagt, dass Datentyp und Einheitencode aus „Lücken“ übernommen werden, und dass das CSV-Archiv nur die
+  exportierten Zeilen zurücknimmt. Bisher verwies der Hinweis auch auf das CSV-Archiv, das neue Zeilen ablehnt.
 - Artikel › Import: Ein neuer Artikel mit leeren Zahlenzellen, etwa *shopenabled* oder *deliverytime* in einer
   zurückgespielten KI- oder Gesamtmappe, wird nicht mehr abgewiesen, sondern erhält die Standardwerte, wie die
   Produktdaten-Dokumentation es beschreibt. Vorhandene Artikel bleiben bei leeren Zellen unverändert.

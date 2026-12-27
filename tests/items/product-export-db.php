@@ -1025,6 +1025,39 @@ try {
 	$closed = (int)$adapter->lastInsertId();
 	checkImport(exportArchive(exportFile($tenant, 'ai', 'csv')[1])[0]['gaps']['rows'] === [$gapRows[1]], 'A value with the key does not close its gap');
 	$adapter->delete('itematr', ['id = ?' => $closed]);
+	// The way the hints describe (PIM-132 K6): a missing attribute added as a new row of the attributes sheet of the workbook
+	// is stored as from AI and unchecked and closes its gap.
+	$gapFill = ['sku' => 'DEMO-1000', 'title' => 'Kältemittel', 'attrkey' => 'refrigerant', 'datatype' => 'enum', 'value' => 'r290'];
+	$filled = static fn(): array => $adapter->fetchAll("SELECT value, datatype, origin, reviewed FROM itematr WHERE clientid = ? AND sku = 'DEMO-1000' AND attrkey = 'refrigerant' AND deleted = 0", [$tenant]);
+	[$fillPlan, $fillPath] = exportFile($tenant, 'ai', 'xlsx');
+	$fillBook = $work.'/ai-gap-filled.xlsx'; copy($fillPath, $fillBook);
+	$zip = new ZipArchive(); $zip->open($fillBook);
+	preg_match_all('~<si><t([^>]*)>(.*?)</t></si>~s', $zip->getFromName('xl/sharedStrings.xml'), $strings);
+	$sheetPath = 'xl/worksheets/sheet'.(array_search('attributes', array_keys($fillPlan['sheets']), true) + 1).'.xml';
+	$xml = $zip->getFromName($sheetPath);
+	preg_match('~<row r="1">(.*?)</row>~s', $xml, $head);
+	preg_match_all('~<c r="([A-Z]+)1" t="s" s="\d"><v>(\d+)</v></c>~', $head[1], $cells, PREG_SET_ORDER);
+	$letters = [];
+	foreach($cells as $cell) $letters[html_entity_decode($strings[2][$cell[2]], ENT_XML1)] = $cell[1];
+	preg_match_all('~<row r="(\d+)">~', $xml, $numbers);
+	$next = max(array_map('intval', $numbers[1])) + 1;
+	$row = '';
+	foreach($gapFill as $column => $value) $row .= '<c r="'.$letters[$column].$next.'" t="inlineStr" s="1"><is><t>'.htmlspecialchars($value, ENT_XML1).'</t></is></c>';
+	$zip->addFromString($sheetPath, str_replace('</sheetData>', '<row r="'.$next.'">'.$row.'</row></sheetData>', $xml)); $zip->close();
+	exportImport($tenant, $fillBook);
+	checkImport(count(array_intersect_key($letters, $gapFill)) === count($gapFill) && $filled() === [['value' => 'r290', 'datatype' => 'enum', 'origin' => 'ai', 'reviewed' => null]] && exportArchive(exportFile($tenant, 'ai', 'csv')[1])[0]['gaps']['rows'] === [$gapRows[1]],
+		'A gap filled in the AI workbook is not stored as from AI or stays open: '.json_encode($filled()));
+	$adapter->delete('itematr', ['clientid = ?' => $tenant, 'sku = ?' => 'DEMO-1000', 'attrkey = ?' => 'refrigerant']);
+	// The CSV archive takes back only the exported rows: its manifest counts them, so a new row is refused and nothing is stored.
+	$fillArchive = static function(string $name, string $content) use($gapFill): string {
+		if($name !== 'attributes.csv') return $content;
+		$stream = fopen('php://temp', 'w+'); fwrite($stream, substr($content, 3)); rewind($stream);
+		$header = fgetcsv($stream, null, ';', '"', ''); fclose($stream);
+		$out = fopen('php://temp', 'w+'); fputcsv($out, array_values(array_merge(array_fill_keys($header, ''), array_intersect_key($gapFill, array_flip($header)))), ';', '"', '', "\r\n"); rewind($out);
+		return rtrim($content, "\r\n")."\r\n".stream_get_contents($out);
+	};
+	try { $archiveImport(exportFile($tenant, 'ai', 'csv')[1], $fillArchive); $refused = ''; } catch(InvalidArgumentException $e) { $refused = $e->getMessage(); }
+	checkImport(str_contains($refused, 'ITEMS_ZIP_INVALID') && str_contains($refused, 'ITEMS_ZIP_REASON_rows') && $filled() === [], 'A CSV archive with a new row is not refused: '.$refused);
 	// PIM-132 K6 L2: the AI workbook and archive carry the read-only hints, in the language of the user: the editing rules,
 	// then label and note of every column of their data sheets in file order (a numbered media column and a translation
 	// column by their pattern). Every column has a label; JSON Lines carry no hints.

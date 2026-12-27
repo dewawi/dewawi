@@ -40,7 +40,7 @@
 	'ITEMS_EXPORT_HINT_EMPTY' => 'Empty cells',
 	'ITEMS_EXPORT_HINT_EMPTY_NOTE' => 'An empty cell leaves the stored value unchanged. Do not guess what the documents do not clearly state; leave it empty.',
 	'ITEMS_EXPORT_HINT_ATTRIBUTES' => 'Attributes',
-	'ITEMS_EXPORT_HINT_ATTRIBUTES_NOTE' => 'The attributes of an item are added to, never replaced as a list; attributes not listed stay. Enter a missing attribute from “Lücken” (gaps.csv) as a new row in “Attribute” (attributes.csv) with item number, key (attrkey), title and value: numbers with a point as decimal separator and the unit code (unitcode), yes/no as 1 or 0, for a choice the key of an allowed value (choices).',
+	'ITEMS_EXPORT_HINT_ATTRIBUTES_NOTE' => 'The attributes of an item are added to, never replaced as a list; attributes not listed stay. Enter a missing attribute from “Lücken” as a new row in “Attribute” of the Excel file: item number, key (attrkey), title and value, plus data type (datatype) and unit code (unitcode) as in “Lücken”. Numbers with a point as decimal separator, yes/no as 1 or 0, for a choice one of the codes from choices. The CSV archive takes back only the exported rows, changed; with new rows it is refused.',
 	'ITEMS_EXPORT_HINT_READONLY' => 'Read only',
 	'ITEMS_EXPORT_HINT_READONLY_NOTE' => '“Hinweise” (hints.csv) and “Lücken” (gaps.csv) are not read on import; changes there have no effect.',
 );
