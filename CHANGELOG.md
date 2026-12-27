@@ -36,7 +36,8 @@
 - Artikel › Bezugsbedingungen: Eine Bezugsbedingung mit demselben Titel und derselben Grundlage wie eine vorhandene,
   aber anderen Messbedingungen wird abgelehnt; eine neue Revision mit geänderten Messbedingungen braucht daher einen
   anderen Titel oder eine andere Grundlage. So steht eine Beschriftung immer für genau einen Betriebspunkt. Haben zwei
-  Bedingungen unter verschiedenen Schlüsseln dieselben Messbedingungen, nennt die Seite die andere als Hinweis.
+  Bedingungen unter verschiedenen Schlüsseln dieselben Messbedingungen, nennt die Seite die andere mit Bezeichnung
+  und Revision als Hinweis.
 - Technische Merkmale: Die öffentliche Sicht einer Bezugsbedingung enthält einen undurchsichtigen Vergleichswert ihrer
   Messbedingungen und einen festen Anzeigetext aus Titel und Grundlage, damit Shop und Exporte Werte nur bei gleichen
   Messbedingungen vergleichen; die Parameter selbst bleiben intern. <!-- intern -->

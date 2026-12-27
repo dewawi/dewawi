@@ -373,6 +373,19 @@ try:
             verify(not m["errors"] and m["overflow"] <= 0 and not m["outside"] and not m["raw"], f"conditions {width}: {m}")
         def condition_rows():
             return driver.execute("return [...document.querySelectorAll('[data-condition]')].map(r => [r.getAttribute('data-condition'), [...r.querySelectorAll('[data-condition-op]')].map(b => b.getAttribute('data-condition-op')).join(' ')])")
+        # The same measurement conditions under another key: both rows name the other by title and revision, as a hint.
+        sql(f"""INSERT INTO itematrcondition (clientid, conditionkey, revision, kind, title, basis, parameters_json, created, createdby) VALUES
+            ({client_id}, 'a35_w7_copy', 1, 'rating_point_air_water', 'Kühlen A35/W7 Kopie', 'EN 14511', '{{"mode":"cooling","air_in":"35","water_out":"7"}}', {now}, 1)""")
+        copy = sql("SELECT id FROM itematrcondition WHERE conditionkey = 'a35_w7_copy'")
+        for width in [390, 1280]:
+            open_conditions(width)
+            same = driver.execute("return Object.fromEntries([...document.querySelectorAll('[data-condition]')].map(r => { var h = r.querySelector('[data-condition-same-point]'); return [r.getAttribute('data-condition'), h && h.checkVisibility() ? h.textContent.trim() : null]; }))")
+            report.append({"samePoint": same, "width": width})
+            verify(same == {str(point): "Dieselben Messbedingungen hat auch Kühlen A35/W7 Kopie (Revision 1). Werte unter verschiedenen Schlüsseln werden getrennt verglichen.",
+                            copy: "Dieselben Messbedingungen hat auch Kühlen A35/W7 (Revision 1). Werte unter verschiedenen Schlüsseln werden getrennt verglichen.",
+                            sql("SELECT id FROM itematrcondition WHERE conditionkey = 'supply_400'"): None}, f"same point hint at {width}: {same}")
+            shot(f"conditions-same-point-{width}")
+        sql(f"DELETE FROM itematrcondition WHERE id = {copy}")
         open_conditions(390)
         driver.execute("document.querySelector('[data-condition-new]').click()")
         shot("conditions-new-390")
@@ -727,4 +740,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, check status, tab link, template, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")
+print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, same point, check status, tab link, template, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")

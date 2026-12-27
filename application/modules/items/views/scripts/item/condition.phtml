@@ -18,6 +18,9 @@ foreach($conditions as $condition) {
 	if($condition['latest']) $latest[$condition['conditionkey']] = $condition;
 	$revisions[$condition['conditionkey']] = ($revisions[$condition['conditionkey']] ?? 0) + 1;
 }
+// The conditions of other keys with the same measurement conditions, by title and revision (samePoint: key@revision).
+$named = array_column($conditions, null, 'reference');
+$samePoint = fn(array $condition): string => implode(', ', array_map(fn(string $reference): string => isset($named[$reference]) ? $named[$reference]['title'] . ' (' . $t('ITEMS_CONDITION_REVISION') . ' ' . (int)$named[$reference]['revision'] . ')' : $reference, $condition['samePoint']));
 $points = array_filter($conditions, static fn(array $condition): bool => $condition['latest'] && str_starts_with($condition['kind'], 'rating_point_'));
 ?>
 <div class="dw-item-catalog" data-conditions data-url="<?php echo $e($url); ?>">
@@ -117,6 +120,7 @@ $points = array_filter($conditions, static fn(array $condition): bool => $condit
 							<strong><?php echo $e($condition['title']); ?></strong>
 							<?php if($condition['label'] !== '' && !str_contains($condition['title'], $condition['label'])): ?><br><?php echo $e($condition['label']); ?><?php endif; ?>
 							<?php if($condition['basis'] !== null && $condition['basis'] !== ''): ?><br><span class="dw-item-catalog__muted"><?php echo $e($condition['basis']); ?></span><?php endif; ?>
+							<?php if($condition['samePoint']): ?><div class="dw-field__description" data-condition-same-point><?php echo $e($t('ITEMS_CONDITION_SAME_POINT', [$samePoint($condition)])); ?></div><?php endif; ?>
 						</td>
 						<td data-label="<?php echo $e($t('ITEMS_CONDITION_KIND')); ?>"><?php echo $e($condition['kindTitle']); ?></td>
 						<td data-label="<?php echo $e($t('ITEMS_CONDITION_REVISION')); ?>"><?php echo (int)$condition['revision']; ?><?php if(!$condition['latest']): ?> <span class="dw-item-catalog__muted"><?php echo $e($t('ITEMS_CONDITION_OLDER')); ?></span><?php endif; ?></td>
