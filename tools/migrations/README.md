@@ -334,7 +334,12 @@ cannot maintain reliable history. Distribute individual migrations and registry
 with the bundle; the bundle is not a standalone replacement for the catalog.
 Release 1.1.9 published `update-1.1.8-1.1.9.sql` (migrations 001–007), release 1.2.0
 `update-1.1.9-1.2.0.sql` (migrations 001–038) and release 1.3.0 `update-1.2.2-1.3.0.sql`
-(migrations 001–004) and release 1.3.1 `update-1.3.0-1.3.1.sql` (migrations 001–016), each with its SHA-256 checksum; all are immutable. A bundle for a later transition is generated only in that release's approved task.
+(migrations 001–004), each with its SHA-256 checksum; all are immutable. From 1.3.1 on a release
+publishes only the source archive of its tag: the bundle of its transition is still built and
+verified in the release task (1.3.1: `update-1.3.0-1.3.1.sql`, migrations 001–016, SHA-256 in the
+[release notes](../../docs/release-1.3.1.md)) and must be reproducible from the tag, but it is not
+published. Installations update through the catalog of the sources. A bundle for a later transition
+is generated only in that release's approved task.
 
 ## Fresh installations and future releases
 
@@ -381,7 +386,7 @@ snapshot reference and label ([release notes](../../docs/release-1.2.2.md)). The
 reference and label, and the consolidated update `update-1.2.2-1.3.0.sql` was published with it
 ([release notes](../../docs/release-1.3.0.md)). The transition `1.3.0` →
 `1.3.1` was released with 1.3.1 (migrations 001–016); its tag carries the snapshot reference and
-label, and the consolidated update `update-1.3.0-1.3.1.sql` was published with it
+label; its consolidated update `update-1.3.0-1.3.1.sql` was built and verified but not published
 ([release notes](../../docs/release-1.3.1.md)). The next transition starts from `1.3.1` with its own
 migration 001 once a migration is needed; further migrations are appended in the order of the
 reservation list, never as empty or placeholder steps. The release snapshot of a transition is
@@ -395,7 +400,8 @@ history does. Installations of the previous release therefore find nothing pendi
 show the database as current, enter no maintenance and keep their operator. Older
 installations run the registered transitions in order up to the last one. A fresh
 installation of such a release registers the release snapshot whose sources its unchanged
-`structure.sql`/`data.sql` match (the package build refuses sources without one). A
+`structure.sql`/`data.sql` match (`tests/install/catalog-static.py` refuses changed sources without a
+transition). A
 change to either file is SQL-relevant and needs its agreed transition and
 snapshot. `tests/admin/update-patch.py` covers these cases.
 

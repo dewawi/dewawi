@@ -29,8 +29,8 @@ Schritt anlegt, beschreibt der [Migrationskatalog](../install/config/migrations/
 
 ## 1. Voraussetzungen
 
-- Unverändert: PHP 8.2 oder neuer (64 Bit), MariaDB 10.5, 10.6, 10.11 oder 11.4. Composer 2 braucht nur, wer das
-  Quellcodearchiv statt des Installationspakets einspielt.
+- Unverändert: PHP 8.2 oder neuer (64 Bit), MariaDB 10.5, 10.6, 10.11 oder 11.4, dazu Composer 2 für die
+  Laufzeitbibliotheken (Abschnitt 3).
 - Datenbankkonto: SELECT, INSERT, UPDATE, DELETE, **CREATE** und **ALTER** auf der DEWAWI-Datenbank. Die Update-Seite
   nennt fehlende Rechte mit Namen.
 - **Terminal**: Die Schritte `006`, `014` und `015` bauen die Tabelle `itematr` (Artikelmerkmale) um, `016` die
@@ -65,17 +65,16 @@ Schritt anlegt, beschreibt der [Migrationskatalog](../install/config/migrations/
 
 ## 3. Dateien aktualisieren
 
-Das **Installationspaket** `dewawi-1.3.1-<Commit>.zip` entpacken und die Programmdateien ersetzen; eigene `configs/`,
-`files/` und `media/` behalten, die neue `.htaccess` mit hochladen. Das Paket enthält die Laufzeitbibliotheken
-(`vendor/`); Composer ist nicht nötig. Vorher die Prüfsumme mit `SHA256SUMS` vergleichen.
-
-Wer stattdessen das **Quellcodearchiv** des Tags verwendet, führt danach im Programmverzeichnis
+1.3.1 wird nur als **Quellcodearchiv** des Tags `1.3.1` veröffentlicht; es gibt kein Installationspaket und keine
+weiteren Downloads. Das Archiv entpacken und die Programmdateien ersetzen; eigene `configs/`, `files/` und `media/`
+behalten, die neue `.htaccess` mit hochladen. Danach im Programmverzeichnis
 
 ```sh
 composer install --no-dev
 ```
 
-aus (ohne `vendor/` startet die Anwendung nicht). **Das Datenbank-Update unmittelbar anschließen**: Bis dahin
+ausführen: Es installiert die in `composer.lock` festgelegten Laufzeitbibliotheken nach `vendor/` (ohne `vendor/`
+startet die Anwendung nicht). **Das Datenbank-Update unmittelbar anschließen**: Bis dahin
 weist die Anwendung darauf hin, dass ein Datenbank-Update aussteht; es gehen keine Daten verloren.
 
 ## 4. Datenbank-Update
@@ -94,13 +93,9 @@ Mit dem Konto des Betreibers der Installation anmelden; nur ihm zeigt *Administr
 **Alternativ im Terminal**: `php tools/migrate.php --config=… --environment=… --command=plan` und danach
 `--command=apply`. Migrationen nie direkt in die Datenbank importieren.
 
-**Konsolidierte Datei** (optional, nur Terminal): `update-1.3.0-1.3.1.sql` enthält dieselben Migrationen 001–016 mit
-ihren Prüfsummen. Nach Prüfung der veröffentlichten SHA-256 ([Versionshinweise](release-1.3.1.md)) wird sie mit
-`php tools/migrate.php --config=… --environment=… --command=plan --bundle=update-1.3.0-1.3.1.sql` geprüft und mit
-`--command=apply` ausgeführt; eine vom Katalog abweichende Datei wird vor jeder Ausführung abgelehnt. Sie schreibt
-dieselbe Migrationshistorie wie die Einzelschritte, bereits ausgeführte Schritte werden übersprungen. Sie gilt nur
-für den Übergang von 1.3.0; ältere Installationen nutzen den Plan der Update-Seite (Abschnitt 6). Nie direkt in die
-Datenbank importieren.
+Eine konsolidierte SQL-Datei wird für 1.3.1 nicht veröffentlicht und ist nicht nötig: Update-Seite und
+`tools/migrate.php` führen die Migrationen aus dem mitgelieferten Katalog aus und prüfen dabei ihre Prüfsummen.
+Migrationen und SQL-Dateien nie direkt in die Datenbank importieren.
 
 Fehlerfall und Sperren wie bei 1.2.0 ([upgrade-1.2.0.md](upgrade-1.2.0.md#4-datenbank-update)): Ein angenommener,
 aber fehlgeschlagener Lauf bleibt in Wartung und wird nicht automatisch wiederholt. Ein abgebrochener Schritt kann

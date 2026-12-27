@@ -11,13 +11,14 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-# Bundles published (1.1.9, 1.2.0, 1.3.0) or built and verified from their tags (1.2.1, 1.2.2), as documented in AGENTS.md;
+# Bundles published (1.1.9, 1.2.0, 1.3.0) or built and verified from their tags (1.2.1, 1.2.2, 1.3.1), as documented in AGENTS.md;
 # every bundle is also compared with its tag's build.
 PUBLISHED_BUNDLES = {'1.1.8-1.1.9': '73b9a3c714e4da4362007c05dd5c1d3692d33ce4371b6c59f10ce9e009e6de5f',
                      '1.1.9-1.2.0': '07cddde5ad0fef8e0f4dc60c75c904c07456f4afbb77fb852e3fbfcaa4c67185',
                      '1.2.0-1.2.1': '99feadb890b1d6e55f00803ec66afdc8f84cf9f17516770d3cd0a29ef03350d9',
                      '1.2.1-1.2.2': '080319440c7621bf1d6e97c787cfb18a6ae8fbe3a081febf89ffc2c2aa12d775',
-                     '1.2.2-1.3.0': '7413038f261aca14e7dd43185922f93c778e8dec8efa495aadcfa8570f0e908d'}
+                     '1.2.2-1.3.0': '7413038f261aca14e7dd43185922f93c778e8dec8efa495aadcfa8570f0e908d',
+                     '1.3.0-1.3.1': '80bfa8c2e6cb1de9bda5768f47088d7f750583b80a87bb886612edb78f81bc19'}
 # Published files compared byte for byte with every release tag that contains them; registry.json is compared by transitions.
 PUBLISHED = ['install/config/migrations', 'install/config/update-1.1.7-1.1.8.sql', 'tools/migrations/baseline-1.1.8.json', 'tools/migrations/snapshots']
 CHECKS = 0
