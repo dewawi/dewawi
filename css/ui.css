@@ -1278,6 +1278,15 @@ select[aria-busy="true"] {
   white-space: nowrap;
 }
 
+/* A linked item number stays whole up to about 22 characters; a longer one wraps in that width instead of pushing the
+   list past a desktop screen. */
+.dw-table-wrap[data-list-id] > .dw-table td.dw-col-sku > a {
+  display: inline-block;
+  width: max-content;
+  max-width: 24ch;
+  white-space: normal;
+}
+
 /* Descriptive values share the remaining width by their length and keep their words whole. On wide screens the
    long names and tokens (titles, contacts, addresses, e-mail addresses, URLs) may break anywhere instead of pushing
    the table past the screen; narrow screens scroll the table. */
