@@ -1370,6 +1370,7 @@ try:
         # list leaves open stand apart from the prices: unclear (here two items with one number) and without item.
         for n in (1, 2):
             sql(f"INSERT INTO item (catid, shopid, sku, title, manufacturerid, manufacturersku, cost, price, currency, clientid, deleted) VALUES (0, 0, 'PL-D{n}', 'Doppelt {n}', {maker}, 'HN-D', 10, 20, 'EUR', {client_id}, 0)")
+        ids = sql(f"SELECT id FROM item WHERE sku IN ('PL-D1', 'PL-D2') AND clientid = {client_id} ORDER BY sku").split()
         for width in [1280, 390]:
             driver.emulate_viewport(width)
             driver.navigate(f"http://127.0.0.1:{port}{pricelist_url}")
@@ -1384,9 +1385,13 @@ try:
                 var table = document.querySelector('[aria-labelledby=pricelist-changes] table'), button = document.querySelector('button[value=confirm]').getBoundingClientRect();
                 return {overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors, raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText),
                     labelled: fields.every(f => f.labels && f.labels.length > 0), rows: table ? table.tBodies[0].rows.length : 0, button: button.left >= 0 && button.right <= innerWidth + 1,
-                    text: document.body.innerText};""")
+                    columns: table ? [...table.tHead.rows[0].cells].map(c => c.innerText.trim()).join('|') : '',
+                    candidates: [...document.querySelectorAll('details td a')].map(a => a.innerText + '=' + a.getAttribute('href').split('/id/')[1]).join(','),
+                    badges: [...document.querySelectorAll('.dw-badge')].map(b => b.innerText.trim()).join('|'), text: document.body.innerText};""")
             verify(shown["overflow"] <= 1 and not shown["errors"] and not shown["raw"] and shown["labelled"] and shown["rows"] == 2 and shown["button"] and all(text in shown["text"] for text in ["2 erster Listenpreis", "1 ungeklärt", "1 ohne Artikel",
-                   "Zeilen, zu denen mehrere Artikel passen (werden nicht übernommen): 1", "PL-D1, PL-D2", "Zeilen ohne passenden Artikel (werden nicht übernommen): 1"]),
+                   "Zeilen, zu denen mehrere Artikel passen (werden nicht übernommen): 1", "PL-D1, PL-D2", "Zeilen ohne passenden Artikel (werden nicht übernommen): 1", "Abhilfe: In der Liste die eigene Artikelnummer"])
+                   and shown["badges"] == "2 erster Listenpreis|1 ungeklärt|1 ohne Artikel" and shown["columns"] == "Artikel|Neu|Bisher|Zeile" and "Arbeitsblatt" not in shown["text"]
+                   and shown["candidates"] == ",".join(f"PL-D{n}={ids[n - 1]}" for n in (1, 2)),
                    f"Price list preview at {width}px: { {k: v for k, v in shown.items() if k != 'text'} } {shown['text'][-800:]}")
             if shots:
                 shots.mkdir(parents=True, exist_ok=True)

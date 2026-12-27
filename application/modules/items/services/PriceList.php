@@ -170,7 +170,7 @@ class Items_Service_PriceList
 			$reason = null;
 			if(!$hits) { $summary['missing']++; if(count($missing) < self::SHOWN) $missing[] = ['line' => $entry['line'], 'identifier' => $identifier]; continue; }
 			// Several items of the tenant fit: none is chosen; their item numbers help to clear the row.
-			if(count($hits) > 1) { $summary['ambiguous']++; if(count($ambiguous) < self::SHOWN) $ambiguous[] = ['line' => $entry['line'], 'identifier' => $identifier, 'items' => array_map(static fn($id) => (string)$items[$id]['sku'], $hits)]; continue; }
+			if(count($hits) > 1) { $summary['ambiguous']++; if(count($ambiguous) < self::SHOWN) $ambiguous[] = ['line' => $entry['line'], 'identifier' => $identifier, 'items' => array_map(static fn($id) => ['id' => $id, 'sku' => (string)$items[$id]['sku']], $hits)]; continue; }
 			$item = $items[$hits[0]];
 			if($skuHits && $numberHits && !in_array($hits[0], $numberHits, true)) $reason = 'identity';
 			elseif((int)$item['manufacturerid'] > 0 && (int)$item['manufacturerid'] !== (int)$header['manufacturerid']) $reason = 'manufacturer';

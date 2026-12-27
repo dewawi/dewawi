@@ -167,7 +167,7 @@ $sha = hash('sha256', $file);
 $preview = $prices->preview($rows, $header, $sha, $errors);
 check($preview['summary'] === ['rows' => 13, 'new' => 4, 'changed' => 0, 'unchanged' => 0, 'missing' => 4, 'ambiguous' => 1, 'conflicts' => 3, 'empty' => 1, 'deviations' => 0, 'zero' => 1, 'currency' => 1, 'unlisted' => 4, 'known' => false], 'Summary ' . json_encode($preview['summary']));
 check(array_map(static fn($p) => [$p['line'], $p['itemid'], $p['amount'], $p['state'], $p['zero'], $p['currency']], $preview['prices']) === [[2, 1, '100.0000', 'new', false, false], [3, 2, '50.5000', 'new', false, false], [4, 4, '20.0000', 'new', false, true], [11, 11, '0.0000', 'new', true, false]], 'Prices ' . json_encode($preview['prices']));
-check($preview['ambiguous'] === [['line' => 5, 'identifier' => 'DUP', 'items' => ['A-5', 'A-6']]], 'Ambiguous ' . json_encode($preview['ambiguous']));
+check($preview['ambiguous'] === [['line' => 5, 'identifier' => 'DUP', 'items' => [['id' => 5, 'sku' => 'A-5'], ['id' => 6, 'sku' => 'A-6']]]], 'Ambiguous ' . json_encode($preview['ambiguous']));
 check($preview['conflicts'] === [['line' => 8, 'identifier' => 'A-3', 'reason' => 'manufacturer'], ['line' => 9, 'identifier' => 'A-1', 'reason' => 'identity'], ['line' => 10, 'identifier' => 'M-10', 'reason' => 'gtin']], 'Conflicts ' . json_encode($preview['conflicts']));
 check(array_column($preview['missing'], 'identifier') === ['M-7', 'M-8', 'GONE-9', 'A-12'], 'Missing ' . json_encode($preview['missing']));
 check(count($preview['shown']) === 4 && preg_match('/^[0-9a-f]{64}$/D', $preview['fingerprint']), 'Shown rows and fingerprint');

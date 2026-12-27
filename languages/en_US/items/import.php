@@ -510,6 +510,7 @@
 	'ITEMS_PRICELIST_NOTE_zero' => 'price 0',
 	'ITEMS_PRICELIST_NOTE_currency' => 'other currency',
 	'ITEMS_PRICELIST_AMBIGUOUS' => 'Rows that several items match (not taken over): %d',
+	'ITEMS_PRICELIST_AMBIGUOUS_HINT' => 'To resolve: add the own item number (column sku) to the list or enter the manufacturer number only on the right item, then read the list again.',
 	'ITEMS_PRICELIST_CANDIDATES' => 'Matching items',
 	'ITEMS_PRICELIST_CONFLICTS' => 'Rows with a contradiction (not taken over): %d',
 	'ITEMS_PRICELIST_MISSING' => 'Rows without a matching item (not taken over): %d',
