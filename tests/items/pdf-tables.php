@@ -1,7 +1,8 @@
 <?php
 
 // Tables of text PDFs from the positions of their words (DEEC_Pdf_Tables): columns, two-line headers, empty and unclear
-// cells, rows without a number below the header, two tables on a page, text around a table, a table over a page break with and without its header, texts written
+// cells, rows without a number below the header, two tables on a page, notes between two tables in other columns, a table in
+// which no line fills every column, columns that are not clear, values above each other, text around a table, a table over a page break with and without its header, texts written
 // in reverse order, special characters, control characters in the text of a font, scans, empty pages, password, defect and foreign bytes, the limits of pages,
 // words and cells per page and per document (with bounded memory), output and time, metadata with markup, no reader, and
 // the same result for the same file. Synthetic PDFs only; no database, no network. The reader settings run in a child
@@ -74,6 +75,42 @@ $two = $read(PdfTableFixtures::pdf([array_merge(PdfTableFixtures::table([20, 70]
 	[[20, 70, 'Zubehör']], PdfTableFixtures::table([20, 90, 150], 85, [['Teil', 'Bezeichnung', 'Preis'], ['Z-1', 'Wandkonsole <A> & "B"', '45,00'], ['Z-2', 'Schwingungsdämpfer', '12,50']]))]));
 check(count($two['tables']) === 2 && $titles($two['tables'][0]) === ['Modell', 'Leistung'] && $titles($two['tables'][1]) === ['Teil', 'Bezeichnung', 'Preis']
 	&& $two['tables'][1]['rows'][0]['cells'][1]['text'] === 'Wandkonsole <A> & "B"' && array_column($two['tables'], 'table') === [1, 2], 'Two tables apart; special characters kept as text: ' . json_encode(array_map($titles, $two['tables'])));
+
+// --- Notes between two tables in other columns; columns that are not clear --------------------------------------------------
+// Notes wider than the tables, set without a larger gap between two tables whose columns do not line up: two tables, the
+// notes in neither. Lines that look like a table without clear columns make their page unclear, never silently empty.
+$notes = $read(PdfTableFixtures::pdf([array_merge(PdfTableFixtures::table([20, 60, 90, 120], 30, [['Typ', 'Leistung', 'Strom', 'Gewicht'], ['AX-1', '12,5', '4,1', '80'], ['AX-2', '14,0', '4,6', '86']]),
+	[[10, 52, '(1) Gemessen bei voller Drehzahl und Nenndurchfluss'], [85, 52, '(2) Alle Werte gerundet und ohne Gewähr'], [10, 55.5, 'nach der jeweils gültigen Norm, mit Toleranz von 5 %.'], [85, 55.5, 'Technische Änderungen bleiben vorbehalten.']],
+	PdfTableFixtures::table([20, 85, 110, 140], 62, [['Typ', 'Breite', 'Tiefe', 'Höhe'], ['AX-1', '800', '450', '1200'], ['AX-2', '850', '450', '1250']]))]));
+check($notes['status'] === 'ok' && array_map($titles, $notes['tables']) === [['Typ', 'Leistung', 'Strom', 'Gewicht'], ['Typ', 'Breite', 'Tiefe', 'Höhe']]
+	&& array_map($cells, $notes['tables']) === [[[[0, 'AX-1', 'ok'], [1, '12,5', 'ok'], [2, '4,1', 'ok'], [3, '80', 'ok']], [[0, 'AX-2', 'ok'], [1, '14,0', 'ok'], [2, '4,6', 'ok'], [3, '86', 'ok']]],
+		[[[0, 'AX-1', 'ok'], [1, '800', 'ok'], [2, '450', 'ok'], [3, '1200', 'ok']], [[0, 'AX-2', 'ok'], [1, '850', 'ok'], [2, '450', 'ok'], [3, '1250', 'ok']]]],
+	'Notes between two tables in other columns end the first; both are read: ' . json_encode(array_map($cells, $notes['tables']), JSON_UNESCAPED_UNICODE));
+// A table in which no line fills every column (marks of the versions it fits): its columns from all of its lines.
+$marks = $read(PdfTableFixtures::pdf([PdfTableFixtures::table([20, 45, 120, 140, 160], 30, [[null, null, 'A', 'B', 'C'], ['Code', 'Bezeichnung'], ['Z-10', 'Wandkonsole', 'x'],
+	['Z-11', 'Schwingungsdämpfer', null, 'x', 'x'], ['Z-12', 'Fernbedienung', 'x', 'x'], ['Z-13', 'Frostschutzheizung', null, null, 'x']])]));
+check($marks['status'] === 'ok' && count($marks['tables']) === 1 && $titles($marks['tables'][0]) === ['Code', 'Bezeichnung', 'A', 'B', 'C']
+	&& array_map(static fn($row) => array_column($row['cells'], 'column'), $marks['tables'][0]['rows']) === [[0, 1, 2], [0, 1, 3, 4], [0, 1, 2, 3], [0, 1, 4]],
+	'A table in which no line fills every column is read: ' . json_encode([$marks['status'], array_map($titles, $marks['tables']), array_map($cells, $marks['tables'])], JSON_UNESCAPED_UNICODE));
+$tangled = $read(PdfTableFixtures::pdf([array_merge([[20, 30, 'Kennwert'], [45, 30, 'Angabe'], [25, 37, 'Ein längerer Eintrag quer'], [80, 37, 'Wert']],
+	PdfTableFixtures::table([20, 70], 60, [['Modell', 'Leistung'], ['MX-10', '10,2']]))]));
+check($tangled['status'] === 'partial' && $tangled['pages'][0]['state'] === 'unclear' && array_map($titles, $tangled['tables']) === [['Modell', 'Leistung']],
+	'Lines without clear columns make the page unclear and the document partial; the clear table is read: ' . json_encode([$tangled['status'], $tangled['pages']]));
+
+// --- Values above each other -------------------------------------------------------------------------------------------------
+// Two values beside one name, one above the other (a variant above the normal value), in one line or in lines that overlap
+// without a name of their own: unclear, never joined into one value. Tight rows with a name each stay rows.
+$stacked = $read(PdfTableFixtures::pdf([array_merge(PdfTableFixtures::table([20, 70, 100], 30, [['Größe', 'MX-10', 'MX-12'], ['Leistung', '10,2', '12,4']]),
+	[[20, 45, 'Schallleistung'], [70, 43.6, '58*'], [70.4, 46.4, '55'], [100, 43.6, '60*'], [100.4, 46.4, '57']],
+	[[70, 53.2, '48 std'], [100, 53.2, '50 std'], [20, 56, 'Schalldruck'], [70, 56, '46 SL'], [100, 56, '47 SL'], [70, 58.8, '44 SSL'], [100, 58.8, '45 SSL']],
+	PdfTableFixtures::table([20, 70, 100], 64, [['Gewicht', '95', '98'], ['Höhe', '1200', '1250'], ['Breite', '800', '850']], 2.8))]));
+check(count($stacked['tables']) === 1 && $cells($stacked['tables'][0]) === [[[0, 'Leistung', 'ok'], [1, '10,2', 'ok'], [2, '12,4', 'ok']],
+	[[0, 'Schallleistung', 'ok'], [1, '58* 55', 'unclear'], [2, '60* 57', 'unclear']], [[1, '48 std', 'unclear'], [2, '50 std', 'unclear']],
+	[[0, 'Schalldruck', 'ok'], [1, '46 SL', 'unclear'], [2, '47 SL', 'unclear']], [[1, '44 SSL', 'unclear'], [2, '45 SSL', 'unclear']],
+	[[0, 'Gewicht', 'ok'], [1, '95', 'ok'], [2, '98', 'ok']], [[0, 'Höhe', 'ok'], [1, '1200', 'ok'], [2, '1250', 'ok']], [[0, 'Breite', 'ok'], [1, '800', 'ok'], [2, '850', 'ok']]],
+	'Values above each other are unclear in their column, in one line and in overlapping lines: ' . json_encode($cells($stacked['tables'][0] ?? ['rows' => []]), JSON_UNESCAPED_UNICODE));
+check(array_column($stacked['tables'][0]['rows'][1]['cells'], 'id') === ['t1.r2.c0', 't1.r2.c1', 't1.r2.c2'] && $stacked['tables'][0]['rows'][1]['cells'][1]['box'][3] - $stacked['tables'][0]['rows'][1]['cells'][1]['box'][1] > 15,
+	'An unclear value keeps its column and the box of both values');
 
 // --- Page breaks ------------------------------------------------------------------------------------------------------------
 $head = [['Modell', 'Leistung', 'Gewicht']];

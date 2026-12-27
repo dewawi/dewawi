@@ -7,16 +7,20 @@
  * table by consecutive lines in the same columns. The lines above the first data line are its header: the first line
  * with a number in another column than the first, or with a digit in its first cell (an article or model number), so a
  * row whose price is a text such as "auf Anfrage" stays a row. A table that goes on with the same columns on the next
- * page continues, with or without its header repeated. Nothing is ever
- * assigned by the order of the text in the file: a cell that is not clearly in one column is marked unclear and never
- * used. Every cell keeps its page and box (in points from the top left) as its source. Pages without text need OCR,
+ * page continues, with or without its header repeated. Text between two tables of a page (a line after the rows of a
+ * table in which no cell stands in exactly one of its columns, such as notes) ends the table. Nothing is ever assigned
+ * by the order of the text in the file: a cell that is not clearly in one column, and one whose words stand above each
+ * other (two values in one place, such as the value of a variant above the normal one, in one line or in two lines that
+ * overlap), is marked unclear and never used; lines that look like a table whose columns are not clear make their page
+ * unclear. Every cell keeps its page and box (in points from the top left) as its source. Pages without text need OCR,
  * which DEWAWI does not do; they are named and not read. The words are foreign data: kept as text, never interpreted.
  *
- * Result: status ok (every page read has text), partial (pages without text or more pages than PAGES), scan (no page
- * has text), protected, defect (not a readable PDF), limit (too large, too much output, too many words or cells, too
- * slow), unavailable (no reader) or failed (the bytes are not the expected ones, or the reader failed); pages with their
- * state ok or ocr; tables with their columns (box, header levels top to bottom and joined) and numbered rows of cells,
- * each with an id (t1.r2.c0), column, text, page and box; sha256 of the result.
+ * Result: status ok (every page read has text and clear columns), partial (pages without text or unclear, or more
+ * pages than PAGES), scan (no page has text), protected, defect (not a readable PDF), limit (too large, too much output,
+ * too many words or cells, too slow), unavailable (no reader) or failed (the bytes are not the expected ones, or the
+ * reader failed); pages with their state ok, ocr or unclear; tables with their columns (box, header levels top to bottom
+ * and joined) and numbered rows of cells, each with an id (t1.r2.c0), column, text, page, box and state ok or unclear;
+ * sha256 of the result.
  */
 final class DEEC_Pdf_Tables
 {
@@ -80,8 +84,10 @@ final class DEEC_Pdf_Tables
 				$letters = 0;
 				foreach ($page['words'] as $word) $letters += (int)preg_match_all('/[\p{L}\p{N}]/u', $word['text']);
 				$state = $letters < self::PAGE_TEXT ? 'ocr' : 'ok';
-				$tables = $state === 'ok' ? self::tables(self::lines($page['words']), $number) : [];
-				if ($tables === null) return $stop('limit');
+				$read = $state === 'ok' ? self::tables(self::lines($page['words']), $number) : ['tables' => [], 'unclear' => false];
+				if ($read === null) return $stop('limit');
+				$tables = $read['tables'];
+				if ($read['unclear']) $state = 'unclear';
 				$result['pages'][] = ['page' => $number, 'width' => self::round($page['width']), 'height' => self::round($page['height']), 'state' => $state, 'words' => count($page['words']), 'tables' => count($tables)];
 				foreach ($tables as $table) {
 					foreach ($table['rows'] as $row) $cells += count($row['cells']);
@@ -96,7 +102,8 @@ final class DEEC_Pdf_Tables
 		if (!$result['pages']) return $stop('defect');
 		$result['tables'] = self::continued($found);
 		$ocr = count(array_filter($result['pages'], static fn($page) => $page['state'] === 'ocr'));
-		$result['status'] = $ocr === count($result['pages']) ? 'scan' : ($ocr || $result['more'] ? 'partial' : 'ok');
+		$open = count(array_filter($result['pages'], static fn($page) => $page['state'] !== 'ok'));
+		$result['status'] = $ocr === count($result['pages']) ? 'scan' : ($open || $result['more'] ? 'partial' : 'ok');
 		$json = json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 		if (strlen($json) > self::RESULT) return $stop('limit');
 		return $result + ['sha256' => hash('sha256', $json)];
@@ -168,11 +175,12 @@ final class DEEC_Pdf_Tables
 			foreach ($line['words'] as $word) {
 				$cell = array_key_last($line['cells']);
 				if ($cell !== null && $word['x0'] - $line['cells'][$cell]['x1'] <= self::WORD_GAP * ($word['y1'] - $word['y0'])) {
+					if (!self::beside($line['cells'][$cell], $word)) $line['cells'][$cell]['stacked'] = true;
 					$line['cells'][$cell]['text'] .= ' ' . $word['text'];
 					$line['cells'][$cell]['x1'] = max($line['cells'][$cell]['x1'], $word['x1']);
 					$line['cells'][$cell]['y0'] = min($line['cells'][$cell]['y0'], $word['y0']);
 					$line['cells'][$cell]['y1'] = max($line['cells'][$cell]['y1'], $word['y1']);
-				} else $line['cells'][] = $word;
+				} else $line['cells'][] = $word + ['stacked' => false];
 			}
 			unset($line['words']);
 		}
@@ -183,7 +191,9 @@ final class DEEC_Pdf_Tables
 	 * The tables of one page: runs of lines without a larger gap that hold at least two lines with two or more cells,
 	 * from the first such line on, followed by the lines below within the width of the table (a last row with only some
 	 * cells filled). Their columns come from the lines with the most cells; every other cell belongs to the one column it
-	 * overlaps. Null when the page has more cells than allowed.
+	 * overlaps. Unclear when such lines give no table (their columns are not clear); null when the page has more cells
+	 * than allowed.
+	 * @return array{tables: array, unclear: bool}|null
 	 */
 	private static function tables(array $lines, int $page): ?array
 	{
@@ -198,18 +208,75 @@ final class DEEC_Pdf_Tables
 			else $runs[] = [$line];
 		}
 		$tables = [];
-		foreach ($runs as $run) {
-			$multi = array_keys(array_filter($run, static fn($line) => count($line['cells']) >= 2));
+		$unclear = false;
+		foreach ($runs as $run) foreach (self::parts($run) as $part) {
+			$multi = array_keys(array_filter($part, static fn($line) => count($line['cells']) >= 2));
 			if (count($multi) < 2) continue;
-			$table = self::table(array_slice($run, $multi[0]), end($multi) - $multi[0], $page);
+			$table = self::table(array_slice($part, $multi[0]), end($multi) - $multi[0], $page);
 			if ($table !== null) $tables[] = $table;
+			else $unclear = true;
 		}
-		return $tables;
+		return ['tables' => $tables, 'unclear' => $unclear];
 	}
 
 	/**
-	 * One table from its lines, of which those after $last count only while within the width of the table; null when its
-	 * columns are not clear (cells of the widest lines overlap).
+	 * A run of lines as its parts that can each be one table: after a data line (as in the header rule of table()), a line
+	 * in which no cell stands in exactly one of the columns of the widest lines so far and one reaches beyond all cells of
+	 * the lines with two or more cells is text (notes between two tables of a page). It ends the part, and the next part
+	 * starts at the first line after it that is no such text.
+	 */
+	private static function parts(array $run): array
+	{
+		$parts = [];
+		$part = [];
+		$columns = null;
+		$rows = false;
+		foreach ($run as $line) {
+			$count = count($line['cells']);
+			if ($rows && $count < count($columns) && self::text($line['cells'], $columns, $left, $right)) {
+				if ($part) $parts[] = $part;
+				$part = [];
+				continue;
+			}
+			if (!$part) { $columns = null; $rows = false; }
+			$part[] = $line;
+			if ($count < 2) continue;
+			foreach ($line['cells'] as $index => $cell) $rows = $rows || preg_match($index > 0 ? '/^[-+−]?\d/u' : '/\d/u', $cell['text']);
+			$left = $columns === null ? $line['cells'][0]['x0'] : min($left, $line['cells'][0]['x0']);
+			$right = $columns === null ? end($line['cells'])['x1'] : max($right, end($line['cells'])['x1']);
+			if ($columns !== null && $count < count($columns)) continue;
+			if ($columns === null || $count > count($columns)) $columns = array_map(static fn($cell) => ['x0' => $cell['x0'], 'x1' => $cell['x1']], $line['cells']);
+			else foreach ($line['cells'] as $index => $cell) $columns[$index] = ['x0' => min($columns[$index]['x0'], $cell['x0']), 'x1' => max($columns[$index]['x1'], $cell['x1'])];
+		}
+		if ($part) $parts[] = $part;
+		return $parts;
+	}
+
+	/**
+	 * Whether the cells of a line are text beside the columns: none overlaps exactly one, and one reaches beyond $left to
+	 * $right by more than the gap between two words.
+	 */
+	private static function text(array $cells, array $columns, float $left, float $right): bool
+	{
+		$beyond = false;
+		foreach ($cells as $cell) {
+			if (count(array_filter($columns, static fn($column) => min($cell['x1'], $column['x1']) - max($cell['x0'], $column['x0']) > 0)) === 1) return false;
+			$gap = self::WORD_GAP * ($cell['y1'] - $cell['y0']);
+			$beyond = $beyond || $cell['x0'] < $left - $gap || $cell['x1'] > $right + $gap;
+		}
+		return $beyond;
+	}
+
+	/** Whether two boxes stand beside each other: they overlap vertically by at least half of the lower one. */
+	private static function beside(array $a, array $b): bool
+	{
+		return min($a['y1'], $b['y1']) - max($a['y0'], $b['y0']) >= 0.5 * min($a['y1'] - $a['y0'], $b['y1'] - $b['y0']);
+	}
+
+	/**
+	 * One table from its lines, of which those after $last count only while within the width of the table. Its columns
+	 * are those of the widest lines, or, when these do not line up (a table in which no line fills every column), the
+	 * ranges of overlapping cells of all lines with two or more cells; null when neither gives clear columns.
 	 */
 	private static function table(array $lines, int $last, int $page): ?array
 	{
@@ -221,7 +288,12 @@ final class DEEC_Pdf_Tables
 				$columns[$index] = isset($columns[$index]) ? ['x0' => min($columns[$index]['x0'], $cell['x0']), 'x1' => max($columns[$index]['x1'], $cell['x1'])] : ['x0' => $cell['x0'], 'x1' => $cell['x1']];
 			}
 		}
-		for ($index = 1; $index < $most; $index++) if ($columns[$index]['x0'] <= $columns[$index - 1]['x1']) return null;
+		for ($index = 1; $index < $most; $index++) if ($columns[$index]['x0'] <= $columns[$index - 1]['x1']) break;
+		if ($index < $most) {
+			$columns = self::ranges(array_slice($lines, 0, $last + 1));
+			if ($columns === null) return null;
+			$most = count($columns);
+		}
 		foreach ($lines as $index => $line) {
 			if ($index <= $last) continue;
 			foreach ($line['cells'] as $cell) {
@@ -237,6 +309,17 @@ final class DEEC_Pdf_Tables
 				$cells[] = ['cell' => $cell, 'columns' => $hit];
 			}
 			$rows[] = ['y0' => $line['y0'], 'y1' => $line['y1'], 'cells' => $cells];
+		}
+		// Cells of one column in two lines that overlap vertically, one of them without a cell in the first column, stand
+		// above each other (values of variants beside one name); overlapping lines of a text both start in the first.
+		$named = static fn(array $row): bool => (bool)array_filter($row['cells'], static fn($cell) => in_array(0, $cell['columns'], true));
+		for ($index = 1; $index < count($rows); $index++) {
+			if ($named($rows[$index]) && $named($rows[$index - 1])) continue;
+			foreach ($rows[$index]['cells'] as &$lower) foreach ($rows[$index - 1]['cells'] as &$upper) {
+				if (!array_intersect($lower['columns'], $upper['columns']) || min($lower['cell']['y1'], $upper['cell']['y1']) <= max($lower['cell']['y0'], $upper['cell']['y0'])) continue;
+				$lower['cell']['stacked'] = $upper['cell']['stacked'] = true;
+			}
+			unset($lower, $upper);
 		}
 		// The header: the lines above the first data line, one with a number in a column other than the first or with a
 		// digit in its first cell; else the first line.
@@ -259,10 +342,13 @@ final class DEEC_Pdf_Tables
 			$cells = [];
 			foreach ($row['cells'] as $cell) {
 				$one = count($cell['columns']) === 1;
-				$entry = ['column' => $one ? $cell['columns'][0] : null, 'text' => $cell['cell']['text'], 'page' => $page, 'box' => array_map([self::class, 'round'], [$cell['cell']['x0'], $cell['cell']['y0'], $cell['cell']['x1'], $cell['cell']['y1']]), 'state' => $one ? 'ok' : 'unclear'];
-				// Two cells in one column are one cell with a wider gap, e.g. a value and its unit.
+				$entry = ['column' => $one ? $cell['columns'][0] : null, 'text' => $cell['cell']['text'], 'page' => $page, 'box' => array_map([self::class, 'round'], [$cell['cell']['x0'], $cell['cell']['y0'], $cell['cell']['x1'], $cell['cell']['y1']]), 'state' => $one && !$cell['cell']['stacked'] ? 'ok' : 'unclear'];
+				// Two cells in one column are one cell with a wider gap, e.g. a value and its unit; unclear unless beside each
+				// other.
 				$last = array_key_last($cells);
-				if ($one && $last !== null && $cells[$last]['column'] === $entry['column'] && $cells[$last]['state'] === 'ok') {
+				if ($one && $last !== null && $cells[$last]['column'] === $entry['column']) {
+					$box = $cells[$last]['box'];
+					if ($entry['state'] !== 'ok' || !self::beside(['y0' => $box[1], 'y1' => $box[3]], $cell['cell'])) $cells[$last]['state'] = 'unclear';
 					$cells[$last]['text'] .= ' ' . $entry['text'];
 					$cells[$last]['box'] = [$cells[$last]['box'][0], min($cells[$last]['box'][1], $entry['box'][1]), $entry['box'][2], max($cells[$last]['box'][3], $entry['box'][3])];
 				} else $cells[] = $entry;
@@ -270,6 +356,28 @@ final class DEEC_Pdf_Tables
 			$table['rows'][] = ['page' => $page, 'y0' => self::round($row['y0']), 'y1' => self::round($row['y1']), 'cells' => $cells];
 		}
 		return $table;
+	}
+
+	/**
+	 * The columns of lines as the ranges of their overlapping cells (of lines with two or more cells), left to right; null
+	 * when two cells of one line fall into one range or fewer than two ranges remain.
+	 */
+	private static function ranges(array $lines): ?array
+	{
+		$cells = [];
+		foreach ($lines as $number => $line) {
+			if (count($line['cells']) >= 2) foreach ($line['cells'] as $cell) $cells[] = ['x0' => $cell['x0'], 'x1' => $cell['x1'], 'line' => $number];
+		}
+		usort($cells, static fn($a, $b) => $a['x0'] <=> $b['x0']);
+		$ranges = [];
+		foreach ($cells as $cell) {
+			$range = array_key_last($ranges);
+			if ($range === null || $cell['x0'] > $ranges[$range]['x1']) { $ranges[] = ['x0' => $cell['x0'], 'x1' => $cell['x1'], 'lines' => [$cell['line'] => true]]; continue; }
+			if (isset($ranges[$range]['lines'][$cell['line']])) return null;
+			$ranges[$range]['x1'] = max($ranges[$range]['x1'], $cell['x1']);
+			$ranges[$range]['lines'][$cell['line']] = true;
+		}
+		return count($ranges) >= 2 ? array_map(static fn($range) => ['x0' => $range['x0'], 'x1' => $range['x1']], $ranges) : null;
 	}
 
 	/**

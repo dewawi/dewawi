@@ -181,8 +181,13 @@ position, the lines above the first data line are the header (kept as levels, e.
 *Kälteleistung* / *kW (A35/W7)*). A data line has a number in another column than the first or a
 digit in its first cell (an article or model number), so a row whose price reads *auf Anfrage* stays
 a row. A table that goes on with the same columns on the next page
-continues, with or without its header repeated. Nothing is assigned by the order of the text in the
-file; a cell that is not clearly in one column is marked unclear and never used. Every cell keeps its
+continues, with or without its header repeated. Notes after the data lines of a table end it, so
+several tables of one page in different columns are read apart; a table in which no line fills every
+column takes its columns from all of its cells. Nothing is assigned by the order of the text in the
+file; a cell that is not clearly in one column, and one whose words stand above each other (two
+values in one place, such as the value of a variant above the normal one), is marked unclear and
+never used. A name that wraps over two lines is unclear as well. Lines that look like a table without
+clear columns make their page *unclear* and the document *partial*, never silently empty. Every cell keeps its
 page and position (points from the top left of the page) and an id (`t1.r2.c0`) as its source. Pages
 without text need OCR, which DEWAWI does not do: they are named and not read. It uses the same reader
 and process limits as the text above (`DEEC_Pdf_Reader`), so `[documents] pdftotext = off` in
