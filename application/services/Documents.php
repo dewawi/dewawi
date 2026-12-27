@@ -59,7 +59,6 @@ final class Application_Service_Documents
 		$this->mail = $this->role === 'mail' || $this->role === 'staff' && Mail_Service_Knowledge::reader($db, $clientId, $userId);
 	}
 
-	/** The documents for the user of the request in the home tenant (DEEC_Permission::home()), or null. */
 	// The checked facts of a download from their texts, for the media tab and the product data import alike: a kind of
 	// DOCTYPES, a language among $languages (code => name, the tenant's), a revision of at most 64 characters and the
 	// validity as real dates YYYY-MM-DD with its end not before its start. An empty or missing text is null. A refusal is
@@ -83,6 +82,7 @@ final class Application_Service_Documents
 		return $facts;
 	}
 
+	/** The documents for the user of the request in the home tenant (DEEC_Permission::home()), or null. */
 	public static function home(): ?self
 	{
 		$context = DEEC_Permission::home();
