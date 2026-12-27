@@ -2,7 +2,7 @@
 
 // Tables of text PDFs from the positions of their words (DEEC_Pdf_Tables): columns, two-line headers, empty and unclear
 // cells, rows without a number below the header, two tables on a page, text around a table, a table over a page break with and without its header, texts written
-// in reverse order, special characters, scans, empty pages, password, defect and foreign bytes, the limits of pages,
+// in reverse order, special characters, control characters in the text of a font, scans, empty pages, password, defect and foreign bytes, the limits of pages,
 // words and cells per page and per document (with bounded memory), output and time, metadata with markup, no reader, and
 // the same result for the same file. Synthetic PDFs only; no database, no network. The reader settings run in a child
 // process with its own configs/mail.ini.
@@ -102,6 +102,14 @@ check($read($large)['status'] === 'limit', 'Too large a file');
 $marked = $read(PdfTableFixtures::pdf([$first], false, null, '<script>alert(1)</script> & "Titel"'));
 check($marked['status'] === 'ok' && !str_contains(json_encode($marked), 'script') && !str_contains(json_encode($marked), 'Titel'), 'Metadata in the head are never read');
 
+// --- Control characters in the text of a font ---------------------------------------------------------------------------------
+$lines = static fn(string $model): string => implode(' ', array_map(static fn($text) => "BT /F1 10 Tf {$text[0]} {$text[1]} Td ({$text[2]}) Tj ET",
+	[[50, 700, 'Modell'], [200, 700, 'Leistung'], [50, 680, $model], [200, 680, '10,2'], [50, 660, 'MX-12'], [200, 660, '12,4']]));
+$bell = $read(PdfTableFixtures::raw($lines("MX\x07-10")));
+$clean = $read(PdfTableFixtures::raw($lines('MX-10')));
+check($bell['status'] === 'ok' && count($bell['tables']) === 1 && $bell['tables'] === $clean['tables'] && $bell['pages'] === $clean['pages'] && $cells($bell['tables'][0])[0][0] === [0, 'MX-10', 'ok'],
+	'A control character the reader writes into a word is dropped, not a defect of the document: ' . json_encode([$bell['status'], $bell['tables'] === $clean['tables']]));
+
 // --- Limits -------------------------------------------------------------------------------------------------------------------
 $many = $read(PdfTableFixtures::pdf(array_fill(0, DEEC_Pdf_Tables::PAGES + 1, [[20, 20, 'Seite mit genug lesbarem Text für die Prüfung der Seitengrenze.']])));
 check($many['status'] === 'partial' && $many['more'] && count($many['pages']) === DEEC_Pdf_Tables::PAGES, 'At most PAGES pages; more is named: ' . json_encode([$many['status'], count($many['pages'])]));
@@ -142,5 +150,12 @@ check($status($fake, "#!/bin/sh\nexec head -c 5000000 /dev/zero\n") === 'limit',
 $started = microtime(true);
 check($status($fake, "#!/bin/sh\nexec sleep 30\n") === 'limit' && microtime(true) - $started < 20, 'A reader that takes too long is stopped');
 check($status($fake, "#!/bin/sh\necho '<html><body><doc><page width=\"1\" height=\"1\"><word xMin=\"a\">x</word>'\n") === 'defect', 'Output that is not the expected XML is a defect');
+// Every control character XML does not allow, before each of 30 words; a byte that is no UTF-8 stays a defect.
+$controls = '#!' . PHP_BINARY . "\n<?php\n" . '$control = implode("", array_map("chr", array_merge(range(0, 8), [11, 12], range(14, 31))));'
+	. "\necho '<html><body><doc><page width=\"600\" height=\"900\">';\n"
+	. 'for ($word = 0; $word < 30; $word++) echo "<word xMin=\"" . ($word * 20) . "\" yMin=\"10\" xMax=\"" . ($word * 20 + 15) . "\" yMax=\"20\">{$control}Wort%s</word>";'
+	. "\necho '</page></doc></body></html>';\n";
+check($status($fake, sprintf($controls, '')) === 'ok', 'Control characters of every kind in the words of the reader');
+check($status($fake, sprintf($controls, '\\xC3')) === 'defect', 'A byte that is not UTF-8 is still a defect');
 
 echo "PASS: {$checks} PDF table checks\n";

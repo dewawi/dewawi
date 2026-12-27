@@ -41,6 +41,27 @@ final class PdfTableFixtures
 		return $texts;
 	}
 
+	/**
+	 * A one-page PDF written by hand with the content stream $content in Helvetica (F1), whose font maps the codes 0x20–0x7E
+	 * to themselves and the code 0x07 to the control character U+0007, as fonts of real documents sometimes do.
+	 */
+	public static function raw(string $content): string
+	{
+		$cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T def 1 begincodespacerange <00> <FF> endcodespacerange\n"
+			. '2 beginbfrange <20> <7E> <0020> <07> <07> <0007> endbfrange endcmap CMapName currentdict /CMap defineresource pop end end';
+		$objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+			'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+			'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R >>',
+			'<< /Length ' . strlen($content) . " >>\nstream\n$content\nendstream", '<< /Length ' . strlen($cmap) . " >>\nstream\n$cmap\nendstream"];
+		$pdf = "%PDF-1.4\n";
+		$offsets = [];
+		foreach ($objects as $index => $object) { $offsets[] = strlen($pdf); $pdf .= ($index + 1) . " 0 obj\n$object\nendobj\n"; }
+		$xref = strlen($pdf);
+		$pdf .= "xref\n0 " . (count($objects) + 1) . "\n0000000000 65535 f \n";
+		foreach ($offsets as $offset) $pdf .= sprintf("%010d 00000 n \n", $offset);
+		return $pdf . "trailer\n<< /Size " . (count($objects) + 1) . " /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n";
+	}
+
 	/** A PDF whose only page is an image: a scan without a text layer. */
 	public static function scan(): string
 	{

@@ -111,7 +111,10 @@ final class DEEC_Pdf_Tables
 		$previous = libxml_use_internal_errors(true);
 		$reader = new XMLReader();
 		try {
-			if (!$reader->XML($xhtml, 'UTF-8', LIBXML_NONET | LIBXML_COMPACT)) return 'defect';
+			// The reader writes control characters of a font's text as they are, which XML does not allow; a word drops them
+			// anyway. Removed byte by byte: these bytes never occur inside a UTF-8 sequence.
+			$xhtml = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $xhtml);
+			if ($xhtml === null || !$reader->XML($xhtml, 'UTF-8', LIBXML_NONET | LIBXML_COMPACT)) return 'defect';
 			$pages = [];
 			$number = $first - 1;
 			while (@$reader->read()) {
