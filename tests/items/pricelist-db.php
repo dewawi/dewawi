@@ -283,6 +283,12 @@ check($sheet['columns'] === ['manufacturersku', 'gtin', 'listprice', 'title'] &&
 	'Usual column names ' . json_encode([$sheet['columns'], $sheet['renamed'] ?? null, $aliased['warnings']]));
 check(array_map(static fn($p) => [$p['itemid'], $p['amount']], $prices->preview($sheet['rows'], $header, str_repeat('c', 64), $sheet['errors'])['prices']) === [[1, '99.5000']], 'Prices under usual column names');
 check(reasons(fn() => $read($csv(['Artikelnummer;Herstellernummer;Preis', 'M-1;M-1;5']))) === [[1, 'manufacturersku', 'duplicate_header'], [0, '', 'fatal_header']], 'Two names of one field accepted ' . json_encode(reasons(fn() => $read($csv(['Artikelnummer;Herstellernummer;Preis', 'M-1;M-1;5'])))));
+// A net price or a discount of a dealer list is no list price: such a column stays unread, with the usual notice.
+$dealer = Items_Service_CsvImport::workbook($csv(['Bestellnummer;Listenpreis;Nettopreis;Net price;Sconto', 'M-1;99,50;80;80;20']), 'haendler.csv', ';', '"', 'pricelist', [Items_Service_PriceList::class, 'known'], Items_Service_PriceList::reader());
+$sheet = $dealer['sheets']['haendler.csv'];
+check($sheet['columns'] === ['manufacturersku', 'listprice', 'Nettopreis', 'Net price', 'Sconto'] && array_column($dealer['warnings'], 'column') === ['Nettopreis', 'Net price', 'Sconto'] && $sheet['rows'][0]['listprice'] === '99,50',
+	'Net prices read as list prices ' . json_encode([$sheet['columns'], $dealer['warnings'], $sheet['rows'][0] ?? null]));
+foreach(['Nettopreis', 'Net price'] as $name) check(refused(fn() => $read($csv(['Bestellnummer;' . $name, 'M-1;80'])), Items_Service_ImportValidation::class, 'CSV validation incomplete (header): CSV row 1: missing_column listprice'), 'A list with only a ' . $name . ' column read');
 check(!isset($read($csv(['sku;listprice', 'A-1;5']))[0][0]['manufacturersku']) && !array_key_exists('renamed', Items_Service_CsvImport::workbook($csv(['sku;listprice', 'A-1;5']), 'l.csv', ';', '"', 'pricelist', [Items_Service_PriceList::class, 'known'], Items_Service_PriceList::reader())['sheets']['l.csv']), 'Technical names renamed');
 $book = new PhpOffice\PhpSpreadsheet\Spreadsheet();
 $book->getActiveSheet()->setTitle('Preise')->fromArray([['Kälte AG 2027'], ['Art.-Nr.', 'Preis'], ['M-1', 12]]);

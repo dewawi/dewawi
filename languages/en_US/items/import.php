@@ -471,7 +471,7 @@
 	'ITEMS_PRICELIST_NET' => 'net',
 	'ITEMS_PRICELIST_GROSS_OPTION' => 'gross (including tax)',
 	'ITEMS_PRICELIST_SELECT' => 'Please choose',
-	'ITEMS_PRICELIST_COLUMNS' => 'Columns: the list price (required; also “Price”, “Net price” or listprice) and the manufacturer number (also “Part number”, “Order number” or manufacturersku) or the own item number (sku); GTIN/EAN is only cross-checked, the description only shown. Manufacturer numbers are looked up for the chosen manufacturer, also under former numbers. Purchase and sales prices do not change.',
+	'ITEMS_PRICELIST_COLUMNS' => 'Columns: the list price (required; also “Price” or listprice) and the manufacturer number (also “Part number”, “Order number” or manufacturersku) or the own item number (sku); GTIN/EAN is only cross-checked, the description only shown. Manufacturer numbers are looked up for the chosen manufacturer, also under former numbers. Purchase and sales prices do not change.',
 	'ITEMS_PRICELIST_COLUMNS_READ' => 'Columns read:',
 	'ITEMS_PRICELIST_COLUMN_manufacturersku' => 'manufacturer number',
 	'ITEMS_PRICELIST_COLUMN_gtin' => 'GTIN',

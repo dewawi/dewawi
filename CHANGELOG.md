@@ -51,7 +51,8 @@
 - Artikel › Import › Preisliste: Übliche Spaltennamen von Herstellerlisten werden ohne Umbenennen gelesen, etwa
   *Bestellnummer*, *Artikelnummer* oder *Art.-Nr.* als Herstellernummer, *EAN* als GTIN, *Listenpreis* oder *Preis*
   als Listenpreis und *Bezeichnung*; die Vorschau nennt, welche Spalte wofür gelesen wurde. Die eigene Artikelnummer
-  behält ihren technischen Namen `sku`, und zwei Spalten für dasselbe Feld werden wie bisher abgewiesen.
+  behält ihren technischen Namen `sku`, und zwei Spalten für dasselbe Feld werden wie bisher abgewiesen. Spalten wie
+  *Nettopreis* oder *Sconto* bleiben ungelesen, weil sie in Händlerlisten oft rabattierte Einkaufspreise sind.
 - Listen auf dem Smartphone: Die Aktionen der Werkzeugleiste stehen in einer Zeile, die sich wie die Reiter seitlich
   verschieben lässt; Suche und Liste folgen direkt darunter statt erst nach mehreren Zeilen Schaltflächen.
   Artikelnummern wie „CHK-1“ brechen in Listen nicht mehr um.

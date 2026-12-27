@@ -472,7 +472,7 @@
 	'ITEMS_PRICELIST_NET' => 'netto',
 	'ITEMS_PRICELIST_GROSS_OPTION' => 'brutto (inkl. Steuer)',
 	'ITEMS_PRICELIST_SELECT' => 'Bitte wählen',
-	'ITEMS_PRICELIST_COLUMNS' => 'Spalten: Listenpreis (Pflicht; auch „Preis“, „Nettopreis“ oder listprice) und die Herstellernummer (auch „Artikelnummer“, „Bestellnummer“ oder manufacturersku) oder die eigene Artikelnummer (sku); GTIN/EAN wird nur gegengeprüft, die Bezeichnung nur angezeigt. Herstellernummern werden beim gewählten Hersteller gesucht, auch unter früheren Nummern. Einkaufs- und Verkaufspreise ändern sich nicht.',
+	'ITEMS_PRICELIST_COLUMNS' => 'Spalten: Listenpreis (Pflicht; auch „Preis“ oder listprice) und die Herstellernummer (auch „Artikelnummer“, „Bestellnummer“ oder manufacturersku) oder die eigene Artikelnummer (sku); GTIN/EAN wird nur gegengeprüft, die Bezeichnung nur angezeigt. Herstellernummern werden beim gewählten Hersteller gesucht, auch unter früheren Nummern. Einkaufs- und Verkaufspreise ändern sich nicht.',
 	'ITEMS_PRICELIST_COLUMNS_READ' => 'Gelesene Spalten:',
 	'ITEMS_PRICELIST_COLUMN_manufacturersku' => 'Herstellernummer',
 	'ITEMS_PRICELIST_COLUMN_gtin' => 'GTIN',
