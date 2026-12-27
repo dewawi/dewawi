@@ -9,7 +9,7 @@ class Items_Service_AttributeSettings
 {
 	// The output channels the item page explains, in this order; the feed shows no attributes at all.
 	public const CHANNELS = ['website', 'search', 'inquiry', 'documents', 'marketplace', 'ai'];
-	public const FIELDS = ['attrkey', 'visibility', 'datatype', 'unitcode', 'conditionid', 'sourcedatasetid', 'source'];
+	public const FIELDS = ['attrkey', 'visibility', 'datatype', 'unitcode', 'unitsuggestion', 'conditionid', 'sourcedatasetid', 'source'];
 
 	private Items_Model_DbTable_Item $itemDb;
 	private Zend_Db_Adapter_Abstract $db;
@@ -145,6 +145,13 @@ class Items_Service_AttributeSettings
 			// The unit of the stored number; the display text (uom) stays as entered.
 			$code = $this->checked(['unitcode' => $value])['unitcode'];
 			return $code === $row['unitcode'] ? [] : ['unitcode' => $code];
+		}
+		if($field === 'unitsuggestion') {
+			// The unit the display text names, confirmed (PIM-132 K3a): worked out again here, the request names only the unit
+			// the person saw; a value without type becomes a number with it in the same step.
+			$change = Items_Service_AttributeUnitSuggestions::forRow($row);
+			if($change === null || $change['unitcode'] !== $value) throw new DomainException('ITEMS_ATTRIBUTE_UNIT_NO_SUGGESTION');
+			return $change;
 		}
 		if($field === 'conditionid' || $field === 'sourcedatasetid') {
 			// Only a keyed value names what it was measured at or taken from; ids are checked within the tenant (and for a
@@ -299,11 +306,13 @@ class Items_Service_AttributeSettings
 		$website = $channels[0];
 		$type = $row['datatype'] ?? null;
 		$unit = $row['unitcode'] ?? null;
+		$suggestion = Items_Service_AttributeUnitSuggestions::forRow($row);
 		return ['id' => (int)$row['id'], 'title' => $title, 'value' => (string)$row['value'], 'description' => (string)$row['description'], 'uom' => (string)$row['uom'],
 			'attrkey' => $row['attrkey'], 'instancekey' => $row['instancekey'], 'datatype' => $type, 'visibility' => $row['visibility'],
 			'unitcode' => $unit, 'unitSymbol' => Items_Service_AttributeUnits::known($unit) ? Items_Service_AttributeUnits::symbol($unit) : '', 'unitHint' => $type === 'number' && $unit === null,
-			// PIM-132 K3a: the unit the display text names without doubt, offered for confirmation, never set by itself.
-			'unitSuggestion' => $type === 'number' && $unit === null ? Items_Service_AttributeUnits::fromText((string)$row['uom']) : null,
+			// PIM-132 K3a: the unit the display text names without doubt, offered for confirmation, never set by itself; for a
+			// value without type that reads as a number, confirming also makes it a number (unitSuggestionNumber).
+			'unitSuggestion' => $suggestion['unitcode'] ?? null, 'unitSuggestionNumber' => isset($suggestion['datatype']),
 			'condition' => $this->conditionOf($row, $conditions), 'source' => $this->sourceOf($row, $sources),
 			// PE-7a: check state, when and by whom, origin and the short line of the document or data set the value comes from.
 			'reviewState' => Items_Service_AttributeReview::state($row), 'reviewedAt' => ($row['reviewed'] ?? null) === null ? null : date('Y-m-d H:i', strtotime($row['reviewed'])),

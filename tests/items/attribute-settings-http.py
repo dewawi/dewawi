@@ -567,6 +567,11 @@ try:
             ({item}, {perf}, 'Leistungsaufnahme', '3.2', '', 'kW', 5, {client_id}, {now}, 'number'),
             ({item}, {perf}, 'Drehzahl', '1450', '', 'U/min', 6, {client_id}, {now}, 'number'),
             ({other}, 0, 'Leistungsaufnahme', '2.8', '', 'kW', 2, {client_id}, {now}, 'number')""")
+        # Legacy values without a type: a numeric value whose text names one unit becomes a number with that unit.
+        sql(f"""INSERT INTO itematr (parentid, atrsetid, title, value, description, uom, ordering, clientid, created, datatype) VALUES
+            ({item}, {perf}, 'Nettogewicht', '12,5', '', 'kg', 7, {client_id}, {now}, NULL),
+            ({other}, 0, 'Nettogewicht', '8', '', 'kg', 3, {client_id}, {now}, NULL)""")
+        weight = int(sql(f"SELECT id FROM itematr WHERE parentid = {item} AND title = 'Nettogewicht'"))
         power = int(sql(f"SELECT id FROM itematr WHERE parentid = {item} AND title = 'Leistungsaufnahme'"))
         speed = int(sql(f"SELECT id FROM itematr WHERE parentid = {item} AND title = 'Drehzahl'"))
         other_power = int(sql(f"SELECT id FROM itematr WHERE parentid = {other} AND title = 'Leistungsaufnahme'"))
@@ -575,14 +580,18 @@ try:
             return driver.execute(f"""var li = document.querySelector('[data-attribute="{attribute}"]'), s = li.querySelector('[data-attribute-unit-suggestion]'), a = s.querySelector('a');
                 return {{shown: !s.hidden, text: s.querySelector('[data-attribute-unit-suggestion-text]').textContent.trim(), code: s.querySelector('[data-attribute-unit-apply]').value,
                     link: a ? a.getAttribute('href') : null, unit: li.querySelector('[data-attribute-field="unitcode"]').value,
+                    at: s.closest('.dw-field').querySelector('[data-attribute-field]').getAttribute('data-attribute-field'), unitShown: !li.querySelector('[data-attribute-unit]').hidden,
+                    typeHint: !li.querySelector('[data-attribute-datatype-hint]').hidden, refused: (s.querySelector('.dw-field-error') || {{}}).textContent || null,
                     heights: [...s.querySelectorAll('button')].map(b => b.getBoundingClientRect().height)}};""")
         for width in [390, 1280]:
             driver.emulate_viewport(width)
             open_tab(width, "unit-suggestion")
-            driver.execute(f"document.querySelector('[data-attribute=\"{power}\"] details').open = true;")
-            offered, none = suggestion(power), suggestion(speed)
-            report.append({"unitSuggestion": offered, "unitNone": none, "width": width})
-            verify(offered["shown"] and offered["text"] == "Einheit laut Anzeigetext: kW." and offered["code"] and offered["unit"] == ""
+            driver.execute(f"document.querySelector('[data-attribute=\"{power}\"] details').open = true; document.querySelector('[data-attribute=\"{weight}\"] details').open = true;")
+            offered, none, untyped = suggestion(power), suggestion(speed), suggestion(weight)
+            report.append({"unitSuggestion": offered, "unitNone": none, "unitUntyped": untyped, "width": width})
+            verify(untyped["shown"] and untyped["text"] == "Zahl mit Einheit laut Anzeigetext: kg." and untyped["code"] and untyped["at"] == "datatype" and not untyped["unitShown"]
+                   and not untyped["typeHint"] and untyped["link"] == f"/items/item/units?uom=kg&item={item}" and min(untyped["heights"]) >= (44 if width < 768 else 32), f"untyped suggestion {width}: {untyped}")
+            verify(offered["shown"] and offered["text"] == "Einheit laut Anzeigetext: kW." and offered["code"] and offered["unit"] == "" and offered["at"] == "unitcode"
                    and offered["link"] == f"/items/item/units?uom=kW&item={item}" and min(offered["heights"]) >= (44 if width < 768 else 32), f"unit suggestion {width}: {offered}")
             verify(not none["shown"], f"a display text naming no unit offers one: {none}")
             m = driver.execute(METRICS); m.update({"page": "unit-suggestion-open", "width": width}); report.append(m)
@@ -593,6 +602,20 @@ try:
         applied = suggestion(power)
         verify(not applied["shown"] and applied["unit"] == offered["code"] and sql(f"SELECT unitcode FROM itematr WHERE id = {power}") == offered["code"]
                and driver.execute("return document.activeElement && document.activeElement.getAttribute('data-attribute-field')") == "unitcode", f"taking over the unit: {applied}")
+        # A suggestion the server no longer makes is refused at the button, with its reason; nothing changes.
+        driver.execute(f"var b = document.querySelector('[data-attribute=\"{weight}\"] [data-attribute-unit-apply]'); b.dataset.code = b.value; b.value = 'g'; b.click();")
+        wait_idle()
+        stale = suggestion(weight)
+        verify(stale["shown"] and stale["refused"] and "keine eindeutige Einheit" in stale["refused"] and sql(f"SELECT CONCAT(value, '/', COALESCE(datatype, ''), '/', COALESCE(unitcode, '')) FROM itematr WHERE id = {weight}") == "12,5//",
+               f"an outdated suggestion was taken over: {stale}")
+        shot("attributes-unit-untyped-error-1280")
+        driver.execute(f"var b = document.querySelector('[data-attribute=\"{weight}\"] [data-attribute-unit-apply]'); b.value = b.dataset.code; b.click();")
+        wait_idle()
+        typed = suggestion(weight)
+        verify(not typed["shown"] and typed["unitShown"] and typed["unit"] == untyped["code"] and driver.execute("return document.activeElement && document.activeElement.getAttribute('data-attribute-field')") == "unitcode"
+               and driver.execute(f"return document.querySelector('[data-attribute=\"{weight}\"] [data-attribute-field=\"datatype\"]').value") == "number"
+               and sql(f"SELECT CONCAT(value, '/', datatype, '/', unitcode, '/', uom) FROM itematr WHERE id = {weight}") == f"12.5/number/{untyped['code']}/kg", f"taking over number and unit: {typed}")
+        shot("attributes-unit-untyped-applied-1280")
         UNITS = """var rows = [...document.querySelectorAll('[data-unit-group]')];
             return {rows: rows.map(r => [r.getAttribute('data-unit-group'), r.classList.contains('is-current'), !!r.querySelector('[data-unit-confirm]'), r.innerText.replace(/\\s+/g, ' ').trim()]),
                 focus: document.activeElement ? document.activeElement.hasAttribute('data-unit-confirm') && document.activeElement.closest('tr').getAttribute('data-unit-group') : null,
@@ -605,15 +628,19 @@ try:
             units = driver.execute(UNITS); units["width"] = width; report.append({"units": units})
             verify(not units["errors"] and units["overflow"] <= 0 and not units["raw"] and units["focus"] == "kW" and min(units["heights"]) >= (44 if width < 768 else 32), f"units page {width}: {units}")
             rows = {row[0]: row for row in units["rows"]}
-            verify(rows["kW"][1] and rows["kW"][2] and "Werte: 1 · Artikel: 1" in rows["kW"][3] and "Davon geprüft: 1" in rows["kW"][3]
+            verify(rows["kW"][1] and rows["kW"][2] and "Werte: 3 · Artikel: 2" in rows["kW"][3] and "Davon geprüft: 1" in rows["kW"][3]
                    and not rows["U/min"][1] and not rows["U/min"][2] and "keine eindeutige Einheit" in rows["U/min"][3], f"units rows {width}: {rows}")
+            # The legacy values without a type count with their text: "9 kW" and "12,5 kW …" under kW, "42 kg" and "8 kg" under kg.
+            verify("Davon ohne Typ: 2 – werden beim Übernehmen zu Zahlen" in rows["kW"][3] and "Werte: 2 · Artikel: 2 Davon ohne Typ: 2" in rows["kg"][3] and rows["kg"][2]
+                   and "Werte ohne Typ werden dabei zu Zahlen" in driver.execute("return document.querySelector('[data-units]').innerText"), f"untyped values on the units page {width}: {rows}")
             shot(f"units-{width}")
         driver.execute("document.querySelector('[data-unit-group=\"kW\"] [data-unit-confirm]').click();")
         wait_idle()
         done = driver.execute("""var r = document.querySelector('[data-unit-group="kW"]'), t = r.querySelector('[data-unit-result]');
-            return {result: t.hidden ? null : t.textContent.trim(), button: !!r.querySelector('[data-unit-confirm]'), checked: !!r.querySelector('[data-unit-checked]'), focus: document.activeElement === t};""")
+            return {result: t.hidden ? null : t.textContent.trim(), button: !!r.querySelector('[data-unit-confirm]'), checked: !!r.querySelector('[data-unit-checked], [data-unit-untyped]'), focus: document.activeElement === t};""")
         report.append({"unitsConfirmed": done})
-        verify(done == {"result": "Übernommen (kW): 1", "button": False, "checked": False, "focus": True} and sql(f"SELECT unitcode FROM itematr WHERE id = {other_power}") == offered["code"]
+        verify(done == {"result": "Übernommen (kW): 3", "button": False, "checked": False, "focus": True} and sql(f"SELECT unitcode FROM itematr WHERE id = {other_power}") == offered["code"]
+               and sql(f"SELECT CONCAT(value, '/', datatype, '/', unitcode, '/', description) FROM itematr WHERE parentid = {other} AND title = 'Kälteleistung'") == f"9/number/{offered['code']}/9 kW"
                and sql(f"SELECT COALESCE(unitcode, '') FROM itematr WHERE id = {speed}") == "", f"confirming a display text: {done}")
         shot("units-confirmed-390")
         # A display text that names no unit is refused with its reason; nothing changes.

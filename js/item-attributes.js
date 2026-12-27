@@ -36,12 +36,14 @@
 		// A unit belongs to numbers; a unit already stored stays visible whatever the type.
 		$item.find('[data-attribute-unit]').prop('hidden', attribute.datatype !== 'number' && !attribute.unitcode);
 		$item.find('[data-attribute-unit-hint]').prop('hidden', !attribute.unitHint);
-		// The unit the display text names, with the symbol the unit select shows for it.
+		// The unit the display text names, with the symbol the unit select shows for it; for a value without a type it stands
+		// at the type, as taking it over also makes the value a number.
 		var $suggestion = $item.find('[data-attribute-unit-suggestion]').prop('hidden', !attribute.unitSuggestion);
 		if (attribute.unitSuggestion) {
 			var $text = $suggestion.find('[data-attribute-unit-suggestion-text]'), symbol = $item.find('[data-attribute-field="unitcode"] option').filter(function () { return this.value === attribute.unitSuggestion; }).text();
-			$text.text($text.attr('data-template').replace('%unit%', function () { return symbol; }));
+			$text.text($text.attr(attribute.unitSuggestionNumber ? 'data-template-number' : 'data-template').replace('%unit%', function () { return symbol; }));
 			$suggestion.find('[data-attribute-unit-apply]').val(attribute.unitSuggestion);
+			$suggestion.appendTo($item.find(attribute.unitSuggestionNumber ? '[data-attribute-field="datatype"]' : '[data-attribute-field="unitcode"]').closest('.dw-field'));
 		}
 		// A reference condition and a source need the key; the source select exists only with the right to see technical data.
 		$item.find('[data-attribute-condition], [data-attribute-source]').prop('hidden', attribute.attrkey === null);
@@ -50,7 +52,7 @@
 		$item.find('[data-attribute-source-withdrawn]').prop('hidden', !(attribute.source && attribute.source.withdrawn));
 		// Without a unit text of its own, the value shows the symbol of the chosen unit, as item/attributes.phtml does.
 		$item.find('[data-attribute-value]').text(attribute.description !== '' ? attribute.description : (attribute.value + ' ' + (attribute.uom !== '' ? attribute.uom : attribute.unitSymbol)).trim());
-		$item.find('[data-attribute-datatype-hint]').prop('hidden', !attribute.suggestedDatatype);
+		$item.find('[data-attribute-datatype-hint]').prop('hidden', !attribute.suggestedDatatype || !!(attribute.unitSuggestion && attribute.unitSuggestionNumber));
 		renderReview($root, attribute);
 		// A key, once set, stays: the select gives way to the key as text.
 		var $key = $item.find('[data-attribute-key]');
@@ -96,11 +98,26 @@
 			.always(function () { if ($select.data('dw-attribute-request') === request) $select.removeAttr('aria-busy'); });
 	});
 
-	// Taking over the suggested unit is choosing it in the unit select, which saves it as any choice there; the focus moves
-	// to the select, as the suggestion disappears once the unit is saved.
+	// Taking over the suggested unit saves it, and for a value without a type also the type number, in one step; the server
+	// takes only the suggestion it would make now. The focus then moves to the unit select, as the suggestion disappears.
 	$(document).on('click', '[data-attribute-settings] [data-attribute-unit-apply]', function () {
-		var $select = $(this).closest('[data-attribute-unit]').find('[data-attribute-field="unitcode"]');
-		$select.val(this.value).trigger('focus').trigger('change');
+		var $button = $(this), $root = $button.closest('[data-attribute-settings]'), $item = $button.closest('[data-attribute]');
+		if ($button.attr('aria-busy')) return;
+		clearFieldState($button);
+		$button.attr('aria-busy', 'true');
+		$.ajax({url: $root.attr('data-url'), type: 'POST', data: {attribute: $item.attr('data-attribute'), field: 'unitsuggestion', value: $button.val()}, dataType: 'json'})
+			.done(function (response) {
+				if (!response || !response.ok) {
+					markFieldError($button, response && response.message ? response.message : Dewawi.message('MESSAGES_SAVE_FAILED'));
+					return;
+				}
+				render($root, response.attribute);
+				$item.find('[data-attribute-field="unitcode"]').trigger('focus');
+			})
+			.fail(function (xhr) {
+				markFieldError($button, xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : Dewawi.message('MESSAGES_SAVE_FAILED'));
+			})
+			.always(function () { $button.removeAttr('aria-busy'); });
 	});
 
 	// A missing value of the group's template: an entered value is added as a new attribute of the item; the line then

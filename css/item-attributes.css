@@ -307,6 +307,11 @@
 	gap: var(--dw-space-1) var(--dw-space-3);
 }
 
+/* A refused suggestion names its reason on a line of its own, below the button. */
+.dw-item-attribute__suggestion .dw-field-error {
+	flex-basis: 100%;
+}
+
 .dw-item-catalog__actions,
 .dw-item-catalog__row-actions {
 	display: flex;

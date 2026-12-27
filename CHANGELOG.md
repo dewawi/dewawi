@@ -11,8 +11,9 @@
 - Artikel › Merkmale: Nennt der Anzeigetext einer Zahl ohne Einheit genau eine Einheit des Katalogs, etwa „kW“
   oder „m³/h“, schlägt das Merkmal diese Einheit zum Übernehmen vor. Die neue Seite *Einheiten aus Anzeigetexten*
   fasst alle Zahlen ohne Einheit nach ihrem Anzeigetext zusammen und übernimmt die Einheit für alle Werte eines Textes
-  auf einen Klick, in Schritten von 500. Nichts wird selbsttätig gesetzt oder umgerechnet; mehrdeutige Texte wie „K“
-  oder „KW“ bekommen keinen Vorschlag, Artikel in Bearbeitung werden übersprungen.
+  auf einen Klick, in Schritten von 500. Ältere Werte ohne Datentyp, die eindeutig eine Zahl sind, werden dabei zur
+  Zahl mit dieser Einheit („12,5“ wird zu 12.5). Nichts wird selbsttätig gesetzt oder umgerechnet; mehrdeutige Texte
+  wie „K“ oder „KW“ bekommen keinen Vorschlag, Artikel in Bearbeitung werden übersprungen.
 
 ### Verbesserungen
 

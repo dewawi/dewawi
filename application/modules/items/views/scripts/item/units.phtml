@@ -1,6 +1,7 @@
 <?php
-// Units for numbers stored without one (Items_Service_AttributeUnitSuggestions, ItemController::unitsAction()): the
-// display texts of the tenant's numbers without unit, most frequent first, with the unit each names. One action per
+// Units for values stored without one (Items_Service_AttributeUnitSuggestions, ItemController::unitsAction()): the
+// display texts of the tenant's numbers and untyped numeric values without unit, most frequent first, with the unit each
+// names; untyped values become numbers when the unit is applied. One action per
 // text gives that unit to its numbers, in steps of at most 500; ?uom marks the text the page was opened for.
 $this->title = $this->translate('ITEMS_UNITS');
 $this->headTitle($this->title);
@@ -41,6 +42,7 @@ $current = is_string($request->getParam('uom')) ? $request->getParam('uom') : nu
 						<td data-label="<?php echo $e($t('ITEMS_UNITS_VALUES')); ?>">
 							<span data-unit-count><?php echo $e($t('ITEMS_UNITS_COUNT', [$group['attributes'], $group['items']])); ?></span>
 							<?php if($group['unitcode'] !== null && $group['checked']): ?><br><span class="dw-item-catalog__muted" data-unit-checked><?php echo $e($t('ITEMS_UNITS_CHECKED', [$group['checked']])); ?></span><?php endif; ?>
+							<?php if($group['unitcode'] !== null && $group['untyped']): ?><br><span class="dw-item-catalog__muted" data-unit-untyped><?php echo $e($t('ITEMS_UNITS_UNTYPED', [$group['untyped']])); ?></span><?php endif; ?>
 						</td>
 						<?php // A text without a unit has no action; its cell stays empty, which phones leave out. ?>
 						<td><?php if($group['unitcode'] !== null): ?><div class="dw-item-catalog__row-actions">

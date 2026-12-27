@@ -18,7 +18,7 @@
 				$result.text(text.join(' · ')).removeClass('is-error').prop('hidden', false);
 				// Values that remain (a further step or items someone had open) take another click; otherwise the row is done.
 				if (result.remaining) $button.text($root.attr('data-more')).removeAttr('aria-label');
-				else $button.add($row.find('[data-unit-checked]')).remove();
+				else $button.add($row.find('[data-unit-checked], [data-unit-untyped]')).remove();
 			})
 			.fail(function (xhr) {
 				var message = xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : Dewawi.message('MESSAGES_SAVE_FAILED');
