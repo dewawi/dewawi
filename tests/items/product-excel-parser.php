@@ -18,6 +18,17 @@ function excelInvalid(callable $run, string $message): void {
 	catch(InvalidArgumentException $e) { excelCheck(true, $message); return; }
 	throw new RuntimeException('Accepted '.$message);
 }
+// Replaces the cells of the first sheet's XML (from line 5 on) or adds a column style up to the sheet's last column and a
+// height to every row, as Excel writes them.
+function excelSheetXml(string $path, ?string $cells = null): void {
+	$zip = new ZipArchive();
+	$zip->open($path);
+	$xml = $zip->getFromName('xl/worksheets/sheet1.xml');
+	if($cells !== null) $xml = str_replace('</sheetData>', $cells.'</sheetData>', preg_replace('~<row r="(?:[5-9]|[1-9][0-9]+)".*?</row>~s', '', $xml));
+	else $xml = preg_replace('~<row r="([0-9]+)"(?![^>]*\bht=)~', '<row r="$1" ht="15" customHeight="1"', preg_replace('~<sheetData~', '<cols><col min="1" max="10" width="12" customWidth="1"/><col min="11" max="16384" width="9" style="0" customWidth="1"/></cols><sheetData', preg_replace('~<cols>.*?</cols>~s', '', $xml), 1));
+	$zip->addFromString('xl/worksheets/sheet1.xml', $xml);
+	$zip->close();
+}
 // Cell and worksheet problems are collected per worksheet instead of aborting the whole workbook.
 function excelError(string $path, string $reason, string $message, string $format = 'xlsx'): array {
 	global $parser;
@@ -97,6 +108,72 @@ try {
 	});
 	$book = $parser->read($path, 'xlsx');
 	excelCheck($book['sheets']['Artikel']['rows'][0]['sku'] === '000123' && $book['sheets']['Artikel']['rows'][0]['price'] === '12.3456', 'Formatted zeroes/decimal/formatting-only tail');
+	// Only cells with content count toward the cell limit: a column style up to the last column with a height on every row
+	// is read from a copy whose styles end at the last readable column; the original is named by its SHA-256 and the copy
+	// is gone afterwards.
+	$copies = glob(sys_get_temp_dir().'/dewawi-xlsx-*');
+	excelFixture($path, 'Xlsx', static function($book) { for($line = 5; $line <= 3500; $line++) $book->getSheet(0)->setCellValue('A'.$line, 'S'.$line); });
+	excelSheetXml($path);
+	$book = $parser->read($path, 'xlsx');
+	excelCheck(count($book['sheets']['Artikel']['rows']) === 3497 && $book['sheets']['Artikel']['rows'][3496]['sku'] === 'S3500' && $book['sha256'] === hash_file('sha256', $path), 'Styled columns counted as cells');
+	excelCheck(glob(sys_get_temp_dir().'/dewawi-xlsx-*') === $copies, 'Narrowed copy left behind');
+	// The limit itself stays: one cell with content over it refuses the file, as many empty styled cells do not.
+	$row = static fn(int $line, string $cell): string => '<row r="'.$line.'">'.implode('', array_map(static fn($column) => sprintf($cell, PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($column).$line), range(1, 128))).'</row>';
+	$rows = static fn(string $cell): string => implode('', array_map(static fn($line) => $row($line, $cell), range(5, 4 + intdiv(Items_Service_ExcelImport::MAX_CELLS, 128))));
+	excelFixture($path, 'Xlsx');
+	excelSheetXml($path, $rows('<c r="%s" s="0"/>'));
+	excelCheck(count($parser->read($path, 'xlsx')['sheets']['Artikel']['rows']) === 1, 'Empty styled cells refused as content');
+	excelSheetXml($path, $rows('<c r="%s"><v>1</v></c>').$row(5 + intdiv(Items_Service_ExcelImport::MAX_CELLS, 128), '<c r="%s"><v>1</v></c>'));
+	excelInvalid(fn() => $parser->read($path, 'xlsx'), 'more cells with content than the limit');
+	// A sheet kept elsewhere in the archive is counted as well.
+	$move = static function(string $path): void {
+		$zip = new ZipArchive();
+		$zip->open($path);
+		$zip->renameName('xl/worksheets/sheet1.xml', 'xl/data/sheet1.xml');
+		foreach(['xl/_rels/workbook.xml.rels' => 'worksheets/sheet1.xml', '[Content_Types].xml' => '/xl/worksheets/sheet1.xml'] as $name => $target) $zip->addFromString($name, str_replace($target, str_replace('worksheets', 'data', $target), $zip->getFromName($name)));
+		$zip->close();
+	};
+	excelFixture($path, 'Xlsx');
+	$move($path);
+	excelCheck(count($parser->read($path, 'xlsx')['sheets']['Artikel']['rows']) === 1, 'Moved sheet not read');
+	excelFixture($path, 'Xlsx');
+	excelSheetXml($path, $rows('<c r="%s"><v>1</v></c>').$row(5 + intdiv(Items_Service_ExcelImport::MAX_CELLS, 128), '<c r="%s"><v>1</v></c>'));
+	$move($path);
+	excelInvalid(fn() => $parser->read($path, 'xlsx'), 'more cells with content than the limit in a moved sheet');
+	// The limit holds for the cells loaded, also where the XML count cannot see them: a sheet part whose prefix has a hyphen,
+	// one in UTF-16, and one part that the workbook names four times with a third of the limit each.
+	$over = $rows('<c r="%s"><v>1</v></c>').$row(5 + intdiv(Items_Service_ExcelImport::MAX_CELLS, 128), '<c r="%s"><v>1</v></c>');
+	$recode = static function(string $path, callable $change): void {
+		$zip = new ZipArchive();
+		$zip->open($path);
+		$zip->addFromString('xl/data/sheet1.xml', $change($zip->getFromName('xl/data/sheet1.xml')));
+		$zip->close();
+	};
+	excelFixture($path, 'Xlsx');
+	excelSheetXml($path, $over);
+	$move($path);
+	$recode($path, static fn(string $xml): string => str_replace('xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', 'xmlns:a-b="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', preg_replace('~<(/?)(?![?!])([A-Za-z])~', '<$1a-b:$2', $xml)));
+	excelInvalid(fn() => $parser->read($path, 'xlsx'), 'more cells than the limit in a sheet with a hyphenated prefix');
+	excelFixture($path, 'Xlsx');
+	excelSheetXml($path, $over);
+	$move($path);
+	$recode($path, static fn(string $xml): string => "\xFF\xFE".mb_convert_encoding(preg_replace('~^<\?xml[^>]*\?>~', '<?xml version="1.0" encoding="UTF-16"?>', $xml), 'UTF-16LE', 'UTF-8'));
+	excelInvalid(fn() => $parser->read($path, 'xlsx'), 'more cells than the limit in a UTF-16 sheet');
+	excelFixture($path, 'Xlsx');
+	excelSheetXml($path, implode('', array_map(static fn($line) => $row($line, '<c r="%s"><v>1</v></c>'), range(5, 5 + intdiv(Items_Service_ExcelImport::MAX_CELLS, 3 * 128)))));
+	$zip = new ZipArchive();
+	$zip->open($path);
+	$workbook = $zip->getFromName('xl/workbook.xml');
+	preg_match('~<sheet [^>]*r:id="[^"]+"[^>]*/>~', $workbook, $first);
+	$sheets = ''; $relations = '';
+	for($copy = 2; $copy <= 4; $copy++) {
+		$sheets .= '<sheet name="Kopie'.$copy.'" sheetId="'.(90 + $copy).'" r:id="rIdCopy'.$copy.'"/>';
+		$relations .= '<Relationship Id="rIdCopy'.$copy.'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>';
+	}
+	$zip->addFromString('xl/workbook.xml', str_replace($first[0], $first[0].$sheets, $workbook));
+	$zip->addFromString('xl/_rels/workbook.xml.rels', str_replace('</Relationships>', $relations.'</Relationships>', $zip->getFromName('xl/_rels/workbook.xml.rels')));
+	$zip->close();
+	excelInvalid(fn() => $parser->read($path, 'xlsx'), 'one sheet part named four times with more cells than the limit');
 	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->setCellValueExplicit('C4', '#REF!', DataType::TYPE_ERROR); });
 	excelError($path, 'excel_formula', 'error cell');
 	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->setCellValueExplicit('DX50001', 'outside limits', DataType::TYPE_ERROR); });

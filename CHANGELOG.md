@@ -81,6 +81,9 @@
 - Artikel › Import: Ein neuer Artikel mit leeren Zahlenzellen, etwa *shopenabled* oder *deliverytime* in einer
   zurückgespielten KI- oder Gesamtmappe, wird nicht mehr abgewiesen, sondern erhält die Standardwerte, wie die
   Produktdaten-Dokumentation es beschreibt. Vorhandene Artikel bleiben bei leeren Zellen unverändert.
+- Artikel › Import: Excel-Dateien, deren Spaltenformat wie bei Excel üblich bis zur letzten Spalte reicht, werden nicht
+  mehr als zu groß abgewiesen. Zur Größengrenze zählen nur noch Zellen mit Inhalt, nicht mehr leere, nur formatierte
+  Zellen; die Grenze selbst bleibt gleich. Das gilt für Produktmappen, Artikelimporte und Herstellerpreislisten.
 
 ### Sicherheit
 

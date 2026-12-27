@@ -18,6 +18,8 @@ class Items_Service_ExcelImport
 	const MAX_ROWS = 50000;
 	const MAX_COLUMNS = 128;
 	const MAX_CELLS = 400000;
+	// A column style of a sheet (<col min="11" max="16384" …/>) with its first and last column.
+	private const COLUMN_STYLE = '/<(?:\w+:)?col\b(?=[^>]*\bmin=["\']([0-9]+)["\'])(?=[^>]*\bmax=["\']([0-9]+)["\'])[^>]*?(?:\/>|>\s*<\/(?:\w+:)?col>)/';
 	// Uncompressed bytes of the shared strings of a workbook.
 	const MAX_SHARED_STRINGS = 12582912;
 	const REQUIRED = ['item' => ['sku'], 'attribute' => ['sku', 'title'], 'option' => ['parentsku', 'title'], 'relation' => ['sku', 'type', 'relatedsku'], 'document' => Application_Service_DocumentList::REQUIRED, 'supplier' => ['sku', 'supplier'], 'term' => ['supplier', 'type', 'value']];
@@ -74,8 +76,9 @@ class Items_Service_ExcelImport
 		$this->functions = [];
 		if(!is_file($path) || filesize($path) < 8 || filesize($path) > self::MAX_BYTES) throw new InvalidArgumentException('ITEMS_EXCEL_FILE');
 		$magic = file_get_contents($path, false, null, 0, 8);
+		$wide = [];
 		if($extension === 'xlsx' && substr($magic, 0, 4) === "PK\x03\x04") {
-			$this->checkZip($path);
+			$wide = $this->checkZip($path);
 			$reader = new Xlsx();
 		} elseif($extension === 'xls' && $magic === "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1") {
 			$bytes = file_get_contents($path);
@@ -113,14 +116,28 @@ class Items_Service_ExcelImport
 		$limit = trim(ini_get('memory_limit'));
 		$memory = $limit === '-1' ? 536870912 : (int)$limit * (match(strtolower(substr($limit, -1))) { 'g' => 1073741824, 'm' => 1048576, 'k' => 1024, default => 1 });
 		$reader->setReadEmptyCells(false)->setIncludeCharts(false)->setAllowExternalImages(false)->setIsWhitelisted(static fn(string $path): bool => false);
-		$info = $reader->listWorksheetInfo($path);
+		// The reader checks each styled column against each row: a style up to the sheet's last column, as Excel writes it, would
+		// cost millions of checks without a cell. A copy whose column styles end at the last readable column is read instead.
+		$copy = $wide ? tempnam(sys_get_temp_dir(), 'dewawi-xlsx-') : false;
+		try {
+			return $this->book($reader, $path, $copy === false ? $path : $this->narrow($path, $copy, $wide), $selected, $known, $deadline, $memory);
+		} finally {
+			if($copy !== false && is_file($copy)) unlink($copy);
+		}
+	}
+
+	// Reads the workbook from $source, a narrowed copy of $path or $path itself; the result names the SHA-256 of $path.
+	private function book($reader, string $path, string $source, array $selected, ?callable $known, float $deadline, int $memory): array
+	{
+		$info = $reader->listWorksheetInfo($source);
 		if(!$info || count($info) > 12) throw new InvalidArgumentException('ITEMS_EXCEL_LIMIT');
 		$reader->setReadFilter(new class($deadline, $reader instanceof Xlsx, $memory - 33554432) implements IReadFilter {
 			private int $count = 0;
 			public function __construct(private float $deadline, private bool $checkedXml, private int $memory) {}
 			public function readCell(string $columnAddress, int $row, string $worksheetName = ''): bool
 			{
-				if(++$this->count > Items_Service_ExcelImport::MAX_CELLS || microtime(true) > $this->deadline || memory_get_usage(true) > $this->memory) throw new InvalidArgumentException('ITEMS_EXCEL_LIMIT');
+				// The cells of an xlsx file are counted in its XML: the checks of styled columns and rows here are no cells.
+				if(!$this->checkedXml && ++$this->count > Items_Service_ExcelImport::MAX_CELLS || microtime(true) > $this->deadline || memory_get_usage(true) > $this->memory) throw new InvalidArgumentException('ITEMS_EXCEL_LIMIT');
 				if($row > Items_Service_ExcelImport::MAX_ROWS || Coordinate::columnIndexFromString($columnAddress) > Items_Service_ExcelImport::MAX_COLUMNS) {
 					if($this->checkedXml) return false;
 					throw new InvalidArgumentException('ITEMS_EXCEL_LIMIT');
@@ -130,7 +147,11 @@ class Items_Service_ExcelImport
 		});
 		$book = null;
 		try {
-			$book = $reader->load($path);
+			$book = $reader->load($source);
+			// The XML count above is the early check; the cells actually loaded are the limit, whatever path, prefix or
+			// encoding a sheet part has and however often the workbook names it.
+			$cells = 0;
+			foreach($book->getAllSheets() as $sheet) if(($cells += count($sheet->getCellCollection()->getCoordinates())) > self::MAX_CELLS) throw new InvalidArgumentException('ITEMS_EXCEL_LIMIT');
 			if($book->hasMacros()) throw new InvalidArgumentException('ITEMS_EXCEL_ACTIVE_CONTENT');
 			$calculation = Calculation::getInstance($book);
 			$calculation->cyclicFormulaCount = 0;
@@ -233,13 +254,14 @@ class Items_Service_ExcelImport
 		return $result;
 	}
 
-	private function checkZip(string $path): void
+	// Checks the archive and the cells of its sheets; gives the sheets whose column styles go beyond the readable columns.
+	private function checkZip(string $path): array
 	{
 		$zip = new ZipArchive();
 		if($zip->open($path, ZipArchive::RDONLY) !== true) throw new InvalidArgumentException('ITEMS_EXCEL_FILE');
 		try {
 			if($zip->numFiles > 1500 || $zip->locateName('xl/workbook.xml') === false || $zip->locateName('[Content_Types].xml') === false) throw new InvalidArgumentException('ITEMS_EXCEL_FILE');
-			$total = 0; $names = [];
+			$total = 0; $names = []; $cells = 0; $wide = [];
 			for($i = 0; $i < $zip->numFiles; $i++) {
 				$entry = $zip->statIndex($i);
 				$name = $entry['name'];
@@ -251,15 +273,36 @@ class Items_Service_ExcelImport
 					$xml = $zip->getFromIndex($i);
 					if($xml === false || preg_match('/<!\s*(?:DOCTYPE|ENTITY)/i', $xml)) throw new InvalidArgumentException('ITEMS_EXCEL_FILE');
 					if($name === '[Content_Types].xml' && preg_match('/macroEnabled|vbaProject|macroSheet/i', $xml)) throw new InvalidArgumentException('ITEMS_EXCEL_ACTIVE_CONTENT');
-					if(preg_match('~^xl/worksheets/[^/]+\.xml$~D', $name)) $this->checkXmlCells($xml);
+					// Every part with sheet data is checked, wherever the workbook keeps it.
+					if(preg_match('~^xl/worksheets/[^/]+\.xml$~D', $name) || preg_match('/<(?:\w+:)?sheetData\b/', $xml)) {
+						if(($cells += $this->checkXmlCells($xml)) > self::MAX_CELLS) throw new InvalidArgumentException('ITEMS_EXCEL_LIMIT');
+						if(preg_match_all(self::COLUMN_STYLE, $xml, $styles) && max(array_map('intval', $styles[2])) > self::MAX_COLUMNS) $wide[] = $name;
+					}
 					if($name === 'xl/styles.xml' && (strlen($xml) > 2097152 || substr_count($xml, '<xf') > 5000) || $name === 'xl/sharedStrings.xml' && strlen($xml) > self::MAX_SHARED_STRINGS) throw new InvalidArgumentException('ITEMS_EXCEL_LIMIT');
 				}
 			}
 		} finally { $zip->close(); }
+		return $wide;
 	}
 
-	private function checkXmlCells(string $xml): void
+	// Writes the file to $copy with every column style cut at the last readable column; styles that start behind it are left out.
+	private function narrow(string $path, string $copy, array $sheets): string
 	{
+		$zip = new ZipArchive();
+		if(!copy($path, $copy) || $zip->open($copy) !== true) throw new InvalidArgumentException('ITEMS_EXCEL_FILE');
+		foreach($sheets as $name) {
+			$xml = preg_replace_callback(self::COLUMN_STYLE, static fn(array $m): string => (int)$m[1] > self::MAX_COLUMNS ? ''
+				: preg_replace('/\bmax=["\'][0-9]+["\']/', 'max="'.min((int)$m[2], self::MAX_COLUMNS).'"', $m[0], 1), (string)$zip->getFromName($name));
+			if($xml === null || !$zip->addFromString($name, $xml)) throw new InvalidArgumentException('ITEMS_EXCEL_FILE');
+		}
+		if(!$zip->close()) throw new InvalidArgumentException('ITEMS_EXCEL_FILE');
+		return $copy;
+	}
+
+	// Checks the cells of a sheet beyond the readable area and counts its cells with content (an empty, only styled cell is none).
+	private function checkXmlCells(string $xml): int
+	{
+		$cells = 0;
 		$reader = new XMLReader();
 		$reader->XML($xml, null, LIBXML_NONET | LIBXML_COMPACT);
 		try {
@@ -267,7 +310,7 @@ class Items_Service_ExcelImport
 				if($reader->nodeType !== XMLReader::ELEMENT || $reader->localName !== 'c') continue;
 				$address = $reader->getAttribute('r');
 				if(!$address || !preg_match('/^([A-Z]+)([1-9][0-9]*)$/D', $address, $m)) throw new InvalidArgumentException('ITEMS_EXCEL_CELL');
-				if((int)$m[2] <= self::MAX_ROWS && Coordinate::columnIndexFromString($m[1]) <= self::MAX_COLUMNS) continue;
+				if((int)$m[2] <= self::MAX_ROWS && Coordinate::columnIndexFromString($m[1]) <= self::MAX_COLUMNS) { if(!$reader->isEmptyElement) $cells++; continue; }
 				$cell = new XMLReader();
 				$cell->XML($reader->readOuterXml(), null, LIBXML_NONET | LIBXML_COMPACT);
 				try {
@@ -275,6 +318,7 @@ class Items_Service_ExcelImport
 				} finally { $cell->close(); }
 			}
 		} finally { $reader->close(); }
+		return $cells;
 	}
 
 	private function checkFormula(string $formula, string $sheet, string $address, $book): array
