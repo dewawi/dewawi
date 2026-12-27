@@ -32,10 +32,11 @@ data is not changed. The [migration catalog](../install/config/migrations/README
 
 The source code archives of the tag contain no `vendor/`. After unpacking, run `composer install --no-dev` in the
 application directory. It installs exactly the versions in `composer.lock` and no development packages; without
-`vendor/` DEWAWI does not start. The archives also contain `tests/` and development documents; the `.htaccess` of the
-tag blocks web access to them, to `configs/` and to every PHP file except the front controller and the installer. A
-server that does not read `.htaccess` (for example nginx, or Apache with `AllowOverride None`) needs equivalent rules
-for the whole `.htaccess`.
+`vendor/` DEWAWI does not start. The archives also contain `tests/` and development documents. The `.htaccess` of the
+tag blocks web access to `tests/`, `configs/` and every PHP file except the front controller and the installer;
+development documents such as `docs/` and `AGENTS.md` stay readable as public text, as on GitHub. A server that does
+not read `.htaccess` (for example nginx, or Apache with `AllowOverride None`) needs equivalent rules for the whole
+`.htaccess`.
 
 The tag carries the version label `1.3.1` and the snapshot reference `tools/migrations/snapshots/1.3.1.json`
 (SHA-256 `94bbdc8c17eb3974ae2f980a9a02bf779536774e087c14fc015ac451fc949134`; 194 tables, 70 migrations up to
