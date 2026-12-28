@@ -110,7 +110,8 @@
             "from": "1.3.1",
             "to": "1.3.3",
             "migrations": [
-                {"file": "001-source-processing.sql", "depends": ["1.3.0-1.3.1/016-attribute-templates.sql"]}
+                {"file": "001-source-processing.sql", "depends": ["1.3.0-1.3.1/016-attribute-templates.sql"]},
+                {"file": "002-attribute-condition-identity.sql", "depends": ["1.3.1-1.3.3/001-source-processing.sql"]}
             ]
         }
     ]

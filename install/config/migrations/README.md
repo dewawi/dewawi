@@ -393,6 +393,24 @@ contains:
   replaced one cannot be removed from the database. Results are confidential like the documents they
   come from: they are not part of the database export. It changes no data and usually runs on the
   update page.
+- `002` makes the reference condition part of the identity of technical attribute values and template
+  lines (PIM-132 K3): one property can hold one value per operating point, such as the heating
+  capacity at A7/W35 and at A2/W35, without instance keys. `itematrtemplateline.conditionkey` names the
+  reference condition a template line expects (`''` = none, every existing line), and a line is unique
+  per template, attribute key and condition. `itematr.activekey` adds `conditionid` (empty without one)
+  to the identity of an active keyed value. Every existing identity only gains that part, so
+  identities unique before stay unique and the step cannot fail on the data: no value is merged,
+  moved, renumbered or changed, values that tell operating points apart by instance keys keep them,
+  and checks stay valid. The template lines change first, in a fraction of a second; then `itematr`
+  is rebuilt, about 1 s per 100,000 attribute values (MariaDB 10.11 and 10.5), during which writes
+  to attribute values wait and reads continue. It runs in the terminal after a database backup.
+  Nothing else may use the database during the update (no backup, reports or SQL clients): the
+  maintenance mode only drains requests of the application. A long transaction on `itematr` delays
+  the rebuild by up to 120 s, during which reads of attribute values wait too; then `002` is recorded
+  as failed and the update stops. After an interruption between its two statements, the template
+  lines are already changed and `itematr` is not; only the
+  [reconciliation](../../../docs/sql-migration-reconciliation.md) clears that state, and nothing is
+  repeated automatically.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

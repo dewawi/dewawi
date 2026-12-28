@@ -1534,7 +1534,7 @@ CREATE TABLE IF NOT EXISTS `itematr` (
   `instancekey` varchar(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `datatype` varchar(16) CHARACTER SET ascii DEFAULT NULL,
   `visibility` enum('public','documents','internal') DEFAULT NULL,
-  `activekey` varchar(160) CHARACTER SET ascii COLLATE ascii_bin AS (IF(`deleted` = 0 AND `attrkey` IS NOT NULL, CONCAT_WS(':', `parentid`, `attrkey`, COALESCE(`instancekey`, '')), NULL)) VIRTUAL,
+  `activekey` varchar(160) CHARACTER SET ascii COLLATE ascii_bin AS (IF(`deleted` = 0 AND `attrkey` IS NOT NULL, CONCAT_WS(':', `parentid`, `attrkey`, COALESCE(`instancekey`, ''), COALESCE(`conditionid`, '')), NULL)) VIRTUAL,
   `unitcode` varchar(32) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `conditionid` int(11) DEFAULT NULL,
   `sourcedatasetid` int(11) DEFAULT NULL,
@@ -4983,8 +4983,9 @@ CREATE TABLE IF NOT EXISTS `itematrtemplateline` (
   `modified` datetime DEFAULT NULL,
   `modifiedby` int(11) NOT NULL DEFAULT 0,
   `deleted` tinyint(1) NOT NULL DEFAULT 0,
+  `conditionkey` varchar(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `client_template_key` (`clientid`, `templateid`, `attrkey`),
+  UNIQUE KEY `client_template_key_condition` (`clientid`, `templateid`, `attrkey`, `conditionkey`),
   CONSTRAINT `itematrtemplateline_template` FOREIGN KEY (`clientid`, `templateid`) REFERENCES `itematrtemplate` (`clientid`, `id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ALTER TABLE `item` ADD CONSTRAINT `item_techgroup` FOREIGN KEY (`clientid`, `techgroupid`) REFERENCES `category` (`clientid`, `id`) ON DELETE RESTRICT;

@@ -144,7 +144,7 @@ check($insert(['attrkey' => 'water_connection', 'clientid' => 8]) === null && $i
 // Removing the active row frees the identity for its successor, the history of a value.
 $adapter->update('itematr', ['deleted' => 1], "attrkey = 'water_connection' AND instancekey IS NULL AND deleted = 0 AND clientid = 7 AND parentid = 5");
 check($insert(['attrkey' => 'water_connection', 'value' => 'DN 50']) === null, 'A removed value does not free its identity');
-check($adapter->fetchOne("SELECT activekey FROM itematr WHERE value = 'DN 50'") === '5:water_connection:' && $adapter->fetchOne("SELECT COUNT(*) FROM itematr WHERE activekey IS NULL") === '5', 'activekey is not the identity of active keyed rows');
+check($adapter->fetchOne("SELECT activekey FROM itematr WHERE value = 'DN 50'") === '5:water_connection::' && $adapter->fetchOne("SELECT COUNT(*) FROM itematr WHERE activekey IS NULL") === '5', 'activekey is not the identity of active keyed rows');
 // Restoring a removed row of an identity that is active again is refused, not silently doubled.
 $restore = false;
 try { $adapter->update('itematr', ['deleted' => 0], "attrkey = 'water_connection' AND instancekey IS NULL AND deleted = 1 AND clientid = 7 AND parentid = 5 AND value IS NULL"); } catch(Zend_Db_Statement_Exception $error) { $restore = str_contains($error->getMessage(), '1062'); }
@@ -163,7 +163,7 @@ foreach([['Länge', null, null], ['Anschluss', 'water_connection', null], ['Ansc
 }
 $copies = array_map(static fn(int $id): int => $attributesDb->copyPosition($id), $ids);
 $copied = $adapter->fetchAll('SELECT title, value, COALESCE(attrkey, "-") AS attrkey, COALESCE(instancekey, "-") AS instancekey, COALESCE(activekey, "-") AS activekey, clientid FROM itematr WHERE id IN (' . implode(',', $copies) . ') ORDER BY id');
-check(array_map(static fn(array $row): string => implode('|', $row), $copied) === ['Länge|v0|-|-|-|7', 'Anschluss|v1|water_connection|3|9:water_connection:3|7', 'Anschluss|v2|water_connection|4|9:water_connection:4|7'],
+check(array_map(static fn(array $row): string => implode('|', $row), $copied) === ['Länge|v0|-|-|-|7', 'Anschluss|v1|water_connection|3|9:water_connection:3:|7', 'Anschluss|v2|water_connection|4|9:water_connection:4:|7'],
 	'A position copy kept the identity or doubled it: ' . json_encode($copied));
 check($adapter->fetchOne('SELECT COUNT(*) FROM itematr WHERE parentid = 9 AND deleted = 0') === '6', 'A position copy changed the copied rows');
 
@@ -205,7 +205,7 @@ Zend_Controller_Front::getInstance()->setRequest($groupCopy->getRequest())->setR
 $groupCopy->copyAction();
 $copy = json_decode($groupCopy->getResponse()->getBody(), true);
 $copied = $adapter->fetchAll('SELECT title, value, COALESCE(attrkey, "-") AS attrkey, COALESCE(instancekey, "-") AS instancekey, COALESCE(activekey, "-") AS activekey FROM itematr WHERE atrsetid = ? ORDER BY ordering, id', [(int)($copy['id'] ?? 0)]);
-check(!empty($copy['ok']) && (int)$copy['id'] !== 61 && array_map(static fn(array $row): string => implode('|', $row), $copied) === ['Länge|g0|-|-|-', 'Anschluss|g1|water_connection|3|11:water_connection:3', 'Anschluss|g2|water_connection|4|11:water_connection:4'],
+check(!empty($copy['ok']) && (int)$copy['id'] !== 61 && array_map(static fn(array $row): string => implode('|', $row), $copied) === ['Länge|g0|-|-|-', 'Anschluss|g1|water_connection|3|11:water_connection:3:', 'Anschluss|g2|water_connection|4|11:water_connection:4:'],
 	'A group copy kept the identity or doubled it: ' . json_encode([$copy, $copied]));
 check($adapter->fetchOne('SELECT COUNT(*) FROM itematr WHERE parentid = 11 AND atrsetid = 61 AND deleted = 0') === '3', 'A group copy changed the copied group');
 
