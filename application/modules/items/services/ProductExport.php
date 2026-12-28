@@ -485,11 +485,14 @@ class Items_Service_ProductExport
 		foreach($this->adapter->fetchAll('SELECT e.*, s.title AS _set'.$level.' FROM '.$table.' e LEFT JOIN '.$sets.' s ON s.id = e.'.$setField.' AND s.clientid = e.clientid AND s.deleted = 0 WHERE e.clientid = ? AND e.deleted = 0 AND e.parentid IN ('.$in.') ORDER BY s.ordering, s.id, e.ordering, e.id', [$this->clientId]) as $entry) $entries[$entry['parentid']][] = $entry;
 		// Reference condition and source data set by key@revision, never by id, read once for all rows (PD-02 P3).
 		$references = $sheet === 'attributes' && array_intersect(['condition', 'sourcedataset'], $columns) ? (new Items_Service_AttributeReferences($this->adapter, $this->clientId))->references(array_merge([], ...array_values($entries))) : [];
+		// The AI profile names no operating point yet (Items_Service_ProductProfiles::aiOmitted()).
+		$omitted = $sheet === 'attributes' && $plan['profile'] === 'ai' ? Items_Service_ProductProfiles::aiOmitted(array_merge([], ...array_values($entries))) : [];
 		foreach($ids as $id) foreach(isset($items[$id]) ? $entries[$id] ?? [] : [] as $entry) {
 			// The one place where attributes are read: only the full export contains every attribute, the other profiles only
 			// public ones (Items_Service_AttributeVisibility, channel ai).
 			if($sheet === 'attributes' && $plan['profile'] !== 'full'
 				&& !Items_Service_AttributeVisibility::visible('ai', $entry, $entry['_setid'] === null ? null : ['visibility' => $entry['_setvisibility']])) continue;
+			if(isset($omitted[(int)$entry['id']])) continue;
 			$row = [];
 			foreach($columns as $column) {
 				if($column === $key) $row[] = $items[$entry['parentid']]['sku'];

@@ -3540,7 +3540,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": "Schlüssel@Revision der Bezugsbedingung, unter der der Wert gilt, z. B. en12900_r404a@1; nur für Attribute mit Schlüssel (attrkey). Eine unbekannte oder gelöschte Bezugsbedingung wird abgelehnt, nie angelegt. Leer = unverändert, auch für die neue Zeile eines geänderten Werts."
+                    "notes": "Schlüssel@Revision der Bezugsbedingung, unter der der Wert gilt, z. B. en12900_r404a@1; nur für Attribute mit Schlüssel (attrkey). Eine unbekannte oder gelöschte Bezugsbedingung wird abgelehnt, nie angelegt. Leer = unverändert, auch für die neue Zeile eines geänderten Werts; hat der Artikel für Schlüssel und Instanz mehrere Werte (etwa mehrere Betriebspunkte) oder nennt die Datei für sie eine Bezugsbedingung, wird die leere Zelle als mehrdeutig abgelehnt."
                 },
                 {
                     "name": "sourcedataset",

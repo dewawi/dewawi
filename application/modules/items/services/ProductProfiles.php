@@ -121,6 +121,19 @@ class Items_Service_ProductProfiles
 		return $sheet === 'attributes' && $profile === 'full' ? array_merge($result, Items_Model_DbTable_Itematr::EXPORT_ONLY) : $result;
 	}
 
+	// The stored attribute values the AI profile leaves out besides the ones that are not public (PIM-132 VM-114), by id: until
+	// a reference condition can be published (E-5) a value at an operating point, and with it every value of its key and
+	// instance at the item, so that the file never offers a value without a point where the item has several. $values are
+	// rows of itematr with id, parentid, attrkey, instancekey and conditionid; the import of an AI file keeps these values.
+	public static function aiOmitted(array $values): array
+	{
+		$identity = static fn(array $value): string => $value['parentid'].':'.$value['attrkey'].':'.$value['instancekey'];
+		$pointed = $omitted = [];
+		foreach($values as $value) if($value['conditionid'] !== null && $value['attrkey'] !== null) $pointed[$identity($value)] = true;
+		foreach($values as $value) if($value['conditionid'] !== null || $value['attrkey'] !== null && isset($pointed[$identity($value)])) $omitted[(int)$value['id']] = true;
+		return $omitted;
+	}
+
 	// $columns of the items sheet with the translation columns of the given language codes after their field.
 	public static function translations(string $profile, array $columns, array $languages): array
 	{

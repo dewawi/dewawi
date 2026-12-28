@@ -1101,8 +1101,8 @@ return [
 				'en' => 'Reference condition',
 			],
 			'note' => [
-				'de' => 'Schlüssel@Revision der Bezugsbedingung, unter der der Wert gilt, z. B. en12900_r404a@1; nur für Attribute mit Schlüssel (attrkey). Eine unbekannte oder gelöschte Bezugsbedingung wird abgelehnt, nie angelegt. Leer = unverändert, auch für die neue Zeile eines geänderten Werts.',
-				'en' => 'Key@revision of the reference condition under which the value applies, e.g. en12900_r404a@1; only for attributes with a key (attrkey). An unknown or deleted reference condition is rejected, never created. Empty = unchanged, also for the new row of a changed value.',
+				'de' => 'Schlüssel@Revision der Bezugsbedingung, unter der der Wert gilt, z. B. en12900_r404a@1; nur für Attribute mit Schlüssel (attrkey). Eine unbekannte oder gelöschte Bezugsbedingung wird abgelehnt, nie angelegt. Leer = unverändert, auch für die neue Zeile eines geänderten Werts; hat der Artikel für Schlüssel und Instanz mehrere Werte (etwa mehrere Betriebspunkte) oder nennt die Datei für sie eine Bezugsbedingung, wird die leere Zelle als mehrdeutig abgelehnt.',
+				'en' => 'Key@revision of the reference condition under which the value applies, e.g. en12900_r404a@1; only for attributes with a key (attrkey). An unknown or deleted reference condition is rejected, never created. Empty = unchanged, also for the new row of a changed value; if the item has several values for the key and instance (such as several operating points) or the file names a reference condition for them, the empty cell is rejected as ambiguous.',
 			],
 		],
 		'sourcedataset' => [

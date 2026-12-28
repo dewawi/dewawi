@@ -747,7 +747,8 @@ $full = [['title' => 'P1 Kältemittel', 'value' => 'R290', 'attrkey' => 'refrige
 	['title' => 'P1 Leistung', 'value' => '12.5', 'attrkey' => 'power', 'datatype' => 'number', 'unitcode' => 'kW', 'setvisibility' => 'documents', 'origin' => 'ai', 'reviewstate' => 'unchecked']];
 $without = static fn(array $rows, array $columns) => array_map(static fn($row) => array_diff_key($row, array_flip($columns)), $rows);
 $technical = $without([$full[0], $full[1], $full[3]], ['visibility', 'setvisibility', 'sourcedataset', 'origin', 'reviewstate', 'reviewed']);
-$expected = ['full' => [$full, ['attrkey', 'instancekey', 'datatype', 'unitcode', 'condition', 'sourcedataset']], 'technical' => [$technical, ['attrkey', 'instancekey', 'datatype', 'unitcode', 'condition']], 'ai' => [$without($technical, ['condition']), ['attrkey', 'instancekey', 'datatype', 'unitcode']]];
+// The AI profile leaves out the flow rate at its operating point (PIM-132 VM-114, Items_Service_ProductProfiles::aiOmitted()).
+$expected = ['full' => [$full, ['attrkey', 'instancekey', 'datatype', 'unitcode', 'condition', 'sourcedataset']], 'technical' => [$technical, ['attrkey', 'instancekey', 'datatype', 'unitcode', 'condition']], 'ai' => [$without(array_slice($technical, 0, 2), ['condition']), ['attrkey', 'instancekey', 'datatype', 'unitcode']]];
 foreach($expected as $profile => [$rows, $typedColumns]) {
 	[$plan, $path] = exportFile($tenant, $profile, 'xlsx');
 	$book = exportWorkbook($path);
@@ -885,7 +886,7 @@ $e6Text = static fn(string $path): string => str_ends_with($path, '.jsonl') ? fi
 checkImport($e6Rows(exportWorkbook($path)) === [['e6_a7w35@1', null, '9'], ['e6_a2w35@1', null, '8']], 'E-6 points in the full export: '.json_encode($e6Rows(exportWorkbook($path))));
 foreach(Items_Service_ProductExport::FORMATS as $format) {
 	$ai = $e6Text(exportFile($tenant, 'ai', $format)[1]); $technical = $e6Text(exportFile($tenant, 'technical', $format)[1]);
-	checkImport(str_contains($ai, 'e6_heating') && !str_contains($ai, 'e6_a7w35') && !str_contains($ai, 'e6_a2w35') && str_contains($technical, 'e6_a7w35@1') && str_contains($technical, 'e6_a2w35@1'), 'E-6 points in the '.$format.' AI or technical export');
+	checkImport(str_contains($ai, 'e6_cooling') && !str_contains($ai, 'e6_heating') && !str_contains($ai, 'e6_a7w35') && !str_contains($ai, 'e6_a2w35') && str_contains($technical, 'e6_a7w35@1') && str_contains($technical, 'e6_a2w35@1'), 'E-6 points in the '.$format.' AI or technical export');
 }
 $state = roundtripState($tenant); $writes = $adapter->writes;
 $summary = exportImport($tenant, $path);
@@ -922,6 +923,37 @@ checkImport($e6Points() === [['attrkey' => 'e6_cooling', 'point' => 'e6_a7w35', 
 $adapter->delete('itematr', ['clientid = ?' => $tenant, 'parentid = ?' => $p1Item, "attrkey LIKE 'e6\\_%'"]);
 $adapter->delete('itematrcondition', ['id IN (?)' => array_values($e6Conditions)]);
 
+// PIM-132 VM-114 (K8 case 2f): until a reference condition can be published (E-5), the AI export names no operating point.
+// A value at a point stays out with every value of its key at the item, also one without a point (a mixed pair); a key
+// without a point stays in. The unchanged AI file of such an item imports without a refusal and without a write, and the
+// values left out keep their value, point and check.
+$vmConditions = [];
+foreach(['vm114_a7w35' => '7', 'vm114_a2w35' => '2'] as $key => $air) {
+	$adapter->insert('itematrcondition', ['clientid' => $tenant, 'conditionkey' => $key, 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'VM114 A'.$air.'/W35', 'parameters_json' => '{"mode":"heating","air_in":"'.$air.'","water_out":"35"}', 'created' => '2026-12-28 10:00:00', 'createdby' => 1]);
+	$vmConditions[$key] = (int)$adapter->lastInsertId();
+}
+$vmValues = [];
+foreach([['vm114_heating', 'vm114_a7w35', '9'], ['vm114_heating', 'vm114_a2w35', '8'], ['vm114_mixed', null, '3'], ['vm114_mixed', 'vm114_a7w35', '4'], ['vm114_plain', null, '5']] as $index => [$attrkey, $key, $value]) {
+	$adapter->insert('itematr', ['parentid' => $p1Item, 'itemid' => $p1Item, 'atrsetid' => 0, 'sku' => 'DEMO-1000', 'title' => 'VM114 '.$attrkey, 'value' => $value, 'attrkey' => $attrkey, 'datatype' => 'number', 'unitcode' => 'kW', 'visibility' => 'public',
+		'conditionid' => $key === null ? null : $vmConditions[$key], 'origin' => 'document', 'reviewed' => '2026-12-28 11:00:00', 'reviewhash' => str_repeat('1', 64), 'ordering' => 120 + $index, 'clientid' => $tenant]);
+	$vmValues[] = (int)$adapter->lastInsertId();
+}
+$vmStored = static fn(): array => $adapter->fetchAll('SELECT id, value, conditionid, origin, reviewed, reviewhash, deleted FROM itematr WHERE id IN (?) ORDER BY id', [$vmValues]);
+$vmBefore = $vmStored();
+foreach(Items_Service_ProductExport::FORMATS as $format) {
+	$ai = $e6Text(exportFile($tenant, 'ai', $format)[1]);
+	$named = array_filter(['vm114_heating', 'vm114_mixed', 'vm114_a7w35', 'vm114_a2w35', 'VM114 A'], static fn($marker) => str_contains($ai, $marker));
+	checkImport(str_contains($ai, 'vm114_plain') && !$named, 'VM-114 '.$format.' AI export names a value at an operating point or its pair: '.json_encode([str_contains($ai, 'vm114_plain'), array_values($named)]));
+}
+$state = roundtripState($tenant); $writes = $adapter->writes;
+$summary = exportImport($tenant, exportFile($tenant, 'ai', 'xlsx')[1]);
+try { $archiveImport(exportFile($tenant, 'ai', 'csv')[1]); $refused = []; }
+catch(Items_Service_ImportValidation $e) { $refused = array_map(static fn($error) => $error['field'].':'.$error['reason'], $e->report()['errors']); }
+checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $refused === [] && $adapter->writes === $writes && roundtripState($tenant) === $state && $vmStored() === $vmBefore,
+	'VM-114 AI file with operating points did not import unchanged: '.json_encode([$summary, $refused, $adapter->writes - $writes]));
+$adapter->delete('itematr', ['id IN (?)' => $vmValues]);
+$adapter->delete('itematrcondition', ['id IN (?)' => array_values($vmConditions)]);
+
 // Internal product data never reaches the AI or technical export (KO, PIM-131 completion): every internal field gets a marker
 // of its own, also with the rights to view purchase prices and contacts. The full export carries each marker, so each one is
 // written; no file of the AI or technical profile, in any format, holds one.
@@ -947,7 +979,7 @@ $leakAttributes = [];
 // Internal by level, by group, by the title and by the key of the technical selection whatever their level, a documents
 // level, and the price condition of a public attribute.
 foreach([[0, 'Leck Stufe', 'LEAKATTRLEVEL', null, 'internal', null], [$leakSet, 'Leck Gruppe', 'LEAKATTRSET', null, null, null], [0, Items_Service_BergcoldAttributes::INTERNAL_TITLES[0], 'LEAKATTRTITLE', null, 'public', null],
-	[0, 'Leck Verfahren', 'LEAKATTRKEY', Items_Service_BergcoldAttributes::INTERNAL_KEYS[0], 'public', null], [0, 'Leck Unterlagen', 'LEAKATTRDOCS', null, 'documents', null], [0, 'Leck Preis', 'sichtbar', null, 'public', '4716.1234']] as $index => [$set, $title, $value, $key, $level, $rule]) {
+	[0, 'Leck Verfahren', 'LEAKATTRKEY', Items_Service_BergcoldAttributes::INTERNAL_KEYS[0], 'public', null], [0, 'Leck Unterlagen', 'LEAKATTRDOCS', null, 'documents', null], [0, 'Leck Preis', 'LEAKCONDVALUE', null, 'public', '4716.1234']] as $index => [$set, $title, $value, $key, $level, $rule]) {
 	$adapter->insert('itematr', ['parentid' => $leakItem, 'itemid' => $leakItem, 'atrsetid' => $set, 'sku' => 'DEMO-1000', 'title' => $title, 'value' => $value, 'attrkey' => $key, 'visibility' => $level, 'priceruleamount' => $rule, 'ordering' => 95 + $index, 'clientid' => $tenant]);
 	$leakAttributes[] = (int)$adapter->lastInsertId();
 }
@@ -964,7 +996,10 @@ foreach([[$tenant, $leakItem, 0, ['metatitle' => 'LEAKMETATITLE', 'metadescripti
 $absent = ['LEAKSHOPTEXT', 'LEAKFOREIGNTEXT'];
 // The source data set and the check of a public value reach the full profile only, its reference condition the full and
 // technical profiles, never the AI one.
-$adapter->insert('itematrcondition', ['clientid' => $tenant, 'conditionkey' => 'LEAKCONDITION', 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'Leck', 'parameters_json' => '{"mode":"cooling","air_in":"35","water_out":"7"}', 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
+// The value under it (LEAKCONDVALUE) reaches the AI export neither (PIM-132 VM-114), nor do the title, kind and parameters
+// of the condition reach the AI or technical one.
+$conditionMarkers = ['LEAKCONDTITLE', 'LEAKCONDPARAM', 'rating_point_air_water'];
+$adapter->insert('itematrcondition', ['clientid' => $tenant, 'conditionkey' => 'LEAKCONDITION', 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'LEAKCONDTITLE', 'parameters_json' => '{"mode":"cooling","air_in":"35","water_out":"7","note":"LEAKCONDPARAM"}', 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
 $leakCondition = (int)$adapter->lastInsertId();
 $adapter->insert('technicaldataset', ['clientid' => $tenant, 'dataset_key' => 'LEAKDATASET', 'revision' => 1, 'dataset_type' => 'compressor', 'schema_version' => 1, 'source_json' => '{}', 'payload_json' => '{}', 'payload_sha256' => str_repeat('a', 64), 'status' => 'approved', 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
 $leakDataset = (int)$adapter->lastInsertId();
@@ -996,11 +1031,11 @@ try {
 	$full = $leakText(exportFile($tenant, 'full', 'xlsx')[1]);
 	checkImport(!array_filter($markers, static fn($marker) => !str_contains($full, $marker)), 'Full export misses internal markers: '.json_encode(array_values(array_filter($markers, static fn($marker) => !str_contains($full, $marker)))));
 	checkImport(!array_filter($absent, static fn($marker) => str_contains($full, $marker)), 'Full export holds a text of one website or another tenant');
-	checkImport(str_contains($full, 'LEAKCONDITION@1') && str_contains($leakText(exportFile($tenant, 'technical', 'csv')[1]), 'LEAKCONDITION@1'), 'Full or technical export misses the reference condition');
+	checkImport(str_contains($full, 'LEAKCONDITION@1') && str_contains($leakText(exportFile($tenant, 'technical', 'csv')[1]), 'LEAKCONDITION@1') && str_contains($full, 'LEAKCONDVALUE') && str_contains($leakText(exportFile($tenant, 'technical', 'csv')[1]), 'LEAKCONDVALUE'), 'Full or technical export misses the reference condition or its value');
 	foreach(['ai', 'technical'] as $profile) foreach(Items_Service_ProductExport::FORMATS as $format) {
 		$text = $leakText(exportFile($tenant, $profile, $format)[1]);
 		// The label of a public choice stays out until PIM-132 P3b; the gaps name only its code.
-		checkImport(!array_filter([...$markers, ...$absent, 'LEAKPUBLICLABEL', ...($profile === 'ai' ? ['LEAKCONDITION'] : [])], static fn($marker) => str_contains($text, $marker)) && str_contains($text, 'DEMO-1000') && str_contains($text, 'leakpublic') === ($profile === 'ai') && str_contains($text, 'leakpubliccode') === ($profile === 'ai'), $profile.' '.$format.' export holds internal data: '.json_encode(array_values(array_filter([...$markers, ...$absent, 'LEAKPUBLICLABEL'], static fn($marker) => str_contains($text, $marker)))));
+		checkImport(!array_filter([...$markers, ...$absent, 'LEAKPUBLICLABEL', ...$conditionMarkers, ...($profile === 'ai' ? ['LEAKCONDITION', 'LEAKCONDVALUE'] : [])], static fn($marker) => str_contains($text, $marker)) && str_contains($text, 'DEMO-1000') && str_contains($text, 'leakpublic') === ($profile === 'ai') && str_contains($text, 'leakpubliccode') === ($profile === 'ai'), $profile.' '.$format.' export holds internal data: '.json_encode(array_values(array_filter([...$markers, ...$absent, 'LEAKPUBLICLABEL', ...$conditionMarkers, ...($profile === 'ai' ? ['LEAKCONDITION', 'LEAKCONDVALUE'] : [])], static fn($marker) => str_contains($text, $marker)))));
 	}
 } finally { Zend_Registry::set('Client', ['id' => 7]); }
 $adapter->update('permission', ['contacts' => $permissionBefore, 'items' => $leakPermission], 'userid = 11');
