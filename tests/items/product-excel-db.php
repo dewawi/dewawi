@@ -823,6 +823,31 @@ $preview = $import->process($book, $map, null, ['image1title'], false, ['images'
 checkImport($preview['clear'] === ['image1title'] && $preview['summary']['removedImages'] === 1 && $preview['summary']['changedItems'] === 1, 'Image replace preview: '.json_encode($preview['summary']));
 $import->process($book, $map, $preview['fingerprint'], ['image1title'], false, ['images' => 'replace']);
 checkImport($modeImages() === [['url' => '1.png', 'title' => '']], 'Replaced image list or cleared title: '.json_encode($modeImages()));
+// PIM-132 L9: the facts of a download (type, language, revision, validity) are checked as on the media tab, a validity also
+// as DD.MM.YYYY; an empty cell keeps the stored fact unless its column is cleared, and the same file writes nothing.
+foreach([['de', 'Deutsch', 7], ['en', 'English', 7], ['fr', 'Français', 8]] as [$code, $name, $client]) $adapter->insert('language', ['code' => $code, 'name' => $name, 'clientid' => $client]);
+$factHeader = ['sku', 'media1url', 'media1title', 'media1doctype', 'media1language', 'media1revision', 'media1validfrom', 'media1validuntil'];
+$modeDownloads = static fn() => $adapter->fetchAll("SELECT url, title, doctype, language, revision, validfrom, validuntil FROM media WHERE parentid = ? AND clientid = 7 AND module = 'items' AND controller = 'item' AND type = 'download' AND deleted = 0 ORDER BY ordering, id", [$item['id']]);
+[$book, $map] = sheetWorkbook(['Artikel' => [$factHeader, ['MODE-1', 'manual.pdf', 'Handbuch', 'manual', 'de', 'Rev. 3', '01.01.2027', '2027-12-31']]]);
+$preview = sheetImport($book, $map);
+checkImport($preview['summary']['downloadLists'] === 1 && $preview['summary']['changedItems'] === 1 && $modeDownloads() === [['url' => 'manual.pdf', 'title' => 'Handbuch', 'doctype' => 'manual', 'language' => 'de', 'revision' => 'Rev. 3', 'validfrom' => '2027-01-01', 'validuntil' => '2027-12-31']], 'Download facts: '.json_encode([$preview['summary'], $modeDownloads()]));
+$writes = $adapter->writes;
+$preview = sheetImport($book, $map);
+checkImport($preview['summary']['unchangedItems'] === 1 && $adapter->writes === $writes, 'The same download facts were written again: '.json_encode($preview['summary']));
+[$book, $map] = sheetWorkbook(['Artikel' => [$factHeader, ['MODE-1', 'manual.pdf', null, null, null, 'Rev. 4', null, null]]]);
+$preview = $import->process($book, $map);
+checkImport($preview['summary']['changedItems'] === 1 && $fields($preview['changes']['kept']) === ['media1doctype' => 'manual', 'media1language' => 'de', 'media1title' => 'Handbuch', 'media1validfrom' => '2027-01-01', 'media1validuntil' => '2027-12-31'], 'Kept download facts: '.json_encode([$preview['summary'], $preview['changes']['kept']]));
+$import->process($book, $map, $preview['fingerprint']);
+$preview = sheetImport($book, $map, ['media1doctype', 'media1validuntil']);
+checkImport($preview['clear'] === ['media1doctype', 'media1validuntil'] && $modeDownloads() === [['url' => 'manual.pdf', 'title' => 'Handbuch', 'doctype' => null, 'language' => 'de', 'revision' => 'Rev. 4', 'validfrom' => '2027-01-01', 'validuntil' => null]], 'Cleared download facts: '.json_encode([$preview['clear'], $modeDownloads()]));
+// Refused facts name their column; a validity that ends before the stored start, and facts without a file, are refused too.
+$facts = static fn(array $values, array $header = null) => sheetReasons(...sheetWorkbook(['Artikel' => [$header ?? $factHeader, array_merge(['MODE-1', 'manual.pdf', null], $values)]]));
+checkImport($facts(['flyer']) === ['media1doctype:media_doctype'] && $facts([null, 'fr']) === ['media1language:media_language'] && $facts([null, null, str_repeat('r', 65)]) === ['media1revision:media_revision']
+	&& $facts([null, null, null, '2027-02-30']) === ['media1validfrom:media_date'] && $facts([null, null, null, null, '31.13.2027']) === ['media1validuntil:media_date']
+	&& $facts([null, null, null, null, '2026-12-31']) === ['media1validuntil:media_validity'] && $facts([null, null, null, '2028-01-01', '2027-12-31']) === ['media1validuntil:media_validity']
+	&& sheetReasons(...sheetWorkbook(['Artikel' => [['sku', 'media1url', 'media2doctype'], ['MODE-1', 'manual.pdf', 'manual']]])) === ['media2doctype:media_metadata'], 'Refused download facts');
+// Images take no download facts, and the known columns of the workbook include the facts of downloads only.
+checkImport(Items_Service_WorkbookImport::known('media2validuntil', 'item') && !Items_Service_WorkbookImport::known('image1doctype', 'item') && Items_Service_WorkbookImport::clearable('media1language') && !Items_Service_WorkbookImport::clearable('image1language'), 'Known or clearable download fact columns');
 // 15A: complete generated catalog of 45 machines, field comparison and replacements (without the load test values).
 unset($values, $previousValues, $book);
 require __DIR__.'/option-catalog-db.php';

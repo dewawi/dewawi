@@ -466,13 +466,14 @@ class Items_Service_WorkbookImport
 		return Items_Service_Publication::isPublic($item) ? 'public' : (Items_Service_Publication::isArchivePublic($item) ? 'archive' : 'hidden');
 	}
 
-	// Fields whose empty cells may clear stored values when chosen: media titles, texts, nullable columns and references.
+	// Fields whose empty cells may clear stored values when chosen: media titles, download facts, texts, nullable columns
+	// and references.
 	// $column describes the stored column ('nullable', 'text'); without it the column of the current database is read.
 	public static function clearable(string $field, ?array $column = null): bool
 	{
 		// A translated text, `<field>:<language>`: Items_Service_TextImport reads only the languages of the tenant.
 		if(Items_Service_ProductProfiles::translation($field)) return true;
-		if(preg_match('/^(?:image|media)\d*title$/D', $field)) return true;
+		if(preg_match('/^(?:(?:image|media)\d*title|media\d*(?:'.implode('|', Application_Service_Documents::DOWNLOAD_FACTS).'))$/D', $field)) return true;
 		// The technical group is cleared through its path column (technicalgroup), never by its ID.
 		if($field === 'techgroupid') return true;
 		if(in_array($field, self::NEVER_CLEARED, true) || in_array($field, Items_Model_DbTable_Item::IMPORT_EXCLUDED, true)) return false;
@@ -526,7 +527,7 @@ class Items_Service_WorkbookImport
 		if($type === 'item') {
 			self::$columns['item'] ??= array_keys(array_diff_key(Items_Service_CsvImport::columns(Zend_Db_Table::getDefaultAdapter(), 'item'), array_flip(Items_Model_DbTable_Item::IMPORT_EXCLUDED)));
 			// The list prices of the full and prices exports are read without effect; they change only through a price list.
-			if(in_array($column, array_merge(self::$columns['item'], Items_Model_DbTable_Item::IMPORT_ALIASES, Items_Service_ProductProfiles::LIST_PRICES), true) || preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column)) return true;
+			if(in_array($column, array_merge(self::$columns['item'], Items_Model_DbTable_Item::IMPORT_ALIASES, Items_Service_ProductProfiles::LIST_PRICES), true) || Items_Model_DbTable_Item::mediaColumn($column)) return true;
 			// A translated text of a language of the current tenant's websites (Items_Service_TextImport).
 			$translation = Items_Service_ProductProfiles::translation($column);
 			return $translation !== null && isset((new Items_Service_ItemText())->languages()[$translation['language']]);

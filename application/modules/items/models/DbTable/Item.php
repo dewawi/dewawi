@@ -105,6 +105,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		$columns = self::importColumns($rows);
 		$tables = ['item'];
 		if(preg_grep('/^(?:image|media)\d*url$/D', $columns)) $tables[] = 'media';
+		if(preg_grep('/^media\d*language$/D', $columns)) $tables[] = 'language';
 		if(array_intersect(['shopid', 'shopcatid', 'shopcategory'], $columns)) $tables = array_merge($tables, ['slug', 'slugredirect']);
 		if(in_array('ebayuserid', $columns, true)) $tables[] = 'ebaylisting';
 		if(in_array('lifecycle', $columns, true)) $tables[] = 'itemlifecyclelog';
@@ -185,7 +186,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			if($clear !== null) {
 				// Media and eBay listing columns follow their own rules; the SKU and the ID and parent checks are never empty values.
 				foreach($row as $column => $value) {
-					if(!is_string($value) || trim($value) !== '' || in_array($column, ['sku', 'id', 'variantof', ...self::IMPORT_IGNORED, ...Items_Service_ProductProfiles::LIST_PRICES], true) || str_starts_with($column, '_') || in_array($column, self::EBAY_LISTING, true) || preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column)) continue;
+					if(!is_string($value) || trim($value) !== '' || in_array($column, ['sku', 'id', 'variantof', ...self::IMPORT_IGNORED, ...Items_Service_ProductProfiles::LIST_PRICES], true) || str_starts_with($column, '_') || in_array($column, self::EBAY_LISTING, true) || self::mediaColumn($column)) continue;
 					$field = self::importField($column);
 					// The preview names the file column of each empty field.
 					if($item) $empty[$field] = $column;
@@ -301,6 +302,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				$listing = $validation->fields($listing, Items_Service_CsvImport::columns($adapter, 'ebaylisting'), $row);
 			}
 			$plan = $item ? $this->importChanges($item, $data, $columns, $media, $listing, $row, $modes) : null;
+			// A validity that ends before it begins with the stored date of the other column.
+			foreach($plan['invalid'] ?? [] as $column) $validation->add($row, $column, 'media_validity');
 			// Empty title cells of listed files keep the stored titles; the preview offers to clear them by their column.
 			if($plan) $plan += ['kept' => $kept + $plan['titles'], 'empty' => $empty + array_combine(array_keys($plan['titles']), array_keys($plan['titles'])), 'line' => $line];
 			$prepared[] = [$item, $data, $media, $listing, $plan];
@@ -371,10 +374,11 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			if(!$same) $changes[$field] = [$old, $value];
 		}
 		$unchanged = !$changes && $listing === null;
-		$mediaCounts = $titles = [];
+		$mediaCounts = $titles = $invalid = [];
 		foreach($this->mediaPlan((int)$item['id'], $media, $modes) as $type => $plan) {
 			$mediaCounts[self::MEDIA_LISTS[$type]] = array_intersect_key($plan, array_flip(['added', 'updated', 'unchanged', 'kept', 'removed']));
 			$titles += $plan['titles'];
+			$invalid = array_merge($invalid, $plan['invalid']);
 			if($plan['added'] || $plan['updated'] || $plan['removed']) $unchanged = false;
 		}
 		// Shop columns also repair a missing or outdated slug of an otherwise unchanged item.
@@ -383,15 +387,17 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			$shopId = !empty($item['shopcatid']) ? (int)$item['shopid'] : 0;
 			if($shopId ? !$slug || empty($slug['slug']) || (int)$slug['shopid'] !== $shopId || (int)$slug['parentid'] !== (int)$item['shopcatid'] : (bool)$slug) $unchanged = false;
 		}
-		return ['changes' => $changes, 'unchanged' => $unchanged, 'media' => $mediaCounts, 'titles' => $titles];
+		return ['changes' => $changes, 'unchanged' => $unchanged, 'media' => $mediaCounts, 'titles' => $titles, 'invalid' => $invalid];
 	}
 
 	/**
 	 * What an import does to the image and download lists of an item, for the preview and for saving alike. In mode add
 	 * (the default) the listed files are added or updated and every other entry stays; in mode replace the list becomes
 	 * exactly the delivered one, so an empty list removes all entries. A listed file keeps its row with description and
-	 * target. An empty title leaves the stored one; an empty order keeps the position in mode add, where a new entry goes
-	 * to the end, and follows the column in mode replace. Removed entries are only hidden, files are never deleted.
+	 * target. An empty title or download fact leaves the stored one; an empty order keeps the position in mode add, where a
+	 * new entry goes to the end, and follows the column in mode replace. Removed entries are only hidden, files are never
+	 * deleted. 'titles' names the kept stored values of empty cells by column, 'invalid' the columns of a validity that ends
+	 * before it begins together with the stored date.
 	 */
 	private function mediaPlan(int $id, array $media, array $modes): array
 	{
@@ -399,24 +405,31 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		foreach($media as $type => $entries) {
 			$replace = ($modes[self::MEDIA_LISTS[$type]] ?? 'add') === 'replace';
 			$stored = $duplicates = [];
-			$rows = $this->getAdapter()->fetchAll('SELECT id, url, title, ordering FROM media WHERE parentid = ? AND clientid = ? AND module = ? AND controller = ? AND type = ? AND deleted = 0 ORDER BY ordering, id', [$id, $this->getClientId(), 'items', 'item', $type]);
+			$rows = $this->getAdapter()->fetchAll('SELECT id, url, title, ordering, '.implode(', ', Application_Service_Documents::DOWNLOAD_FACTS).' FROM media WHERE parentid = ? AND clientid = ? AND module = ? AND controller = ? AND type = ? AND deleted = 0 ORDER BY ordering, id', [$id, $this->getClientId(), 'items', 'item', $type]);
 			foreach($rows as $row) {
 				if(isset($stored[$row['url']])) $duplicates[] = $row;
 				else $stored[$row['url']] = $row;
 			}
 			$next = max([0, ...array_map('intval', array_column($rows, 'ordering'))]) + 1;
-			$plan = ['create' => [], 'update' => [], 'delete' => [], 'added' => 0, 'updated' => 0, 'unchanged' => 0, 'kept' => 0, 'removed' => 0, 'titles' => []];
+			$plan = ['create' => [], 'update' => [], 'delete' => [], 'added' => 0, 'updated' => 0, 'unchanged' => 0, 'kept' => 0, 'removed' => 0, 'titles' => [], 'invalid' => []];
 			foreach($entries as $entry) {
 				$row = $stored[$entry['url']] ?? null;
 				unset($stored[$entry['url']]);
 				$title = $entry['title'] ?? ($row ? (string)$row['title'] : '');
 				if($entry['title'] === null && $title !== '') $plan['titles'][$entry['column']] = $title;
 				$ordering = $replace || $entry['explicit'] ? (int)$entry['ordering'] : ($row ? (int)$row['ordering'] : $next++);
+				// The download facts of the file, the stored ones where the file delivers none.
+				$facts = [];
+				foreach($entry['facts'] ?? [] as $fact => $value) $facts[$fact] = $value;
+				foreach($entry['keptFacts'] ?? [] as $fact => $column) if(($row[$fact] ?? null) !== null && $row[$fact] !== '') $plan['titles'][$column] = (string)$row[$fact];
+				$from = array_key_exists('validfrom', $facts) ? $facts['validfrom'] : ($row['validfrom'] ?? null);
+				$until = array_key_exists('validuntil', $facts) ? $facts['validuntil'] : ($row['validuntil'] ?? null);
+				if($from !== null && $until !== null && $until < $from) $plan['invalid'][] = $entry['prefix'].(array_key_exists('validuntil', $facts) ? 'validuntil' : 'validfrom');
 				if(!$row) {
-					$plan['create'][] = ['url' => $entry['url'], 'title' => $title, 'ordering' => $ordering];
+					$plan['create'][] = ['url' => $entry['url'], 'title' => $title, 'ordering' => $ordering] + $facts;
 					$plan['added']++;
-				} elseif((string)$row['title'] !== $title || (int)$row['ordering'] !== $ordering) {
-					$plan['update'][(int)$row['id']] = ['title' => $title, 'ordering' => $ordering];
+				} elseif((string)$row['title'] !== $title || (int)$row['ordering'] !== $ordering || array_diff_assoc(array_map('strval', $facts), array_map('strval', array_intersect_key($row, $facts)))) {
+					$plan['update'][(int)$row['id']] = ['title' => $title, 'ordering' => $ordering] + $facts;
 					$plan['updated']++;
 				} else $plan['unchanged']++;
 			}
@@ -474,20 +487,29 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		return $parent;
 	}
 
-	// The delivered image and download entries. An empty title is null (keep the stored one) unless its column is in
-	// $clear; without $clear (the CSV contract before the preview) empty titles clear.
+	// Whether an import column belongs to an image or download entry: its file, title and order, and the facts of a download.
+	public static function mediaColumn(string $column): bool
+	{
+		return (bool)preg_match('/^(?:(?:image|media)\d*(?:url|title|ordering)|media\d*(?:'.implode('|', Application_Service_Documents::DOWNLOAD_FACTS).'))$/D', $column);
+	}
+
+	// The delivered image and download entries. An empty title or download fact is null (keep the stored one) unless its
+	// column is in $clear; without $clear (the CSV contract before the preview) empty cells clear. The facts of a download
+	// are checked as on the media tab; a validity may also be given as DD.MM.YYYY.
 	protected function importMedia(array $row, array $columns, int $clientId, int $line, ?Items_Service_ImportValidation $validation = null, ?array $clear = null): array
 	{
 		$media = [];
+		$languages = null;
 		foreach(['image' => ['image', 'images'], 'media' => ['download', 'downloads']] as $prefix => [$type, $directory]) {
 			$seen = [];
+			$metadata = ['title', 'ordering', ...($type === 'download' ? Application_Service_Documents::DOWNLOAD_FACTS : [])];
 			foreach($row as $field => $url) {
 				if(!preg_match('/^'.$prefix.'(\d*)url$/D', $field, $match)) continue;
 				if(!isset($media[$type])) $media[$type] = [];
 				try {
 					$index = $match[1];
 					if($url === '') {
-						if(($row[$prefix.$index.'title'] ?? '') !== '' || ($row[$prefix.$index.'ordering'] ?? '') !== '') throw new Items_Service_ImportValueError('CSV row '.$line.': media metadata without a file reference ('.$field.')', 'media_metadata', $field);
+						foreach($metadata as $name) if(($row[$prefix.$index.$name] ?? '') !== '') throw new Items_Service_ImportValueError('CSV row '.$line.': media metadata without a file reference ('.$field.')', 'media_metadata', $field);
 						continue;
 					}
 					$client = (string)$clientId;
@@ -503,8 +525,24 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 					$title = $row[$prefix.$index.'title'] ?? '';
 					$explicit = ($row[$prefix.$index.'ordering'] ?? '') !== '';
 					$entry = ['url' => $url, 'title' => $title !== '' || $clear === null || in_array($prefix.$index.'title', $clear, true) ? $title : null, 'ordering' => $explicit ? $row[$prefix.$index.'ordering'] : ($index === '' ? count($media[$type]) + 1 : $index)];
-					$entry = Items_Service_CsvImport::values($entry, $columns, $line) + ['explicit' => $explicit, 'column' => $prefix.$index.'title'];
+					$entry = Items_Service_CsvImport::values($entry, $columns, $line) + ['explicit' => $explicit, 'column' => $prefix.$index.'title', 'prefix' => $prefix.$index];
 					if($entry['ordering'] < 0) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid media ordering', 'media_order', $prefix.$index.'ordering');
+					foreach(array_slice($metadata, 2) as $fact) {
+						$column = $prefix.$index.$fact;
+						if(!array_key_exists($column, $row)) continue;
+						$value = trim((string)$row[$column]);
+						if($value === '' && $clear !== null && !in_array($column, $clear, true)) {
+							$entry['keptFacts'][$fact] = $column;
+							continue;
+						}
+						try {
+							if($value !== '' && in_array($fact, ['validfrom', 'validuntil'], true)) $value = Items_Service_ItemSupplier::date($value);
+							$languages ??= (new Application_Model_DbTable_Language())->setClientId($clientId)->getLanguages();
+							$entry['facts'][$fact] = Application_Service_Documents::downloadFacts([$fact => (string)$value], $languages)[$fact];
+						} catch(DomainException $e) {
+							throw new Items_Service_ImportValueError('CSV row '.$line.': invalid download '.$fact.' ('.$column.')', in_array($fact, ['validfrom', 'validuntil'], true) ? 'media_date' : 'media_'.$fact, $column);
+						}
+					}
 					$media[$type][] = $entry;
 				} catch(Items_Service_ImportValueError $e) {
 					if($validation === null) throw $e;
@@ -513,7 +551,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				}
 			}
 			foreach(array_keys($row) as $field) {
-				if(preg_match('/^'.$prefix.'(\d*)(?:title|ordering)$/D', $field, $match) && !array_key_exists($prefix.$match[1].'url', $row)) {
+				if(preg_match('/^'.$prefix.'(\d*)(?:'.implode('|', $metadata).')$/D', $field, $match) && !array_key_exists($prefix.$match[1].'url', $row)) {
 					if($validation === null) throw new Items_Service_ImportValueError('CSV media metadata requires a matching URL column', 'media_metadata', $field);
 					$validation->add($row, $field, 'media_metadata');
 				}

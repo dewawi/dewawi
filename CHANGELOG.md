@@ -94,6 +94,10 @@
   werden mit Grund zurückgestellt. Vorschau und Übernahme laufen über den Preislistenimport, mit Seite und Zeile jeder
   Angabe; Einkaufs-, Lieferanten- und Verkaufspreise bleiben unberührt. Grundlage für die Oberfläche des Quellenwegs.
   <!-- intern -->
+- Artikel › Import: Downloads nehmen Art, Sprache, Revision und Gültigkeit über die Spalten `media{n}doctype`,
+  `media{n}language`, `media{n}revision`, `media{n}validfrom` und `media{n}validuntil` an, geprüft wie im Reiter
+  *Downloads* (Daten auch als TT.MM.JJJJ). Eine leere Zelle behält die gespeicherte Angabe, außer ihr Leeren ist in der
+  Vorschau gewählt; ein Fehler nennt Spalte und Grund.
 
 ### Fehlerbehebungen
 
