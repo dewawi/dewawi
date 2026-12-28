@@ -295,7 +295,7 @@ class Items_Service_WorkbookImport
 	// $emptied holds per list the preview of emptying the stored lists of the items without a row on its sheet.
 	private function summary(array $items, array $attributes, array $options, array $modes, array &$formulas, array &$retained, array &$similar, array &$values, array $emptied, array $identities): array
 	{
-		$result = ['newItems' => 0, 'changedItems' => 0, 'unchangedItems' => 0, 'attributes' => array_sum(array_map('count', $attributes)), 'options' => array_sum(array_map('count', $options)), 'attributeLists' => count($attributes), 'unchangedAttributeLists' => 0, 'optionLists' => count($options), 'unchangedOptions' => 0, 'changedAttributes' => 0, 'removedAttributes' => 0, 'removedAttributeLists' => 0, 'removedAttributeGroups' => 0, 'retainedAttributes' => 0, 'retainedAttributeLists' => 0, 'removedOptions' => 0, 'removedOptionLists' => 0, 'removedOptionGroups' => 0, 'retainedOptions' => 0, 'retainedOptionLists' => 0, 'imageLists' => 0, 'retainedImages' => 0, 'retainedImageLists' => 0, 'removedImages' => 0, 'removedImageLists' => 0, 'downloadLists' => 0, 'retainedDownloads' => 0, 'retainedDownloadLists' => 0, 'removedDownloads' => 0, 'removedDownloadLists' => 0, 'optionsPriced' => 0, 'optionsIncluded' => 0, 'optionsOnRequest' => 0, 'optionsUnavailable' => 0];
+		$result = ['newItems' => 0, 'changedItems' => 0, 'unchangedItems' => 0, 'attributes' => array_sum(array_map('count', $attributes)), 'options' => array_sum(array_map('count', $options)), 'attributeLists' => count($attributes), 'unchangedAttributeLists' => 0, 'optionLists' => count($options), 'unchangedOptions' => 0, 'changedAttributes' => 0, 'movedAttributes' => 0, 'removedAttributes' => 0, 'removedAttributeLists' => 0, 'removedAttributeGroups' => 0, 'retainedAttributes' => 0, 'retainedAttributeLists' => 0, 'removedOptions' => 0, 'removedOptionLists' => 0, 'removedOptionGroups' => 0, 'retainedOptions' => 0, 'retainedOptionLists' => 0, 'imageLists' => 0, 'retainedImages' => 0, 'retainedImageLists' => 0, 'removedImages' => 0, 'removedImageLists' => 0, 'downloadLists' => 0, 'retainedDownloads' => 0, 'retainedDownloadLists' => 0, 'removedDownloads' => 0, 'removedDownloadLists' => 0, 'optionsPriced' => 0, 'optionsIncluded' => 0, 'optionsOnRequest' => 0, 'optionsUnavailable' => 0];
 		foreach($items as [$item, $data, $media, $listing, $plan]) {
 			$result[!$item ? 'newItems' : ($plan['unchanged'] ? 'unchangedItems' : 'changedItems')]++;
 			foreach($media as $type => $entries) $result[$type === 'image' ? 'imageLists' : 'downloadLists']++;
@@ -309,6 +309,7 @@ class Items_Service_WorkbookImport
 		$plan = $this->attributes->previewImport($attributes, self::listMode($modes['attributes']), true);
 		$result['unchangedAttributeLists'] = $plan['unchangedLists'];
 		$result['changedAttributes'] = $plan['changed'];
+		$result['movedAttributes'] = $plan['moved'];
 		$result['removedAttributes'] = $plan['removed'];
 		$result['removedAttributeLists'] = $plan['removedLists'];
 		$result['removedAttributeGroups'] = $plan['removedGroups'];

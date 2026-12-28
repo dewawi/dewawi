@@ -479,6 +479,7 @@
 	'ITEMS_IMPORT_SIMILAR' => 'Ähnliche Attributnamen',
 	'ITEMS_IMPORT_SIMILAR_ROW' => '%1$s, Gruppe „%2$s“: „%3$s“ unterscheidet sich von „%4$s“ nur in Groß-/Kleinschreibung oder Leerzeichen und wird als weiteres Attribut angelegt.',
 	'ITEMS_EXCEL_COUNT_changedAttributes' => 'Geänderte Attributwerte (bisheriger Wert historisch erhalten)',
+	'ITEMS_EXCEL_COUNT_movedAttributes' => 'Verschobene Attribute und Attributgruppen (Reihenfolge laut Datei)',
 	'ITEMS_PRICELIST_IMPORT' => 'Herstellerpreisliste',
 	'ITEMS_PRICELIST_FIELD_TITLE' => 'Bezeichnung der Liste',
 	'ITEMS_PRICELIST_FIELD_MANUFACTURER' => 'Hersteller',

@@ -92,9 +92,10 @@ $bootstrap = null;
 $adapter = importAdapter($socket);
 Zend_Db_Table::setDefaultAdapter($adapter);
 $schema = file_get_contents($root.'/install/config/structure.sql');
-// The import page lists the latest imports of the tenant with the names of its accounts.
-foreach(['item', 'itematr', 'itematrset', 'category', 'client', 'user', 'productimportlog', 'productimportitem'] as $table) {
-	if(!preg_match('/CREATE TABLE (IF NOT EXISTS )?`'.$table.'` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8(mb4)?;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
+// The import page lists the latest imports of the tenant with the names of its accounts; the public inquiry reads the
+// release of reference conditions (PIM-132 K4).
+foreach(['item', 'itematr', 'itematrset', 'itematrcondition', 'category', 'client', 'user', 'productimportlog', 'productimportitem'] as $table) {
+	if(!preg_match('/CREATE TABLE (IF NOT EXISTS )?`'.$table.'` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
 	$adapter->query($match[0]);
 }
 $adapter->insert('item', ['id' => 10, 'catid' => 0, 'sku' => 'ZCE110', 'title' => 'ZCE 110', 'shopid' => 120, 'shopcatid' => 20, 'shopenabled' => 1, 'clientid' => 7]);
@@ -486,7 +487,7 @@ checkImport($unit['result']['updated'] + $unit['result']['created'] === 1 && $un
 // of the tenant and an approved data set bound to the item count, only for keyed values and only with the right to see
 // technical data. An empty cell keeps them, also for the new row of a changed value, which never takes the check or the
 // document source along. Origin and check of the full export are read without effect.
-foreach(['itematrcondition', 'technicaldataset', 'itemtechnicalprofile', 'permission'] as $table) {
+foreach(['technicaldataset', 'itemtechnicalprofile', 'permission'] as $table) {
 	if(!preg_match('/CREATE TABLE (IF NOT EXISTS )?`'.$table.'` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
 	$adapter->query($match[0]);
 }
@@ -708,5 +709,56 @@ $html = $presentation->view->partial('partials/import-changes.phtml', ['label' =
 	'notices' => ['count' => 2, 'notices' => array_map(static fn(int $row): array => ['reason' => 'attribute_unit_missing', 'sheet' => 'Attribute', 'record' => $row, 'identifier' => 'P1-A', 'context' => []], [4, 5])]]);
 checkImport(substr_count($html, 'ITEMS_EXCEL_ATTRIBUTE_UNIT_MISSING') === 1 && str_contains($html, 'ITEMS_EXCEL_NOTICES'), 'P2 notice of a number without unit not shown: '.$html);
 foreach(['de_DE', 'en_US'] as $locale) checkImport(isset((require $root.'/languages/'.$locale.'/items/import.php')['ITEMS_EXCEL_ATTRIBUTE_UNIT_MISSING']), 'P2 notice text missing in '.$locale);
+
+// Replacing with the stored order writes nothing; a changed order moves only the rows and groups that no longer follow
+// the ones before them, around the kept internal markers, and the preview counts them (PIM-132 VM-122).
+function exchangePreview(string $csv, string $mode = 'replace', bool $keepInternal = false): array
+{
+	global $model;
+	$stream = fopen('php://temp', 'w+');
+	fwrite($stream, $csv);
+	rewind($stream);
+	$validation = new Items_Service_ImportValidation();
+	try {
+		return $model->previewImport($model->prepareImport(Items_Service_CsvImport::read($stream, ';', '"', ['sku', 'title'], $validation), null, $validation, true, $mode), $mode, $keepInternal);
+	} finally {
+		fclose($stream);
+	}
+}
+$adapter->insert('item', ['id' => 37, 'catid' => 0, 'sku' => 'VM122', 'title' => 'VM122', 'shopid' => 0, 'clientid' => 7]);
+$vmSets = [];
+foreach(['Technik' => 40, 'Maße' => 60] as $title => $ordering) { $adapter->insert('itematrset', ['parentid' => 37, 'title' => $title, 'ordering' => $ordering, 'clientid' => 7]); $vmSets[$title] = (int)$adapter->lastInsertId(); }
+foreach([['Technik', 'Leistung', '5', 50], ['Technik', 'Strom', '2', 70], ['Technik', 'Auslegungsverfahren', 'intern', 72], ['Maße', 'Länge', '9', 10], ['', 'Farbe', 'grau', 124]] as [$set, $title, $value, $ordering])
+	$adapter->insert('itematr', ['parentid' => 37, 'itemid' => 37, 'atrsetid' => $set === '' ? 0 : $vmSets[$set], 'sku' => 'VM122', 'title' => $title, 'value' => $value, 'ordering' => $ordering, 'clientid' => 7]);
+$vmOrder = static fn(): array => $adapter->fetchPairs("SELECT a.title, CONCAT(COALESCE(s.ordering, '-'), '/', a.ordering) FROM itematr a LEFT JOIN itematrset s ON s.id = a.atrsetid WHERE a.clientid = 7 AND a.parentid = 37 AND a.deleted = 0 ORDER BY a.id");
+$vmFile = static fn(array $rows): string => "sku;set;title;value\n" . implode('', array_map(static fn(array $row): string => 'VM122;' . implode(';', $row) . "\n", $rows));
+$vmStored = [['Technik', 'Leistung', '5'], ['Technik', 'Strom', '2'], ['Maße', 'Länge', '9'], ['', 'Farbe', 'grau']];
+$before = $vmOrder(); $writes = $adapter->writes;
+$preview = exchangePreview($vmFile($vmStored), 'replace', true);
+$same = exchangeImport($vmFile($vmStored), 'replace', true);
+checkImport($preview['moved'] === 0 && $preview['unchangedLists'] === 1 && $same['result'] === ['created' => 0, 'updated' => 0, 'unchanged' => 4, 'removed' => 0] && $adapter->writes === $writes && $vmOrder() === $before,
+	'VM-122 replace with the stored order wrote: '.json_encode([$preview['moved'], $same, $adapter->writes - $writes, $vmOrder()]));
+// Strom before Leistung: Strom keeps 70, Leistung follows it at 71.
+$swapped = [$vmStored[1], $vmStored[0], $vmStored[2], $vmStored[3]];
+checkImport(exchangePreview($vmFile($swapped), 'replace', true)['moved'] === 1, 'VM-122 preview does not count the moved row');
+$moved = exchangeImport($vmFile($swapped), 'replace', true);
+checkImport($moved['result'] === ['created' => 0, 'updated' => 1, 'unchanged' => 3, 'removed' => 0] && $vmOrder() === ['Leistung' => '40/71', 'Strom' => '40/70', 'Auslegungsverfahren' => '40/72', 'Länge' => '60/10', 'Farbe' => '-/124'],
+	'VM-122 changed row order: '.json_encode([$moved, $vmOrder()]));
+// Back again: Leistung keeps 71, Strom skips the marker at 72; then the groups swap and only Technik moves.
+exchangeImport($vmFile($vmStored), 'replace', true);
+checkImport($vmOrder() === ['Leistung' => '40/71', 'Strom' => '40/73', 'Auslegungsverfahren' => '40/72', 'Länge' => '60/10', 'Farbe' => '-/124'], 'VM-122 row took the position of a kept marker: '.json_encode($vmOrder()));
+$groups = [$vmStored[2], $vmStored[0], $vmStored[1], $vmStored[3]];
+checkImport(exchangePreview($vmFile($groups), 'replace', true)['moved'] === 1, 'VM-122 preview does not count the moved group');
+exchangeImport($vmFile($groups), 'replace', true);
+checkImport($vmOrder() === ['Leistung' => '61/71', 'Strom' => '61/73', 'Auslegungsverfahren' => '61/72', 'Länge' => '60/10', 'Farbe' => '-/124'], 'VM-122 changed group order: '.json_encode($vmOrder()));
+$writes = $adapter->writes;
+checkImport(exchangePreview($vmFile($groups), 'replace', true)['moved'] === 0 && exchangeImport($vmFile($groups), 'replace', true)['result']['unchanged'] === 4 && $adapter->writes === $writes, 'VM-122 repeated import wrote');
+foreach(['de_DE', 'en_US'] as $locale) checkImport(isset((require $root.'/languages/'.$locale.'/items/import.php')['ITEMS_EXCEL_COUNT_movedAttributes']), 'VM-122 count text missing in '.$locale);
+$presentation->view->mapping = ['item' => '', 'attribute' => 'attributes.csv', 'option' => ''];
+$presentation->view->workbookResult = null;
+$presentation->view->workbookPreview = ['attributes' => 4, 'attributeLists' => 1, 'unchangedAttributeLists' => 0, 'movedAttributes' => 2, 'changedAttributes' => 0];
+$html = $presentation->view->render('attribute/import.phtml');
+checkImport(str_contains($html, '<dt>ITEMS_EXCEL_COUNT_movedAttributes</dt><dd>2</dd>') && !str_contains($html, 'ITEMS_EXCEL_COUNT_changedAttributes'), 'VM-122 preview does not show the moved count');
+$presentation->view->workbookPreview = null;
 
 echo "PASS: $checks attribute import, rollback, tenant, decimal, public Inquiry, concurrency and P1 identity checks\n";

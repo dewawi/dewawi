@@ -158,6 +158,9 @@
 - Artikel › Import: Eine Datei für externe KI entfernt beim Ersetzen oder Leeren der Merkmalslisten die Werte nicht,
   die sie auslässt. Nennt eine Zeile einen solchen Wert, etwa nachgetragen oder ohne Bezugsbedingung, lehnt der Import
   die Datei mit Grund an dieser Zeile ab, statt den Wert am Betriebspunkt zu überschreiben.
+- Artikel › Import: Beim Ersetzen der Merkmalslisten bekamen alle Merkmale und Merkmalsgruppen der Datei neue
+  Positionen, auch bei unveränderter Reihenfolge; ein unveränderter Import schrieb so jeden Wert neu. Sie behalten jetzt
+  ihre Position, solange die Reihenfolge der Datei es zulässt, und die Vorschau nennt die verschobenen.
 - Artikel › Merkmale: Eine gespeicherte Bezugsbedingung einer Art, die DEWAWI nicht kennt (etwa aus einer direkten
   Datenübernahme), brach die Artikelseite und die Seite der Bezugsbedingungen mit einem Fehler ab. Sie erscheint jetzt
   mit ihrer Bezeichnung als „Unbekannte Art“; geändert wird nichts.

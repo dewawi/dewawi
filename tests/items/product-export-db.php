@@ -979,13 +979,14 @@ $vmValues[] = (int)$adapter->lastInsertId();
 $vmBefore = $adapter->fetchAll('SELECT id, value, conditionid, origin, reviewed, reviewhash, deleted FROM itematr WHERE '.$adapter->quoteInto('id IN (?)', $vmValues).' ORDER BY id');
 $state = roundtripState($tenant);
 foreach(['replace', 'clear'] as $mode) {
-	$summary = exportImport($tenant, exportFile($tenant, 'ai', 'xlsx')[1], true, ['attributes' => $mode]);
+	$file = exportFile($tenant, 'ai', 'xlsx')[1];
+	$writes = $adapter->writes;
+	$summary = exportImport($tenant, $file, true, ['attributes' => $mode]);
 	$vmAfter = $adapter->fetchAll('SELECT id, value, conditionid, origin, reviewed, reviewhash, deleted FROM itematr WHERE '.$adapter->quoteInto('id IN (?)', $vmValues).' ORDER BY id');
-	// Nothing else changes either; only the position of the values the file lists follows the file (reported to KO as a
-	// defect of its own: the values left out keep theirs).
-	$unordered = static fn(array $state): array => ['itematr' => array_map(static fn($row) => array_diff_key($row, ['ordering' => 0, 'modified' => 0, 'modifiedby' => 0]), $state['itematr'])] + $state;
-	$changed = array_keys(array_filter($unordered(roundtripState($tenant)), static fn($rows, $table) => $rows !== $unordered($state)[$table], ARRAY_FILTER_USE_BOTH));
-	checkImport(count($vmBefore) === count($vmValues) && $vmAfter === $vmBefore && $summary['removedAttributes'] === 0 && $changed === [], 'VM-114 '.$mode.' from the AI file removed a value it leaves out: '.json_encode([$summary['removedAttributes'], $changed, $vmAfter]));
+	// Nothing else changes either, not even the position of the values the file lists (PIM-132 VM-122).
+	$after = roundtripState($tenant);
+	$changed = array_keys(array_filter($after, static fn($rows, $table) => $rows !== $state[$table], ARRAY_FILTER_USE_BOTH));
+	checkImport(count($vmBefore) === count($vmValues) && $vmAfter === $vmBefore && $summary['removedAttributes'] === 0 && $summary['movedAttributes'] === 0 && $changed === [] && $adapter->writes === $writes, 'VM-114 '.$mode.' from the AI file changed what it leaves out or moved values: '.json_encode([$summary['removedAttributes'], $summary['movedAttributes'], $changed, $adapter->writes - $writes, $vmAfter]));
 }
 $adapter->delete('itematr', ['id IN (?)' => $vmValues]);
 $adapter->delete('itematrcondition', ['id IN (?)' => array_values($vmConditions)]);

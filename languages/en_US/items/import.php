@@ -478,6 +478,7 @@
 	'ITEMS_IMPORT_SIMILAR' => 'Similar attribute names',
 	'ITEMS_IMPORT_SIMILAR_ROW' => '%1$s, group “%2$s”: “%3$s” differs from “%4$s” only in case or spacing and is added as another attribute.',
 	'ITEMS_EXCEL_COUNT_changedAttributes' => 'Changed attribute values (previous value kept in the history)',
+	'ITEMS_EXCEL_COUNT_movedAttributes' => 'Moved attributes and attribute groups (order as in the file)',
 	'ITEMS_PRICELIST_IMPORT' => 'Manufacturer price list',
 	'ITEMS_PRICELIST_FIELD_TITLE' => 'Name of the list',
 	'ITEMS_PRICELIST_FIELD_MANUFACTURER' => 'Manufacturer',
