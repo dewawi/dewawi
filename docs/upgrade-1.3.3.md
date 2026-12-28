@@ -11,15 +11,19 @@ anlegt, beschreibt der [Migrationskatalog](../install/config/migrations/README.m
 | --- | --- |
 | `001` | Verarbeitung von Herstellerunterlagen: Formatregeln, Vorgänge, gelesene Dateien und Seitenbereiche |
 | `002` | Bezugsbedingung als Teil der Kennung von Merkmalswerten und Vorlagenzeilen; **Terminal** |
+| `003` | E-Mail: Zustellberichte erkennen (Ergebnis und betroffene Nachricht); **Terminal** |
 
 ## 1. Voraussetzungen
 
 - Unverändert: PHP 8.2 oder neuer (64 Bit), MariaDB 10.5, 10.6, 10.11 oder 11.4, Composer 2.
-- **Terminal**: `002` baut die Tabelle `itematr` (Artikelmerkmale) neu. Ein Plan mit diesem Schritt läuft deshalb
+- **Terminal**: `002` baut die Tabelle `itematr` (Artikelmerkmale) neu, `003` die Tabelle `mailmessage` (E-Mails). Ein Plan mit diesem Schritt läuft deshalb
   über den Terminalbefehl, auch wenn die übrigen Schritte für sich im Browser laufen könnten.
 - **Dauer** auf einem Testserver: für `002` etwa 1 Sekunde je 100 000 Merkmalszeilen (MariaDB 10.11 und 10.5); so lange
-  warten Änderungen an Merkmalen, Lesezugriffe nicht. `001` braucht Sekundenbruchteile.
-- **Speicherplatz**: Auf dem Datenbankserver muss mindestens so viel Platz frei sein, wie `itematr` belegt.
+  warten Änderungen an Merkmalen, Lesezugriffe nicht. `003` braucht etwa 20 Sekunden (MariaDB 10.11) bis
+  25 Sekunden (10.5) je GB der Tabelle `mailmessage`; so lange warten E-Mail-Abruf und -Synchronisation, Lesen geht
+  weiter. `001` braucht Sekundenbruchteile.
+- **Speicherplatz**: Auf dem Datenbankserver muss mindestens so viel Platz frei sein, wie `itematr` und `mailmessage`
+  zusammen belegen.
 
 ## 2. Vor dem Upgrade
 
@@ -57,3 +61,7 @@ folgende.
 
 Alle bestehenden Merkmalswerte bleiben, wie sie waren, mit Instanzen, Verlauf, Quellen und Prüfstatus. Kein Wert wird
 einem Betriebspunkt zugeordnet; ein Merkmal kann ab jetzt je Bezugsbedingung einen eigenen Wert haben.
+
+Vorhandene E-Mails bleiben unverändert. Zustellberichte, die nach dem Update abgerufen werden, nennen ihr Ergebnis und
+die betroffene Nachricht; früher abgerufene Berichte bleiben ohne diesen Hinweis. Versandstatus, Zuordnung und
+Vorgang einer Nachricht ändern sich nie durch einen Bericht.

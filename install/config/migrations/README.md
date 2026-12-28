@@ -411,6 +411,18 @@ contains:
   lines are already changed and `itematr` is not; only the
   [reconciliation](../../../docs/sql-migration-reconciliation.md) clears that state, and nothing is
   repeated automatically.
+- `003` stores what a delivery report of a mail system (RFC 3464) says: `mailmessage.deliveryreport`, the
+  outcome for its recipients read from the *Action* fields of its delivery-status part (`failed`,
+  `partial`, `delayed` or `other`), and `mailmessage.deliveryfor`, the Message-ID of the reported message
+  from the report's own header part; both are NULL when the message is no report or nothing is certain,
+  never set from the type of a part alone. The key `mailbox_deliveryfor` finds the reports of a message in
+  its mailbox. Both are a hint only: the send state, assignment and matter of a message never change (see
+  the [message page](../../../docs/mail-inbox.md#message-page)). Existing messages stay NULL; it changes
+  no data. It adds columns to `mailmessage`, whose full-text index makes MariaDB rebuild the table, so the
+  update page offers the supervised terminal command after a database backup: about 20 s (MariaDB 10.11)
+  to 25 s (10.5) per GB of `mailmessage` on a test server (53 s and 70 s for 1 million messages of about
+  2.8 KB). Reading emails goes on during the rebuild; retrieval and synchronization wait until it ends.
+  Nothing else may use the database during the update (no backup, reports or SQL clients).
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

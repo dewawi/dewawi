@@ -136,13 +136,14 @@
 
 ### Datenbank und Migrationen
 
-Zwei Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Drei Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
 | --- | --- | --- |
 | 001 | neue Tabellen `sourceformat` (geprüfte Formatregeln je Hersteller, eine Zeile je Revision), `sourcejob` (Verarbeitungsvorgänge für Herstellerunterlagen), `sourcejobfile` (die gelesenen Versionen der Unterlagen eines Vorgangs mit Prüfsumme, Seitenzahl und Stand) und `sourcejobblock` (das Leseergebnis je Seitenbereich einer Datei, damit große Kataloge in Teilen gelesen und nach einer Unterbrechung fortgesetzt werden) | keine; die Tabellen sind leer |
 | 002 | Bezugsbedingung als Teil der Kennung eines Merkmalswerts (`itematr.activekey`) und einer Vorlagenzeile (`itematrtemplateline.conditionkey`, UNIQUE `client_template_key_condition`): ein Merkmal hat je Betriebspunkt einen eigenen Wert, etwa die Heizleistung bei A7/W35 und bei A2/W35 | keine; bestehende Werte, Instanzen, Verlauf, Quellen und Prüfungen bleiben unverändert, kein Wert wird einem Betriebspunkt zugeordnet |
+| 003 | neue Spalten `mailmessage.deliveryreport` (Ergebnis eines Zustellberichts für seine Empfänger) und `mailmessage.deliveryfor` (die betroffene Nachricht) mit Index | keine; vorhandene Nachrichten bleiben ohne Angabe |
 
 - Upgrade 001: Der Schritt legt nur vier leere Tabellen an und läuft in der Regel über die Update-Seite, ohne
   Tabellenumbau.
@@ -153,6 +154,9 @@ Zwei Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations
   so lange warten auch Lesezugriffe auf Merkmale; danach wird 002 als fehlgeschlagen vermerkt, und das Update hält an.
   Nach einem Abbruch klärt nur der [Abgleich](docs/sql-migration-reconciliation.md) den Stand; nichts wird automatisch
   wiederholt ([docs/upgrade-1.3.3.md](docs/upgrade-1.3.3.md)).
+- Upgrade 003: **Terminal** nach einer Datenbanksicherung. Wegen des Volltextindex baut MariaDB die Tabelle
+  `mailmessage` um, auf einem Testserver etwa 20–25 s je GB Nachrichten; E-Mail-Abruf und -Synchronisation warten
+  während des Umbaus, Lesen geht weiter.
 
 ## 1.3.2 – 28.12.2026
 

@@ -3991,6 +3991,8 @@ CREATE TABLE `mailmessage` (
   `marked` datetime DEFAULT NULL,
   `filecount` smallint(5) unsigned DEFAULT NULL,
   `serverdeleted` datetime DEFAULT NULL,
+  `deliveryreport` varchar(16) CHARACTER SET ascii DEFAULT NULL,
+  `deliveryfor` varchar(512) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `client_id` (`clientid`, `id`),
   UNIQUE KEY `mailbox_source` (`clientid`, `mailboxid`, `sourcekey`),
@@ -4002,6 +4004,7 @@ CREATE TABLE `mailmessage` (
   KEY `search_pending` (`searchtext`(1)),
   KEY `mailbox_inreplyto` (`clientid`, `mailboxid`, `inreplyto`),
   KEY `bulk_pending` (`bulkkind`),
+  KEY `mailbox_deliveryfor` (`clientid`, `mailboxid`, `deliveryfor`),
   FULLTEXT KEY `message_search` (`subject`, `fromname`, `fromaddress`, `searchtext`),
   CONSTRAINT `mailmessage_mailbox` FOREIGN KEY (`clientid`, `mailboxid`) REFERENCES `mailbox` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
