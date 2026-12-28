@@ -101,6 +101,9 @@
 - Artikel › Import › Produktdaten exportieren: Die Exporte *Vollständig* und *KI* geben zu jedem Download Art, Sprache,
   Revision und Gültigkeit in den Spalten `media{n}doctype` bis `media{n}validuntil` aus, direkt nach der Reihenfolge des
   Downloads. Eine zurückgespielte Datei übernimmt sie, unverändert ohne Schreibzugriff; die Feldreferenz beschreibt sie.
+- Artikel › Import › Produktdaten exportieren: Das Blatt „Merkmalsvorlagen“ des Exports *Vollständig* nennt den
+  Schlüssel der Bezugsbedingung einer Vorlagenzeile (`conditionkey`). Im KI-Export bleiben Vorlagenzeilen mit
+  Bezugsbedingung vorerst aus „Lücken“ heraus; ein Wert unter einer Bezugsbedingung schließt die Lücke einer Zeile ohne.
 
 ### Fehlerbehebungen
 

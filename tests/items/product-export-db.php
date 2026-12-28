@@ -1157,6 +1157,29 @@ try {
 	$closed = (int)$adapter->lastInsertId();
 	checkImport(exportArchive(exportFile($tenant, 'ai', 'csv')[1])[0]['gaps']['rows'] === [$gapRows[1]], 'A value with the key does not close its gap');
 	$adapter->delete('itematr', ['id = ?' => $closed]);
+	// PIM-132 E: a template line bound to an operating point names its condition key in the internal templates sheet of the
+	// full export and stays out of the AI gaps with its key; a value of the key at an operating point closes the gap of a
+	// line without a condition.
+	$adapter->insert('itematrcondition', ['clientid' => $tenant, 'conditionkey' => 'egapa7w35', 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'A7/W35', 'parameters_json' => '{"mode":"heating","air_in":"7","water_out":"35"}', 'created' => '2026-12-28 10:00:00', 'createdby' => 1]);
+	$eCondition = (int)$adapter->lastInsertId();
+	$adapter->insert('itematrtemplateline', ['clientid' => $tenant, 'templateid' => $templateIds['group'], 'attrkey' => 'egapheating', 'settitle' => 'Technik', 'title' => 'Heizleistung', 'datatype' => 'number', 'unitcode' => 'kW', 'visibility' => 'public',
+		'conditionkind' => 'rating_point_air_water', 'conditionkey' => 'egapa7w35', 'ordering' => 4, 'created' => '2026-12-28 10:00:00', 'createdby' => 11]);
+	$eLine = (int)$adapter->lastInsertId();
+	[$columns, $rows] = $sheetRows(exportFile($tenant, 'full', 'xlsx')[1]);
+	$eRow = array_column($rows, null, 'attrkey')['egapheating'] ?? [];
+	checkImport($columns === Items_Service_ProductProfiles::TEMPLATE_COLUMNS && array_slice($columns, -2) === ['conditionkind', 'conditionkey'] && ($eRow['conditionkey'] ?? null) === 'egapa7w35' && ($eRow['visibility'] ?? null) === 'public'
+		&& !isset(array_column($rows, null, 'attrkey')['refrigerant']['conditionkey']), 'Templates sheet without the condition key: '.json_encode($eRow));
+	foreach(Items_Service_ProductExport::FORMATS as $format) {
+		$text = $leakText(exportFile($tenant, 'ai', $format)[1]);
+		checkImport(!str_contains($text, 'egapa7w35') && !str_contains($text, 'egapheating') && str_contains($text, 'refrigerant'), 'AI '.$format.' export names a template line with a condition');
+	}
+	checkImport(exportArchive(exportFile($tenant, 'ai', 'csv')[1])[0]['gaps']['rows'] === $gapRows, 'A template line with a condition changed the AI gaps');
+	$adapter->insert('itematr', ['parentid' => $demo, 'itemid' => $demo, 'atrsetid' => 0, 'sku' => 'DEMO-1000', 'title' => 'Kältemittel', 'value' => 'r290', 'attrkey' => 'refrigerant', 'datatype' => 'enum', 'visibility' => 'public', 'conditionid' => $eCondition, 'ordering' => 99, 'clientid' => $tenant]);
+	$closed = (int)$adapter->lastInsertId();
+	checkImport(exportArchive(exportFile($tenant, 'ai', 'csv')[1])[0]['gaps']['rows'] === [$gapRows[1]], 'A value at an operating point does not close the gap of a line without a condition');
+	$adapter->delete('itematr', ['id = ?' => $closed]);
+	$adapter->delete('itematrtemplateline', ['id = ?' => $eLine]);
+	$adapter->delete('itematrcondition', ['id = ?' => $eCondition]);
 	// The way the hints describe (PIM-132 K6): a missing attribute added as a new row of the attributes sheet of the workbook
 	// is stored as from AI and unchecked and closes its gap.
 	$gapFill = ['sku' => 'DEMO-1000', 'title' => 'Kältemittel', 'attrkey' => 'refrigerant', 'datatype' => 'enum', 'value' => 'r290'];

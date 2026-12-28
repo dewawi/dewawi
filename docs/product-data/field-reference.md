@@ -345,10 +345,11 @@ Nur im Export Vollständig als Excel-Arbeitsmappe oder CSV-Archiv, als letztes B
 | `filterable` | Filterbar | boolean | `0`, `1` |  |
 | `comparable` | Vergleichbar | boolean | `0`, `1` |  |
 | `conditionkind` | Bezugsbedingung | text (40) | `rating_point_air_water`, `rating_point_water_water`, `seasonal_efficiency`, `part_load_point`, `integrated_part_load`, `sound_power`, `sound_pressure`, `electrical_supply` | Art der Bezugsbedingung der Werte; leer ohne. |
+| `conditionkey` | Schlüssel der Bezugsbedingung | text (64) |  | Schlüssel der Bezugsbedingung, an die die Zeile gebunden ist, ohne Revision (wie `condition` im Blatt *Attribute* vor dem `@`). Leer: Die Zeile gilt für jeden Wert ihres Merkmalsschlüssels, auch für einen Wert unter einer Bezugsbedingung. Mit Schlüssel zählt nur ein Wert unter dieser Bezugsbedingung, gleich in welcher Revision. |
 
 ## Lücken (`gaps`, nur lesbar)
 
-Nur im Export *KI*: in Arbeitsmappe und CSV-Archiv nach den Datenblättern (ZIP: `gaps.csv`, im Manifest unter `readonly`), in JSON Lines je Artikel unter `gaps`; nur, wenn die Vorlage einer technischen Gruppe der exportierten Artikel öffentliche Merkmale hat. Eine Zeile je öffentlichem Merkmal der Vorlage der technischen Gruppe eines Artikels, für dessen Schlüssel der Artikel keinen Wert hat, in der Reihenfolge der Artikel und der Vorlage. Interne Merkmale und die Namen von Gruppen und Vorlagen stehen nicht darin. Jeder Import überspringt das Blatt mit einem Hinweis; ein fehlender Wert wird im Blatt *Attribute* mit Artikelnummer und `attrkey` ergänzt.
+Nur im Export *KI*: in Arbeitsmappe und CSV-Archiv nach den Datenblättern (ZIP: `gaps.csv`, im Manifest unter `readonly`), in JSON Lines je Artikel unter `gaps`; nur, wenn die Vorlage einer technischen Gruppe der exportierten Artikel öffentliche Merkmale hat. Eine Zeile je öffentlichem Merkmal der Vorlage der technischen Gruppe eines Artikels, für dessen Schlüssel der Artikel keinen Wert hat, in der Reihenfolge der Artikel und der Vorlage. Interne Merkmale und die Namen von Gruppen und Vorlagen stehen nicht darin. Vorlagenzeilen mit Bezugsbedingung (`conditionkey`) erscheinen vorerst nicht im Blatt; ein Wert unter einer Bezugsbedingung schließt auch die Lücke einer Zeile ohne Bedingung. Jeder Import überspringt das Blatt mit einem Hinweis; ein fehlender Wert wird im Blatt *Attribute* mit Artikelnummer und `attrkey` ergänzt.
 
 | Feld | Bezeichnung | Typ | Werte / Referenz | Hinweis |
 |---|---|---|---|---|

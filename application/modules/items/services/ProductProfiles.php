@@ -79,7 +79,7 @@ class Items_Service_ProductProfiles
 	// (application/modules/items/data/field-hints.php) in the language of the user.
 	const HINT_COLUMNS = ['sheet', 'column', 'label', 'note'];
 
-	const TEMPLATE_COLUMNS = ['technicalgroup', 'settitle', 'title', 'attrkey', 'datatype', 'unitcode', 'choices', 'visibility', 'multivalue', 'filterable', 'comparable', 'conditionkind'];
+	const TEMPLATE_COLUMNS = ['technicalgroup', 'settitle', 'title', 'attrkey', 'datatype', 'unitcode', 'choices', 'visibility', 'multivalue', 'filterable', 'comparable', 'conditionkind', 'conditionkey'];
 
 	// Translated website texts (Items_Service_ItemText, the texts for every website of a language) as columns
 	// `<field>:<language>` directly after their field, one per website language even when empty. The AI profile carries

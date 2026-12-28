@@ -84,7 +84,7 @@ class Items_Service_ProductExport
 		if($profile === 'full' && $format !== 'jsonl' && $this->templateLines($ids)) $sheets['templates'] = Items_Service_ProductProfiles::TEMPLATE_COLUMNS;
 		// The missing public attributes of the AI export, as soon as an item's group has a public template line; JSON Lines
 		// carry them per item.
-		if($profile === 'ai' && array_filter($this->templateLines($ids), static fn($line) => $line['visibility'] === 'public')) $sheets['gaps'] = Items_Service_ProductProfiles::GAP_COLUMNS;
+		if($profile === 'ai' && array_filter($this->templateLines($ids), [self::class, 'gapLine'])) $sheets['gaps'] = Items_Service_ProductProfiles::GAP_COLUMNS;
 		// The hints on editing the AI export in a workbook or CSV archive, in the language of the user.
 		if($profile === 'ai' && $format !== 'jsonl') $sheets['hints'] = Items_Service_ProductProfiles::HINT_COLUMNS;
 		$locale = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate')->getLocale() : 'de_DE';
@@ -302,6 +302,13 @@ class Items_Service_ProductExport
 		return array_map(static fn($line) => ['path' => $paths[(int)$line['categoryid']]] + $line, $lines);
 	}
 
+	// A gap of the AI export: a public template line without a reference condition. A line bound to an operating point stays
+	// out until the AI export names its condition in words (PIM-132 L10); its key never leaves in the AI profile.
+	private static function gapLine(array $line): bool
+	{
+		return $line['visibility'] === 'public' && $line['conditionkey'] === '';
+	}
+
 	private function mayViewDatasets(): bool
 	{
 		return Zend_Registry::isRegistered('User') && (new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'technicaldataset', 'view');
@@ -347,14 +354,13 @@ class Items_Service_ProductExport
 		}
 		$in = implode(',', $ids);
 		if($sheet === 'gaps') {
-			// Per item in export order the public template lines of its live group whose key it has no value for.
+			// Per item in export order the gap lines of its live group that it has no value for, by the rule of the templates.
 			$lines = [];
-			foreach($this->templateLines($ids) as $line) if($line['visibility'] === 'public') $lines[(int)$line['categoryid']][] = $line;
-			$present = [];
-			foreach($this->adapter->fetchAll('SELECT DISTINCT parentid, attrkey FROM itematr WHERE clientid = ? AND deleted = 0 AND attrkey IS NOT NULL AND parentid IN ('.$in.')', [$this->clientId]) as $value) $present[(int)$value['parentid']][$value['attrkey']] = true;
+			foreach(array_filter($this->templateLines($ids), [self::class, 'gapLine']) as $line) $lines[(int)$line['categoryid']][] = $line;
+			$present = Items_Service_AttributeTemplates::present($this->adapter, $this->clientId, $ids, array_merge(...array_values($lines)));
 			$items = $this->adapter->fetchAssoc('SELECT id, sku, techgroupid FROM item WHERE clientid = ? AND deleted = 0 AND techgroupid IS NOT NULL AND id IN ('.$in.')', [$this->clientId]);
 			foreach($ids as $id) foreach(isset($items[$id]) ? $lines[(int)$items[$id]['techgroupid']] ?? [] : [] as $line) {
-				if(isset($present[$id][$line['attrkey']])) continue;
+				if(isset($present[$id][(int)$line['id']])) continue;
 				// A choice lists only its stored codes: the labels leave in the AI export only after PIM-132 P3b.
 				yield $id => array_map(static fn($column) => match($column) { 'sku' => $items[$id]['sku'], 'choices' => $line['datatype'] === 'enum' ? json_encode(array_map('strval', array_keys(json_decode($line['allowed_json'], true))), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null, default => $line[$column] }, $columns);
 			}

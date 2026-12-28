@@ -176,7 +176,7 @@ try {
 	// The read-only templates sheet of the full export: the columns of the export, never imported, in no profile or template.
 	$templateSheet = $reference['read_only']['templates'];
 	referenceCheck($templateSheet['title']['de'] === 'Merkmalsvorlagen' && $templateSheet['import'] === false && $templateSheet['csv'] === 'templates.csv' && $templateSheet['profiles'] === ['full'] && !isset($reference['sheets']['templates']) && !isset($profiles['full']['templates']), 'templates sheet read only');
-	referenceCheck(array_column($templateSheet['fields'], 'name') === ['technicalgroup', 'settitle', 'title', 'attrkey', 'datatype', 'unitcode', 'choices', 'visibility', 'multivalue', 'filterable', 'comparable', 'conditionkind'], 'templates sheet columns');
+	referenceCheck(array_column($templateSheet['fields'], 'name') === ['technicalgroup', 'settitle', 'title', 'attrkey', 'datatype', 'unitcode', 'choices', 'visibility', 'multivalue', 'filterable', 'comparable', 'conditionkind', 'conditionkey'], 'templates sheet columns');
 	foreach($templateSheet['fields'] as $entry) referenceCheck($entry['label']['de'] !== '' && $entry['label']['en'] !== '', 'templates '.$entry['name'].' labels');
 	referenceCheck(str_contains(file_get_contents($source.'/field-reference.md'), '## Merkmalsvorlagen (`templates`, nur lesbar)'), 'templates section in the reference');
 	// The read-only sheets of the AI export: per item the missing public template attributes (also in JSON Lines) and the
