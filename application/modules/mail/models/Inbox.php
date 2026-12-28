@@ -12,7 +12,9 @@ class Mail_Model_Inbox
 {
 	public const PAGE_SIZE = 50;
 	// What orders a list (sortKey()): computed values of the open view by their alias (compared in HAVING), stored columns.
-	private const SORT_COLUMNS = ['openrank' => 'openrank', 'opennone' => 'opennone', 'opendue' => 'opendue', 'sortreceived' => 'm.receivedutc', 'id' => 'm.id'];
+	// The first matters (first()): due by people, urgent, due by the AI's deadline alone, a reply.
+	private const SORT_COLUMNS = ['openrank' => 'openrank', 'openai' => 'openai', 'opennone' => 'opennone', 'opendue' => 'opendue', 'sortreceived' => 'm.receivedutc', 'id' => 'm.id',
+		'openfirst' => '(CASE openrank WHEN 1 THEN IF(openai = 1, 3, 1) WHEN 2 THEN 2 ELSE 4 END)'];
 	// Ids a move over all pages is bound to: the largest move plus the rows a page may leave out (more never fit a move).
 	public const MOVE_IDS = Mail_Service_Move::MAX + 200;
 	// Mailboxes one move of the list of all inboxes covers at most.
@@ -565,6 +567,13 @@ class Mail_Model_Inbox
 		return "IF(mf.deadlineset <=> 1, mf.deadline, IF(" . $this->aiResult() . ', ait.duedate, NULL))';
 	}
 
+	// Message m is due by what people set: a deadline they confirmed or a follow-up today (tenant time zone) or past.
+	private function peopleDue(DateTimeZone $zone): string
+	{
+		$today = $this->db->quote((new DateTimeImmutable('now', $zone))->format('Y-m-d'));
+		return "COALESCE(mf.deadlineset <=> 1 AND mf.deadline <= $today OR " . self::followup() . " <= $today, 0)";
+	}
+
 	// The earliest follow-up day of message m: the one of its matter or this user's private reminder.
 	private static function followup(): string
 	{
@@ -618,8 +627,9 @@ class Mail_Model_Inbox
 	 * in a personal mailbox) never are, nor advertising the AI asks nothing for (advert()) that no person kept, marked as
 	 * important, took up, assigned or gave a matter (bound()) and that answers no own message (answers(): the AI's reading
 	 * alone never makes a reply in a conversation mere advertising): its deadline or unclear field is a doubt under
-	 * "Aufräumen" only, never a second item here. 1 due: its deadline or a follow-up is today (tenant time zone) or past. What people
-	 * decided comes next and is never replaced by an AI result: waiting (3 once an answer arrived, else 5), a reply (3) or
+	 * "Aufräumen" only, never a second item here. 1 due: a deadline people confirmed or a follow-up is today (tenant time
+	 * zone) or past, or the deadline only the AI named while people decided nothing about the matter (a decision such as
+	 * "Wir warten" comes before an unconfirmed AI deadline, which stays a hint; peopleDue()). What people decided comes next and is never replaced by an AI result: waiting (3 once an answer arrived, else 5), a reply (3) or
 	 * internal work (4). Otherwise 2 urgent, 7 to check: a deadline the AI named without a certain day (vague, two days,
 	 * impossible) or had to leave out (unclarified(): until a person confirms or removes it), 3 a reply asked for and not
 	 * known to be sent, 4 work by the AI category, a request of a shared mailbox open or in progress, marked as important,
@@ -649,7 +659,7 @@ class Mail_Model_Inbox
 		$people = "m.mark <=> 'keep' OR m.mark <=> 'important' OR " . implode(' OR ', $this->bound());
 		return "(CASE WHEN m.workstate = 'done' AND b.type = 'shared' OR m.mark = 'done' AND b.type = 'personal' OR " . $this->tidied() . ' THEN 0'
 			. " WHEN $advert AND NOT ($people) THEN 0"
-			. ' WHEN ' . $this->deadline() . " <= $today OR " . self::followup() . " <= $today THEN 1"
+			. ' WHEN ' . $this->peopleDue($zone) . ' OR mf.need IS NULL AND ' . $this->deadline() . " <= $today THEN 1"
 			. " WHEN mf.need = 'waiting' THEN IF(" . $this->answered() . ', 3, 5)'
 			. " WHEN mf.need = 'reply' THEN 3 WHEN mf.need = 'internal' THEN 4"
 			. " WHEN $ai AND ait.priority = 'dringend' THEN 2 WHEN " . $this->unclarified() . ' THEN 7'
@@ -966,12 +976,14 @@ class Mail_Model_Inbox
 
 	/**
 	 * The columns that order a list, as rows() orders it, with their kind (time, day, int) and direction: the open view by rank,
-	 * open day (none last) and receipt, other lists by receipt, messages without a processing state by their ID; the ID last,
-	 * so the key is unique. @return array<string, string> alias => kind (a leading '-' means descending)
+	 * due by people before due by the AI's deadline alone (openai), open day (none last) and receipt; its first matters
+	 * (first()) put the urgent ones before those due by the AI's deadline alone, so older AI deadlines never push current
+	 * deadlines, follow-ups and urgent messages out; other lists by receipt, messages without a processing state by their
+	 * ID; the ID last, so the key is unique. @return array<string, string> alias => kind (a leading '-' means descending)
 	 */
 	private function sortKey(bool $open, array $filter): array
 	{
-		if ($open) return ['openrank' => 'int', 'opennone' => 'int', 'opendue' => 'day', 'sortreceived' => '-time', 'id' => '-int'];
+		if ($open) return [...(empty($filter['first']) ? ['openrank' => 'int'] : ['openfirst' => 'int']), 'openai' => 'int', 'opennone' => 'int', 'opendue' => 'day', 'sortreceived' => '-time', 'id' => '-int'];
 		return ($filter['work'] ?? '') === 'none' ? ['id' => '-int'] : ['sortreceived' => '-time', 'id' => '-int'];
 	}
 
@@ -998,7 +1010,11 @@ class Mail_Model_Inbox
 	{
 		$expression = self::SORT_COLUMNS;
 		$order = [];
-		foreach ($this->sortKey($open, $filter) as $alias => $kind) $order[] = $expression[$alias] . ((str_starts_with($kind, '-') !== $reversed) ? ' DESC' : ' ASC');
+		foreach ($this->sortKey($open, $filter) as $alias => $kind) {
+			$column = $expression[$alias] . ((str_starts_with($kind, '-') !== $reversed) ? ' DESC' : ' ASC');
+			// A computed order (openfirst) is no column name to quote.
+			$order[] = str_starts_with($expression[$alias], '(') ? new Zend_Db_Expr($column) : $column;
+		}
 		return $order;
 	}
 
@@ -1035,12 +1051,12 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * The first open matters of the list's place and filter (ranks due, urgent, a reply), in the order of the open view, for
-	 * the start view of the list; at most FIRST, without counting the rest.
+	 * The first open matters of the list's place and filter (ranks due, urgent, a reply) for the start view of the list: due
+	 * by people, urgent, due by the AI's deadline alone, a reply (sortKey()); at most FIRST, without counting the rest.
 	 */
 	public function first(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): array
 	{
-		$filter = ['view' => 'open', 'rank' => '', 'group' => ''] + $filter + self::filter([]);
+		$filter = ['view' => 'open', 'rank' => '', 'group' => '', 'first' => true] + $filter + self::filter([]);
 		// The rank as computed for the row: due, urgent and a reply come first.
 		return $this->rows($this->scoped($mailboxId, $folder, $filter, $zone, false)->having('openrank BETWEEN 1 AND 3'), $zone, $filter, self::FIRST, 0);
 	}
@@ -1110,6 +1126,7 @@ class Mail_Model_Inbox
 			// The tidy group of an automatic notification or list, where the rest of its series is (tidy()).
 			'seriesgroup' => new Zend_Db_Expr("IF(m.bulkkind IN ('auto', 'list') AND " . self::files() . " = 0 AND NOT " . $this->known() . ", CONCAT(m.mailboxid, '.', IF(m.bulkkind = 'auto', 'auto', 'news'), '.', " . $this->tidyKey() . '), NULL)'),
 			'opendue' => new Zend_Db_Expr('LEAST(COALESCE(' . $this->deadline() . ', ' . self::followup() . '), COALESCE(' . self::followup() . ', ' . $this->deadline() . '))'),
+			'openai' => new Zend_Db_Expr('NOT ' . $this->peopleDue($zone)),
 			'opennone' => new Zend_Db_Expr('LEAST(COALESCE(' . $this->deadline() . ', ' . self::followup() . '), COALESCE(' . self::followup() . ', ' . $this->deadline() . ')) IS NULL'), 'sortreceived' => 'm.receivedutc']);
 		// The page after (before) an anchor: the open view compares its computed order, other lists their stored columns.
 		if (!$open) $select->columns(['sortreceived' => 'm.receivedutc']);

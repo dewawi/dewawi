@@ -4,6 +4,12 @@
 
 ### Verbesserungen
 
+- E-Mail › Was ist offen?: Bestätigte Fristen und Wiedervorlagen stehen vor Fristen, die nur die KI genannt hat. Unter
+  *Zuerst bearbeiten* folgen auf sie die dringenden Nachrichten und erst danach die reinen KI-Fristen, sodass ältere
+  KI-Fristen aktuelle Vorgänge nicht mehr verdrängen. Hat eine Person *Wir warten*, *Wir müssen antworten* oder *Interne
+  Bearbeitung* festgelegt, macht eine unbestätigte KI-Frist die Nachricht nicht mehr fällig; die Frist bleibt als Hinweis
+  sichtbar, bis jemand sie bestätigt. Nichts wird ausgeblendet oder erledigt. Gilt sofort für vorhandene Nachrichten,
+  ohne neue KI-Prüfung.
 - Artikel › Import: Die Vorschau einer Mappe oder eines ZIP-Archivs listet jeden geänderten Merkmalswert mit Blatt,
   Zeile, Artikel, Merkmal, Bezugsbedingung, bisherigem und neuem Wert samt Einheit. Sie markiert Werte, die geprüft
   waren, aus einer Unterlage stammen oder von Hand eingetragen wurden; die Datei bleibt maßgeblich, der bisherige Wert

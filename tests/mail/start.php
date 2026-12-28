@@ -184,8 +184,9 @@ $midOf = static fn(int $id) => $db->fetchOne('SELECT messageid FROM mailmessage 
 $openOf = static fn() => array_map('intval', array_column($inbox(4406)->messages(null, 1, ['view' => 'open'], $berlin)['rows'], 'openrank', 'id'));
 $allOf = static fn() => array_map('intval', array_column($inbox(4406)->messages(null, 1, [], $berlin)['rows'], 'id'));
 // Several older deadlines only the AI named, a deadline a person confirmed for today, a follow-up due today and a new urgent
-// message: within "fällig" the earliest day comes first, whoever named it, so the five AI deadlines fill the first matters.
-// This secures the current order; whether confirmed deadlines and follow-ups come first is an open decision.
+// message (binding acceptance case, user decision 28.12.): all three current matters are among the first matters, before
+// the AI deadlines; within "fällig" what people set comes first, then the AI deadlines by their day. Nothing is hidden or
+// done with: the AI deadlines stay due.
 $aiOnly = [];
 foreach ([12, 10, 9, 8, 6] as $daysAgo) {
 	$aiOnly[] = $id = $import($cases, 'Lieferant <termin@fristen-lieferant.test>', "Termin $daysAgo", $daysAgo * 1440);
@@ -199,8 +200,17 @@ $change(4406, $followToday, 'followup', $day(0));
 $alarm = $import($cases, 'Anlage <technik@fristen-anlage.test>', 'Störung Anlage 7 (Meldung 4711)', 10);
 $result($alarm, 'Service', 'dringend', 'ja');
 $caseOrder = array_keys($openOf());
-check(array_map('intval', array_column($inbox(4406)->first(null, null, [], $berlin), 'id')) === $aiOnly && array_slice($caseOrder, 0, 8) === [...$aiOnly, $confirmedToday, $followToday, $alarm]
-	&& array_slice($openOf(), 5, 3, true) === [$confirmedToday => 1, $followToday => 1, $alarm => 2], 'Five older AI deadlines come first, before today\'s confirmed deadline, the follow-up and the urgent message: ' . json_encode($openOf()));
+$firstCases = array_map('intval', array_column($inbox(4406)->first(null, null, [], $berlin), 'id'));
+check($firstCases === [$confirmedToday, $followToday, $alarm, $aiOnly[0], $aiOnly[1]] && array_slice($caseOrder, 0, 8) === [$confirmedToday, $followToday, ...$aiOnly, $alarm]
+	&& array_slice($openOf(), 0, 8, true) === [$confirmedToday => 1, $followToday => 1] + array_fill_keys($aiOnly, 1) + [$alarm => 2],
+	'Today\'s confirmed deadline, the follow-up and the urgent message come first, before five older AI deadlines, which stay due: ' . json_encode([$firstCases, $openOf()]));
+// Waiting decided by people comes before an unconfirmed AI deadline; the deadline is still shown, its day kept.
+$waitedAi = $import($cases, 'Kunde <einkauf@fristen-kunde.test>', 'Rückmeldung zur Zeichnung', 240);
+$result($waitedAi, 'Angebotsanfrage', 'normal', 'ja', 'bis gestern', $day(-1));
+$change(4406, $waitedAi, 'need', 'waiting', 'customer');
+$waitedRow = array_column($inbox(4406)->messages(null, 1, ['view' => 'open'], $berlin)['rows'], null, 'id')[$waitedAi] ?? [];
+check((int)($waitedRow['openrank'] ?? 0) === 5 && ($waitedRow['duedate'] ?? null) === $day(-1) && !in_array($waitedAi, array_map('intval', array_column($inbox(4406)->first(null, null, [], $berlin), 'id')), true),
+	'Waiting decided: an unconfirmed AI deadline of yesterday does not make it due, its day stays shown: ' . json_encode([$waitedRow['openrank'] ?? null, $waitedRow['duedate'] ?? null]));
 // Our answer sent, then delivery reports (failed, delayed, partly delivered) and a message with a similar subject without any
 // reference: none is answered, sent again, linked or done with, the answered message keeps its place; all stay findable.
 $asked = $import($cases, 'Kunde <einkauf@fristen-kunde.test>', 'Anfrage Kälteanlage', 300);

@@ -125,7 +125,7 @@ $anchorOf = static fn(string $side, ?string $key, array $filter = []) => $inbox-
 foreach (['' => [], 'open' => ['view' => 'open']] as $name => $input) {
 	$filter = Mail_Model_Inbox::filter($input);
 	[$one, $two, $three] = [$inbox->messages($a, 1, $filter, $zone), $inbox->messages($a, 2, $filter, $zone), $inbox->messages($a, 3, $filter, $zone)];
-	check($one['previous'] === null && preg_match($name === 'open' ? '/^\d\.[01]\.(\d{8}|-)\.\d{14}\.\d+$/D' : '/^\d{14}\.\d+$/D', (string)$one['next']) === 1 && $two['previous'] === null && $three['previous'] !== null,
+	check($one['previous'] === null && preg_match($name === 'open' ? '/^\d\.[01]\.[01]\.(\d{8}|-)\.\d{14}\.\d+$/D' : '/^\d{14}\.\d+$/D', (string)$one['next']) === 1 && $two['previous'] === null && $three['previous'] !== null,
 		"Anchors of the pages ($name): " . $one['next']);
 	check($ids($inbox->messages($a, 2, $filter, $zone, null, $anchorOf('after', $one['next'], $filter))) === $ids($two)
 		&& $ids($inbox->messages($a, 2, $filter, $zone, null, $anchorOf('before', $three['previous'], $filter))) === $ids($two), "After and before an anchor: the same rows as counted ($name)");
@@ -151,7 +151,8 @@ foreach (['' => [], 'open' => ['view' => 'open']] as $name => $input) {
 }
 $open = Mail_Model_Inbox::filter(['view' => 'open']);
 check($anchorOf('after', 'abc') === null && $anchorOf('after', '20261201100000') === null && $anchorOf('after', "20261201100000.1' OR 1=1") === null && $anchorOf('after', '20261201100000.12345678901') === null
-	&& $anchorOf('after', '6.1.-.20261201100000.5', $open) === ['after', ['6', '1', null, '2026-12-01 10:00:00', '5']] && $anchorOf('after', '6.1.x.20261201100000.5', $open) === null
+	&& $anchorOf('after', '6.0.1.-.20261201100000.5', $open) === ['after', ['6', '0', '1', null, '2026-12-01 10:00:00', '5']] && $anchorOf('after', '6.0.1.x.20261201100000.5', $open) === null
+	&& $anchorOf('after', '6.1.-.20261201100000.5', $open) === null
 	&& $anchorOf('before', '20261201100000.7') === ['before', ['2026-12-01 10:00:00', '7']] && $anchorOf('after', '20261201100000.7', $open) === null, 'Only anchors in the form of the list order');
 check($ids($inbox->messages($a, 3, [], $zone, null, ['after', ['2000-01-01 00:00:00', '1']])) === $ids($inbox->messages($a, 3, [], $zone)), 'Nothing after the anchor any more: the page number counts');
 $time('unanswered, not assigned', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['unanswered' => '1', 'unlinked' => '1']), $zone));

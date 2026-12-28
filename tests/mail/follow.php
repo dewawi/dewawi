@@ -118,7 +118,22 @@ check($rank(2901, $overdue) === 1, 'A read overdue matter stays first');
 // --- People decide; a later AI result changes nothing of it ---------------------------------------------------------
 check($change(2901, $question, 'need', 'waiting', 0, 'customer') === 'follow_need' && $rank(2901, $question) === 5, 'Waiting for the customer');
 $result($question, 'Angebotsanfrage', 'dringend', 'ja', 'heute', $day(0));
-check($rank(2901, $question) === 1 && $db->fetchOne('SELECT need FROM mailfollow WHERE mailmessageid = ?', [$question]) === 'waiting', 'A new AI result keeps the decision; only its deadline today makes it due');
+// The decision comes before an unconfirmed AI deadline (user decision 28.12.): the deadline stays a hint, a confirmed one
+// or a follow-up makes the matter due.
+$waitRow = $open(2901)[$question] ?? [];
+check($rank(2901, $question) === 5 && ($waitRow['duedate'] ?? null) === $day(0) && (int)($waitRow['openai'] ?? 0) === 1 && $db->fetchOne('SELECT need FROM mailfollow WHERE mailmessageid = ?', [$question]) === 'waiting',
+	'A new AI result keeps the decision; its unconfirmed deadline today stays a hint and does not make it due');
+foreach (['reply' => 3, 'internal' => 4] as $need => $expected) {
+	$change(2901, $question, 'need', $need, $revision($question));
+	check($rank(2901, $question) === $expected, "Decided as $need: the unconfirmed AI deadline today does not make it due");
+}
+$change(2901, $question, 'need', 'waiting', $revision($question), 'customer');
+$change(2901, $question, 'deadline', $day(0), $revision($question));
+check($rank(2901, $question) === 1 && (int)$open(2901)[$question]['openai'] === 0, 'Confirmed by a person, the same deadline makes the waiting matter due');
+$change(2901, $question, 'deadline', 'none', $revision($question));
+$removed = $rank(2901, $question);
+$change(2901, $question, 'deadline', 'auto', $revision($question));
+check($removed === 5 && $rank(2901, $question) === 5, 'Removed by a person, or the AI deadline again: waiting, not due');
 $result($question, 'Angebotsanfrage', 'dringend', 'ja');
 check($rank(2901, $question) === 5, 'Urgent by the AI does not override waiting');
 // The customer writes before the follow-up: the answer is listed and the matter moves up.

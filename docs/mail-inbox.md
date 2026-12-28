@@ -2272,8 +2272,9 @@ After an absence with hundreds of arrivals the INBOX list offers two further vie
 for one mailbox or *Alle Posteingänge* (each row then names its mailbox). They only read: showing,
 filtering and paging request no AI check and change nothing on the mail server.
 
-- **Was ist offen?** ranks the messages that need work; within a rank the earliest deadline or
-  follow-up comes first, then the newest message. Its rows, like the first matters of the start view,
+- **Was ist offen?** ranks the messages that need work; within a rank what people set comes first
+  (a confirmed deadline or a follow-up that is due), then the earliest deadline or follow-up, then the
+  newest message. Its rows, like the first matters of the start view,
   have a column *Handlungsbedarf* (on small screens a line of the card) with why the message is open
   and its actions (*Erledigt*): first what people set and the state of the message (confirmed
   deadline, follow-ups, what we wait for, an answer that arrived, a mark, why it is to be checked),
@@ -2282,6 +2283,10 @@ filtering and paging request no AI check and change nothing on the mail server.
   further query, and only for ranked lists:
   1. *Überfällig oder heute fällig* – a deadline or follow-up (the team's, or the user's own
      reminder) on or before today in the tenant time zone; the row says *überfällig* or *heute fällig*.
+     A deadline only the AI named counts only while people decided nothing about the matter: once a
+     person set *Wir warten …*, *Wir müssen antworten* or *Interne Bearbeitung*, that decision gives the
+     rank and the AI's deadline stays a hint in the row with its day, until a person confirms it at
+     the message (`Mail_Model_Inbox::peopleDue()`).
   2. *Dringend* – an AI hint with urgent priority. A deadline alone is not urgent: a certain day
      after today (confirmed by a person, or named by the AI in words that give exactly one day
      relative to the message, below) is work by its day (rank 4) and becomes due on that day. The row
@@ -2374,9 +2379,12 @@ filtering and paging request no AI check and change nothing on the mail server.
   then *Aufräumen*.
   Each number is the count of exactly the messages its link shows (`view=open&rank=…` narrows *Was
   ist offen?* to one rank; mailbox and filters stay), and *Alle* returns. Below, *Zuerst bearbeiten*
-  lists up to five matters of ranks 1 to 3 in the order of *Was ist offen?* with a badge
+  lists up to five matters of ranks 1 to 3 with a badge
   (*Überfällig*, *Heute fällig*, *Dringend*, *Antwort nötig*), the reason and the next step, and a
-  link to the whole view; then *Zum Aufräumen* lists the ten latest messages to tidy up one by one
+  link to the whole view: first what is due by people (a confirmed deadline, a follow-up), then the
+  urgent ones, then what is due only by the AI's deadline, then the replies, so older AI deadlines
+  never push current deadlines, follow-ups and urgent messages out; nothing is hidden or done with,
+  and *Was ist offen?* keeps every one in its rank; then *Zum Aufräumen* lists the ten latest messages to tidy up one by one
   (below) with their number and *Alle n anzeigen*; then *Weitere Nachrichten* lists the rest in time
   order. The sections appear only on the first page without a search, filter or other folder.
   A message is listed once: *Weitere Nachrichten* leaves out the messages to tidy up on all of its
