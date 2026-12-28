@@ -809,8 +809,23 @@ $fromImport = static fn() => $adapter->update('itematr', ['origin' => 'import'],
 $fromImport();
 [$profile, $flag] = $archiveImport(exportFile($tenant, 'full', 'csv')[1], $aiEdit('3/4', '5/8'));
 checkImport($profile === null && $flag === false && $p1State('P1 Anschluss') === ['value' => '5/8', 'origin' => 'import', 'reviewed' => null], 'Full export took the AI origin: '.json_encode($p1State('P1 Anschluss')));
-// A full export marked as AI by hand changes nothing but the origin of the values it changes; checked values stay checked.
-[$profile, $flag] = $archiveImport(exportFile($tenant, 'full', 'csv')[1], $aiEdit('5/8', '1/2', 'ai'));
+// A full export marked as AI by hand is refused where it names a value the AI profile leaves out (VM-114), here the flow
+// rate at its operating point, with nothing written. Without that row it changes nothing but the origin of the values it
+// changes; checked values stay checked.
+$forged = [];
+try { $archiveImport(exportFile($tenant, 'full', 'csv')[1], $aiEdit('5/8', '1/2', 'ai')); }
+catch(Items_Service_ImportValidation $e) { $forged = array_values(array_unique(array_column($e->report()['errors'], 'reason'))); }
+checkImport($forged === ['attribute_ai_omitted'] && $p1State('P1 Anschluss')['value'] === '5/8' && $p1State('P1 Volumenstrom') === $checked, 'Forged AI manifest with a point value: '.json_encode([$forged, $p1State('P1 Anschluss')]));
+// The row goes out of attributes.csv and its count out of the manifest.
+$withoutPoint = static fn(callable $edit): callable => static function(string $name, string $content) use($edit): string {
+	$content = $edit($name, $content);
+	if($name === 'manifest.json') { $manifest = json_decode($content, true); $manifest['rows']['attributes']--; return json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n"; }
+	$lines = explode("\n", $content);
+	$kept = array_filter($lines, static fn(string $line): bool => !str_contains($line, 'P1 Volumenstrom'));
+	if(count($lines) - count($kept) !== 1) throw new RuntimeException('Flow rate row found '.(count($lines) - count($kept)).' times');
+	return implode("\n", $kept);
+};
+[$profile, $flag] = $archiveImport(exportFile($tenant, 'full', 'csv')[1], $withoutPoint($aiEdit('5/8', '1/2', 'ai')));
 checkImport($profile === 'ai' && $flag === true && $p1State('P1 Anschluss') === ['value' => '1/2', 'origin' => 'ai', 'reviewed' => null] && $p1State('P1 Volumenstrom') === $checked, 'Forged AI manifest: '.json_encode([$p1State('P1 Anschluss'), $p1State('P1 Volumenstrom')]));
 $fromImport();
 [$profile] = $archiveImport(exportFile($tenant, 'full', 'csv')[1], $aiEdit('1/2', '1/4', 'AI'));
@@ -951,8 +966,21 @@ try { $archiveImport(exportFile($tenant, 'ai', 'csv')[1]); $refused = []; }
 catch(Items_Service_ImportValidation $e) { $refused = array_map(static fn($error) => $error['field'].':'.$error['reason'], $e->report()['errors']); }
 checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $refused === [] && $adapter->writes === $writes && roundtripState($tenant) === $state && $vmStored() === $vmBefore,
 	'VM-114 AI file with operating points did not import unchanged: '.json_encode([$summary, $refused, $adapter->writes - $writes]));
+// Replacing and emptying attribute lists from the AI file keep the values it leaves out, also for an item whose only value
+// is left out, so that the file lists no attribute of it and the import empties its list (PIM-132 VM-114).
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => 'VM114-ONLY', 'title' => 'VM114 nur Punkt', 'clientid' => $tenant]);
+$vmOnly = (int)$adapter->lastInsertId();
+$adapter->insert('itematr', ['parentid' => $vmOnly, 'itemid' => $vmOnly, 'atrsetid' => 0, 'sku' => 'VM114-ONLY', 'title' => 'VM114 vm114_heating', 'value' => '7', 'attrkey' => 'vm114_heating', 'datatype' => 'number', 'unitcode' => 'kW', 'visibility' => 'public',
+	'conditionid' => $vmConditions['vm114_a7w35'], 'origin' => 'document', 'reviewed' => '2026-12-28 11:00:00', 'reviewhash' => str_repeat('1', 64), 'ordering' => 1, 'clientid' => $tenant]);
+$vmValues[] = (int)$adapter->lastInsertId();
+$vmBefore = $vmStored();
+foreach(['replace', 'clear'] as $mode) {
+	$summary = exportImport($tenant, exportFile($tenant, 'ai', 'xlsx')[1], true, ['attributes' => $mode]);
+	checkImport($vmStored() === $vmBefore && $summary['removedAttributes'] === 0, 'VM-114 '.$mode.' from the AI file removed a value it leaves out: '.json_encode([$summary, $vmStored()]));
+}
 $adapter->delete('itematr', ['id IN (?)' => $vmValues]);
 $adapter->delete('itematrcondition', ['id IN (?)' => array_values($vmConditions)]);
+$adapter->delete('item', ['id = ?' => $vmOnly]);
 
 // Internal product data never reaches the AI or technical export (KO, PIM-131 completion): every internal field gets a marker
 // of its own, also with the rights to view purchase prices and contacts. The full export carries each marker, so each one is

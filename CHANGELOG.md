@@ -110,6 +110,9 @@
 - Artikel › Import › Produktdaten exportieren: Ein unveränderter KI-Export mit Merkmalswerten an Betriebspunkten wurde
   beim Zurückspielen ganz abgewiesen. Bis Bezugsbedingungen veröffentlicht werden können, lässt der KI-Export Werte unter
   einer Bezugsbedingung samt allen Werten desselben Schlüssels am Artikel aus; das Zurückspielen lässt sie unverändert.
+- Artikel › Import: Eine Datei für externe KI entfernt beim Ersetzen oder Leeren der Merkmalslisten die Werte nicht,
+  die sie auslässt. Nennt eine Zeile einen solchen Wert, etwa nachgetragen oder ohne Bezugsbedingung, lehnt der Import
+  die Datei mit Grund an dieser Zeile ab, statt den Wert am Betriebspunkt zu überschreiben.
 - E-Mail: In der Nachrichtenliste neben der Ordnerspalte war der Betreff bei 1280 px Breite auf einen Buchstaben je
   Zeile zusammengedrückt, sobald die Spalten *Handlungsbedarf* und *Bearbeitung* erscheinen. Betreff und
   Handlungsbedarf teilen sich jetzt den freien Platz.

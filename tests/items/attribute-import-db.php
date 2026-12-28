@@ -369,7 +369,8 @@ checkImport($foreignBefore === $adapter->fetchAll('SELECT * FROM itematr WHERE c
 
 // PD-02 P1: identity, data type and visibility columns. Rows pair with stored attributes by key, else by group and title.
 $adapter->insert('item', ['id' => 30, 'catid' => 0, 'sku' => 'P1-A', 'title' => 'P1 A', 'shopid' => 0, 'clientid' => 7]);
-function exchangeImport(string $csv, string $mode = 'add', bool $keepInternal = false): array
+// $ai reads the file as an AI export (manifest profile ai): literal texts, values written anew from AI.
+function exchangeImport(string $csv, string $mode = 'add', bool $keepInternal = false, bool $ai = false): array
 {
 	global $model, $adapter;
 	$stream = fopen('php://temp', 'w+');
@@ -378,21 +379,21 @@ function exchangeImport(string $csv, string $mode = 'add', bool $keepInternal = 
 	$validation = new Items_Service_ImportValidation();
 	try {
 		$rows = Items_Service_CsvImport::read($stream, ';', '"', ['sku', 'title'], $validation);
-		return Items_Service_CsvImport::transaction($adapter, 7, ['itematr', 'itematrset'], static function() use ($model, $rows, $validation, $mode, $keepInternal): array {
-			$attributes = $model->prepareImport($rows, null, $validation, true, $mode);
+		return Items_Service_CsvImport::transaction($adapter, 7, ['itematr', 'itematrset'], static function() use ($model, $rows, $validation, $mode, $keepInternal, $ai): array {
+			$attributes = $model->prepareImport($rows, null, $validation, !$ai, $mode, [], $ai);
 			return ['result' => $model->saveImport($attributes, [], $mode, $keepInternal), 'notices' => array_column($validation->notices()['notices'], 'reason')];
 		});
 	} finally {
 		fclose($stream);
 	}
 }
-function exchangeRefused(string $csv, array $reasons, string $mode = 'add'): void
+function exchangeRefused(string $csv, array $reasons, string $mode = 'add', bool $ai = false): void
 {
 	global $adapter;
 	$before = importSnapshot();
 	$writes = $adapter->writes;
 	try {
-		exchangeImport($csv, $mode);
+		exchangeImport($csv, $mode, false, $ai);
 		throw new RuntimeException('P1 row accepted: '.implode(', ', $reasons));
 	} catch(Items_Service_ImportValidation $e) {
 		$found = array_values(array_unique(array_column($e->report()['errors'], 'reason')));
@@ -563,6 +564,28 @@ $taken = exchangeImport("sku;title;value;attrkey;condition\nP1-K;Leistung;5;powe
 checkImport($taken['notices'] === ['attribute_key_set'] && $adapter->fetchAll("SELECT attrkey, conditionid, value FROM itematr WHERE clientid = 7 AND parentid = 35 AND deleted = 0") === [['attrkey' => 'power', 'conditionid' => '73', 'value' => '5']]
 	&& $adapter->fetchOne('SELECT deleted FROM itematr WHERE id = ?', [$keyless]) === '1',
 	'E-6 a row at a point did not take the keyless value: '.json_encode([$taken, $adapter->fetchAll('SELECT id, attrkey, conditionid, deleted FROM itematr WHERE parentid = 35')]));
+// An AI export file leaves out values at operating points with their pair (PIM-132 VM-114): replacing and emptying lists
+// keep them, and a row of such a value is refused with nothing written: at its point, without condition beside a single
+// stored point, by group and title, or at a new point.
+$adapter->insert('item', ['id' => 36, 'catid' => 0, 'sku' => 'P1-L', 'title' => 'P1 L', 'shopid' => 0, 'clientid' => 7]);
+exchangeImport("sku;set;title;value;attrkey;condition\nP1-L;;Farbe;rot;;\nP1-L;;Gewicht;12;weight;\nP1-L;Technik;Kälteleistung;9;power;a7_w35@1\n", 'replace');
+$omittedRow = static fn(): array => $adapter->fetchAll("SELECT id, value, conditionid, origin, reviewed FROM itematr WHERE clientid = 7 AND parentid = 36 AND attrkey = 'power' AND deleted = 0");
+$hidden = $omittedRow();
+$aiReplaced = exchangeImport("sku;title;value;attrkey\nP1-L;Farbe;rot;\nP1-L;Gewicht;13;weight\n", 'replace', false, true);
+$weight = $adapter->fetchRow("SELECT value, origin FROM itematr WHERE clientid = 7 AND parentid = 36 AND attrkey = 'weight' AND deleted = 0");
+checkImport(count($hidden) === 1 && $omittedRow() === $hidden && $weight === ['value' => '13', 'origin' => 'ai'], 'VM-114 replacing from an AI file removed a value it leaves out: '.json_encode([$aiReplaced, $hidden, $omittedRow(), $weight]));
+foreach(['replace', 'add'] as $mode) foreach(["sku;set;title;value;attrkey;condition\nP1-L;Technik;Kälteleistung;10;power;a7_w35@1\n", "sku;set;title;value;attrkey;condition\nP1-L;Technik;Kälteleistung;10;power;\n",
+	"sku;set;title;value\nP1-L;Technik;Kälteleistung;10\n", "sku;set;title;value;attrkey;condition\nP1-L;Leistung;Wert;10;capacity;a2_w35@1\n"] as $csv) exchangeRefused($csv, ['attribute_ai_omitted'], $mode, true);
+checkImport($omittedRow() === $hidden, 'VM-114 a refused AI row changed the value it names');
+// Emptying the list (list mode clear) from an AI file keeps it as well; a technical file replaces it.
+$cleared = Items_Service_CsvImport::transaction($adapter, 7, ['itematr', 'itematrset'], static function() use ($model): array {
+	$model->prepareImport([], null, new Items_Service_ImportValidation(), false, 'replace', [], true);
+	return $model->saveImport([36 => []], [], 'replace', true);
+});
+$left = static fn(): array => $adapter->fetchCol('SELECT id FROM itematr WHERE clientid = 7 AND parentid = 36 AND deleted = 0');
+checkImport($left() === [$hidden[0]['id']] && $cleared['removed'] === 2, 'VM-114 emptying the list from an AI file: '.json_encode([$cleared, $left()]));
+exchangeImport("sku;title;value\nP1-L;Farbe;rot\n", 'replace');
+checkImport($omittedRow() === [] && count($left()) === 1, 'VM-114 a technical file kept the point value: '.json_encode($left()));
 // Ids, unknown, removed, foreign and malformed references are refused; nothing is created.
 foreach(['70', 'nope@1', 'a35_w7@2', 'a35_w7@3', 'a35_w7', 'a35_w7@0'] as $reference) exchangeRefused("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;14;power;$reference\n", ['attribute_condition']);
 // Data sets: not approved, bound to another item, bound only by a withdrawn profile, of another tenant, or given by id.
@@ -601,7 +624,7 @@ $exportOnly = exchangeImport("sku;set;title;value;attrkey;origin;reviewstate;rev
 checkImport($exportOnly['result']['unchanged'] >= 1 && $powerRow() === $before, 'P3 export-only columns were written: '.json_encode([$exportOnly, $powerRow()]));
 foreach(['de_DE', 'en_US'] as $locale) {
 	$texts = require $root.'/languages/'.$locale.'/items/import.php';
-	foreach(['attribute_condition', 'attribute_condition_revision', 'attribute_condition_ambiguous', 'attribute_sourcedataset', 'attribute_source_forbidden', 'attribute_reference_needs_key'] as $reason) checkImport(isset($texts['ITEMS_IMPORT_REASON_'.$reason]), 'P3 reason text missing in '.$locale.': '.$reason);
+	foreach(['attribute_condition', 'attribute_condition_revision', 'attribute_condition_ambiguous', 'attribute_ai_omitted', 'attribute_sourcedataset', 'attribute_source_forbidden', 'attribute_reference_needs_key'] as $reason) checkImport(isset($texts['ITEMS_IMPORT_REASON_'.$reason]), 'P3 reason text missing in '.$locale.': '.$reason);
 }
 Zend_Registry::set('User', $user);
 // The suites that build on this one bring their own tenants and rights.

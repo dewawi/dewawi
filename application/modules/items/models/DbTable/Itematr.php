@@ -219,6 +219,9 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	// condition is refused, as revisions are switched on the conditions page only. A keyed row naming none pairs with the
 	// only stored value of its key and instance, which keeps its condition; several points are refused, as is a row
 	// without condition beside rows of its key with one.
+	// An AI export file (PIM-132 VM-114) leaves out values by Items_Service_ProductProfiles::aiOmitted(): a row of such a
+	// value, by its key and instance or by the group and title of a stored one, is refused, so the file neither names
+	// nor changes it; importPlan() keeps the stored ones.
 	private function resolveImportIdentities(array &$attributes, array $sources, Items_Service_ImportValidation $validation, string $mode): void
 	{
 		$ids = array_values(array_filter(array_keys($attributes), static fn($id): bool => $id > 0));
@@ -236,11 +239,15 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			if($itemId === 0) continue;
 			$fail = static function(int $index, string $field, string $reason) use ($validation, $sources, $itemId): void { $validation->add($sources[$itemId][$index], $field, $reason); };
 			$titles = array_column($storedSets[$itemId] ?? [], 'title', 'id');
-			$byId = $byIdentity = $byPair = $byUnit = $used = [];
+			$byId = $byIdentity = $byPair = $byUnit = $used = $omittedPairs = $omittedUnits = [];
+			// File rows take negative ids, so that a row at a point of its own counts as well.
+			$omitted = $this->importAi ? Items_Service_ProductProfiles::aiOmitted([...$stored[$itemId] ?? [], ...array_map(static fn(int $index, array $row): array => ['id' => -1 - $index, 'parentid' => $itemId,
+				'attrkey' => $row['attrkey'] ?? null, 'instancekey' => $row['instancekey'] ?? null, 'conditionid' => $row['conditionid'] ?? null], array_keys($rows), $rows)]) : [];
 			foreach($stored[$itemId] ?? [] as $row) {
 				$row['_group'] = (int)$row['atrsetid'] === 0 ? '' : (string)($titles[$row['atrsetid']] ?? '');
 				$byId[(int)$row['id']] = $row;
 				$byUnit[$unit($row['_group'], $row['title'])][] = $row;
+				if(isset($omitted[(int)$row['id']])) $omittedUnits[$unit($row['_group'], $row['title'])] = $omittedPairs[$pair($row)] = true;
 				if($row['attrkey'] === null) continue;
 				$byIdentity[self::importKey($row)] = $row;
 				$byPair[$pair($row)][] = $row;
@@ -271,6 +278,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				if(count($keyed) < count($indexes)) { foreach(array_diff($indexes, $keyed) as $index) $fail($index, 'attrkey', 'attribute_key_mixed'); continue; }
 				foreach($keyed as $index) {
 					$row = $rows[$index];
+					if(isset($omitted[-1 - $index]) || isset($omittedPairs[$pair($row)])) { $fail($index, 'attrkey', 'attribute_ai_omitted'); continue; }
 					$identity = self::importKey($row);
 					if(isset($identities[$identity])) { $fail($index, 'attrkey', 'attribute_identity_duplicate'); continue; }
 					$identities[$identity] = true;
@@ -309,6 +317,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			}
 			foreach($files as $key => $indexes) {
 				if(array_filter($indexes, static fn(int $index): bool => isset($rows[$index]['attrkey']))) continue;
+				if(isset($omittedUnits[$key])) { foreach($indexes as $index) $fail($index, 'title', 'attribute_ai_omitted'); continue; }
 				$stack = array_values(array_filter($byUnit[$key] ?? [], static fn(array $stored): bool => !isset($claimed[$stored['id']])));
 				$keys = array_unique(array_map(static fn(array $stored): string => $stored['attrkey'] === null ? '' : self::importKey($stored), $stack));
 				if(count($keys) > 1) { foreach($indexes as $index) $fail($index, 'title', 'attribute_key_mixed'); continue; }
@@ -476,7 +485,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	// file lists (group and title; FORM_CALC by title): rows with exactly the listed values stay, changed values are new
 	// rows in the position of the stored ones, which stay as history, further rows are appended, and stored attributes
 	// the file does not list stay; columns the file does not contain keep the stored values of the listed attributes.
-	// $keepInternal keeps the internal markers of an item with their ID, ordering and group, and that group.
+	// $keepInternal keeps the internal markers of an item with their ID, ordering and group, and that group; an AI export
+	// file keeps the values it leaves out (Items_Service_ProductProfiles::aiOmitted()) the same way, in every mode.
 	// $lists holds the stored rows and groups of the items, as importStored() reads them.
 	protected function importPlan(int $itemId, array $itemRows, string $mode = 'replace', bool $keepInternal = false, array $lists = []): array
 	{
@@ -499,10 +509,11 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		// Adding keeps the values of a listed attribute at operating points no file row pairs with (PIM-132 E-6): they are
 		// other points, not the attribute's changed values.
 		$pairedIds = array_flip(array_map('intval', array_filter(array_column($itemRows, '_stored'))));
+		$omitted = $this->importAi && $itemId > 0 ? Items_Service_ProductProfiles::aiOmitted($current) : [];
 		foreach($current as $row) {
 			$group = json_encode([$setOf($row) ?? '', (string)$row['title']]);
 			$point = $row['attrkey'] !== null && $row['conditionid'] !== null && !isset($pairedIds[(int)$row['id']]);
-			if(($mode === 'add' && (!isset($listed[$group]) || $point)) || ($keepInternal && $itemId > 0 && self::internal($row))) { $retained[] = $row; continue; }
+			if(($mode === 'add' && (!isset($listed[$group]) || $point)) || ($keepInternal && $itemId > 0 && self::internal($row)) || isset($omitted[(int)$row['id']])) { $retained[] = $row; continue; }
 			$previous[$group][] = $row;
 			$row['_fill'] = [];
 			if($itemSku !== '' && ($row['sku'] === null || $row['sku'] === '')) $row['_fill']['sku'] = $itemSku;

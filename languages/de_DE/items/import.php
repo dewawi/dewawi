@@ -215,6 +215,7 @@
 	'ITEMS_IMPORT_REASON_attribute_condition' => 'Unbekannte Bezugsbedingung. Tragen Sie Schlüssel und Revision einer vorhandenen Bezugsbedingung ein, zum Beispiel en12900_r404a@1.',
 	'ITEMS_IMPORT_REASON_attribute_condition_revision' => 'Der Wert dieses Schlüssels steht schon bei einer anderen Revision derselben Bezugsbedingung. Stellen Sie die Werte auf der Seite Bezugsbedingungen auf die neue Revision um oder tragen Sie die gespeicherte Revision ein.',
 	'ITEMS_IMPORT_REASON_attribute_condition_ambiguous' => 'Der Schlüssel hat bei diesem Artikel Werte zu mehreren Bezugsbedingungen. Tragen Sie in der Spalte condition die Bezugsbedingung ein, zu der der Wert gehört.',
+	'ITEMS_IMPORT_REASON_attribute_ai_omitted' => 'Eine Datei für externe KI enthält diesen Wert nicht: Er gehört zu einer Bezugsbedingung, die nicht veröffentlicht ist. Entfernen Sie die Zeile, oder ändern Sie den Wert mit einer Datei mit dem Inhalt „Maße, Gewichte und Merkmale“.',
 	'ITEMS_IMPORT_REASON_attribute_sourcedataset' => 'Diese Quelle ist für den Artikel nicht freigegeben. Tragen Sie Schlüssel und Revision eines freigegebenen Datensatzes dieses Artikels ein, zum Beispiel bitzer_4fes@2.',
 	'ITEMS_IMPORT_REASON_attribute_source_forbidden' => 'Quellen sind technische Daten. Ohne das Recht, technische Daten zu sehen, leeren Sie die Spalte sourcedataset.',
 	'ITEMS_IMPORT_REASON_attribute_reference_needs_key' => 'Bezugsbedingung und Quelle gibt es nur für ein Merkmal mit Schlüssel. Tragen Sie attrkey ein.',

@@ -214,6 +214,7 @@
 	'ITEMS_IMPORT_REASON_attribute_condition' => 'Unknown reference condition. Enter the key and revision of an existing reference condition, for example en12900_r404a@1.',
 	'ITEMS_IMPORT_REASON_attribute_condition_revision' => 'A value of this key is already stored at another revision of the same reference condition. Switch the values to the new revision on the reference conditions page, or enter the stored revision.',
 	'ITEMS_IMPORT_REASON_attribute_condition_ambiguous' => 'The key has values at several reference conditions for this item. Enter the reference condition the value belongs to in the condition column.',
+	'ITEMS_IMPORT_REASON_attribute_ai_omitted' => 'A file for external AI does not contain this value: it belongs to a reference condition that is not published. Remove the row, or change the value with a file of the content "Dimensions, weights and attributes".',
 	'ITEMS_IMPORT_REASON_attribute_sourcedataset' => 'This source is not approved for the item. Enter the key and revision of an approved data set of this item, for example bitzer_4fes@2.',
 	'ITEMS_IMPORT_REASON_attribute_source_forbidden' => 'Sources are technical data. Without the right to see technical data, leave the column sourcedataset empty.',
 	'ITEMS_IMPORT_REASON_attribute_reference_needs_key' => 'Only an attribute with a key has a reference condition and a source. Enter attrkey.',
