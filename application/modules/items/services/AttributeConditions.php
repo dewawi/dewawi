@@ -154,6 +154,21 @@ class Items_Service_AttributeConditions
 		return $row;
 	}
 
+	// The newest revision of each condition key of the tenant (PIM-132 E-6), as template lines name conditions by key: the
+	// newest one not removed, else the newest removed one with active false, so a line keeps its label and shows that its
+	// condition is gone. $keys null: every key. No permission check: callers are checked template and item paths.
+	public function latest(?array $keys = null): array
+	{
+		if($keys === []) return [];
+		$rows = $this->db->fetchAll('SELECT ' . self::COLUMNS . ' FROM itematrcondition WHERE clientid = ?' . ($keys === null ? '' : ' AND ' . $this->db->quoteInto('conditionkey IN (?)', array_values($keys)))
+			. ' ORDER BY conditionkey, deleted DESC, revision', [$this->clientId()]);
+		$latest = [];
+		foreach($rows as $row) $latest[$row['conditionkey']] = $row;
+		$labels = $this->labels(array_values($latest));
+		return array_map(static fn(array $row): array => ['id' => (int)$row['id'], 'key' => $row['conditionkey'], 'kind' => $row['kind'], 'title' => (string)$row['title'], 'basis' => $row['basis'],
+			'label' => $labels[(int)$row['id']] ?? '', 'active' => !(int)$row['deleted']], $latest);
+	}
+
 	public function get(int $id): array
 	{
 		$this->requirePermission('view');

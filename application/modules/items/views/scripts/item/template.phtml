@@ -18,6 +18,9 @@ $symbols = [];
 foreach($template['units'] as $quantity) $symbols += $quantity['units'];
 $sets = array_values(array_unique(array_column($lines, 'settitle')));
 $next = $lines ? max(array_column($lines, 'ordering')) + 1 : 1;
+// A line for one reference point names it after its title, e.g. "Heizleistung bei A7/W35"; the short label of the point
+// reads the same for everyone, the title the user gave it is the fallback.
+$point = fn(array $line): string => $line['conditionkey'] === '' ? (string)$line['title'] : $t('ITEMS_TEMPLATE_LINE_AT', [$line['title'], $line['conditionLabel'] ?: $line['conditionTitle'] ?: $line['conditionkey']]);
 ?>
 <div class="dw-item-catalog" data-template data-url="<?php echo $e($url); ?>" data-next="<?php echo (int)$next; ?>">
 	<?php if($item): ?><p><a href="<?php echo $e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item], null, true)); ?>"><?php echo $e($t('ITEMS_CONDITION_BACK')); ?></a></p><?php endif; ?>
@@ -76,6 +79,15 @@ $next = $lines ? max(array_column($lines, 'ordering')) + 1 : 1;
 						<?php foreach($template['kinds'] as $kind => $label): ?><option value="<?php echo $e($kind); ?>"><?php echo $e($label); ?></option><?php endforeach; ?>
 					</select>
 				</div>
+				<?php // One point of that kind, so the same attribute can stand once per point; without one any value counts. ?>
+				<div class="dw-field" data-template-point hidden>
+					<label class="dw-label" for="template-conditionkey"><?php echo $e($t('ITEMS_TEMPLATE_LINE_POINT')); ?> <span class="dw-item-catalog__optional"><?php echo $e($t('ITEMS_CONDITION_OPTIONAL')); ?></span></label>
+					<select class="dw-select" id="template-conditionkey" name="fields[conditionkey]" aria-describedby="template-conditionkey-hint" disabled data-inactive="<?php echo $e($t('ITEMS_TEMPLATE_LINE_POINT_REMOVED', ['%title%'])); ?>">
+						<option value=""><?php echo $e($t('ITEMS_TEMPLATE_LINE_POINT_ANY')); ?></option>
+						<?php foreach($template['conditions'] as $condition): ?><option value="<?php echo $e($condition['key']); ?>" data-kind="<?php echo $e($condition['kind']); ?>"><?php echo $e($condition['label'] !== '' ? $condition['title'] . ' – ' . $condition['label'] : $condition['title']); ?></option><?php endforeach; ?>
+					</select>
+					<span class="dw-field__description" id="template-conditionkey-hint"><?php echo $e($t('ITEMS_TEMPLATE_LINE_POINT_HINT')); ?></span>
+				</div>
 			</div>
 			<fieldset class="dw-item-catalog__parameters">
 				<legend><?php echo $e($t('ITEMS_TEMPLATE_LINE_FLAGS')); ?></legend>
@@ -122,8 +134,9 @@ $next = $lines ? max(array_column($lines, 'ordering')) + 1 : 1;
 					if($line['conditionkind'] !== null) $flags[] = $template['kinds'][$line['conditionkind']] ?? $line['conditionkind']; ?>
 					<tr data-template-line="<?php echo (int)$line['id']; ?>" data-values="<?php echo $e(json_encode($line, JSON_UNESCAPED_UNICODE)); ?>">
 						<td data-label="<?php echo $e($t('ITEMS_TEMPLATE_LINE_TITLE')); ?>">
-							<strong><?php echo $e($line['title']); ?></strong><br>
+							<strong><?php echo $e($point($line)); ?></strong><br>
 							<span class="dw-item-catalog__muted"><?php echo $e($line['settitle']); ?></span>
+							<?php if($line['conditionActive'] === false): ?><br><span class="dw-item-catalog__error" data-template-point-inactive><?php echo $e($t('ITEMS_TEMPLATE_LINE_POINT_INACTIVE')); ?></span><?php endif; ?>
 						</td>
 						<td data-label="<?php echo $e($t('ITEMS_ATTRIBUTE_DATATYPE')); ?>">
 							<?php echo $e($template['datatypes'][$line['datatype']] ?? $line['datatype']); ?><?php if($line['unitcode'] !== null): ?> · <?php echo $e($symbols[$line['unitcode']] ?? $line['unitcode']); ?><?php endif; ?>
@@ -131,10 +144,10 @@ $next = $lines ? max(array_column($lines, 'ordering')) + 1 : 1;
 						</td>
 						<td data-label="<?php echo $e($t('ITEMS_TEMPLATE_LINE_VISIBILITY')); ?>"><?php echo $e($template['levels'][$line['visibility']] ?? $line['visibility']); ?></td>
 						<td data-label="<?php echo $e($t('ITEMS_TEMPLATE_LINE_FLAGS')); ?>"><?php echo $e($flags ? implode(', ', $flags) : '–'); ?></td>
-						<td class="dw-item-catalog__row-actions">
+						<td><div class="dw-item-catalog__row-actions">
 							<button type="button" class="dw-btn dw-btn--sm" data-template-op="edit"><?php echo $e($t('TOOLBAR_EDIT')); ?></button>
 							<button type="button" class="dw-btn dw-btn--sm" data-template-op="remove"><?php echo $e($t('ITEMS_CONDITION_REMOVE')); ?></button>
-						</td>
+						</div></td>
 					</tr>
 				<?php endforeach; ?>
 				</tbody>

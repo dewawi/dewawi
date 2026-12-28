@@ -135,7 +135,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				if(array_filter(['title', 'set', 'value', 'description', ...self::KEPT_FIELDS, 'setvisibility'], static fn(string $field): bool => $validation->failed($source, $field))) { $validation->checked($source); continue; }
 				$key = $sku === 'FORM_CALC'
 					? [$sku, $row['title'], trim($row['description'])]
-					: [$sku, $row['set'] ?? '', $row['title'], $row['value'] ?? '', $row['description'] ?? '', $row['attrkey'] ?? '', $row['instancekey'] ?? ''];
+					: [$sku, $row['set'] ?? '', $row['title'], $row['value'] ?? '', $row['description'] ?? '', $row['attrkey'] ?? '', $row['instancekey'] ?? '', (string)($row['conditionid'] ?? '')];
 				$key = json_encode($key);
 				if(isset($seen[$key])) {
 					if(!$validation->failed($seen[$key], 'title')) $validation->add($seen[$key], 'title', 'duplicate_attribute');
@@ -213,6 +213,12 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	// that makes an attribute a number needs a unit (PD-02 P2); a number already stored without one stays as it is, with
 	// a notice, so files exported before units existed still read back. Shared formulas (item 0) and new items have no
 	// stored rows.
+	// With reference conditions (PIM-132 E-6) the identity also holds the condition: a keyed row naming one pairs with the
+	// stored value of its key, instance and condition, else with the one of its key and instance without condition, which
+	// takes it; otherwise it is a new value at that point. A stored value of the key at another revision of the same
+	// condition is refused, as revisions are switched on the conditions page only. A keyed row naming none pairs with the
+	// only stored value of its key and instance, which keeps its condition; several points are refused, as is a row
+	// without condition beside rows of its key with one.
 	private function resolveImportIdentities(array &$attributes, array $sources, Items_Service_ImportValidation $validation, string $mode): void
 	{
 		$ids = array_values(array_filter(array_keys($attributes), static fn($id): bool => $id > 0));
@@ -222,19 +228,27 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$exactTitles = array_map($lower, Items_Service_BergcoldAttributes::EXACT_TITLES);
 		$exactGroups = array_map($lower, Items_Service_BergcoldAttributes::EXACT_GROUP_TITLES);
 		$unit = static fn($group, $title): string => json_encode([(string)$group, (string)$title]);
+		$pair = static fn(array $row): string => $row['attrkey'] . ':' . ($row['instancekey'] ?? '');
+		$conditionIds = [];
+		foreach([...array_merge([], ...array_values($stored)), ...array_merge([], ...array_values($attributes))] as $row) if(isset($row['conditionid'])) $conditionIds[(int)$row['conditionid']] = (int)$row['conditionid'];
+		$conditionKeys = $conditionIds ? $this->getAdapter()->fetchPairs('SELECT id, conditionkey FROM itematrcondition WHERE clientid = ? AND ' . $this->getAdapter()->quoteInto('id IN (?)', array_values($conditionIds)), [$this->getClientId()]) : [];
 		foreach($attributes as $itemId => &$rows) {
 			if($itemId === 0) continue;
 			$fail = static function(int $index, string $field, string $reason) use ($validation, $sources, $itemId): void { $validation->add($sources[$itemId][$index], $field, $reason); };
 			$titles = array_column($storedSets[$itemId] ?? [], 'title', 'id');
-			$byId = $byIdentity = $byUnit = $used = [];
+			$byId = $byIdentity = $byPair = $byUnit = $used = [];
 			foreach($stored[$itemId] ?? [] as $row) {
 				$row['_group'] = (int)$row['atrsetid'] === 0 ? '' : (string)($titles[$row['atrsetid']] ?? '');
 				$byId[(int)$row['id']] = $row;
 				$byUnit[$unit($row['_group'], $row['title'])][] = $row;
 				if($row['attrkey'] === null) continue;
 				$byIdentity[self::importKey($row)] = $row;
+				$byPair[$pair($row)][] = $row;
 				$used[$row['attrkey']][] = (string)$row['instancekey'];
 			}
+			// Keys and instances the file names at a condition: a row of one of them without condition is ambiguous.
+			$pointed = [];
+			foreach($rows as $row) if(isset($row['attrkey'], $row['conditionid'])) $pointed[$pair($row)] = true;
 			$files = $levels = [];
 			foreach($rows as $index => $row) {
 				$files[$unit($row['set'] ?? '', $row['title'])][] = $index;
@@ -261,7 +275,18 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 					if(isset($identities[$identity])) { $fail($index, 'attrkey', 'attribute_identity_duplicate'); continue; }
 					$identities[$identity] = true;
 					$used[$row['attrkey']][] = (string)($row['instancekey'] ?? '');
-					if($match = $byIdentity[$identity] ?? null) {
+					$candidates = $byPair[$pair($row)] ?? [];
+					if(isset($row['conditionid'])) {
+						$key = $conditionKeys[(int)$row['conditionid']] ?? null;
+						$revision = array_filter($candidates, static fn(array $stored): bool => $stored['conditionid'] !== null && (int)$stored['conditionid'] !== (int)$row['conditionid'] && ($conditionKeys[(int)$stored['conditionid']] ?? null) === $key);
+						if($revision && !isset($byIdentity[$identity])) { $fail($index, 'condition', 'attribute_condition_revision'); continue; }
+						// A stored value of the key without condition takes it, as on the item page; others are other points.
+						$match = $byIdentity[$identity] ?? array_values(array_filter($candidates, static fn(array $stored): bool => $stored['conditionid'] === null && !isset($claimed[$stored['id']])))[0] ?? null;
+					} else {
+						if(isset($pointed[$pair($row)]) || count($candidates) > 1) { $fail($index, 'condition', 'attribute_condition_ambiguous'); continue; }
+						$match = $candidates[0] ?? null;
+					}
+					if($match) {
 						// The selection reads some titles exactly: such an attribute or group keeps its title.
 						if(in_array($lower($match['title']), $exactTitles, true) && $lower($match['title']) !== $lower($row['title'])) { $fail($index, 'title', 'attribute_title_exact'); continue; }
 						if(in_array($lower($match['_group']), $exactGroups, true) && $lower($match['_group']) !== $lower($row['set'] ?? '')) { $fail($index, 'set', 'attribute_group_exact'); continue; }
@@ -271,10 +296,13 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 					// A stored attribute of the group and title with another key keeps it: a changed identity is removing and
 					// adding, which only replacing does.
 					$stack = $byUnit[$key] ?? [];
-					if($mode === 'add' && array_filter($stack, static fn(array $stored): bool => $stored['attrkey'] !== null)) { $fail($index, 'attrkey', 'attribute_identity_change'); continue; }
+					// Values of the same key at other conditions are other points, not another identity.
+					$other = static fn(array $stored): bool => $stored['attrkey'] !== null && !($stored['attrkey'] === $row['attrkey'] && (string)$stored['conditionid'] !== (string)($row['conditionid'] ?? ''));
+					if($mode === 'add' && array_filter($stack, $other)) { $fail($index, 'attrkey', 'attribute_identity_change'); continue; }
 					$keyless = array_values(array_filter($stack, static fn(array $stored): bool => $stored['attrkey'] === null));
 					if(count($keyless) > 1) { $fail($index, 'attrkey', 'attribute_key_ambiguous'); continue; }
-					if(!$keyless) continue;
+					// A keyless stored value takes the key of one row only; further points of the file are new values.
+					if(!$keyless || (isset($row['conditionid']) && isset($claimed[$keyless[0]['id']]))) continue;
 					$claim($index, $keyless[0]);
 					$validation->notice($sources[$itemId][$index], 'attrkey', 'attribute_key_set');
 				}
@@ -324,7 +352,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		unset($rows);
 	}
 
-	private static function importKey(array $row): string { return $row['attrkey'].':'.($row['instancekey'] ?? ''); }
+	private static function importKey(array $row): string { return $row['attrkey'].':'.($row['instancekey'] ?? '').':'.($row['conditionid'] ?? ''); }
 
 	// Whether a replacing file row stores exactly the values of a stored row: absent columns are empty, except identity,
 	// data type and visibility, which it keeps.
@@ -468,9 +496,13 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			if(isset($byId[$row['_stored'] ?? 0])) $listed[json_encode([$setOf($byId[$row['_stored']]) ?? '', (string)$byId[$row['_stored']]['title']])] = true;
 		}
 		$available = $retained = $previous = $slots = [];
+		// Adding keeps the values of a listed attribute at operating points no file row pairs with (PIM-132 E-6): they are
+		// other points, not the attribute's changed values.
+		$pairedIds = array_flip(array_map('intval', array_filter(array_column($itemRows, '_stored'))));
 		foreach($current as $row) {
 			$group = json_encode([$setOf($row) ?? '', (string)$row['title']]);
-			if(($mode === 'add' && !isset($listed[$group])) || ($keepInternal && $itemId > 0 && self::internal($row))) { $retained[] = $row; continue; }
+			$point = $row['attrkey'] !== null && $row['conditionid'] !== null && !isset($pairedIds[(int)$row['id']]);
+			if(($mode === 'add' && (!isset($listed[$group]) || $point)) || ($keepInternal && $itemId > 0 && self::internal($row))) { $retained[] = $row; continue; }
 			$previous[$group][] = $row;
 			$row['_fill'] = [];
 			if($itemSku !== '' && ($row['sku'] === null || $row['sku'] === '')) $row['_fill']['sku'] = $itemSku;

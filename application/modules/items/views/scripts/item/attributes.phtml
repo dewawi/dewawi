@@ -20,6 +20,8 @@ $conditionText = fn(array $condition): string => $condition['label'] !== '' && !
 $symbols = array_replace([], ...array_map(static fn(array $quantity): array => $quantity['units'], array_values($settings['units'])));
 $mayConfirmUnits = (new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'item', 'units');
 $unitsUrl = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'units'], null, true);
+// A template line for one reference point is named after it, e.g. "Heizleistung bei A7/W35" (as item/template.phtml).
+$templatePoint = fn(array $line): string => $line['conditionkey'] === '' ? (string)$line['title'] : $this->translate('ITEMS_TEMPLATE_LINE_AT', [$line['title'], $line['conditionLabel'] ?: $line['conditionTitle'] ?: $line['conditionkey']]);
 $display = fn(array $attribute): string => $attribute['description'] !== '' ? $attribute['description'] : trim($attribute['value'] . ' ' . ($attribute['uom'] !== '' ? $attribute['uom'] : $attribute['unitSymbol']));
 ?>
 <div
@@ -43,17 +45,20 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 				<?php if($template['gaps']): ?>
 					<p class="dw-field__description"><?php echo $this->translate('ITEMS_TEMPLATE_INTRO'); ?></p>
 					<ul class="dw-item-template__lines">
-						<?php foreach($template['lines'] as $line): if(!$line['missing']) continue; $field = 'template-line-' . (int)$line['id']; $unit = $line['unitcode'] !== null ? Items_Service_AttributeUnits::symbol($line['unitcode']) : ''; ?>
+						<?php foreach($template['lines'] as $line): if(!$line['missing']) continue; $field = 'template-line-' . (int)$line['id']; $unit = $line['unitcode'] !== null ? Items_Service_AttributeUnits::symbol($line['unitcode']) : '';
+							// A value for a point removed since cannot be taken over; the line says so instead of failing on input.
+							$inactive = $line['conditionActive'] === false; ?>
 							<li class="dw-field dw-item-template__line" data-template-line="<?php echo (int)$line['id']; ?>">
-								<label class="dw-label" for="<?php echo $field; ?>"><?php echo $this->escape($line['title']); ?> <span class="dw-item-template__group"><?php echo $this->escape($line['settitle']); ?></span></label>
+								<label class="dw-label" for="<?php echo $field; ?>"><?php echo $this->escape($templatePoint($line)); ?> <span class="dw-item-template__group"><?php echo $this->escape($line['settitle']); ?></span></label>
+								<?php if($inactive): ?><span class="dw-field__description" id="<?php echo $field; ?>-inactive"><?php echo $this->escape($this->translate('ITEMS_TEMPLATE_LINE_POINT_INACTIVE')); ?></span><?php endif; ?>
 								<span class="dw-item-template__input">
 									<?php if($line['datatype'] === 'boolean' || $line['datatype'] === 'enum'): $options = $line['datatype'] === 'boolean' ? ['1' => $this->translate('ITEMS_TEMPLATE_YES'), '0' => $this->translate('ITEMS_TEMPLATE_NO')] : (array)$line['allowed']; ?>
-										<select class="dw-select" id="<?php echo $field; ?>" data-template-value>
+										<select class="dw-select" id="<?php echo $field; ?>" data-template-value<?php if($inactive) echo ' disabled aria-describedby="' . $field . '-inactive"'; ?>>
 											<option value=""></option>
 											<?php foreach($options as $code => $label): ?><option value="<?php echo $this->escape($code); ?>"><?php echo $this->escape($label); ?></option><?php endforeach; ?>
 										</select>
 									<?php else: ?>
-										<input class="dw-input" type="text" id="<?php echo $field; ?>" data-template-value<?php if($line['datatype'] === 'number') echo ' inputmode="decimal"'; ?>>
+										<input class="dw-input" type="text" id="<?php echo $field; ?>" data-template-value<?php if($line['datatype'] === 'number') echo ' inputmode="decimal"'; if($inactive) echo ' disabled aria-describedby="' . $field . '-inactive"'; ?>>
 									<?php endif; ?>
 									<?php if($unit !== ''): ?><span><?php echo $this->escape($unit); ?></span><?php endif; ?>
 								</span>
@@ -64,7 +69,7 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 				<?php if($hinted): ?>
 					<h4 class="dw-item-template__subheading"><?php echo $this->translate('ITEMS_TEMPLATE_HINTS'); ?></h4>
 					<ul class="dw-item-template__hints">
-						<?php foreach($hinted as $line): ?><li><strong><?php echo $this->escape($line['title']); ?>:</strong> <?php echo $this->escape(implode(' ', $line['hints'])); ?></li><?php endforeach; ?>
+						<?php foreach($hinted as $line): ?><li><strong><?php echo $this->escape($templatePoint($line)); ?>:</strong> <?php echo $this->escape(implode(' ', $line['hints'])); ?></li><?php endforeach; ?>
 					</ul>
 				<?php endif; ?>
 				<p><a href="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'template'], null, true) . '?group=' . (int)$template['group']['id'] . '&item=' . (int)$this->id); ?>"><?php echo $this->translate($template['lines'] ? 'ITEMS_TEMPLATE_EDIT' : 'ITEMS_TEMPLATE_CREATE'); ?></a></p>

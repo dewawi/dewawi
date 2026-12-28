@@ -207,6 +207,8 @@
 	'ITEMS_IMPORT_REASON_attribute_choice_without_template' => 'A choice (enum) exists only where the attribute template of the item\'s technical product group defines it for this key.',
 	'ITEMS_IMPORT_REASON_attribute_formcalc' => 'Shared formulas (FORM_CALC) have no key, data type, unit, reference condition, source or visibility. Leave these columns empty.',
 	'ITEMS_IMPORT_REASON_attribute_condition' => 'Unknown reference condition. Enter the key and revision of an existing reference condition, for example en12900_r404a@1.',
+	'ITEMS_IMPORT_REASON_attribute_condition_revision' => 'A value of this key is already stored at another revision of the same reference condition. Switch the values to the new revision on the reference conditions page, or enter the stored revision.',
+	'ITEMS_IMPORT_REASON_attribute_condition_ambiguous' => 'The key has values at several reference conditions for this item. Enter the reference condition the value belongs to in the condition column.',
 	'ITEMS_IMPORT_REASON_attribute_sourcedataset' => 'This source is not approved for the item. Enter the key and revision of an approved data set of this item, for example bitzer_4fes@2.',
 	'ITEMS_IMPORT_REASON_attribute_source_forbidden' => 'Sources are technical data. Without the right to see technical data, leave the column sourcedataset empty.',
 	'ITEMS_IMPORT_REASON_attribute_reference_needs_key' => 'Only an attribute with a key has a reference condition and a source. Enter attrkey.',

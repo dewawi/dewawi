@@ -18,6 +18,16 @@
 		$form.find('[data-template-comparable]').prop('hidden', type === 'text').find('input').prop('disabled', type === 'text');
 	}
 
+	// The point select offers the points of the chosen kind only; without a kind there is none, and a point of another
+	// kind falls back to any point. A point removed since stays selectable as it is, marked, until another is chosen.
+	function showPoint($form) {
+		var kind = $form.find('[name="fields[conditionkind]"]').val(), $select = $form.find('[name="fields[conditionkey]"]');
+		$select.find('option[data-kind]').each(function () { this.hidden = this.disabled = this.getAttribute('data-kind') !== kind; });
+		if ($select.find('option:selected').prop('disabled')) $select.val('');
+		$form.find('[data-template-point]').prop('hidden', !kind);
+		$select.prop('disabled', !kind);
+	}
+
 	function fail($target, response) {
 		var message = response && response.responseJSON && response.responseJSON.message ? response.responseJSON.message
 			: (response && response.message ? response.message : Dewawi.message('MESSAGES_SAVE_FAILED'));
@@ -27,6 +37,7 @@
 	function open($root, values) {
 		var $form = $root.find('[data-template-form]'), $heading = $form.find('[data-template-heading]'), settitle = $form.find('[name="fields[settitle]"]').val();
 		$form[0].reset();
+		$form.find('[data-template-point-extra]').remove();
 		$form.find('[data-template-error]').prop('hidden', true).text('');
 		$form.find('[name="line"]').val(values ? values.id : 0);
 		$form.find('[name="fields[ordering]"]').val(values ? values.ordering : $root.attr('data-next'));
@@ -35,6 +46,12 @@
 			$.each(['title', 'settitle', 'datatype', 'visibility', 'attrkey'], function (_, name) { $form.find('[name="fields[' + name + ']"]').val(values[name]); });
 			$form.find('[name="fields[unitcode]"]').val(values.unitcode || '');
 			$form.find('[name="fields[conditionkind]"]').val(values.conditionkind || '');
+			var $point = $form.find('[name="fields[conditionkey]"]');
+			if (values.conditionkey && !$point.find('option').filter(function () { return this.value === values.conditionkey; }).length) {
+				$('<option>', {value: values.conditionkey, 'data-kind': values.conditionkind, 'data-template-point-extra': ''})
+					.text($point.attr('data-inactive').replace('%title%', function () { return values.conditionTitle || values.conditionkey; })).appendTo($point);
+			}
+			$point.val(values.conditionkey || '');
 			$.each(['multivalue', 'filterable', 'comparable'], function (_, name) { $form.find('[name="fields[' + name + ']"]').prop('checked', !!values[name]); });
 			$form.find('[data-template-choices]').val($.map(values.allowed || {}, function (label, key) { return label; }).join('\n'))
 				.data('codes', $.map(values.allowed || {}, function (label, key) { return {label: label, code: key}; }));
@@ -46,6 +63,7 @@
 		// A key, once set, stays: the form sends it unchanged and does not offer it.
 		$form.find('[data-template-key]').prop('hidden', !!values);
 		showType($form, $form.find('[data-template-datatype]').val());
+		showPoint($form);
 		$root.find('[data-template-panel]').prop('open', true);
 		$form.find('[name="fields[title]"]').trigger('focus');
 	}
@@ -55,8 +73,10 @@
 		if (!$root.length) return;
 		var $form = $root.find('[data-template-form]');
 		showType($form, $form.find('[data-template-datatype]').val());
+		showPoint($form);
 
 		$form.on('change', '[data-template-datatype]', function () { showType($form, this.value); });
+		$form.on('change', '[name="fields[conditionkind]"]', function () { showPoint($form); });
 		$root.find('[data-template-new]').on('click', function (event) {
 			if ($root.find('[data-template-panel]').prop('open') && $form.find('[name="line"]').val() === '0') return;
 			event.preventDefault();

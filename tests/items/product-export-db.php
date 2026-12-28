@@ -830,6 +830,64 @@ $adapter->delete('itematrset', ['id = ?' => $p1Set]);
 $adapter->delete('technicaldataset', ['id = ?' => $p3Dataset]);
 $adapter->delete('itematrcondition', ['id = ?' => $p3Condition]);
 
+// One key at two operating points (PIM-132 E-6): the full export names each point by key@revision without an instance,
+// its own file imports without a write, a changed value at one point changes only that point, and a value without a
+// condition takes the condition the file gives it. The AI profile names no point, the technical profile does.
+$e6Conditions = [];
+foreach(['e6_a7w35' => '7', 'e6_a2w35' => '2'] as $key => $air) {
+	$adapter->insert('itematrcondition', ['clientid' => $tenant, 'conditionkey' => $key, 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'A'.$air.'/W35', 'parameters_json' => '{"mode":"heating","air_in":"'.$air.'","water_out":"35"}', 'created' => '2026-12-28 10:00:00', 'createdby' => 1]);
+	$e6Conditions[$key] = (int)$adapter->lastInsertId();
+}
+$e6Values = [];
+foreach([['E6 Heizleistung', 'e6_heating', 'e6_a7w35', '9'], ['E6 Heizleistung', 'e6_heating', 'e6_a2w35', '8'], ['E6 Kühlleistung', 'e6_cooling', null, '5']] as $index => [$title, $attrkey, $key, $value]) {
+	$adapter->insert('itematr', ['parentid' => $p1Item, 'itemid' => $p1Item, 'atrsetid' => 0, 'sku' => 'DEMO-1000', 'title' => $title, 'value' => $value, 'attrkey' => $attrkey, 'datatype' => 'number', 'unitcode' => 'kW',
+		'visibility' => 'public', 'conditionid' => $key === null ? null : $e6Conditions[$key], 'ordering' => 95 + $index, 'clientid' => $tenant]);
+	$e6Values[] = (int)$adapter->lastInsertId();
+}
+$e6Rows = static fn(array $book): array => array_values(array_map(static fn($row) => [$row['condition'] ?? null, $row['instancekey'] ?? null, $row['value'] ?? null], array_filter($book['attributes']['rows'], static fn($row) => ($row['title'] ?? '') === 'E6 Heizleistung')));
+$e6Points = static fn(): array => $adapter->fetchAll("SELECT a.attrkey, COALESCE(c.conditionkey, '') AS point, a.value FROM itematr a LEFT JOIN itematrcondition c ON c.id = a.conditionid WHERE a.clientid = ? AND a.parentid = ? AND a.attrkey LIKE 'e6\\_%' AND a.deleted = 0 ORDER BY a.attrkey, point", [$tenant, $p1Item]);
+$e6Text = static fn(string $path): string => str_ends_with($path, '.jsonl') ? file_get_contents($path) : implode('', exportArchiveTexts($path));
+[$plan, $path] = exportFile($tenant, 'full', 'xlsx');
+checkImport($e6Rows(exportWorkbook($path)) === [['e6_a7w35@1', null, '9'], ['e6_a2w35@1', null, '8']], 'E-6 points in the full export: '.json_encode($e6Rows(exportWorkbook($path))));
+foreach(Items_Service_ProductExport::FORMATS as $format) {
+	$ai = $e6Text(exportFile($tenant, 'ai', $format)[1]); $technical = $e6Text(exportFile($tenant, 'technical', $format)[1]);
+	checkImport(str_contains($ai, 'e6_heating') && !str_contains($ai, 'e6_a7w35') && !str_contains($ai, 'e6_a2w35') && str_contains($technical, 'e6_a7w35@1') && str_contains($technical, 'e6_a2w35@1'), 'E-6 points in the '.$format.' AI or technical export');
+}
+$state = roundtripState($tenant); $writes = $adapter->writes;
+$summary = exportImport($tenant, $path);
+checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, 'E-6 export with two points did not import unchanged: '.json_encode($summary));
+// The changed CSV archive of the same export: another value at A2/W35 and the cooling capacity at A7/W35.
+[$archivePlan, $archivePath] = exportFile($tenant, 'full', 'csv');
+copy($archivePath, $e6Changed = $work.'/e6-'.basename($archivePath));
+$zip = new ZipArchive(); $zip->open($e6Changed);
+$input = fopen('php://memory', 'w+'); fwrite($input, $zip->getFromName('attributes.csv')); rewind($input);
+$output = fopen('php://memory', 'w+'); $columns = fgetcsv($input, null, ';', '"', ''); fputcsv($output, $columns, ';', '"', '');
+$edited = [];
+while(($record = fgetcsv($input, null, ';', '"', '')) !== false) {
+	$row = array_combine($columns, $record);
+	if($row['title'] === 'E6 Heizleistung' && $row['condition'] === 'e6_a2w35@1') { $row['value'] = '8.4'; $edited[] = 'value'; }
+	if($row['title'] === 'E6 Kühlleistung') { $row['condition'] = 'e6_a7w35@1'; $edited[] = 'condition'; }
+	fputcsv($output, array_values($row), ';', '"', '');
+}
+checkImport($edited === ['value', 'condition'], 'E-6 archive rows not found: '.json_encode($edited));
+rewind($output); $zip->addFromString('attributes.csv', stream_get_contents($output)); $zip->close();
+Zend_Registry::set('Client', ['id' => $tenant]);
+$writes = $adapter->writes;
+try {
+	$book = (new Items_Service_ProductArchive())->read($e6Changed, [Items_Service_WorkbookImport::class, 'known']);
+	$preview = (new Items_Service_WorkbookImport())->process($book, (new Items_Service_ExcelImport())->mapping($book));
+} finally { Zend_Registry::set('Client', ['id' => 7]); }
+$e6Changes = array_map(static fn($value) => [preg_replace('/^.* › /u', '', $value['attribute']), $value['condition'], $value['old'], $value['new']], $preview['changes']['attributes']);
+checkImport($adapter->writes === $writes && $e6Changes === [['E6 Heizleistung', 'A2/W35', '8 kW', '8.4 kW'], ['E6 Kühlleistung', 'A7/W35', '', '']], 'E-6 changed values in the preview: '.json_encode($e6Changes, JSON_UNESCAPED_UNICODE));
+$archiveImport($e6Changed);
+// The changed point is a new row; the stored one stays as history, the other point keeps its row.
+$e6History = $adapter->fetchRow('SELECT value, deleted, conditionid FROM itematr WHERE id = ?', [$e6Values[1]]);
+checkImport($e6Points() === [['attrkey' => 'e6_cooling', 'point' => 'e6_a7w35', 'value' => '5'], ['attrkey' => 'e6_heating', 'point' => 'e6_a2w35', 'value' => '8.4'], ['attrkey' => 'e6_heating', 'point' => 'e6_a7w35', 'value' => '9']]
+	&& (int)$adapter->fetchOne('SELECT deleted FROM itematr WHERE id = ?', [$e6Values[0]]) === 0 && $e6History == ['value' => '8', 'deleted' => 1, 'conditionid' => $e6Conditions['e6_a2w35']],
+	'E-6 a changed point changed another: '.json_encode([$e6Points(), $e6History]));
+$adapter->delete('itematr', ['clientid = ?' => $tenant, 'parentid = ?' => $p1Item, "attrkey LIKE 'e6\\_%'"]);
+$adapter->delete('itematrcondition', ['id IN (?)' => array_values($e6Conditions)]);
+
 // Internal product data never reaches the AI or technical export (KO, PIM-131 completion): every internal field gets a marker
 // of its own, also with the rights to view purchase prices and contacts. The full export carries each marker, so each one is
 // written; no file of the AI or technical profile, in any format, holds one.

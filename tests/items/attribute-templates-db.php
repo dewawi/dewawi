@@ -98,7 +98,7 @@ foreach([
 	[['attrkey' => 'Cooling'] + $line, 'ITEMS_ATTRIBUTE_INVALID_KEY'], [['title' => ''] + $line, 'ITEMS_TEMPLATE_TITLE_REQUIRED'], [['settitle' => ''] + $line, 'ITEMS_TEMPLATE_TITLE_REQUIRED'],
 	[['attrkey' => 'colour', 'datatype' => 'text', 'unitcode' => '', 'conditionkind' => ''] + $line, 'ITEMS_TEMPLATE_TEXT_NOT_COMPARABLE'], [['filterable' => 'yes'] + $line, 'MESSAGES_INVALID_REQUEST'],
 	[['attrkey' => 'mode2', 'datatype' => 'enum', 'unitcode' => '', 'allowed' => []] + $line, 'ITEMS_TEMPLATE_INVALID_CHOICES'], [['attrkey' => 'mode2', 'datatype' => 'enum', 'unitcode' => '', 'allowed' => ['Kühlen' => 'x']] + $line, 'ITEMS_TEMPLATE_INVALID_CHOICES'],
-	[['attrkey' => 'mode2', 'datatype' => 'enum', 'unitcode' => '', 'allowed' => ['cooling' => "a\nb"]] + $line, 'ITEMS_TEMPLATE_INVALID_CHOICES'], [$line, 'ITEMS_TEMPLATE_KEY_TAKEN'],
+	[['attrkey' => 'mode2', 'datatype' => 'enum', 'unitcode' => '', 'allowed' => ['cooling' => "a\nb"]] + $line, 'ITEMS_TEMPLATE_INVALID_CHOICES'], [$line, 'ITEMS_TEMPLATE_LINE_DUPLICATE'],
 ] as $index => [$input, $reason]) check(refused(fn() => $templates->saveLine(1, 0, $input), $reason), "Faulty line $index accepted");
 check((int)$adapter->fetchOne('SELECT COUNT(*) FROM itematrtemplateline') === 3, 'A refused line was stored');
 // A key stays once set; the line changes in place.
@@ -218,4 +218,68 @@ check(array_keys(Items_Service_AttributeFacets::definitions([1, 3])) === ['cooli
 Zend_Registry::set('SiteContext', new class { public function getClientId(): int { return 8; } });
 check(Items_Service_AttributeFacets::definitions([1, 6]) === [], 'A site read another owner\'s templates');
 
+// One key with a line per operating point (PIM-132 E-6): a line names a condition by its key, with the newest revision.
+$registry->offsetUnset('SiteContext');
+$point = static fn(int $id, string $key, int $revision, string $kind, array $parameters, int $deleted = 0, int $client = 7) => $adapter->insert('itematrcondition', ['id' => $id, 'clientid' => $client, 'conditionkey' => $key, 'revision' => $revision,
+	'kind' => $kind, 'title' => strtoupper($key), 'parameters_json' => json_encode($parameters), 'deleted' => $deleted, 'created' => '2026-12-27 10:00:00', 'createdby' => 42]);
+$adapter->update('itematrcondition', ['parameters_json' => json_encode(['mode' => 'cooling', 'air_in' => '35', 'water_out' => '7'])], 'id = 30');
+$point(31, 'a35w18', 1, 'rating_point_air_water', ['mode' => 'cooling', 'air_in' => '35', 'water_out' => '18']);
+$point(32, 'sound', 1, 'sound_power', ['standard' => 'EN 12102']);
+$point(33, 'gone', 1, 'rating_point_air_water', ['mode' => 'cooling', 'air_in' => '30', 'water_out' => '7'], 1);
+$point(34, 'a7w35', 1, 'rating_point_air_water', ['mode' => 'heating', 'air_in' => '7', 'water_out' => '35'], 0, 8);
+$conditions = array_column($templates->forGroup(1)['conditions'], null, 'key');
+check(array_keys($conditions) === ['a35w18', 'a35w7', 'sound'] && $conditions['a35w7']['label'] !== '' && !isset($conditions['a35w7']['id']), 'Conditions of the form: ' . json_encode($conditions));
+$atPoint = $templates->saveLine(1, 0, ['conditionkey' => 'a35w7'] + $line);
+check($atPoint['id'] !== $cooling['id'] && $atPoint['conditionId'] === 30 && $atPoint['conditionTitle'] === 'A35/W7' && $atPoint['conditionLabel'] === $conditions['a35w7']['label'] && $atPoint['conditionActive'] === true, 'Line at a point: ' . json_encode($atPoint));
+check($cooling['conditionkey'] === '' && $templates->forGroup(1)['lines'][0]['conditionActive'] === null, 'A line without condition names one');
+foreach([
+	[['conditionkey' => 'a35w7'] + $line, 'ITEMS_TEMPLATE_LINE_DUPLICATE'], [['conditionkey' => 'gone'] + $line, 'ITEMS_TEMPLATE_CONDITION_MISSING'], [['conditionkey' => 'a7w35'] + $line, 'ITEMS_TEMPLATE_CONDITION_MISSING'],
+	[['conditionkey' => 'nowhere'] + $line, 'ITEMS_TEMPLATE_CONDITION_MISSING'], [['conditionkey' => 'sound'] + $line, 'ITEMS_TEMPLATE_CONDITION_KIND'], [['conditionkey' => 'a35w18', 'conditionkind' => ''] + $line, 'ITEMS_TEMPLATE_CONDITION_KIND'],
+	[['conditionkey' => 'A35'] + $line, 'ITEMS_CONDITION_INVALID_KEY'], [['conditionkey' => 'a35w18', 'unitcode' => 'degC'] + $line, 'ITEMS_TEMPLATE_LINE_MISMATCH'], [['conditionkey' => 'a35w18', 'datatype' => 'text', 'unitcode' => '', 'filterable' => '0', 'comparable' => '0'] + $line, 'ITEMS_TEMPLATE_LINE_MISMATCH'],
+	[['conditionkey' => 'a35w18', 'conditionkind' => 'sound_power'] + $line, 'ITEMS_TEMPLATE_CONDITION_KIND'],
+] as $index => [$input, $reason]) check(refused(fn() => $templates->saveLine(1, 0, $input), $reason), "Faulty line at a point $index accepted");
+check(refused(fn() => $templates->saveLine(1, $cooling['id'], ['unitcode' => 'degC'] + $line), 'ITEMS_TEMPLATE_LINE_MISMATCH'), 'The line without condition changed apart from its point line');
+// Units of one quantity may differ; the line moves to another point only where that one is free.
+$atOther = $templates->saveLine(1, 0, ['conditionkey' => 'a35w18', 'unitcode' => 'W'] + $line);
+check($atOther['unitcode'] === 'W' && $atOther['conditionId'] === 31, 'A second point with a unit of the same quantity');
+check(refused(fn() => $templates->saveLine(1, $atOther['id'], ['conditionkey' => 'a35w7'] + $line), 'ITEMS_TEMPLATE_LINE_DUPLICATE'), 'A line moved onto a taken point');
+// The item: a value counts for the line of its condition key, at any revision; a line without condition takes every value.
+$byPoint = static fn(int $item): array => array_column(array_map(static fn(array $l): array => ['k' => $l['conditionkey'] ?: '-', 'missing' => $l['missing']], array_filter($templates->forItem($item)['lines'], static fn(array $l): bool => $l['attrkey'] === 'cooling_capacity')), 'missing', 'k');
+check($byPoint(1) === ['-' => false, 'a35w7' => false, 'a35w18' => true] && $byPoint(2) === ['-' => false, 'a35w7' => true, 'a35w18' => true], 'Values per point: ' . json_encode([$byPoint(1), $byPoint(2)]));
+$point(35, 'a35w7', 2, 'rating_point_air_water', ['mode' => 'cooling', 'air_in' => '35', 'water_out' => '7', 'water_in' => '12']);
+$adapter->update('itematrcondition', ['supersedesid' => 30], 'id = 35');
+$revised = array_column($templates->forItem(1)['lines'], null, 'id')[$atPoint['id']];
+check($revised['conditionId'] === 35 && !$revised['missing'] && $revised['conditionLabel'] !== $atPoint['conditionLabel'], 'A value at an older revision no longer counts: ' . json_encode($revised));
+$lines = [['id' => $cooling['id'], 'attrkey' => 'cooling_capacity', 'conditionkey' => ''], ['id' => $atPoint['id'], 'attrkey' => 'cooling_capacity', 'conditionkey' => 'a35w7'], ['id' => $atOther['id'], 'attrkey' => 'cooling_capacity', 'conditionkey' => 'a35w18']];
+check(Items_Service_AttributeTemplates::present($adapter, 7, [1, 2, 6], $lines) === [1 => [$cooling['id'] => true, $atPoint['id'] => true], 2 => [$cooling['id'] => true]]
+	&& Items_Service_AttributeTemplates::present($adapter, 8, [1, 2], $lines) === [] && Items_Service_AttributeTemplates::present($adapter, 7, [], $lines) === [], 'Present values of many items');
+// A value from a point line takes the newest revision and no instance where the point is free.
+$fromPoint = $settings->addFromTemplate(2, $atPoint['id'], '9,5');
+$stored = $adapter->fetchRow('SELECT conditionid, instancekey, unitcode FROM itematr WHERE id = ?', [$fromPoint['id']]);
+check($stored === ['conditionid' => '35', 'instancekey' => null, 'unitcode' => 'kW'], 'Value from a point line: ' . json_encode($stored));
+check(refused(fn() => $settings->addFromTemplate(2, $atPoint['id'], '9'), 'ITEMS_ATTRIBUTE_KEY_TAKEN'), 'A second value at the same point');
+// The same key, instance and point twice: the point is taken.
+$other = $settings->addFromTemplate(2, $atOther['id'], '7000');
+check(refused(fn() => $settings->setAttribute(2, $other['id'], 'conditionid', '35'), 'ITEMS_ATTRIBUTE_POINT_TAKEN') && $adapter->fetchOne('SELECT conditionid FROM itematr WHERE id = ?', [$other['id']]) === '31', 'A taken point accepted');
+// A removed condition: the line keeps its label and shows it, takes no new value, and can still be changed.
+$adapter->update('itematrcondition', ['deleted' => 1], "conditionkey = 'a35w18'");
+$removed = array_column($templates->forGroup(1)['lines'], null, 'id')[$atOther['id']];
+check($removed['conditionActive'] === false && $removed['conditionId'] === null && $removed['conditionLabel'] !== '' && !array_key_exists('a35w18', array_column($templates->forGroup(1)['conditions'], null, 'key')), 'Line of a removed condition: ' . json_encode($removed));
+check($templates->saveLine(1, $atOther['id'], ['conditionkey' => 'a35w18', 'unitcode' => 'W', 'ordering' => '5'] + $line)['ordering'] === 5, 'The line of a removed condition no longer changes');
+check(refused(fn() => $settings->addFromTemplate(1, $atOther['id'], '7000'), 'ITEMS_TEMPLATE_CONDITION_MISSING'), 'A value at a removed condition');
+// Removing and adding again revives the line of that key and point, not another one.
+$templates->removeLine(1, $atPoint['id']);
+check($templates->saveLine(1, 0, ['conditionkey' => 'a35w7'] + $line)['id'] === $atPoint['id'], 'The removed point line not revived');
+
+// Site pages: one definition per key over its point lines, labelled by the line without condition; filter or compare
+// only where every line allows it, and a key whose lines differ is left out.
+Zend_Registry::set('SiteContext', new class { public function getClientId(): int { return 7; } });
+$templates->saveLine(1, $atPoint['id'], ['conditionkey' => 'a35w7', 'title' => 'Kälteleistung A35/W7', 'ordering' => '0'] + $line);
+$facet = Items_Service_AttributeFacets::definitions([1])['cooling_capacity'] ?? null;
+check($facet !== null && $facet['label'] === 'Kälteleistung' && $facet['unitcode'] === 'kW' && $facet['filterable'] && $facet['comparable'], 'Facet over point lines: ' . json_encode($facet));
+$templates->saveLine(1, $atOther['id'], ['conditionkey' => 'a35w18', 'unitcode' => 'W', 'filterable' => '0'] + $line);
+check(Items_Service_AttributeFacets::definitions([1])['cooling_capacity']['filterable'] === false, 'A point line that does not filter still filters');
+$adapter->update('itematrtemplateline', ['conditionkind' => 'rating_point_water_water'], ['id = ?' => $atOther['id']]);
+check(!array_key_exists('cooling_capacity', Items_Service_AttributeFacets::definitions([1])), 'Point lines of different kinds still compared');
+$registry->offsetUnset('SiteContext');
 echo "PASS attribute-templates-db ($checks checks)\n";

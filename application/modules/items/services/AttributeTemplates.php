@@ -3,12 +3,13 @@
 // Attribute templates per technical product group of the tenant (PD-02 P4): a group is a category of type `technical`;
 // its template lists the attributes the group expects, with key, group title, title, data type, allowed values of a
 // choice, unit, default level of new values (internal unless set), several values, filter, comparison and the kind of
-// reference condition required. A template only pre-fills and lists gaps: it never writes or changes a value, and a
+// reference condition required, and optionally the reference condition itself by its key (PIM-132 E-6), so one key can
+// have a line per operating point. A template only pre-fills and lists gaps: it never writes or changes a value, and a
 // change of the template changes no item. A removed or retyped group counts as no group.
 class Items_Service_AttributeTemplates
 {
 	public const DATATYPES = ['text', 'number', 'boolean', 'enum'];
-	private const LINE = 'id, attrkey, settitle, title, datatype, allowed_json, unitcode, visibility, multivalue, filterable, comparable, conditionkind, ordering';
+	private const LINE = 'id, attrkey, settitle, title, datatype, allowed_json, unitcode, visibility, multivalue, filterable, comparable, conditionkind, conditionkey, ordering';
 
 	private Items_Model_DbTable_Item $itemDb;
 	private Zend_Db_Adapter_Abstract $db;
@@ -32,6 +33,7 @@ class Items_Service_AttributeTemplates
 		foreach(array_keys(Items_Service_AttributeConditionKinds::KINDS) as $kind) $kinds[$kind] = $this->text('ITEMS_CONDITION_KIND_' . strtoupper($kind));
 		return ['group' => $group, 'template' => $template ? ['id' => (int)$template['id'], 'title' => (string)$template['title']] : null,
 			'lines' => $template ? $this->lines((int)$template['id']) : [], 'units' => $settings->units(), 'levels' => array_slice($settings->levels(), 1, null, true), 'kinds' => $kinds,
+			'conditions' => array_values(array_map(static fn(array $condition): array => array_diff_key($condition, ['id' => 0, 'active' => 0]), array_filter((new Items_Service_AttributeConditions())->latest(), static fn(array $condition): bool => $condition['active']))),
 			'datatypes' => array_combine(self::DATATYPES, array_map(fn(string $type): string => $this->text('ITEMS_ATTRIBUTE_DATATYPE_' . strtoupper($type)), self::DATATYPES))];
 	}
 
@@ -51,14 +53,24 @@ class Items_Service_AttributeTemplates
 			} else {
 				$this->db->update('itematrtemplate', ['deleted' => 0], ['id = ?' => $templateId, 'clientid = ?' => $this->clientId(), 'deleted = 1']);
 			}
+			$current = null;
 			if($lineId > 0) {
-				$current = $this->db->fetchRow('SELECT attrkey FROM itematrtemplateline WHERE id = ? AND clientid = ? AND templateid = ? AND deleted = 0 FOR UPDATE', [$lineId, $this->clientId(), $templateId]);
+				$current = $this->db->fetchRow('SELECT attrkey, conditionkey, conditionkind FROM itematrtemplateline WHERE id = ? AND clientid = ? AND templateid = ? AND deleted = 0 FOR UPDATE', [$lineId, $this->clientId(), $templateId]);
 				if(!$current) throw new DomainException('ITEMS_TEMPLATE_LINE_NOT_FOUND');
 				if($current['attrkey'] !== $line['attrkey']) throw new DomainException('ITEMS_ATTRIBUTE_KEY_FIXED');
-				$this->db->update('itematrtemplateline', $line + ['modified' => $now, 'modifiedby' => $this->userId()], ['id = ?' => $lineId, 'clientid = ?' => $this->clientId()]);
+			}
+			$this->checkCondition($line, $current);
+			$this->checkSameKey($templateId, $lineId, $line);
+			if($current) {
+				try {
+					$this->db->update('itematrtemplateline', $line + ['modified' => $now, 'modifiedby' => $this->userId()], ['id = ?' => $lineId, 'clientid = ?' => $this->clientId()]);
+				} catch(Zend_Db_Exception $error) {
+					throw self::duplicate($error);
+				}
 			} else {
-				// A removed line of the same key comes back with the new settings, as the key is unique per template.
-				$removed = (int)$this->db->fetchOne('SELECT id FROM itematrtemplateline WHERE clientid = ? AND templateid = ? AND attrkey = ? AND deleted = 1 FOR UPDATE', [$this->clientId(), $templateId, $line['attrkey']]);
+				// A removed line of the same key and condition comes back with the new settings, as the pair is unique per template.
+				$removed = (int)$this->db->fetchOne('SELECT id FROM itematrtemplateline WHERE clientid = ? AND templateid = ? AND attrkey = ? AND conditionkey = ? AND deleted = 1 FOR UPDATE',
+					[$this->clientId(), $templateId, $line['attrkey'], $line['conditionkey']]);
 				try {
 					if($removed) {
 						$this->db->update('itematrtemplateline', $line + ['deleted' => 0, 'modified' => $now, 'modifiedby' => $this->userId()], ['id = ?' => $removed, 'clientid = ?' => $this->clientId()]);
@@ -68,8 +80,7 @@ class Items_Service_AttributeTemplates
 						$lineId = (int)$this->db->lastInsertId();
 					}
 				} catch(Zend_Db_Exception $error) {
-					for($cause = $error; $cause; $cause = $cause->getPrevious()) if(str_contains($cause->getMessage(), 'client_template_key')) throw new DomainException('ITEMS_TEMPLATE_KEY_TAKEN');
-					throw $error;
+					throw self::duplicate($error);
 				}
 			}
 			foreach($this->lines($templateId) as $saved) if($saved['id'] === $lineId) return $saved;
@@ -89,6 +100,56 @@ class Items_Service_AttributeTemplates
 		});
 	}
 
+	// A line naming a condition needs its kind, and the newest revision of the key, not removed, of that kind; checked when
+	// the line names it anew or changes the kind, so a line whose condition was removed later can still be changed.
+	private function checkCondition(array $line, ?array $current): void
+	{
+		if($line['conditionkey'] === '' || ($current && $current['conditionkey'] === $line['conditionkey'] && $current['conditionkind'] === $line['conditionkind'])) return;
+		$condition = (new Items_Service_AttributeConditions())->latest([$line['conditionkey']])[$line['conditionkey']] ?? null;
+		if(!$condition || !$condition['active']) throw new DomainException('ITEMS_TEMPLATE_CONDITION_MISSING');
+		if($condition['kind'] !== $line['conditionkind']) throw new DomainException('ITEMS_TEMPLATE_CONDITION_KIND');
+	}
+
+	// The lines of one key are one property in filters and comparison (shops AttributeFacets): the same type, choices and
+	// kind of condition, and units of one quantity.
+	private function checkSameKey(int $templateId, int $lineId, array $line): void
+	{
+		foreach($this->db->fetchAll('SELECT datatype, allowed_json, unitcode, conditionkind FROM itematrtemplateline WHERE clientid = ? AND templateid = ? AND attrkey = ? AND id <> ? AND deleted = 0 FOR UPDATE',
+			[$this->clientId(), $templateId, $line['attrkey'], $lineId]) as $other) {
+			$units = $line['unitcode'] === null || $other['unitcode'] === null ? $line['unitcode'] === $other['unitcode'] : Items_Service_AttributeUnits::convertible($line['unitcode'], $other['unitcode']);
+			$choices = $line['allowed_json'] === null || $other['allowed_json'] === null ? $line['allowed_json'] === $other['allowed_json'] : json_decode($line['allowed_json'], true) === json_decode($other['allowed_json'], true);
+			if($other['datatype'] !== $line['datatype'] || $other['conditionkind'] !== $line['conditionkind'] || !$units || !$choices) throw new DomainException('ITEMS_TEMPLATE_LINE_MISMATCH');
+		}
+	}
+
+	private static function duplicate(Zend_Db_Exception $error): Throwable
+	{
+		for($cause = $error; $cause; $cause = $cause->getPrevious()) if(str_contains($cause->getMessage(), 'client_template_key')) return new DomainException('ITEMS_TEMPLATE_LINE_DUPLICATE');
+		return $error;
+	}
+
+	// Whether a value of the key counts for a line (PIM-132 E-6, B2): a line without condition takes every value of its key,
+	// a line with one the values at any revision of that condition key. $valueKey is the condition key of the value.
+	private static function counts(array $line, ?string $valueKey): bool
+	{
+		return $line['conditionkey'] === '' || $line['conditionkey'] === $valueKey;
+	}
+
+	// For many items at once, which template lines have a value: [itemid][lineid] => true. $lines are rows with id, attrkey
+	// and conditionkey of the tenant's templates; two queries, the same rule as forItem().
+	public static function present(Zend_Db_Adapter_Abstract $db, int $clientId, array $itemIds, array $lines): array
+	{
+		if(!$itemIds || !$lines) return [];
+		$values = $db->fetchAll('SELECT a.parentid, a.attrkey, c.conditionkey FROM itematr a LEFT JOIN itematrcondition c ON c.id = a.conditionid AND c.clientid = a.clientid '
+			. 'WHERE a.clientid = ? AND a.deleted = 0 AND a.attrkey IS NOT NULL AND ' . $db->quoteInto('a.parentid IN (?)', array_values(array_map('intval', $itemIds)))
+			. ' AND ' . $db->quoteInto('a.attrkey IN (?)', array_values(array_unique(array_column($lines, 'attrkey')))), [$clientId]);
+		$byKey = [];
+		foreach($lines as $line) $byKey[$line['attrkey']][] = $line;
+		$present = [];
+		foreach($values as $value) foreach($byKey[$value['attrkey']] ?? [] as $line) if(self::counts($line, $value['conditionkey'])) $present[(int)$value['parentid']][(int)$line['id']] = true;
+		return $present;
+	}
+
 	// What the template of the item's group expects and what the item has: per line the values of the key, missing or
 	// present, and hints where a value differs (type, unit, required condition, several values). Never a change. An item
 	// outside the tenant has no group, as it has no attributes for the caller.
@@ -101,14 +162,14 @@ class Items_Service_AttributeTemplates
 		if(!$group) return ['group' => null, 'removedGroup' => true, 'lines' => [], 'gaps' => 0];
 		$templateId = (int)$this->db->fetchOne('SELECT id FROM itematrtemplate WHERE clientid = ? AND categoryid = ? AND deleted = 0', [$this->clientId(), (int)$group['id']]);
 		$values = [];
-		foreach($this->db->fetchAll('SELECT a.id, a.attrkey, a.datatype, a.unitcode, a.conditionid, c.kind FROM itematr a LEFT JOIN itematrcondition c ON c.id = a.conditionid AND c.clientid = a.clientid '
+		foreach($this->db->fetchAll('SELECT a.id, a.attrkey, a.datatype, a.unitcode, a.conditionid, c.kind, c.conditionkey FROM itematr a LEFT JOIN itematrcondition c ON c.id = a.conditionid AND c.clientid = a.clientid '
 			. 'WHERE a.clientid = ? AND a.parentid = ? AND a.deleted = 0 AND a.attrkey IS NOT NULL ORDER BY a.ordering, a.id', [$this->clientId(), $itemId]) as $value) {
 			$values[$value['attrkey']][] = $value;
 		}
 		$lines = [];
 		$gaps = 0;
 		foreach($templateId ? $this->lines($templateId) : [] as $line) {
-			$present = $values[$line['attrkey']] ?? [];
+			$present = array_values(array_filter($values[$line['attrkey']] ?? [], static fn(array $value): bool => self::counts($line, $value['conditionkey'])));
 			$hints = [];
 			foreach($present as $value) {
 				// A value without stored type is text.
@@ -133,7 +194,7 @@ class Items_Service_AttributeTemplates
 		if($groupId === 0) return null;
 		$allowed = $this->db->fetchOne("SELECT l.allowed_json FROM category g JOIN itematrtemplate t ON t.clientid = g.clientid AND t.categoryid = g.id AND t.deleted = 0 "
 			. "JOIN itematrtemplateline l ON l.clientid = t.clientid AND l.templateid = t.id AND l.deleted = 0 AND l.datatype = 'enum' AND l.attrkey = ? "
-			. "WHERE g.id = ? AND g.clientid = ? AND g.type = 'technical' AND g.deleted = 0", [$attrkey, $groupId, $this->clientId()]);
+			. "WHERE g.id = ? AND g.clientid = ? AND g.type = 'technical' AND g.deleted = 0 LIMIT 1", [$attrkey, $groupId, $this->clientId()]);
 		return $allowed === false || $allowed === null ? null : (array)json_decode($allowed, true);
 	}
 
@@ -148,7 +209,7 @@ class Items_Service_AttributeTemplates
 		};
 		$line = ['attrkey' => $text('attrkey'), 'settitle' => $text('settitle'), 'title' => $text('title'), 'datatype' => $text('datatype') ?: 'text', 'unitcode' => $text('unitcode') ?: null,
 			'visibility' => $text('visibility') ?: 'internal', 'multivalue' => $flag('multivalue'), 'filterable' => $flag('filterable'), 'comparable' => $flag('comparable'),
-			'conditionkind' => $text('conditionkind') ?: null, 'ordering' => (int)($input['ordering'] ?? 0)];
+			'conditionkind' => $text('conditionkind') ?: null, 'conditionkey' => $text('conditionkey'), 'ordering' => (int)($input['ordering'] ?? 0)];
 		if($line['attrkey'] === '' && $line['title'] !== '') $line['attrkey'] = (string)Items_Service_AttributeIdentity::keyFromTitle($line['title']);
 		if(!preg_match(Items_Service_AttributeIdentity::KEY, $line['attrkey'])) throw new DomainException('ITEMS_ATTRIBUTE_INVALID_KEY');
 		foreach(['title', 'settitle'] as $field) {
@@ -160,6 +221,8 @@ class Items_Service_AttributeTemplates
 		if($line['datatype'] === 'number' && $line['unitcode'] === null) throw new DomainException('ITEMS_ATTRIBUTE_INVALID_UNIT_MISSING');
 		if(!in_array($line['visibility'], ['public', 'documents', 'internal'], true)) throw new DomainException('ITEMS_ATTRIBUTE_INVALID_VISIBILITY');
 		if($line['conditionkind'] !== null && !Items_Service_AttributeConditionKinds::known($line['conditionkind'])) throw new DomainException('ITEMS_CONDITION_INVALID_KIND');
+		if($line['conditionkey'] !== '' && !preg_match(Items_Service_AttributeIdentity::KEY, $line['conditionkey'])) throw new DomainException('ITEMS_CONDITION_INVALID_KEY');
+		if($line['conditionkey'] !== '' && $line['conditionkind'] === null) throw new DomainException('ITEMS_TEMPLATE_CONDITION_KIND');
 		if(($line['filterable'] || $line['comparable']) && $line['datatype'] === 'text') throw new DomainException('ITEMS_TEMPLATE_TEXT_NOT_COMPARABLE');
 		$line['allowed_json'] = $line['datatype'] === 'enum' ? self::allowed($input['allowed'] ?? null) : null;
 		return $line;
@@ -180,12 +243,23 @@ class Items_Service_AttributeTemplates
 		return json_encode((object)$values, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 	}
 
+	// The lines of a template in order; a line naming a condition carries its newest revision (id only while it is not
+	// removed), title, basis, technical label and whether it is still active.
 	private function lines(int $templateId): array
 	{
 		$rows = $this->db->fetchAll('SELECT ' . self::LINE . ' FROM itematrtemplateline WHERE clientid = ? AND templateid = ? AND deleted = 0 ORDER BY ordering, id', [$this->clientId(), $templateId]);
-		return array_map(static fn(array $row): array => ['id' => (int)$row['id'], 'attrkey' => $row['attrkey'], 'settitle' => (string)$row['settitle'], 'title' => (string)$row['title'],
+		$keys = array_values(array_unique(array_filter(array_column($rows, 'conditionkey'), static fn(string $key): bool => $key !== '')));
+		$conditions = (new Items_Service_AttributeConditions())->latest($keys);
+		return array_map(static fn(array $row): array => self::line($row, $conditions[$row['conditionkey']] ?? null), $rows);
+	}
+
+	private static function line(array $row, ?array $condition): array
+	{
+		return ['id' => (int)$row['id'], 'attrkey' => $row['attrkey'], 'settitle' => (string)$row['settitle'], 'title' => (string)$row['title'],
 			'datatype' => $row['datatype'], 'allowed' => $row['allowed_json'] === null ? null : (array)json_decode($row['allowed_json'], true), 'unitcode' => $row['unitcode'], 'visibility' => $row['visibility'],
-			'multivalue' => (bool)$row['multivalue'], 'filterable' => (bool)$row['filterable'], 'comparable' => (bool)$row['comparable'], 'conditionkind' => $row['conditionkind'], 'ordering' => (int)$row['ordering']], $rows);
+			'multivalue' => (bool)$row['multivalue'], 'filterable' => (bool)$row['filterable'], 'comparable' => (bool)$row['comparable'], 'conditionkind' => $row['conditionkind'], 'ordering' => (int)$row['ordering'],
+			'conditionkey' => $row['conditionkey'], 'conditionId' => $condition && $condition['active'] ? $condition['id'] : null, 'conditionTitle' => $condition['title'] ?? null,
+			'conditionBasis' => $condition['basis'] ?? null, 'conditionLabel' => $condition['label'] ?? null, 'conditionActive' => $row['conditionkey'] === '' ? null : (bool)($condition['active'] ?? false)];
 	}
 
 	// A technical group of the tenant that is not removed; locked for a write.

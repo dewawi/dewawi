@@ -62,7 +62,8 @@ class Items_Service_AttributeSettings
 				try {
 					$this->db->update('itematr', $change + ['modified' => date('Y-m-d H:i:s'), 'modifiedby' => $this->userId()], ['id = ?' => $attributeId, 'clientid = ?' => $this->clientId()]);
 				} catch(Zend_Db_Exception $error) {
-					if(Items_Service_AttributeIdentity::duplicate($error)) throw new DomainException('ITEMS_ATTRIBUTE_KEY_TAKEN');
+					// The same key, instance and condition: on a condition the operating point is taken (PIM-132 E-6).
+					if(Items_Service_AttributeIdentity::duplicate($error)) throw new DomainException($field === 'conditionid' ? 'ITEMS_ATTRIBUTE_POINT_TAKEN' : 'ITEMS_ATTRIBUTE_KEY_TAKEN');
 					throw $error;
 				}
 			}
@@ -85,8 +86,9 @@ class Items_Service_AttributeSettings
 		});
 	}
 
-	// A new value of a line of the template of the item's group, entered on the item page: key, type, unit and level come
-	// from the line as defaults, the group by its title (created if the item has none of that title), the value as
+	// A new value of a line of the template of the item's group, entered on the item page: key, type, unit, level and the
+	// newest revision of the line's condition come from the line as defaults (a line whose condition is removed takes
+	// none), the group by its title (created if the item has none of that title), the value as
 	// entered in the form of its type. Nothing is saved without a value, and the template never writes one itself.
 	public function addFromTemplate(int $itemId, int $lineId, string $value): array
 	{
@@ -97,6 +99,7 @@ class Items_Service_AttributeSettings
 			foreach((new Items_Service_AttributeTemplates())->forItem($itemId)['lines'] as $candidate) if($candidate['id'] === $lineId) $line = $candidate;
 			if(!$line) throw new DomainException('ITEMS_TEMPLATE_LINE_NOT_FOUND');
 			if($line['present'] && !$line['multivalue']) throw new DomainException('ITEMS_ATTRIBUTE_KEY_TAKEN');
+			if($line['conditionkey'] !== '' && $line['conditionId'] === null) throw new DomainException('ITEMS_TEMPLATE_CONDITION_MISSING');
 			if(trim($value) === '') throw new DomainException('ITEMS_TEMPLATE_VALUE_REQUIRED');
 			$type = $line['datatype'] === 'text' ? null : $line['datatype'];
 			$stored = $type === null ? trim($value) : $this->checked(['datatype' => $type, 'value' => $value])['value'];
@@ -111,7 +114,7 @@ class Items_Service_AttributeSettings
 				'number' => trim(trim($value) . ' ' . $uom), default => $value };
 			$id = (new Items_Model_DbTable_Itematr())->addPosition(['parentid' => $itemId, 'itemid' => $itemId, 'atrsetid' => $setId, 'title' => $line['title'], 'value' => $stored, 'description' => trim($display),
 				'uom' => $uom, 'attrkey' => $line['attrkey'], 'instancekey' => $instance, 'datatype' => $type,
-				'unitcode' => $line['unitcode'], 'visibility' => $line['visibility']]);
+				'unitcode' => $line['unitcode'], 'visibility' => $line['visibility'], 'conditionid' => $line['conditionId']]);
 			return $this->describe($itemId, $id);
 		});
 	}
@@ -202,7 +205,8 @@ class Items_Service_AttributeSettings
 			throw new DomainException('ITEMS_ATTRIBUTE_KEY_FIXED');
 		}
 		if($key === null) throw new DomainException('ITEMS_ATTRIBUTE_KEY_REQUIRED');
-		$taken = (int)$this->db->fetchOne('SELECT COUNT(*) FROM itematr WHERE clientid = ? AND parentid = ? AND attrkey = ? AND deleted = 0', [$this->clientId(), $itemId, $key]);
+		// An instance only where the key already has a value at the same condition (PIM-132 E-6).
+		$taken = (int)$this->db->fetchOne('SELECT COUNT(*) FROM itematr WHERE clientid = ? AND parentid = ? AND attrkey = ? AND conditionid <=> ? AND deleted = 0', [$this->clientId(), $itemId, $key, $row['conditionid']]);
 		return ['attrkey' => $key, 'instancekey' => $taken ? Items_Service_AttributeIdentity::nextInstance($this->db, $this->clientId(), $itemId, $key) : null];
 	}
 

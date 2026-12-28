@@ -174,6 +174,13 @@ check(refused(fn() => $settings->setAttribute(3, 30, 'visibility', 'public'), 'I
 check(refused(fn() => $settings->setGroup(1, 12, 'internal'), 'ITEMS_ATTRIBUTE_GROUP_NOT_FOUND'), 'A group was saved through another item');
 check($settings->forItem(3)['groups'] === [], 'A foreign item showed attributes');
 check($adapter->fetchOne('SELECT COUNT(*) FROM itematr WHERE modifiedby = 42 AND id NOT IN (1, 2, 3, 4)') === '0', 'Another row was written');
+// A value at an operating point is its own identity (PIM-132 E-6): no instance beside a value of the key at another
+// point or none; a second value at the same point gets one.
+$adapter->insert('itematrcondition', ['id' => 40, 'clientid' => 7, 'conditionkey' => 'a35w7', 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'A35/W7',
+	'parameters_json' => json_encode(['mode' => 'cooling', 'air_in' => '35', 'water_out' => '7']), 'created' => '2026-12-27 10:00:00', 'createdby' => 42]);
+$attribute(22, 2, 12, 'Anschluss', 'G 1', ['conditionid' => 40]);
+$attribute(23, 2, 12, 'Anschluss', 'G 2', ['conditionid' => 40]);
+check($settings->setAttribute(2, 22, 'attrkey', 'water_connection')['instancekey'] === null && $settings->setAttribute(2, 23, 'attrkey', 'water_connection')['instancekey'] === '2', 'Instances across operating points');
 
 // A child tenant works on the attributes of the tenant that owns the items, like on the item itself: the client plugin
 // gives the items module the owner's id.

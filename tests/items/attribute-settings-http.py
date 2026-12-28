@@ -557,6 +557,63 @@ try:
         shot("attributes-template-taken-1280")
         empty = save(f"/items/item/attribute/id/{item}", {"op": "add", "line": line("schutzart"), "value": " "})
         verify(not empty.get("ok") and "ohne Wert" in empty.get("message", ""), f"an empty value was not refused: {empty}")
+        # A template line for one reference point: the point select offers only points of the line's kind, the line and the
+        # gap are named after the point, the same point twice is refused, and a point removed since stays named and marked.
+        sql(f"""INSERT INTO itematrcondition (clientid, conditionkey, revision, kind, title, basis, parameters_json, created, createdby) VALUES
+            ({client_id}, 'a7_w35', 1, 'rating_point_air_water', 'Heizen A7/W35', 'EN 14511', '{{"mode":"heating","air_in":"7","water_out":"35"}}', {now}, 1)""")
+        POINT = """var f = document.querySelector('[data-template-form]'), s = f.elements['fields[conditionkey]'], w = s.closest('[data-template-point]');
+            return {shown: !w.hidden, disabled: s.disabled, options: [...s.options].filter(o => !o.hidden && !o.disabled).map(o => o.value), height: s.getBoundingClientRect().height,
+                kinds: [...s.options].filter(o => !o.hidden && !o.disabled && o.value).map(o => o.getAttribute('data-kind')),
+                message: (e => e.hidden ? null : e.textContent)(f.querySelector('[data-template-error]'))};"""
+        for width in [390, 1280]:
+            open_template(width)
+            driver.execute("document.querySelector('[data-template-new]').click()")
+            none = driver.execute(POINT)
+            submit_kind = "var f = document.querySelector('[data-template-form]'), k = f.elements['fields[conditionkind]']; k.value = arguments[0]; k.dispatchEvent(new Event('change', {bubbles: true}));"
+            driver.execute(submit_kind, ["rating_point_air_water"])
+            points = driver.execute(POINT)
+            report.append({"templatePoint": points, "noKind": none, "width": width})
+            verify(not none["shown"] and none["disabled"] and points["shown"] and not points["disabled"] and points["options"] == ["", "a35_w7", "a7_w35"]
+                   and points["height"] >= (44 if width < 768 else 32), f"point select {width}: {none} {points}")
+            driver.execute(submit_kind, ["electrical_supply"])
+            supply = driver.execute(POINT)
+            verify(len(supply["options"]) > 1 and "a7_w35" not in supply["options"] and set(supply["kinds"]) == {"electrical_supply"}, f"points of another kind offered: {supply}")
+        driver.execute(submit_kind, ["rating_point_air_water"])
+        submit_line("set('title', 'Heizleistung'); set('settitle', 'Leistungsdaten'); set('datatype', 'number'); set('unitcode', 'kW'); set('conditionkey', 'a7_w35');")
+        driver.wait("return document.readyState === 'complete' && [...document.querySelectorAll('[data-template-line] strong')].some(e => e.textContent.startsWith('Heizleistung bei '))", 15)
+        verify(sql("SELECT CONCAT(attrkey, '/', conditionkind, '/', conditionkey) FROM itematrtemplateline WHERE title = 'Heizleistung' AND deleted = 0") == "heizleistung/rating_point_air_water/a7_w35", "line for a point not saved")
+        heating = sql("SELECT id FROM itematrtemplateline WHERE title = 'Heizleistung' AND deleted = 0")
+        named = driver.execute(f"return document.querySelector('[data-template-line=\"{heating}\"] strong').textContent.trim()")
+        verify(named.startswith("Heizleistung bei ") and "a7_w35" not in named, f"line not named after its point: {named}")
+        driver.execute("document.querySelector('[data-template-new]').click()")
+        driver.execute(submit_kind, ["rating_point_air_water"])
+        submit_line("set('title', 'Heizleistung'); set('settitle', 'Leistungsdaten'); set('datatype', 'number'); set('unitcode', 'kW'); set('attrkey', 'heizleistung'); set('conditionkey', 'a7_w35');")
+        wait_idle()
+        twice = driver.execute(POINT)
+        verify(twice["message"] and "schon" in twice["message"] and sql("SELECT COUNT(*) FROM itematrtemplateline WHERE title = 'Heizleistung' AND deleted = 0") == "1", f"the same point twice not refused: {twice}")
+        shot("template-point-1280")
+        open_tab(1280, "template-point-gap")
+        driver.execute("document.querySelector('[data-attribute-template]').open = true;")
+        gap = driver.execute(f"var l = document.querySelector('[data-template-line=\"{heating}\"]'); return l ? l.querySelector('label').firstChild.textContent.trim() : null")
+        verify(gap == named, f"the gap does not name its point: {gap} / {named}")
+        # The point removed: the gap keeps its name, says so and takes no input; the template marks the line and keeps the point.
+        sql("UPDATE itematrcondition SET deleted = 1 WHERE conditionkey = 'a7_w35'")
+        for width in [390, 1280]:
+            driver.emulate_viewport(width)
+            open_tab(width, "template-point-removed")
+            driver.execute("document.querySelector('[data-attribute-template]').open = true;")
+            removed = driver.execute(f"""var l = document.querySelector('[data-template-line="{heating}"]'), i = l.querySelector('[data-template-value]'), d = document.getElementById(i.getAttribute('aria-describedby') || '');
+                return {{name: l.querySelector('label').firstChild.textContent.trim(), disabled: i.disabled, hint: d ? d.textContent.trim() : null}};""")
+            verify(removed == {"name": named, "disabled": True, "hint": "Bezugsbedingung nicht mehr aktiv"}, f"removed point at the item {width}: {removed}")
+            shot(f"attributes-template-point-removed-{width}")
+        open_template(390)
+        driver.execute(f"document.querySelector('[data-template-line=\"{heating}\"] [data-template-op=\"edit\"]').click()")
+        kept = driver.execute(f"""var f = document.querySelector('[data-template-form]'), s = f.elements['fields[conditionkey]'];
+            return {{marked: !!document.querySelector('[data-template-line="{heating}"] [data-template-point-inactive]'), value: s.value, text: s.selectedOptions[0].textContent.trim()}};""")
+        verify(kept["marked"] and kept["value"] == "a7_w35" and kept["text"] == "Heizen A7/W35 (nicht mehr aktiv)", f"removed point in the template: {kept}")
+        shot("template-point-removed-390")
+        verify(json.loads(request(template, {"op": "remove", "line": heating}, ajax=True)).get("ok"), "line for a point not removed")
+        sql("UPDATE itematrcondition SET deleted = 0 WHERE conditionkey = 'a7_w35'")
         # Check of a value: an imported value is unchecked; marked as checked it names who checked it and offers to take the
         # check back; a change afterwards shows "Seit Prüfung geändert"; taken back, it is unchecked again.
         sql(f"UPDATE itematr SET origin = 'import' WHERE id = {refrigerant}")
@@ -740,4 +797,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, same point, check status, tab link, template, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")
+print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, same point, check status, tab link, template, template points, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")

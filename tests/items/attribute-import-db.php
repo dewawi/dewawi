@@ -519,10 +519,39 @@ exchangeImport("sku;set;title;value;attrkey\nP1-A;Technik;Kälteleistung;14;powe
 $adapter->update('itematr', ['reviewed' => '2026-12-26 09:00:00', 'reviewedby' => 11, 'reviewhash' => Items_Service_AttributeReview::hash($powerRow())], ['id = ?' => $powerRow()['id']]);
 exchangeImport("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;14;power;a35_w7@1\n", 'replace');
 checkImport(Items_Service_AttributeReview::state($powerRow()) === 'checked', 'P3 unchanged reference lost the check');
+// Another revision of the stored condition is switched on the conditions page, never by a file (PIM-132 E-6).
 $adapter->update('itematrcondition', ['deleted' => 0], 'id = 71');
-exchangeImport("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;14;power;a35_w7@2\n", 'replace');
-checkImport((int)$powerRow()['conditionid'] === 71 && Items_Service_AttributeReview::state($powerRow()) === 'unchecked' && (int)$powerRow()['sourcedatasetid'] === 80, 'P3 changed condition kept the check: '.json_encode($powerRow()));
+foreach(['add', 'replace'] as $mode) exchangeRefused("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;14;power;a35_w7@2\n", ['attribute_condition_revision'], $mode);
+checkImport((int)$powerRow()['conditionid'] === 70 && Items_Service_AttributeReview::state($powerRow()) === 'checked', 'P3 revision changed by a file: '.json_encode($powerRow()));
 $adapter->update('itematrcondition', ['deleted' => 1], 'id = 71');
+// One key at several operating points (E-6): each point is its own value without instance; a file row changes only the
+// value of its point, a row without condition is ambiguous beside them, and replacing with another point is a new row.
+$adapter->insert('itematrcondition', ['id' => 73, 'clientid' => 7, 'conditionkey' => 'a7_w35', 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'A7/W35',
+	'parameters_json' => '{"mode":"heating","air_in":"7","water_out":"35"}', 'deleted' => 0, 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
+$adapter->insert('itematrcondition', ['id' => 74, 'clientid' => 7, 'conditionkey' => 'a2_w35', 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'A2/W35',
+	'parameters_json' => '{"mode":"heating","air_in":"2","water_out":"35"}', 'deleted' => 0, 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
+$points = static fn(): array => $adapter->fetchPairs("SELECT conditionid, CONCAT(value, '/', COALESCE(instancekey, '-')) FROM itematr WHERE clientid = 7 AND parentid = 30 AND attrkey = 'power' AND deleted = 0 ORDER BY conditionid");
+$checkedRow = $powerRow();
+$added = exchangeImport("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;9;power;a7_w35@1\nP1-A;Technik;Kälteleistung;8;power;a2_w35@1\n");
+checkImport($added['result']['created'] === 2 && $points() === ['70' => '14/-', '73' => '9/-', '74' => '8/-'], 'E-6 points of one key: '.json_encode([$added, $points()]));
+checkImport($adapter->fetchRow('SELECT id, reviewed FROM itematr WHERE id = ?', [$checkedRow['id']]) === ['id' => $checkedRow['id'], 'reviewed' => $checkedRow['reviewed']] && Items_Service_AttributeReview::state($adapter->fetchRow('SELECT * FROM itematr WHERE id = ?', [$checkedRow['id']])) === 'checked', 'E-6 another point changed the checked value');
+$again = exchangeImport("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;10;power;a7_w35@1\n");
+checkImport($points() === ['70' => '14/-', '73' => '10/-', '74' => '8/-'] && $again['result']['created'] === 1, 'E-6 a point overwrote another: '.json_encode([$again, $points()]));
+exchangeRefused("sku;set;title;value;attrkey\nP1-A;Technik;Kälteleistung;15;power\n", ['attribute_condition_ambiguous']);
+exchangeRefused("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;15;power;\n", ['attribute_condition_ambiguous']);
+exchangeRefused("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;15;power;a7_w35@1\nP1-A;Technik;Kälteleistung;16;power;\n", ['attribute_condition_ambiguous']);
+exchangeRefused("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;15;power;a7_w35@1\nP1-A;Technik;Kälteleistung;16;power;a7_w35@1\n", ['attribute_identity_duplicate']);
+// The same value at two points is two rows, not a duplicate.
+$same = exchangeImport("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;8;power;a7_w35@1\nP1-A;Technik;Kälteleistung;8;power;a2_w35@1\n");
+checkImport($points() === ['70' => '14/-', '73' => '8/-', '74' => '8/-'], 'E-6 equal values at two points: '.json_encode([$same, $points()]));
+// Another tenant's condition is unknown here.
+exchangeRefused("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;15;power;a35_w7@3\n", ['attribute_condition']);
+// Replacing lists the points it keeps: an unlisted point is removed, a listed one with another value is a new row.
+$replaced = exchangeImport("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;14;power;a35_w7@1\nP1-A;Technik;Kälteleistung;7;power;a7_w35@1\n", 'replace');
+checkImport($points() === ['70' => '14/-', '73' => '7/-'] && Items_Service_AttributeReview::state($powerRow70 = $adapter->fetchRow("SELECT * FROM itematr WHERE clientid = 7 AND parentid = 30 AND attrkey = 'power' AND conditionid = 70 AND deleted = 0")) === 'checked', 'E-6 replacing points: '.json_encode([$replaced, $points()]));
+// One value at another point again, so that the check below names a35_w7 anew.
+exchangeImport("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;14;power;a7_w35@1\n", 'replace');
+checkImport($points() === ['73' => '14/-'], 'E-6 replacing with one point: '.json_encode($points()));
 // Ids, unknown, removed, foreign and malformed references are refused; nothing is created.
 foreach(['70', 'nope@1', 'a35_w7@2', 'a35_w7@3', 'a35_w7', 'a35_w7@0'] as $reference) exchangeRefused("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;14;power;$reference\n", ['attribute_condition']);
 // Data sets: not approved, bound to another item, bound only by a withdrawn profile, of another tenant, or given by id.
@@ -561,7 +590,7 @@ $exportOnly = exchangeImport("sku;set;title;value;attrkey;origin;reviewstate;rev
 checkImport($exportOnly['result']['unchanged'] >= 1 && $powerRow() === $before, 'P3 export-only columns were written: '.json_encode([$exportOnly, $powerRow()]));
 foreach(['de_DE', 'en_US'] as $locale) {
 	$texts = require $root.'/languages/'.$locale.'/items/import.php';
-	foreach(['attribute_condition', 'attribute_sourcedataset', 'attribute_source_forbidden', 'attribute_reference_needs_key'] as $reason) checkImport(isset($texts['ITEMS_IMPORT_REASON_'.$reason]), 'P3 reason text missing in '.$locale.': '.$reason);
+	foreach(['attribute_condition', 'attribute_condition_revision', 'attribute_condition_ambiguous', 'attribute_sourcedataset', 'attribute_source_forbidden', 'attribute_reference_needs_key'] as $reason) checkImport(isset($texts['ITEMS_IMPORT_REASON_'.$reason]), 'P3 reason text missing in '.$locale.': '.$reason);
 }
 Zend_Registry::set('User', $user);
 // The suites that build on this one bring their own tenants and rights.
