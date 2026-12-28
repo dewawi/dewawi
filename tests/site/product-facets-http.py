@@ -2,10 +2,11 @@
 
 Run with: python3 -B tests/site/product-facets-http.py (temporary MariaDB, loopback PHP server, synthetic data only).
 Only values of public attributes count whose key the template allows for filtering or comparing, with the key's data
-type, a canonical number in a unit that converts to the key's unit, and no reference condition: a value under a
-condition and a key that requires one never count, and a value at a condition that is not public is not shown at all.
-Other public values are "not comparable", internal values and conditions never appear. Only
-public items of the website take part; without definitions the category page stays as it was."""
+type, a canonical number in a unit that converts to the key's unit, and a public condition of the kind the key requires
+(PIM-132 K4). Values under a condition are their own filter and row, labelled with the condition's public wording; the
+same wording for different operating points counts as none. Other public values are "not comparable", internal values and
+internal condition data never appear, also not in a field name. Only public items of the website take part; without
+definitions the category page stays as it was."""
 import re
 import sys
 import urllib.parse
@@ -54,13 +55,13 @@ INSERT INTO item (id, catid, shopid, shopcatid, title, sku, price, currency, tax
   (25, 0, 1, 11, 'Chiller text', 'CH-TEXT', 100, 'EUR', 1, 1, 'active', 0, 1),
   (26, 0, 1, 11, 'Chiller archived', 'CH-OLD', 100, 'EUR', 1, 1, 'archived', 0, 1),
   (40, 0, 3, 11, 'Foreign chiller', 'CH-FOREIGN', 100, 'EUR', 1, 1, 'active', 0, 2);
-INSERT INTO itematrcondition (id, clientid, conditionkey, revision, kind, title, basis, parameters_json, created, createdby, deleted) VALUES
-  (1, 1, 'COND-KEY-1M', 1, 'sound_pressure', '1 m, free field', 'EN ISO 3744', '{{"distance": "PARAM-SECRET"}}', NOW(), 1, 0),
-  (2, 1, 'COND-KEY-10M', 1, 'sound_pressure', '10 m, free field', '', '{{}}', NOW(), 1, 0),
-  (3, 1, 'COND-KEY-PW', 1, 'sound_power', 'EN 12102', '', '{{}}', NOW(), 1, 0),
-  (4, 1, 'COND-KEY-1M', 2, 'sound_pressure', '1 m, free field', 'EN ISO 3745', '{{}}', NOW(), 1, 0),
-  (5, 1, 'COND-KEY-DEL', 1, 'sound_pressure', 'Deleted condition', '', '{{}}', NOW(), 1, 1),
-  (6, 2, 'COND-KEY-FOREIGN', 1, 'sound_pressure', 'Foreign condition', '', '{{}}', NOW(), 1, 0);
+INSERT INTO itematrcondition (id, clientid, conditionkey, revision, kind, title, basis, parameters_json, created, createdby, deleted, published) VALUES
+  (1, 1, 'COND-KEY-1M', 1, 'sound_pressure', '1 m, free field', 'EN ISO 3744', '{{"distance": "PARAM-SECRET"}}', NOW(), 1, 0, 1),
+  (2, 1, 'COND-KEY-10M', 1, 'sound_pressure', '10 m, free field', '', '{{}}', NOW(), 1, 0, 1),
+  (3, 1, 'COND-KEY-PW', 1, 'sound_power', 'EN 12102', '', '{{}}', NOW(), 1, 0, 1),
+  (4, 1, 'COND-KEY-1M', 2, 'sound_pressure', '1 m, free field', 'EN ISO 3745', '{{}}', NOW(), 1, 0, 1),
+  (5, 1, 'COND-KEY-DEL', 1, 'sound_pressure', 'Deleted condition', '', '{{}}', NOW(), 1, 1, 1),
+  (6, 2, 'COND-KEY-FOREIGN', 1, 'sound_pressure', 'Foreign condition', '', '{{}}', NOW(), 1, 0, 1);
 INSERT INTO itematr (parentid, itemid, atrsetid, title, value, description, attrkey, datatype, unitcode, conditionid, visibility, clientid) VALUES
   (21, 21, 0, 'Cooling capacity', '5', '5 kW', 'cooling_capacity', 'number', 'kW', NULL, NULL, 1),
   (21, 21, 0, 'Refrigerant', 'R290', 'R290', 'refrigerant', 'enum', NULL, NULL, 'public', 1),
@@ -71,6 +72,7 @@ INSERT INTO itematr (parentid, itemid, atrsetid, title, value, description, attr
   (22, 22, 0, 'Refrigerant', 'R32', 'R32', 'refrigerant', 'enum', NULL, NULL, NULL, 1),
   (22, 22, 0, 'Inverter', '0', 'no', 'inverter', 'boolean', NULL, NULL, NULL, 1),
   (22, 22, 0, 'Sound pressure', '50', '50 dB(A)', 'sound_pressure', 'number', 'dBA', 2, NULL, 1),
+  (22, 22, 0, 'Sound power', '60', '60 dB(A)', 'sound_power', 'number', 'dBA', 3, NULL, 1),
   (23, 23, 0, 'Cooling capacity', '9,5', '9,5 kW', 'cooling_capacity', 'number', 'kW', NULL, NULL, 1),
   (23, 23, 0, 'Refrigerant', 'R290', 'R290', 'refrigerant', 'enum', NULL, NULL, NULL, 1),
   (23, 23, 0, 'Sound pressure', '40', '40 dB(A)', 'sound_pressure', 'number', 'dBA', NULL, NULL, 1),
@@ -119,10 +121,18 @@ INSERT INTO itematrtemplateline (clientid, templateid, attrkey, settitle, title,
         check(value not in form, f'Range includes a value that does not count: {value}')
     # An enum offers its allowed codes under their labels; a code the template does not allow (R1234) is no option.
     check('R290 (propane) (2)' in text(form) and 'R32 (1)' in text(form) and 'R1234' not in form and 'value="R290"' in form and 'yes (1)' in text(form), 'Options of enum or boolean wrong')
-    check('Sound pressure' not in form and 'Sound power' not in form and 'X1-SECRET' not in body and 'Internal code' not in body, 'Comparison-only, condition or internal key offered as filter')
+    check('Sound pressure' not in form and 'X1-SECRET' not in body and 'Internal code' not in body, 'Comparison-only or internal key offered as filter')
+    # A key under a condition filters by the condition's public wording; its field name carries a hash of that wording,
+    # never the condition's id or key. A value of another kind (70 without a condition) never sets the range.
+    power = re.findall(r'name="f\[(sound_power@[0-9a-f]{12})\]\[min\]"', form)
+    check(len(power) == 1 and 'Sound power' in text(form) and 'EN 12102' in text(form) and 'placeholder="60"' in form and 'placeholder="65"' in form and 'placeholder="70"' not in form, f'Filter under a condition wrong: {power}')
+    check(not re.search(r'name="f\[[^"]*@(?![0-9a-f]{12}\])', body) and 'COND-KEY' not in body and 'PARAM-SECRET' not in body, 'Filter name carries internal condition data')
     check(' open' not in form.split('>')[0], 'Filters open without an active filter')
-    queries = [line for line in (site.work / 'general.log').read_text(errors='replace').splitlines() if 'FROM itematr a' in line]
+    log = (site.work / 'general.log').read_text(errors='replace').splitlines()
+    queries = [line for line in log if 'FROM itematr a' in line]
     check(len(queries) == 1, f'Category read the facet values with {len(queries)} queries')
+    queries = [line for line in log if 'FROM itematrcondition WHERE' in line]
+    check(len(queries) == 1 and 'conditionkey' not in queries[0], f'Conditions not read once through the public reader: {queries}')
 
     # Filters: numbers compare exactly in the key's unit, missing values never match, invalid or unknown inputs are ignored.
     for query, expected in [({'f[cooling_capacity][min]': '6'}, ['CH-9']), ({'f[cooling_capacity][max]': '5'}, ['CH-5']),
@@ -132,6 +142,8 @@ INSERT INTO itematrtemplateline (clientid, templateid, attrkey, settitle, title,
                             ({'f[refrigerant][]': 'R290', 'f[inverter]': '1'}, ['CH-5']), ({'f[cooling_capacity][min]': 'abc'}, everything),
                             ({'f[cooling_capacity][min]': '1e3'}, everything), ({'f[refrigerant][]': 'R1234'}, everything),
                             ({'f[internal_code][]': 'X1-SECRET'}, everything), ({'f[sound_pressure][min]': '1'}, everything),
+                            ({f'f[{power[0]}][min]': '61'}, ['CH-COMMA']), ({f'f[{power[0]}][max]': '60'}, ['CH-9']),
+                            ({'f[sound_power][min]': '61'}, everything), ({'f[sound_power@3][min]': '61'}, everything),
                             ({'f[unknown]': '1'}, everything), ({'f': 'x'}, everything), ({'f[refrigerant]': 'R290'}, everything)]:
         status, body = page(query)
         check(status == 200 and listed(body) == expected, f'Filter {query} listed {listed(body)} instead of {expected}')
@@ -141,8 +153,8 @@ INSERT INTO itematrtemplateline (clientid, templateid, attrkey, settitle, title,
     status, body = page({'f[cooling_capacity][min]': '50'})
     check(status == 200 and listed(body) == [] and 'No product meets all chosen properties.' in body and 'Reset filters' in body, 'Empty filter result not explained')
 
-    # Comparison: up to four public items of the category side by side; a public value that does not count is "not
-    # comparable", also every value under a public condition; internal values and keys never appear.
+    # Comparison: up to four public items of the category side by side; values under a condition are their own row, named
+    # with its public wording; a public value that does not count is "not comparable"; internal values and keys never appear.
     status, body = page({'compare[]': ['21', '22', '23', '25']})
     table = re.search(r'<section id="comparison".*?</section>', body, re.S)
     check(status == 200 and table, 'Comparison missing')
@@ -150,11 +162,17 @@ INSERT INTO itematrtemplateline (clientid, templateid, attrkey, settitle, title,
             for row in re.finditer(r'<tr>\s*<th scope="row">(.*?)</th>(.*?)</tr>', table.group(0), re.S)}
     check(rows.get('Cooling capacity kW') == ['5', '9', 'not comparable', 'not comparable'], f'Cooling capacity row wrong: {rows}')
     check(rows.get('Refrigerant') == ['R290 (propane)', 'R32', 'R290 (propane)', 'not comparable'], f'Refrigerant row wrong: {rows}')
-    # A value at a reference condition that is not public is no public value at all (PIM-132 E-5): no cell names it.
+    # A revision with another basis is another wording and its own row; a value under a removed condition is not public
+    # (E-5), so only the item's released values count (30 is hidden, 48 stays); a value of another kind than the key
+    # requires (70 without a condition) does not count.
     check(rows.get('Sound pressure dB(A)') == ['–', '–', '40', '–'], f'Sound pressure row wrong: {rows}')
-    check('Sound power' not in body and 'Inverter' not in rows and 'X1-SECRET' not in body, f'Condition key, filter-only or internal key compared: {rows}')
-    # No condition reaches the website: neither title, basis, key nor parameters, nor a value stated under one.
-    for secret in ['free field', 'EN ISO', 'EN 12102', 'Deleted condition', 'Foreign condition', 'COND-KEY', 'PARAM-SECRET', '>45<', '>48<', '>50<', '>30<']:
+    check(rows.get('Sound pressure dB(A) 1 m, free field (EN ISO 3744)') == ['45', '–', '–', '–'], f'Sound pressure at 1 m wrong: {rows}')
+    check(rows.get('Sound pressure dB(A) 10 m, free field') == ['–', '50', '–', '–'], f'Sound pressure at 10 m wrong: {rows}')
+    check(rows.get('Sound pressure dB(A) 1 m, free field (EN ISO 3745)') == ['–', '–', '–', '48'], f'Revision with another basis wrong: {rows}')
+    check(rows.get('Sound power dB(A) EN 12102') == ['not comparable', '60', '65', '–'], f'Sound power row wrong: {rows}')
+    check(len([row for row in rows if row.startswith('Sound')]) == 5 and 'Inverter' not in rows and 'X1-SECRET' not in body, f'Filter-only or internal key compared: {rows}')
+    # Only the public wording of a condition is shown: never its key, revision or parameters, nor a removed or foreign one.
+    for secret in ['Deleted condition', 'Foreign condition', 'COND-KEY', 'PARAM-SECRET', '>30<']:
         check(secret not in table.group(0) if secret.startswith('>') else secret not in body, f'Condition data shown: {secret}')
     heads = re.findall(r'<th scope="col">(.*?)</th>', table.group(0), re.S)
     check([text(head).strip() for head in heads[1:]] == ['Chiller 5', 'Chiller 9', 'Chiller comma', 'Chiller text'], f'Compared items or their order wrong: {heads}')
@@ -172,16 +190,36 @@ INSERT INTO itematrtemplateline (clientid, templateid, attrkey, settitle, title,
     compare_form = re.search(r'<form id="dw-compare".*?</form>', body, re.S).group(0)
     check('name="f[refrigerant][]" value="R290"' in compare_form and listed(body) == ['CH-5', 'CH-COMMA'] and 'id="comparison"' in body, 'Filters lost by the comparison')
 
-    # Released conditions (PIM-132 E-5): values at different points never stand side by side in one comparison row or
-    # count as one filter value; a removed condition stays hidden even when marked public.
-    site.sql('UPDATE itematrcondition SET published = 1 WHERE id IN (1, 2, 4, 5, 6);')
+    # The same wording for another operating point (here another revision with the same title and basis) is ambiguous:
+    # neither of its values is compared or offered as a filter.
+    site.sql("""
+INSERT INTO itematrcondition (id, clientid, conditionkey, revision, kind, title, basis, parameters_json, created, createdby, deleted, published) VALUES
+  (7, 1, 'COND-KEY-1M', 3, 'sound_pressure', '1 m, free field', 'EN ISO 3744', '{"distance": "1"}', NOW(), 1, 0, 1);
+INSERT INTO itematr (parentid, itemid, atrsetid, title, value, description, attrkey, instancekey, datatype, unitcode, conditionid, visibility, clientid) VALUES
+  (22, 22, 0, 'Sound pressure', '46', '46 dB(A)', 'sound_pressure', 'second', 'number', 'dBA', 7, NULL, 1);
+""")
     status, body = page({'compare[]': ['21', '22', '23', '25']})
-    table = re.search(r'<section id="comparison".*?</section>', body, re.S)
-    cells = re.findall(r'<td>(.*?)</td>', table.group(0), re.S) if table else []
-    check(status == 200 and table and not {'45', '48', '50', '30'} & {text(cell).strip() for cell in cells}, f'Values at different points compared: {cells}')
-    status, body = page({})
-    check('Sound pressure' not in (re.search(r'<details class="dw-product-filters.*?</details>', body, re.S) or re.search('', '')).group(0), 'Values at points offered as one filter')
-    site.sql('UPDATE itematrcondition SET published = 0;')
+    table = re.search(r'<section id="comparison".*?</section>', body, re.S).group(0)
+    rows = {re.sub(r'\s+', ' ', text(row.group(1))).strip(): [text(cell).strip() for cell in re.findall(r'<td>(.*?)</td>', row.group(2), re.S)]
+            for row in re.finditer(r'<tr>\s*<th scope="row">(.*?)</th>(.*?)</tr>', table, re.S)}
+    check(status == 200 and 'EN ISO 3744' not in table and '>45<' not in table and '>46<' not in table, f'Ambiguous wording compared: {rows}')
+    check(rows.get('Sound pressure dB(A)') == ['not comparable', 'not comparable', '40', '–'], f'Ambiguous values not marked: {rows}')
+
+    # Template lines per operating point (PIM-132 E-6): a line of the key for one condition with the same properties keeps
+    # the key and its label from the general line; a line that differs (here in the required condition kind) drops it.
+    def compared():
+        status, body = page({'compare[]': ['21', '22', '23', '25']})
+        table = re.search(r'<section id="comparison".*?</section>', body, re.S)
+        return status, {re.sub(r'\s+', ' ', text(row.group(1))).strip(): [text(cell).strip() for cell in re.findall(r'<td>(.*?)</td>', row.group(2), re.S)]
+                        for row in re.finditer(r'<tr>\s*<th scope="row">(.*?)</th>(.*?)</tr>', table.group(0) if table else '', re.S)}
+    before = compared()[1]
+    site.sql("""INSERT INTO itematrtemplateline (clientid, templateid, attrkey, conditionkey, settitle, title, datatype, unitcode, filterable, comparable, conditionkind, allowed_json, ordering, created, createdby) VALUES
+  (1, 1, 'sound_pressure', 'COND-KEY-10M', 'Sound', 'Sound pressure at 10 m', 'number', 'dBA', 1, 1, NULL, NULL, 8, NOW(), 1);""")
+    status, rows = compared()
+    check(status == 200 and rows == before and 'Sound pressure dB(A) 10 m, free field' in rows, f'A matching line of one condition changed the key: {rows}')
+    site.sql("UPDATE itematrtemplateline SET conditionkind = 'sound_pressure' WHERE conditionkey = 'COND-KEY-10M'")
+    status, rows = compared()
+    check(status == 200 and not any(row.startswith('Sound pressure') for row in rows) and rows.get('Sound power dB(A) EN 12102'), f'Lines of one key with different condition kinds kept the key: {rows}')
 
     check(not site.errors(), 'PHP errors: ' + '\n'.join(site.errors()))
     print(f'PASS: product-facets-http, {checks} checks')

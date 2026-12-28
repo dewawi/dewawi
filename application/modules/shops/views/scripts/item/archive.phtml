@@ -94,7 +94,7 @@ $contactUrl = !$contactPage ? null : (($contactPage['type'] ?? '') === 'home' ? 
 							<?php foreach ($attributeSet['attributes'] as $attribute) : ?>
 								<tr>
 									<th scope="row"><?php echo $text($attribute['title']); ?></th>
-									<td><?php echo $text($attribute['description']); ?></td>
+									<td><?php echo $text($attribute['description']); ?><?php if ($attribute['condition'] !== null) : ?> <span class="dw-attribute-condition"><?php echo $text($attribute['condition']); ?></span><?php endif; ?></td>
 								</tr>
 							<?php endforeach; ?>
 						</tbody>

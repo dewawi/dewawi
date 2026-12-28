@@ -135,6 +135,12 @@
   Shop-Angaben ändern sich nicht. Jeder übernommene Wert wird festgehalten: Wurde ein Feld seither von Hand geändert,
   bleibt die Korrektur bei unverändertem Herstellerwert, und ein neuer Herstellerwert wird als Konflikt zurückgehalten.
   Grundlage für die Oberfläche des Quellenwegs. <!-- intern -->
+- Website und Shop: Ein Wert an einer freigegebenen Bezugsbedingung erscheint auf Produkt- und Archivseite und in der
+  Kategorieliste mit dem Wortlaut der Bedingung unter dem Wert (Titel, Grundlage in Klammern, etwa „1 m, Freifeld
+  (EN ISO 3744)“). Filter und Produktvergleich führen solche Werte als eigene Zeile je Wortlaut; Werte an verschiedenen
+  Betriebspunkten werden nie gemeinsam gefiltert oder verglichen, und ein Wortlaut für mehrere Punkte bleibt „nicht
+  vergleichbar“. Werte an nicht freigegebenen Bedingungen fehlen auch in Suche, Anfragen, Angeboten aus Anfragen und
+  auf eBay, und eine Merkmalsgruppe ohne sichtbaren Wert entfällt.
 
 ### Fehlerbehebungen
 

@@ -1,12 +1,13 @@
 <?php
 
-// Technical filters and the product comparison of a website category (PD-02 B-P6). A value counts only when the template
-// line of its key allows filtering or comparing (Items_Service_AttributeFacets), its attribute is shown on the website,
-// it has the line's data type, a number is in canonical form with a unit that converts to the line's unit within the
-// same quantity (Items_Service_AttributeUnits), and it is stated without a reference condition. Conditions are not shown
-// on the website yet, so a value stated under one and a line that requires one never count: such a value is "not
-// comparable", like any other public value of the key that does not count, and never a filter value. Without definitions
-// there are no filters and nothing changes.
+// Technical filters and the product comparison of a website category (PD-02 B-P6, PIM-132 K4). A value counts only when
+// the template line of its key allows filtering or comparing (Items_Service_AttributeFacets), its attribute is shown on
+// the website, it has the line's data type, a number is in canonical form with a unit that converts to the line's unit
+// within the same quantity (Items_Service_AttributeUnits), and its condition, if any, is public
+// (Items_Service_AttributeConditions::published()) and of the kind a line requires. Values under a condition form their
+// own filter and row, labelled with the public wording of the condition; conditions with the same wording are one row
+// only when they describe the same operating point, otherwise their values are "not comparable" and never a filter
+// value, like any other public value of the key that does not count. Without definitions there are no filters.
 class Shops_Service_ProductFacets
 {
 	public const COMPARE_LIMIT = 4;
@@ -17,12 +18,13 @@ class Shops_Service_ProductFacets
 	public function __construct(private int $clientId) {}
 
 	// The filters and comparison rows the items allow and their values: ['facets' => [facet => definition], 'values' =>
-	// [itemid => [facet => value]], 'invalid' => [itemid => [attrkey => true]]]. A facet is the attribute key.
+	// [itemid => [facet => value]], 'invalid' => [itemid => [attrkey => true]]]. A facet is the attribute key, or under a
+	// condition the key and a hash of the public wording of the condition, so a page carries nothing internal.
 	public function read(array $itemIds): array
 	{
 		$itemIds = array_values(array_unique(array_filter(array_map('intval', $itemIds), static fn(int $id): bool => $id > 0)));
 		$definitions = $itemIds ? array_filter(Items_Service_AttributeFacets::definitions($itemIds), static fn(array $line): bool =>
-			($line['filterable'] || $line['comparable']) && (string)($line['conditionkind'] ?? '') === '' && in_array($line['datatype'], self::DATATYPES, true) && ($line['datatype'] !== 'number' || (string)$line['unitcode'] !== '')) : [];
+			($line['filterable'] || $line['comparable']) && in_array($line['datatype'], self::DATATYPES, true) && ($line['datatype'] !== 'number' || (string)$line['unitcode'] !== '')) : [];
 		if (!$definitions) return ['facets' => [], 'values' => [], 'invalid' => []];
 		$db = Zend_Db_Table::getDefaultAdapter();
 		$rows = $db->fetchAll('SELECT a.parentid AS itemid, a.attrkey, a.datatype, a.value, a.unitcode, a.conditionid FROM itematr a'
@@ -30,17 +32,30 @@ class Shops_Service_ProductFacets
 			. ' WHERE a.clientid = ? AND a.deleted = 0 AND a.parentid IN (' . implode(',', array_fill(0, count($itemIds), '?')) . ') AND a.attrkey IN (' . implode(',', array_fill(0, count($definitions), '?')) . ')'
 			. ' AND ' . Items_Service_AttributeVisibility::where('website', 'a', 's') . ' ORDER BY a.parentid, a.attrkey, a.id',
 			array_merge([$this->clientId], $itemIds, array_map('strval', array_keys($definitions))));
-		$facets = $values = $invalid = $seen = [];
+		// Conditions only through their public reader; a condition it does not return makes its value not count.
+		$conditionIds = array_values(array_unique(array_filter(array_map(static fn(array $row): int => (int)$row['conditionid'], $rows))));
+		$conditions = $conditionIds ? Items_Service_AttributeConditions::published($conditionIds) : [];
+		$facets = $values = $invalid = $seen = $points = [];
 		foreach ($rows as $row) {
 			$key = (string)$row['attrkey']; $line = $definitions[$key]; $item = (int)$row['itemid'];
-			$value = $row['conditionid'] === null ? $this->value($row, $line) : null;
+			$condition = $row['conditionid'] === null ? null : ($conditions[(int)$row['conditionid']] ?? false);
+			$value = $condition === false ? null : $this->value($row, $line, $condition);
 			if ($value === null) { $invalid[$item][$key] = true; continue; }
-			// Several values of one key (instances) are ambiguous for a filter and a comparison.
-			if (isset($seen[$item][$key])) { unset($values[$item][$key]); $invalid[$item][$key] = true; continue; }
-			$seen[$item][$key] = true; $values[$item][$key] = $value;
-			$facets[$key] ??= $line + ['key' => $key];
+			$facet = $condition === null ? $key : $key . '@' . substr(hash('sha256', Items_Service_AttributeConditions::publicText($condition)), 0, 12);
+			if ($condition !== null) $points[$facet][(string)($condition['point'] ?? 'id' . (int)$row['conditionid'])][] = $item;
+			// Several values of one key and condition (instances) are ambiguous for a filter and a comparison.
+			if (isset($seen[$item][$facet])) { unset($values[$item][$facet]); $invalid[$item][$key] = true; continue; }
+			$seen[$item][$facet] = true; $values[$item][$facet] = $value;
+			$facets[$facet] ??= $line + ['key' => $key, 'condition' => $condition === null ? null : Items_Service_AttributeConditions::publicText($condition)];
 		}
-		uksort($facets, static fn(string $a, string $b): int => array_search($a, array_keys($definitions), true) <=> array_search($b, array_keys($definitions), true));
+		// The same wording for different operating points is ambiguous: none of its values counts.
+		foreach ($points as $facet => $found) {
+			if (count($found) < 2) continue;
+			foreach (array_merge(...array_values($found)) as $item) { unset($values[$item][$facet]); $invalid[$item][$facets[$facet]['key']] = true; }
+			unset($facets[$facet]);
+		}
+		$order = array_flip(array_keys($definitions));
+		uksort($facets, static fn(string $a, string $b): int => $order[$facets[$a]['key']] <=> $order[$facets[$b]['key']] ?: strnatcasecmp((string)$facets[$a]['condition'], (string)$facets[$b]['condition']));
 		return ['facets' => $facets, 'values' => $values, 'invalid' => $invalid];
 	}
 
@@ -130,10 +145,11 @@ class Shops_Service_ProductFacets
 	}
 
 	// The value of a row in the unit of its line, or null when it does not count.
-	private function value(array $row, array $line): ?string
+	private function value(array $row, array $line, ?array $condition): ?string
 	{
 		$value = (string)$row['value'];
 		if ($row['datatype'] !== $line['datatype']) return null;
+		if ((string)($line['conditionkind'] ?? '') !== '' && ($condition['kind'] ?? null) !== $line['conditionkind']) return null;
 		if ($line['datatype'] === 'boolean') return in_array($value, ['0', '1'], true) ? $value : null;
 		if ($line['datatype'] === 'enum') return $value !== '' && ($line['allowed'] === null || array_key_exists($value, $line['allowed'])) ? $value : null;
 		$unit = (string)$row['unitcode'];

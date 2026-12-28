@@ -382,7 +382,7 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 																	<ul class="list-unstyled">
 																		<?php foreach ($attributeSet['attributes'] as $attribute) : ?>
 																			<li>
-																				<strong><?php echo $text($attribute['title']); ?>:</strong> <?php echo $text($attribute['description']); ?>
+																				<strong><?php echo $text($attribute['title']); ?>:</strong> <?php echo $text($attribute['description']); ?><?php if ($attribute['condition'] !== null) : ?> <span class="dw-attribute-condition"><?php echo $text($attribute['condition']); ?></span><?php endif; ?>
 																			</li>
 																		<?php endforeach; ?>
 																	</ul>

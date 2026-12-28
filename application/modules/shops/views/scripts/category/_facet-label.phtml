@@ -1,5 +1,7 @@
 <?php
-// Name of a technical filter or comparison row: label and the unit of numbers.
+// Name of a technical filter or comparison row: label, the unit of numbers and, below, the public wording of the
+// condition its values were stated under.
 $line = $this->line;
 echo $this->escape((string)$line['label']);
 if ($line['datatype'] === 'number' && Items_Service_AttributeUnits::known($line['unitcode'])) echo ' <span class="dw-facet-unit">' . $this->escape(Items_Service_AttributeUnits::symbol($line['unitcode'])) . '</span>';
+if (($line['condition'] ?? null) !== null) echo ' <span class="dw-facet-condition">' . $this->escape($line['condition']) . '</span>';

@@ -462,11 +462,12 @@ class eBay {
 	}
 
 	// Attributes of the item's own tenant, also those without a group, that marketplaces may show
-	// (Items_Service_AttributeVisibility, channel marketplace); deleted groups stay out.
+	// (Items_Service_AttributeVisibility, channel marketplace, with the release of a value's reference condition); deleted
+	// groups stay out.
 	function getAttributes($connection, $itemid) {
 		$query = '
 				SELECT
-					a.*, s.id AS groupid, s.visibility AS groupvisibility FROM itematr a
+					a.*, s.id AS groupid, s.visibility AS groupvisibility, ' . Items_Service_AttributeVisibility::conditionPublic('a') . ' AS ' . Items_Service_AttributeVisibility::CONDITION_FIELD . ' FROM itematr a
 				JOIN
 					item i ON i.id = a.itemid AND i.clientid = a.clientid
 				LEFT JOIN
@@ -481,7 +482,7 @@ class eBay {
 		$rows = $result ? array_values(array_filter(mysqli_fetch_all($result, MYSQLI_ASSOC), static fn(array $row): bool
 			=> Items_Service_AttributeVisibility::visible('marketplace', $row, $row['groupid'] === null ? null : ['visibility' => $row['groupvisibility']]))) : [];
 		if($rows) {
-			return array_map(static fn(array $row): array => array_diff_key($row, ['groupid' => true, 'groupvisibility' => true]), $rows);
+			return array_map(static fn(array $row): array => array_diff_key($row, ['groupid' => true, 'groupvisibility' => true, Items_Service_AttributeVisibility::CONDITION_FIELD => true]), $rows);
 		} else {
 			return false;
 		}

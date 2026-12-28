@@ -143,7 +143,7 @@ $adapter = new InquiryCommitFixtureAdapter([
 	'dbname' => 'dewawi_shop_inquiry_quote_test', 'charset' => 'utf8mb4',
 ]);
 $structure = file_get_contents($root . '/install/config/structure.sql');
-foreach (['address', 'category', 'contact', 'country', 'currency', 'documentarchive', 'email', 'email_suppression', 'email_suppression_event', 'email_suppression_state', 'filename', 'footer', 'increment', 'item', 'itematr', 'itematrset', 'itemopt', 'itemoptset', 'itemvariantopt', 'itemtext', 'media', 'language', 'pricerulepos', 'quote', 'quotepos', 'shop', 'shopinquirydata', 'shopinquiryform', 'taxrate', 'template', 'uom'] as $table) {
+foreach (['address', 'category', 'contact', 'country', 'currency', 'documentarchive', 'email', 'email_suppression', 'email_suppression_event', 'email_suppression_state', 'filename', 'footer', 'increment', 'item', 'itematrcondition', 'itematr', 'itematrset', 'itemopt', 'itemoptset', 'itemvariantopt', 'itemtext', 'media', 'language', 'pricerulepos', 'quote', 'quotepos', 'shop', 'shopinquirydata', 'shopinquiryform', 'taxrate', 'template', 'uom'] as $table) {
 	$adapter->query(inquiryQuoteSchema($structure, $table));
 }
 

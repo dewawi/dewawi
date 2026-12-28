@@ -1,0 +1,109 @@
+"""Public readers of attribute values outside the website pages under reference conditions (E-5 variant A).
+
+Run with: python3 -B tests/site/condition-public-readers-db.py (temporary MariaDB, synthetic data only).
+The public inquiry and its selection (getInquiryAttributes), the quote from a public inquiry and the website helper
+(getPositions), the inquiry calculation (FORM_CALC), the counts of the technical selection (Bergcold) and the eBay export
+read a value under a condition only while that condition is released: of the own tenant, not removed, this revision
+released. Values without a condition keep their rule; a withdrawn release takes effect on the next read. Every hidden
+value carries a unique marker that none of the readers returns."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tests' / 'shops'))
+from site_fixture import Site  # noqa: E402
+
+checks = 0
+
+
+def check(condition, message):
+    global checks
+    checks += 1
+    if not condition:
+        raise AssertionError(message)
+
+
+HIDDEN = ['MHVALUE-c41a', 'MHSUP-c41a', 'MHDEL-c41a', 'MHCOUNT-c41a', 'MHFORM-c41a']
+
+PROBE = r'''
+ini_set('display_errors', 'stderr');
+error_reporting(E_ALL & ~E_DEPRECATED);
+set_error_handler(static function(int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
+$root = $argv[1];
+set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+spl_autoload_register(static function(string $class) use ($root): void {
+	if ($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) { require_once $path; return; }
+	$parts = explode('_', $class);
+	if (count($parts) < 3) return;
+	$path = $root . '/application/modules/' . strtolower(array_shift($parts)) . '/' . strtolower(array_shift($parts)) . 's/' . implode('/', $parts) . '.php';
+	if (is_file($path)) require_once $path;
+});
+require_once $root . '/library/eBay/ebay.php';
+Zend_Db_Table::setDefaultAdapter(Zend_Db::factory('Pdo_Mysql', ['unix_socket' => $argv[2], 'username' => 'root', 'password' => '', 'dbname' => 'site', 'charset' => 'utf8']));
+Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 1, 'clientid' => 1]));
+$attributes = new Shops_Model_DbTable_Itematr();
+$connection = mysqli_connect(null, 'root', '', 'site', 0, $argv[2]);
+mysqli_set_charset($connection, 'utf8mb4');
+$text = static fn(array $rows): array => array_map(static fn(array $row): string => $row['title'] . '=' . $row['description'], $rows);
+echo json_encode([
+	'inquiry' => $text($attributes->getInquiryAttributes([21, 23], ['Sound pressure' => 'sound_pressure'])),
+	'positions' => $text($attributes->getPositions(21)->toArray()),
+	'formcalc' => $text(array_merge($attributes->getPositionsBySkuAndTitle('FORM_CALC', 'cooling_5')->toArray(), $attributes->getPositionsBySkuAndTitle('FORM_CALC', 'cooling_6')->toArray())),
+	'bergcold' => [21 => Shops_Service_Bergcold::hiddenCounts(1, 21), 23 => Shops_Service_Bergcold::hiddenCounts(1, 23)],
+	'ebay' => $text((new eBay(1))->getAttributes($connection, 21) ?: []),
+], JSON_THROW_ON_ERROR);
+'''
+
+site = Site()
+try:
+    site.sql("""
+INSERT INTO client (id, company, activated, deleted) VALUES (2, 'Foreign tenant', 1, 0);
+INSERT INTO item (id, catid, shopid, title, sku, clientid) VALUES (21, 0, 0, 'Chiller 5', 'CH-5', 1), (23, 0, 0, 'Chiller 7', 'CH-7', 1);
+-- Released: revision 2 of MKEY; not released: its superseded revision 1, the internal condition 6, the removed
+-- condition 3 and the other tenant's condition 4 although both were released.
+INSERT INTO itematrcondition (id, clientid, conditionkey, revision, supersedesid, kind, title, basis, parameters_json, created, createdby, deleted, published) VALUES
+  (1, 1, 'MKEY', 1, NULL, 'sound_pressure', 'Old', NULL, '{}', NOW(), 1, 0, 0),
+  (2, 1, 'MKEY', 2, 1, 'sound_pressure', 'At 1 m', 'EN ISO 3744', '{"distance": "1"}', NOW(), 1, 0, 1),
+  (3, 1, 'MDEL', 1, NULL, 'sound_pressure', 'Removed', NULL, '{}', NOW(), 1, 1, 1),
+  (4, 2, 'MFOREIGN', 1, NULL, 'sound_pressure', 'Foreign', NULL, '{}', NOW(), 1, 0, 1),
+  (6, 1, 'MHIDDEN', 1, NULL, 'sound_pressure', 'Internal', NULL, '{"distance": "3"}', NOW(), 1, 0, 0);
+INSERT INTO itematrset (id, parentid, title, ordering, clientid) VALUES (61, 21, 'Sound', 1, 1), (63, 23, 'Sound', 1, 1);
+INSERT INTO itematr (parentid, itemid, atrsetid, sku, title, value, description, attrkey, instancekey, datatype, unitcode, uom, conditionid, ordering, clientid) VALUES
+  (21, 21, 61, NULL, 'Sound pressure', '45', '45 dB(A)', 'sound_pressure', NULL, 'number', 'dBA', 'dB(A)', 2, 1, 1),
+  (21, 21, 61, NULL, 'Sound pressure', '7719', 'MHVALUE-c41a', 'sound_pressure', NULL, 'number', 'dBA', 'dB(A)', 6, 2, 1),
+  (21, 21, 61, NULL, 'Sound pressure', '3391', 'MHSUP-c41a', 'sound_pressure', 'old', 'number', 'dBA', 'dB(A)', 1, 3, 1),
+  (21, 21, 61, NULL, 'Sound pressure', '3391', 'MHDEL-c41a', 'sound_pressure', 'del', 'number', 'dBA', 'dB(A)', 3, 4, 1),
+  (21, 21, 61, NULL, 'Weight', '80', '80 kg', 'weight', NULL, 'number', 'kg', 'kg', NULL, 6, 1),
+  (21, 21, 61, NULL, 'Verdichteranzahl', '2', 'MHCOUNT-c41a', 'verdichteranzahl', NULL, 'number', NULL, '', 6, 7, 1),
+  (21, 21, 61, NULL, 'Kältekreisläufe', '1', '1', 'kaeltekreislaeufe', NULL, 'number', NULL, '', NULL, 8, 1),
+  (21, 21, 61, 'FORM_CALC', 'cooling_5', '5', 'MHFORM-c41a', NULL, NULL, NULL, NULL, '', 6, 9, 1),
+  (21, 21, 61, 'FORM_CALC', 'cooling_6', '6', 'form 6', NULL, NULL, NULL, NULL, '', NULL, 10, 1),
+  (23, 23, 63, NULL, 'Sound pressure', '47', '47 dB(A)', 'sound_pressure', NULL, 'number', 'dBA', 'dB(A)', 2, 1, 1),
+  (23, 23, 63, NULL, 'Verdichteranzahl', '1', '1', 'verdichteranzahl', NULL, 'number', NULL, '', 2, 2, 1),
+  (23, 23, 63, NULL, 'Kältekreisläufe', '1', '1', 'kaeltekreislaeufe', NULL, 'number', NULL, '', 2, 3, 1);
+""")
+
+    def probe():
+        result = subprocess.run(['php', '-r', PROBE, str(ROOT), site.socket], capture_output=True, text=True)
+        check(result.returncode == 0 and result.stdout.startswith('{'), 'Probe failed (%d): %s %s' % (result.returncode, result.stdout[-2000:], result.stderr[-2000:]))
+        return json.loads(result.stdout)
+
+    read = probe()
+    leaked = [marker for marker in HIDDEN if marker in json.dumps(read)]
+    check(not leaked, 'Hidden values returned: %s %s' % (leaked, read))
+    check(read['inquiry'] == ['Sound pressure=45 dB(A)', 'Sound pressure=47 dB(A)'], 'Inquiry reads wrong values: %s' % read['inquiry'])
+    check(read['positions'] == ['Sound pressure=45 dB(A)', 'Weight=80 kg', 'Kältekreisläufe=1', 'cooling_6=form 6'], 'Quote and website read wrong values: %s' % read['positions'])
+    check(read['formcalc'] == ['cooling_6=form 6'], 'Inquiry calculation reads a hidden value: %s' % read['formcalc'])
+    check(read['bergcold'] == {'21': ['compressor_count'], '23': []}, 'Hidden count not reported as hidden: %s' % read['bergcold'])
+    check(read['ebay'] == ['Sound pressure=45 dB(A)', 'Weight=80 kg', 'Kältekreisläufe=1', 'cooling_6=form 6'], 'eBay reads wrong values: %s' % read['ebay'])
+
+    # A withdrawn release takes effect on the next read, in every reader.
+    site.sql('UPDATE itematrcondition SET published = 0 WHERE id = 2')
+    read = probe()
+    check('45 dB(A)' not in json.dumps(read) and '47 dB(A)' not in json.dumps(read), 'Withdrawn release still read: %s' % read)
+    check(read['inquiry'] == [] and read['bergcold']['23'] == ['compressor_count', 'circuit_count'], 'Withdrawn release still counted: %s' % read)
+    print('PASS: condition-public-readers-db, %d checks' % checks)
+finally:
+    site.close()

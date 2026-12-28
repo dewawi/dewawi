@@ -13,9 +13,16 @@
 	margin-top: .5rem;
 }
 
+/* The inputs of every filter in a row start on one line, also below a label with a two-line condition. */
 .dw-product-filters__field {
+	display: flex;
+	flex-direction: column;
 	min-width: 0;
 	margin: 0;
+}
+
+.dw-product-filters__field > :not(legend):first-of-type {
+	margin-top: auto;
 }
 
 .dw-product-filters__field > legend {
@@ -48,10 +55,16 @@
 	gap: 1rem;
 }
 
+.dw-facet-condition,
 .dw-facet-unit,
 .dw-facet-not-comparable {
 	font-weight: normal;
 	color: var(--bs-secondary-color, #6c757d);
+}
+
+.dw-facet-condition {
+	display: block;
+	font-size: .875em;
 }
 
 .dw-product-comparison__table th[scope="row"] {

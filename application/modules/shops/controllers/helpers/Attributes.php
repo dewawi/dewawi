@@ -41,6 +41,23 @@ class Shops_Controller_Action_Helper_Attributes extends Zend_Controller_Action_H
 			}
 		}
 
-		return $sets;
+		// The public wording of the condition a value was stated under, only through the public reader. getPositions() and
+		// visible() already leave out values under a condition that is not released (E-5); a value the reader does not return
+		// stays off as well, and a set left without values is no heading.
+		$conditionIds = [];
+		foreach ($sets as $set) foreach ($set['attributes'] as $attribute) if ($attribute['conditionid'] !== null) $conditionIds[] = (int)$attribute['conditionid'];
+		$conditions = $conditionIds ? Items_Service_AttributeConditions::published($conditionIds) : [];
+		foreach ($sets as $index => &$set) {
+			foreach ($set['attributes'] as $id => &$attribute) {
+				$condition = $attribute['conditionid'] === null ? null : ($conditions[(int)$attribute['conditionid']] ?? false);
+				if ($condition === false) unset($set['attributes'][$id]);
+				else $attribute['condition'] = $condition === null ? null : Items_Service_AttributeConditions::publicText($condition);
+			}
+			unset($attribute);
+			if ($set['title'] !== '' && !$set['attributes']) unset($sets[$index]);
+		}
+		unset($set);
+
+		return array_values($sets);
 	}
 }

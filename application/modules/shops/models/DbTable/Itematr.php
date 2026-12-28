@@ -12,13 +12,21 @@ class Shops_Model_DbTable_Itematr extends DEEC_Model_DbTable_SiteEntity
 		return Items_Service_AttributeVisibility::internalTitles();
 	}
 
+	// Only values whose reference condition is released, with that release for Items_Service_AttributeVisibility::visible()
+	// (E-5): every public reader of the website goes through this select.
+	protected function getPublicSelect(): Zend_Db_Table_Select
+	{
+		return parent::getPublicSelect()->from($this->_name, ['*', Items_Service_AttributeVisibility::CONDITION_FIELD => new Zend_Db_Expr(Items_Service_AttributeVisibility::conditionPublic($this->_name))])
+			->where(Items_Service_AttributeVisibility::conditionWhere($this->_name));
+	}
+
 	// The rows of the given fields (title => key or null, Items_Service_AttributeIdentity::field()): by key, else by title.
 	public function getInquiryAttributes(array $itemIds, array $fields): array
 	{
 		if(!$itemIds || !$fields) return [];
 		// With the levels of attribute and group, so that a filter over a value the inquiry may not show filters nothing.
-		$select = $this->getPublicSelect()->from($this->_name, ['id', 'parentid', 'atrsetid', 'attrkey', 'title', 'value', 'description' => new Zend_Db_Expr('LEFT(description, 1001)'), 'uom', 'visibility',
-			'groupvisibility' => new Zend_Db_Expr('(SELECT s.visibility FROM itematrset s WHERE s.id = itematr.atrsetid AND s.parentid = itematr.parentid AND s.clientid = itematr.clientid AND s.deleted = 0)')])
+		$select = $this->getPublicSelect()->reset(Zend_Db_Select::COLUMNS)->columns(['id', 'parentid', 'atrsetid', 'attrkey', 'title', 'value', 'description' => new Zend_Db_Expr('LEFT(description, 1001)'), 'uom', 'visibility',
+			'groupvisibility' => new Zend_Db_Expr('(SELECT s.visibility FROM itematrset s WHERE s.id = itematr.atrsetid AND s.parentid = itematr.parentid AND s.clientid = itematr.clientid AND s.deleted = 0)')], $this->_name)
 			->where('parentid IN (?)', $itemIds)->where(Items_Service_AttributeIdentity::fieldWhere($fields, $this->_name))
 			->where('(atrsetid = 0 OR EXISTS (SELECT 1 FROM itematrset s WHERE s.id = itematr.atrsetid AND s.parentid = itematr.parentid AND s.clientid = itematr.clientid AND s.deleted = 0))')
 			->order('parentid ASC')->order('id ASC')->limit(self::INQUIRY_SCAN_LIMIT + 1);

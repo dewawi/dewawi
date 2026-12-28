@@ -2689,6 +2689,15 @@ form .hidden {
 .dw-attribute-table th,
 .dw-attribute-table td {
 	overflow-wrap: anywhere;
+	/* The label stays on the line of the value when a condition follows below it. */
+	vertical-align: baseline;
+}
+
+/* The public wording of the condition a value was stated under, below the value. */
+.dw-attribute-condition {
+	display: block;
+	color: var(--dw-site-color-text-muted);
+	font-size: .875em;
 }
 
 /* Entry into a released product selection: one clear action with a short explanation. */
