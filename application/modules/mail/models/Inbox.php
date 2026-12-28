@@ -71,7 +71,7 @@ class Mail_Model_Inbox
 	private const DOCUMENT_PREFIXES = ['application/vnd.openxmlformats-officedocument.', 'application/vnd.oasis.opendocument.'];
 	// AI categories that ask for work, and those that keep a message out of the tidy-up suggestions.
 	private const ACTION_CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation'];
-	private const KEEP_CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation', 'Lieferung', 'Buchhaltung', 'Unklar'];
+	public const KEEP_CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation', 'Lieferung', 'Buchhaltung', 'Unklar'];
 	// A routine series (representatives()): read messages of the series within these days, none of which led to something.
 	private const ROUTINE_SEEN = 3;
 	private const ROUTINE_DAYS = 30;

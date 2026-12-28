@@ -197,18 +197,23 @@ final class Mail_Service_Move
 	/**
 	 * Messages people took up after the request, checked before every command: taken, handed over, released or reopened in a
 	 * shared mailbox, assigned to an ERP record, or given a need, a confirmed deadline or a follow-up (the team's matter or
-	 * the requesting user's reminder). What held before the request was the user's own choice and does not count.
-	 * @return list<int>
+	 * the requesting user's reminder); and those an AI check finished since found to be kept (the holds of
+	 * Mail_Model_Inbox::holds(): business, urgent, a reply asked for, a deadline that is not one of advertising). What held
+	 * before the request was the user's own choice and does not count. @return list<int>
 	 */
 	private function protected(array $job, array $ids): array
 	{
 		$since = $job['created'];
+		$business = $this->db->quoteInto('a.category IN (?)', array_values(array_diff(Mail_Model_Inbox::KEEP_CATEGORIES, ['Unklar'])));
 		return array_map('intval', $this->db->fetchCol('SELECT m.id FROM mailmessage m WHERE m.clientid = ? AND m.id IN (' . implode(',', array_map('intval', $ids)) . ')'
 			. " AND (m.workchanged >= ? AND m.workstate IN ('progress', 'open')"
 			. ' OR EXISTS (SELECT 1 FROM mailmessagelink l WHERE l.clientid = m.clientid AND l.mailmessageid = m.id AND l.created >= ?)'
 			. ' OR EXISTS (SELECT 1 FROM mailfollow f WHERE f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid IN (0, ?) AND f.changed >= ?'
-			. ' AND (f.need IS NOT NULL OR f.deadlineset = 1 AND f.deadline IS NOT NULL OR f.followup IS NOT NULL)))',
-			[(int)$job['clientid'], $since, $since, (int)$job['userid'], $since]));
+			. ' AND (f.need IS NOT NULL OR f.deadlineset = 1 AND f.deadline IS NOT NULL OR f.followup IS NOT NULL))'
+			// Advertising the AI asks nothing for keeps no deadline (Mail_Model_Inbox::advert()): a doubt, which the request decided.
+			. " OR EXISTS (SELECT 1 FROM mailai a WHERE a.clientid = m.clientid AND a.mailmessageid = m.id AND a.checked >= ? AND (a.priority = 'dringend' OR a.reply = 'ja' OR $business"
+			. " OR a.deadline <> '' AND NOT (a.category = 'Werbung' AND a.reply IN ('nein', 'unklar') AND a.priority IN ('normal', 'unklar')))))",
+			[(int)$job['clientid'], $since, $since, (int)$job['userid'], $since, $since]));
 	}
 
 	/** Items of a job in one state, by message id. */

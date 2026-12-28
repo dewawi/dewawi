@@ -11,6 +11,9 @@
 - E-Mail › KI-Hinweise: Die Prüfung auf Zugangsdaten nennt neben ihrem unveränderten Ergebnis die Art des Fundes
   (Zugangsdaten, Passwort, Code, Anmeldewert oder Grenze), nie den Wert; Grundlage für die Auswertung der vor der
   verschärften Prüfung übertragenen Nachrichten. <!-- intern -->
+- E-Mail › Aufräumen: Eine Nachricht, deren KI-Prüfung zwischen dem Klick und dem Verschieben fertig wird und sie als
+  dringend, geschäftlich, mit Rückmeldung oder mit einer Frist außerhalb von Werbung einstuft, bleibt im Posteingang
+  (*geschützt*); das gilt auch für Gruppen, alle Seiten, alle Posteingänge und zwischen den Befehlen einer großen Liste.
 
 ## 1.3.2 – 28.12.2026
 

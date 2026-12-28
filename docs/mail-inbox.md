@@ -3044,8 +3044,11 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   listed, the source opened again for writing (read-only or missing stops the job), and per message
   the stored location: the folder of the job, the UIDVALIDITY the server reports on this opening,
   the UID the job holds, still on the server and not marked important or kept since the request. A message
-  that fails stays with *changed*; when the permission, the server or a folder fails, all messages
-  not sent yet stay with that reason and nothing more is sent. The request
+  that fails stays with *changed*; one people took up since the request (taken, assigned, given a need, a
+  confirmed deadline or a follow-up) or an AI check finished since found urgent, business, asking for a
+  reply or with a deadline that is not one of advertising stays with *protected*, checked before every
+  command, also in groups, over all pages and all inboxes; when the permission, the server or a folder
+  fails, all messages not sent yet stay with that reason and nothing more is sent. The request
   runs at once when no retrieval holds the mailbox, otherwise with the next retrieval, under the same
   lock (`Mail_Service_Sync::lock()`), before the folders are read. A message counts as moved only
   when the server reported its new location (COPYUID) or it is found in the target afterwards with
