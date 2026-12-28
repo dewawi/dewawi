@@ -20,13 +20,17 @@ try:
         raise RuntimeError(init.stdout)
     socket = str(work/'mysql.sock')
     server = subprocess.Popen([str(basedir/'bin/mariadbd') if basedir else 'mariadbd', '--no-defaults'] + base_args + ['--datadir='+str(work/'data'), '--socket='+socket, '--skip-networking', '--tmpdir='+str(work), '--pid-file='+str(work/'server.pid'), '--log-error='+str(work/'server.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    client = ['mariadb', '--no-defaults', '--socket='+socket, '-uroot', '--batch', '--skip-column-names', '-e']
+    # Wait until the server answers a query, as in migrations.py; a server that never answers stops the run.
     for attempt in range(100):
         if server.poll() is not None:
             raise RuntimeError((work/'server.log').read_text())
-        if Path(socket).exists():
+        if subprocess.run(client + ['SELECT 1'], capture_output=True).returncode == 0:
             break
         time.sleep(0.1)
-    print('Isolated server: ' + subprocess.run(['mariadb', '--no-defaults', '--socket='+socket, '-uroot', '--batch', '--skip-column-names', '-e', 'SELECT VERSION()'], capture_output=True, text=True).stdout.strip(), flush=True)
+    else:
+        raise RuntimeError('Isolated server not ready\n' + (work/'server.log').read_text())
+    print('Isolated server: ' + subprocess.run(client + ['SELECT VERSION()'], capture_output=True, text=True, check=True).stdout.strip(), flush=True)
     for script in [Path(__file__).with_suffix('.php'), Path(__file__).parent.parent/'admin/uom.php']:
         result = subprocess.run(['php', str(script), socket, str(work)], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         print(result.stdout)

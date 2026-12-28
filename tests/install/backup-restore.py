@@ -361,14 +361,15 @@ def test_database(work):
         '--innodb-log-file-size=8M'
     ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
+        # Wait until the server answers a query; a server that never answers stops the run with its log.
         for _ in range(200):
             if server.poll() is not None:
                 raise RuntimeError((work / 'mariadb.log').read_text())
-            if socket.exists():
+            if subprocess.run(['mariadb', '--no-defaults', '--socket=' + str(socket), '-uroot', '-e', 'SELECT 1'], capture_output=True).returncode == 0:
                 break
             time.sleep(0.05)
         else:
-            raise RuntimeError('temporary MariaDB did not start')
+            raise RuntimeError('temporary MariaDB not ready\n' + (work / 'mariadb.log').read_text())
 
         client = work / 'client.cnf'
         client.write_text('[client]\nuser=root\nsocket=' + str(socket) + '\n')
@@ -464,6 +465,7 @@ def main():
         test_files(work)
         test_database(work)
         print('Backup and isolated recovery: PASS (' + str(checks) + ' checks)')
+        print('PASS: ' + str(checks) + ' backup and isolated recovery checks')
     finally:
         shutil.rmtree(work)
         os.umask(previous_umask)
