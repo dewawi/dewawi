@@ -4,6 +4,13 @@
 
 ### Verbesserungen
 
+- E-Mail: Zustellberichte von Mailsystemen werden je Empfänger ausgewertet (fehlgeschlagen, teilweise fehlgeschlagen,
+  verzögert). Nennt ein Bericht eine aus dem Postfach gesendete Nachricht, steht er ungelesen unter *Zu prüfen* und
+  geht beim Aufräumen nicht mit *Alle*; Berichte ohne diesen Bezug werden nur gekennzeichnet. Die Nachricht zeigt
+  die betroffenen Empfänger und verlinkt die betroffene Nachricht, die ihrerseits auf den Bericht hinweist. Der
+  Versandstatus, die Zuordnung und der Vorgang bleiben unverändert; erkannt wird nur am Inhalt des Berichts, nie am
+  Anhangstyp, Absender oder Betreff. Gilt für neu abgerufene Berichte.
+  [Details](docs/mail-inbox.md#message-page)
 - E-Mail: Fristen, Antwort- und Weiterleitungszeilen, Grußformeln und Anreden werden neben Deutsch und Englisch auch auf
   Türkisch erkannt (etwa *cumaya kadar*, *yarın*, *Saygılarımla*, *Kimden:*); unklare Angaben ergeben weiterhin keinen
   Tag. Weitere Sprachen lassen sich an einer Stelle ergänzen. Gilt für neu geprüfte Nachrichten sofort.

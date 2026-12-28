@@ -66,9 +66,10 @@ class Mail_Model_Inbox
 	public const TIDY_BOUND = ['work', 'link', 'matter'];
 	// Why a message to tidy up is to be checked before it is moved (tidyDoubt()): a document or a file of unknown kind
 	// attached, a deadline of advertising (end of an offer?), a deadline left out, an unclear result, and the signs of
-	// business (business()): a reply to an own message, a sender answered before, a known contact (unchecked: named so to
-	// users who may not see contacts), a series with an earlier action, an AI result that found no advertising.
-	public const TIDY_DOUBTS = ['document', 'filetype', 'deadline', 'omitted', 'unclear', 'answer', 'correspondence', 'contact', 'unchecked', 'series', 'notadvert'];
+	// business (business()): a delivery report of a failure or delay, a reply to an own message, a sender answered before, a
+	// known contact (unchecked: named so to users who may not see contacts), a series with an earlier action, an AI result
+	// that found no advertising.
+	public const TIDY_DOUBTS = ['document', 'filetype', 'deadline', 'omitted', 'unclear', 'delivery', 'answer', 'correspondence', 'contact', 'unchecked', 'series', 'notadvert'];
 	// Attached images that need no check: these types, with a file name extension of the same type or none.
 	private const IMAGE_TYPES = ['image/png' => ['png'], 'image/jpeg' => ['jpg', 'jpeg', 'jpe', 'jfif'], 'image/gif' => ['gif'], 'image/webp' => ['webp']];
 	// Attached documents (MAIL_TIDY_DOUBT_DOCUMENT); any other part that is no such image is a file of unknown kind.
@@ -669,7 +670,7 @@ class Mail_Model_Inbox
 			. ' WHEN ' . $this->response($zone) . ' THEN 6'
 			. ' WHEN ' . $this->aiExpected() . " AND ait.state IN ('failed', 'manual') AND ait.checked IS NULL THEN 7"
 			. " WHEN $ai AND (ait.category = 'Unklar' OR ait.priority = 'unklar' OR ait.reply = 'unklar') THEN 7"
-			. " WHEN $unread AND NOT (m.bulkkind <=> 'spam' AND $files = 0) AND (" . $this->business() . " IN ('answer', 'correspondence', 'contact')"
+			. " WHEN $unread AND NOT (m.bulkkind <=> 'spam' AND $files = 0) AND (" . $this->business() . " IN ('delivery', 'answer', 'correspondence', 'contact')"
 			. " OR NOT $ai AND NOT (COALESCE(m.bulkkind, '') IN ('auto', 'list') AND $files = 0 AND NOT $standing)) THEN 7 ELSE 0 END)";
 	}
 
@@ -801,7 +802,7 @@ class Mail_Model_Inbox
 		[$sent, $own] = $this->answeredSenders();
 		$sender = 'CONVERT(' . self::sender() . ' USING utf8mb4)';
 		$series = 'CONVERT(' . self::series() . ' USING utf8mb4)';
-		return "(CASE WHEN m.bulkkind <=> 'spam' THEN NULL WHEN " . $this->advert() . ' AND ' . $this->answers() . " THEN 'answer'"
+		return "(CASE WHEN m.bulkkind <=> 'spam' THEN NULL WHEN m.deliveryreport IN ('failed', 'partial', 'delayed') AND " . $this->reportsOwn() . " THEN 'delivery' WHEN " . $this->advert() . ' AND ' . $this->answers() . " THEN 'answer'"
 			. " WHEN COALESCE(m.bulkkind, '') NOT IN ('auto', 'list') OR $ai AND NOT (ait.category = 'Sonstiges' AND ait.priority = 'normal' AND ait.reply = 'nein') THEN NULL"
 			. ' WHEN ' . $this->answers() . " THEN 'answer' WHEN $sender IN ($sent) OR $sender IN ($own) THEN 'correspondence' WHEN NOT $ai AND " . $this->knownSender() . " THEN 'contact'"
 			. " WHEN $series IN (" . $this->ledSeries() . ") THEN 'series' WHEN $ai THEN 'notadvert' WHEN $series NOT IN (" . $this->routineSeries() . ") AND NOT (m.mark <=> 'release') THEN 'unchecked' END)";
@@ -815,6 +816,15 @@ class Mail_Model_Inbox
 		return "(COALESCE(m.inreplyto, m.threadreferences) IS NOT NULL AND (EXISTS (SELECT 1 FROM mailmessage am WHERE am.clientid = m.clientid AND am.mailboxid = m.mailboxid"
 			. " AND am.messageid IN $ids AND am.fromaddress <=> b.address) OR EXISTS (SELECT 1 FROM mailsend sa WHERE sa.clientid = m.clientid AND sa.mailboxid = m.mailboxid"
 			. " AND sa.messageid IN $ids AND sa.state IN ('accepted', 'partial'))))";
+	}
+
+	// m is a delivery report naming (deliveryfor) a message of its mailbox from the mailbox's own address or one sent from it
+	// through DEWAWI; a report naming any other message may be forged (backscatter) and only carries its badge.
+	private function reportsOwn(): string
+	{
+		return "(m.deliveryfor IS NOT NULL AND (EXISTS (SELECT 1 FROM mailmessage dm WHERE dm.clientid = m.clientid AND dm.mailboxid = m.mailboxid AND dm.messageid = m.deliveryfor"
+			. " AND dm.fromaddress <=> b.address) OR EXISTS (SELECT 1 FROM mailsend ds WHERE ds.clientid = m.clientid AND ds.mailboxid = m.mailboxid AND ds.messageid = m.deliveryfor"
+			. " AND ds.state IN ('accepted', 'partial'))))";
 	}
 
 	// The series of a notification or list message $alias in its mailbox, as representatives() groups them, and its sender.
@@ -1132,7 +1142,7 @@ class Mail_Model_Inbox
 		if (!$open) $select->columns(['sortreceived' => 'm.receivedutc']);
 		if ($anchor !== null) $open ? $select->having($this->beyond($anchor, $filter, true)) : $select->where($this->beyond($anchor, $filter, false));
 		$rows = $this->db->fetchAll($this->worker($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.recipients', 'm.subject', 'm.receivedutc', 'attachmentcount' => new Zend_Db_Expr(self::files()), 'm.parsestatus',
-			'm.serverremoved', 'm.serverdeleted', 'm.folder', 'm.uid', 'm.uidvalidity', 'm.workstate', 'm.workuserid', 'm.workrevision', 'm.mark', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'owneruserid' => 'b.owneruserid', 'canwork' => 'mu.canwork', 'aimode' => 'b.aimode',
+			'm.serverremoved', 'm.serverdeleted', 'm.deliveryreport', 'm.folder', 'm.uid', 'm.uidvalidity', 'm.workstate', 'm.workuserid', 'm.workrevision', 'm.mark', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'owneruserid' => 'b.owneruserid', 'canwork' => 'mu.canwork', 'aimode' => 'b.aimode',
 			'aireleased' => $this->aiReleased(), 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')]))
 			// Messages without a state: the latest stored in DEWAWI first, so one retrieved late with an old server date is found.
 			->order($this->ordered($open, $filter, ($anchor[0] ?? '') === 'before'))->limit($limit, $offset));
@@ -2283,6 +2293,40 @@ class Mail_Model_Inbox
 	private static function unmarked(string $mark, string $alias = ''): string
 	{
 		return $mark === 'keep' ? "({$alias}mark IS NULL OR {$alias}mark = 'release')" : "{$alias}mark IS NULL";
+	}
+
+	/**
+	 * The delivery report message $message is (deliveryreport): what it says, each recipient with its action and status
+	 * code as read from the stored original, and the reported message (deliveryfor) when exactly one of the mailbox has
+	 * its Message-ID and the user may read it; null for no report. A hint only: nothing of the reported message changes.
+	 * @return ?array{report: string, recipients: list<array{recipient: string, action: string, status: ?string}>, reported: ?int}
+	 */
+	public function delivery(array $message): ?array
+	{
+		if ($message['deliveryreport'] === null) return null;
+		try { $recipients = DEEC_Mail_Parser::parse(self::original($message))['delivery']['recipients']; }
+		catch (Exception $exception) { $recipients = []; }
+		$reported = $message['deliveryfor'] === null ? [] : array_map('intval', $this->db->fetchCol($this->mailboxSelect()->reset(Zend_Db_Select::COLUMNS)->join(['m' => 'mailmessage'], 'm.clientid = b.clientid AND m.mailboxid = b.id', ['m.id'])
+			->where('m.mailboxid = ?', (int)$message['mailboxid'])->where('m.messageid = ?', $message['deliveryfor'])->where($this->visible())->limit(2)));
+		return ['report' => $message['deliveryreport'], 'recipients' => $recipients, 'reported' => count($reported) === 1 ? $reported[0] : null];
+	}
+
+	/**
+	 * Delivery reports about message $message or about our reply to it (sent through DEWAWI, or a message of the mailbox from
+	 * its own address that refers to it, as replied() finds them), in its mailbox and readable for the user: by the Message-ID
+	 * the report names (deliveryfor), never by its subject or sender. Newest first, at most five.
+	 * @return list<array{id: int, report: string, receivedutc: string}>
+	 */
+	public function deliveryReports(array $message): array
+	{
+		$replies = (string)$message['messageid'] === '' ? [] : $this->db->fetchCol('SELECT o.messageid FROM mailmessage o JOIN mailbox ob ON ob.clientid = o.clientid AND ob.id = o.mailboxid'
+			. ' WHERE o.clientid = ? AND o.mailboxid = ? AND o.inreplyto = ? AND o.fromaddress = ob.address AND o.messageid IS NOT NULL LIMIT 20', [$this->clientId, (int)$message['mailboxid'], $message['messageid']]);
+		$ids = array_values(array_filter(array_map('strval', [$message['messageid'], ...$replies, ...$this->db->fetchCol("SELECT messageid FROM mailsend WHERE clientid = ? AND mailboxid = ? AND sourceid = ?"
+			. " AND state IN ('accepted', 'partial') AND messageid IS NOT NULL LIMIT 20", [$this->clientId, (int)$message['mailboxid'], (int)$message['id']])]), static fn(string $id) => $id !== ''));
+		if (!$ids) return [];
+		return array_map(static fn(array $row) => ['id' => (int)$row['id'], 'report' => $row['deliveryreport'], 'receivedutc' => $row['receivedutc']], $this->db->fetchAll($this->mailboxSelect()->reset(Zend_Db_Select::COLUMNS)
+			->join(['m' => 'mailmessage'], 'm.clientid = b.clientid AND m.mailboxid = b.id', ['m.id', 'm.deliveryreport', 'm.receivedutc'])->where('m.mailboxid = ?', (int)$message['mailboxid'])
+			->where('m.deliveryfor IN (?)', $ids)->where('m.deliveryreport IS NOT NULL')->where($this->visible())->order(['m.receivedutc DESC', 'm.id DESC'])->limit(5)));
 	}
 
 	/** @return array{filename: string, contenttype: string, content: string, message: int} */

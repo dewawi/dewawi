@@ -158,8 +158,9 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 		// A deadline without a certain day, or one left out, that nobody confirmed (Mail_Model_Inbox::unclarified()).
 		$hint !== null && !(int)$row['deadlineset'] && $hint['duedate'] === null && ((string)$hint['deadline'] !== '' || in_array('deadline', explode(',', (string)$hint['omitted']), true)) => 'deadline',
 		// A sign of business of a notification or list message (Mail_Model_Inbox::business()): its headers never decide; a
-		// reply to an own message also when the AI read advertising (the AI tag names that).
-		in_array($row['businesssign'] ?? null, ['answer', 'correspondence', 'series'], true) => $row['businesssign'],
+		// reply to an own message also when the AI read advertising (the AI tag names that), and a delivery report of a
+		// failure or delay (the badge beside the subject names which).
+		in_array($row['businesssign'] ?? null, ['delivery', 'answer', 'correspondence', 'series'], true) => $row['businesssign'],
 		$hint !== null => 'unclear',
 		// Sent automatically or to a list by a known contact: never left out before a check (Mail_Model_Inbox::known()); named
 		// only to users who may see contacts.
@@ -699,6 +700,8 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 						<button type="button" class="dw-mail-expand-toggle" aria-expanded="false" aria-controls="mail-expand-<?php echo (int)$row['id']; ?>" data-mail-expand="<?php echo $e($expand); ?>" hidden><span data-mail-expand-label><?php echo $e($this->translate('MAIL_EXPAND')); ?></span><span class="dw-mail-sr">: <?php echo $e(trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></span></button>
 						<?php if ($top) echo $badge($row); ?>
 						<?php if ((int)$row['attachmentcount'] > 0): ?><span class="dw-mail-badge" title="<?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?>">📎 <?php echo (int)$row['attachmentcount']; ?></span><?php endif; ?>
+						<?php // What a delivery report says, read from its status part (Mail_Model_Inbox::delivery()), never from its type alone. ?>
+						<?php if ($row['deliveryreport'] !== null): ?><span class="dw-mail-badge" data-mail-delivery="<?php echo $e($row['deliveryreport']); ?>"><?php echo $e($this->translate('MAIL_DELIVERY_' . strtoupper($row['deliveryreport']))); ?></span><?php endif; ?>
 						<?php if ($row['serverremoved']): ?><span class="dw-mail-badge"><?php echo $e($this->translate('MAIL_SERVER_REMOVED')); ?></span><?php elseif ($row['serverdeleted']): ?><span class="dw-mail-badge"><?php echo $e($this->translate('MAIL_SERVER_DELETED')); ?></span><?php endif; ?>
 						<?php if ($multiple && $this->mailboxId === null): ?><span class="dw-mail-muted dw-mail-inline-text">· <?php echo $e($row['mailbox']); ?></span><?php endif; ?>
 						<?php // The other visible messages of its conversation (Mail_Model_Inbox::conversations()), listed on the message page. ?>

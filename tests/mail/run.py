@@ -243,6 +243,8 @@ try:
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/trip_flow.py'), str(work), address])
         if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/delivery_flow.py'), str(work), address])
+        if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/ai_now_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/ai_now_fault.py'), str(work), address])

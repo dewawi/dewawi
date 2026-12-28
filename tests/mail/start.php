@@ -232,6 +232,21 @@ $reports = [$report('failed', '5.1.1', 'Unzustellbar: AW: Anfrage Kälteanlage')
 	$report('failed', '5.2.2', 'Teilweise zugestellt: AW: Anfrage Kälteanlage'), $import($cases, 'Kollege <kollege@fristen-kunde.test>', 'Unzustellbar: AW: Anfrage Kälteanlage', 5)];
 check($unanswered === 3 && $answeredState[0] !== 3 && $after() === $answeredState && !array_diff($reports, $allOf()),
 	'Delivery reports and a similar subject change nothing of the answered message, send and link nothing, and stay findable: ' . json_encode([$unanswered, $answeredState[0], $after()[0]]));
+// What the reports say comes from their status part only (U4, user decision 28.12.): failed, delayed and failed for the one
+// recipient of the third, whatever its subject says; the message with a similar subject is none. Each names our answer:
+// its page and the answered message show the reports as a hint, nothing else changes. Unread they are to check one by one.
+$deliveryRows = $db->fetchAssoc('SELECT id, deliveryreport, deliveryfor FROM mailmessage WHERE id IN (' . implode(',', $reports) . ')');
+$reportRows = array_column($inbox(4406)->messages(null, 1, ['view' => 'open'], $berlin)['rows'], null, 'id');
+$aboutAsked = array_column($inbox(4406)->deliveryReports($inbox(4406)->message($asked)), 'report', 'id');
+$firstReport = $inbox(4406)->delivery($inbox(4406)->message($reports[0]));
+check(array_column($deliveryRows, 'deliveryreport', 'id') == [$reports[0] => 'failed', $reports[1] => 'delayed', $reports[2] => 'failed', $reports[3] => null]
+	&& array_column(array_slice($deliveryRows, 0, 3), 'deliveryfor') === array_fill(0, 3, $midOf($ours)) && $deliveryRows[$reports[3]]['deliveryfor'] === null
+	&& $firstReport == ['report' => 'failed', 'recipients' => [['recipient' => 'einkauf@fristen-kunde.test', 'action' => 'failed', 'status' => '5.1.1']], 'reported' => $ours]
+	&& $aboutAsked == [$reports[0] => 'failed', $reports[1] => 'delayed', $reports[2] => 'failed'] && array_keys($inbox(4406)->deliveryReports($inbox(4406)->message($ours))) === [0, 1, 2]
+	&& $inbox(4406)->deliveryReports($inbox(4406)->message($reports[3])) === [] && $inbox(4406)->delivery($inbox(4406)->message($reports[3])) === null
+	&& array_map(static fn(int $id) => [(int)($reportRows[$id]['openrank'] ?? 0), $reportRows[$id]['businesssign'] ?? null], array_slice($reports, 0, 3)) === array_fill(0, 3, [7, 'delivery'])
+	&& $after() === $answeredState, 'Delivery reports: read from their status part, linked to our answer by its Message-ID, a hint at the answered message, to check one by one; nothing else changes: '
+	. json_encode([$deliveryRows, $aboutAsked, $firstReport]));
 // A corrected version with and without a reference, a fault and its all-clear with the same and another number, and two
 // equal messages with different technical identities: each stays a message of its own, nothing is done with, hidden or
 // merged automatically, the fault stays urgent.

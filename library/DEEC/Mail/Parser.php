@@ -12,6 +12,9 @@ final class DEEC_Mail_Parser
 	public const MAX_ADDRESSES = 100;
 	// Stored address lists must fit a TEXT column as JSON.
 	public const MAX_ADDRESS_BYTES = 65535;
+	// Delivery reports (RFC 3464, RFC 6533): the actions of a recipient and what the report says of all of them.
+	public const DELIVERY_ACTIONS = ['failed', 'delayed', 'delivered', 'relayed', 'expanded'];
+	public const DELIVERY_OUTCOMES = ['failed', 'partial', 'delayed', 'other'];
 
 	private array $issues = [];
 	private int $parts = 0;
@@ -19,6 +22,10 @@ final class DEEC_Mail_Parser
 	private ?string $text = null;
 	private ?string $html = null;
 	private array $attachments = [];
+	// A delivery report: the message is multipart/report of a delivery status; its status and header parts as read.
+	private bool $report = false;
+	private array $statuses = [];
+	private array $reported = [];
 
 	private function __construct(bool $keepContent) { $this->keepContent = $keepContent; }
 
@@ -58,6 +65,7 @@ final class DEEC_Mail_Parser
 			'html' => $parser->html,
 			'attachments' => $parser->attachments,
 			'bulk' => self::bulkKind($headers),
+			'delivery' => $parser->delivery(),
 		];
 	}
 
@@ -224,10 +232,52 @@ final class DEEC_Mail_Parser
 				}
 			}
 			if (!$children) { $this->issues[] = 'multipart'; $this->leaf([], $body, 'application/octet-stream', []); return; }
+			// Only the message itself can be a report, never one forwarded or nested in it.
+			if ($depth === 0) $this->report = $type === 'multipart/report' && in_array(strtolower(trim((string)($params['report-type'] ?? ''), " \"")), ['delivery-status', 'global-delivery-status'], true);
 			foreach ($children as $child) $this->walk(is_array($child['header']) ? $child['header'] : [], (string)$child['body'], $depth + 1);
 			return;
 		}
-		$this->leaf($headers, $body, $type, $params);
+		$this->leaf($headers, $body, $type, $params, $this->report && $depth === 1);
+	}
+
+	// A part of a delivery report: its status fields (one block for the message, then one per recipient, RFC 3464 §2.1),
+	// or the header of the reported message (the whole message or its header only), read for its Message-ID.
+	private function reportPart(string $type, string $content): void
+	{
+		if (in_array($type, ['message/delivery-status', 'message/global-delivery-status'], true)) {
+			// One block for the message, then at most one more recipient than delivery() reads: a huge status part costs nothing.
+			$blocks = preg_split('/\r?\n[ \t]*\r?\n/', trim($content), self::MAX_ADDRESSES + 2);
+			$recipients = [];
+			foreach (array_slice($blocks, 1) as $block) {
+				$fields = self::rawHeaders($block);
+				if (!$fields) return;
+				$recipients[] = ['recipient' => self::cleanText(preg_replace('/^[^;]*;\s*/', '', $fields['final-recipient'][0] ?? $fields['original-recipient'][0] ?? '') ?? '', true),
+					'action' => strtolower(trim(explode('(', $fields['action'][0] ?? '', 2)[0])), 'status' => preg_match('/^\d\.\d{1,3}\.\d{1,3}/', $fields['status'][0] ?? '', $match) ? $match[0] : null];
+			}
+			$this->statuses[] = $recipients;
+		}
+		elseif (in_array($type, ['text/rfc822-headers', 'message/rfc822', 'message/global', 'message/global-headers'], true)) {
+			$head = preg_match('/\r?\n\r?\n/', $content, $match, PREG_OFFSET_CAPTURE) ? substr($content, 0, $match[0][1]) : $content;
+			$this->reported[] = self::ids(self::rawHeaders(substr($head, 0, self::MAX_HEADER_SIZE))['message-id'][0] ?? '', 1)[0] ?? null;
+		}
+	}
+
+	/**
+	 * What a delivery report says (DELIVERY_OUTCOMES): failed when every recipient failed, partial when some did, delayed
+	 * when none failed and one or more is delayed, other when all were delivered, relayed or expanded; and the Message-ID
+	 * of the reported message. Nothing is guessed: no report, more than one status part, a recipient without a known action
+	 * (DELIVERY_ACTIONS) or none at all give no outcome; a header part missing, without or with differing Message-IDs gives
+	 * none of the reported message. @return array{report: ?string, for: ?string, recipients: list<array{recipient: string, action: string, status: ?string}>}
+	 */
+	private function delivery(): array
+	{
+		$recipients = count($this->statuses) === 1 ? array_slice($this->statuses[0], 0, self::MAX_ADDRESSES) : [];
+		$actions = array_column($recipients, 'action');
+		$known = $actions && !array_diff($actions, self::DELIVERY_ACTIONS);
+		$failed = count(array_keys($actions, 'failed', true));
+		$report = !$known ? null : ($failed === count($actions) ? 'failed' : ($failed ? 'partial' : (in_array('delayed', $actions, true) ? 'delayed' : 'other')));
+		$for = $known && count(array_unique($this->reported)) === 1 ? $this->reported[0] : null;
+		return ['report' => $report, 'for' => $for, 'recipients' => $known ? $recipients : []];
 	}
 
 	// The main value of a structured header (its parameters follow after the first semicolon).
@@ -242,7 +292,7 @@ final class DEEC_Mail_Parser
 		return trim((string)(is_array($value) ? reset($value) : $value));
 	}
 
-	private function leaf(array $headers, string $body, string $type, array $params): void
+	private function leaf(array $headers, string $body, string $type, array $params, bool $report = false): void
 	{
 		$encoding = strtolower(self::header($headers, 'content-transfer-encoding'));
 		$exact = false;
@@ -257,6 +307,7 @@ final class DEEC_Mail_Parser
 			if (!in_array($encoding, ['', '7bit', '8bit', 'binary'], true)) $this->issues[] = 'transfer_encoding';
 			$content = $body;
 		}
+		if ($report) $this->reportPart($type, $content);
 		$disposition = [];
 		$dispositionHeader = self::header($headers, 'content-disposition');
 		if ($dispositionHeader !== '') {

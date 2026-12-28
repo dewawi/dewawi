@@ -87,6 +87,46 @@ $wide = "Subject: wide\r\nCc: " . implode(",\r\n ", array_map(fn($i) => '"' . st
 $parsedWide = DEEC_Mail_Parser::parse($wide);
 check(count($parsedWide['cc']) < 100 && strlen(json_encode($parsedWide['cc'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) <= DEEC_Mail_Parser::MAX_ADDRESS_BYTES && $parsedWide['status'] === 'partial', 'Address list fits its storage column');
 
+// Delivery reports (RFC 3464): the outcome only from the Action fields of the status part of a message that is itself a
+// report of the delivery status, the reported message only from its header part; nothing is guessed from the part type,
+// the subject or a report forwarded inside another message.
+$dsn = static function (array $blocks, string $head = "Message-ID: <ours-1@example.invalid>\r\nSubject: AW: Anfrage\r\n", string $type = 'multipart/report; report-type=delivery-status', string $human = "Content-Type: text/plain\r\n\r\nReport.\r\n"): string {
+	$status = "Reporting-MTA: dns; relay.invalid\r\n\r\n" . implode("\r\n", array_map(static fn(array $b) => "Final-Recipient: rfc822; {$b[0]}\r\nAction: {$b[1]}\r\n" . ($b[2] !== '' ? "Status: {$b[2]}\r\n" : ''), $blocks));
+	$body = "--r\r\n$human--r\r\nContent-Type: message/delivery-status\r\n\r\n$status\r\n--r\r\nContent-Type: text/rfc822-headers\r\n\r\n$head\r\n--r--\r\n";
+	return "From: Mail Delivery System <mailer-daemon@relay.invalid>\r\nTo: <team@example.invalid>\r\nSubject: Unzustellbar: AW: Anfrage\r\nMessage-ID: <r@relay.invalid>\r\nMIME-Version: 1.0\r\nContent-Type: $type; boundary=\"r\"\r\n\r\n$body";
+};
+$one = [['a@kunde.invalid', 'failed', '5.1.1']];
+$alternativeHuman = "Content-Type: multipart/alternative; boundary=\"h\"\r\n\r\n--h\r\nContent-Type: text/plain\r\n\r\nx\r\n--h\r\nContent-Type: text/html\r\n\r\n<p>x</p>\r\n--h--\r\n";
+$forwarded = "From: Kollege <kollege@example.invalid>\r\nSubject: WG: Unzustellbar\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"f\"\r\n\r\n--f\r\nContent-Type: text/plain\r\n\r\nSiehe unten.\r\n--f\r\n"
+	. substr($dsn($one), strpos($dsn($one), 'MIME-Version')) . "\r\n--f--\r\n";
+$deliveryCases = [
+	'failed' => [$dsn($one), ['failed', 'ours-1@example.invalid', [['recipient' => 'a@kunde.invalid', 'action' => 'failed', 'status' => '5.1.1']]]],
+	'partial' => [$dsn([['a@kunde.invalid', 'failed', '5.1.1'], ['b@kunde.invalid', 'delivered', '2.0.0']]), ['partial', 'ours-1@example.invalid', 2]],
+	'delayed' => [$dsn([['a@kunde.invalid', 'delayed', '4.4.7'], ['b@kunde.invalid', 'delivered', '2.0.0']]), ['delayed', 'ours-1@example.invalid', 2]],
+	'other' => [$dsn([['a@kunde.invalid', 'relayed', ''], ['b@kunde.invalid', 'expanded', '2.0.0']]), ['other', 'ours-1@example.invalid', 2]],
+	'case and comment' => [$dsn([['a@kunde.invalid', 'FAILED (bad mailbox)', '5.1.1 (user unknown)']]), ['failed', 'ours-1@example.invalid', 1]],
+	'alternative text part' => [$dsn($one, "Message-ID: <ours-1@example.invalid>\r\n", 'multipart/report; report-type=delivery-status', $alternativeHuman), ['failed', 'ours-1@example.invalid', 1]],
+	'no Message-ID in the header part' => [$dsn($one, "Subject: AW: Anfrage\r\n"), ['failed', null, 1]],
+	// A Message-ID with other than ASCII or longer than 500 characters names no message (never a shortened one).
+	'non-ASCII Message-ID' => [$dsn($one, "Message-ID: <angebot-büro@example.invalid>\r\n"), ['failed', null, 1]],
+	'Message-ID of 500 characters' => [$dsn($one, 'Message-ID: <' . str_repeat('a', 489) . "@ex.invalid>\r\n"), ['failed', str_repeat('a', 489) . '@ex.invalid', 1]],
+	'Message-ID of 501 characters' => [$dsn($one, 'Message-ID: <' . str_repeat('a', 490) . "@ex.invalid>\r\n"), ['failed', null, 1]],
+	'Message-ID of 513 characters' => [$dsn($one, 'Message-ID: <' . str_repeat('a', 502) . "@ex.invalid>\r\n"), ['failed', null, 1]],
+	'150 recipients, the first 100 read' => [$dsn(array_fill(0, 150, ['a@kunde.invalid', 'failed', '5.1.1'])), ['failed', 'ours-1@example.invalid', 100]],
+	'unknown action' => [$dsn([['a@kunde.invalid', 'bounced', '5.0.0']]), [null, null, 0]],
+	'no recipient block' => [$dsn([]), [null, null, 0]],
+	'read receipt' => [$dsn($one, "Message-ID: <ours-1@example.invalid>\r\n", 'multipart/report; report-type=disposition-notification'), [null, null, 0]],
+	'mixed, not a report' => [$dsn($one, "Message-ID: <ours-1@example.invalid>\r\n", 'multipart/mixed'), [null, null, 0]],
+	'forwarded report' => [$forwarded, [null, null, 0]],
+];
+$deliveryGot = [];
+foreach ($deliveryCases as $name => [$raw, [$report, $for, $recipients]]) {
+	$got = DEEC_Mail_Parser::parse($raw)['delivery'];
+	$deliveryGot[$name] = $got;
+	check($got['report'] === $report && $got['for'] === $for && (is_int($recipients) ? count($got['recipients']) === $recipients : $got['recipients'] === $recipients), "Delivery report, $name: " . json_encode($got));
+}
+check(DEEC_Mail_Parser::parse($messages['plain'])['delivery'] === ['report' => null, 'for' => null, 'recipients' => []], 'An ordinary message is no delivery report');
+
 // --- HTML sanitization ---
 $safe = DEEC_Mail_Html::sanitize($html['html']);
 foreach (['<script', 'onload', 'onerror', 'javascript', '/remote-', '/xss', 'track.gif', '<iframe', '<form', '<input', '<svg', '<object', 'url(', 'refresh', 'svg+xml', '<style'] as $needle) check(stripos($safe['html'], $needle) === false, 'Sanitized HTML contains ' . $needle);

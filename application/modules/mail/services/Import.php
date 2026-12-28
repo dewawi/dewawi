@@ -105,6 +105,8 @@ class Mail_Service_Import
 				'seenatimport' => empty($source['seen']) ? 0 : 1,
 				'workstate' => $open ? 'open' : null, 'searchtext' => self::searchText($parsed['text'], $parsed['html'], $json($parsed['to']), $json($parsed['cc'])),
 				'bulkkind' => $parsed['bulk']['kind'], 'bulkkey' => $parsed['bulk']['key'],
+				// What a delivery report says and of which message, as read from its status and header parts only.
+				'deliveryreport' => $parsed['delivery']['report'], 'deliveryfor' => $parsed['delivery']['for'],
 				'created' => date('Y-m-d H:i:s'), 'createdby' => $this->actor,
 			]);
 			$id = (int)$this->db->lastInsertId();

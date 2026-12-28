@@ -168,6 +168,25 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 	<?php if ($message['serverstate'] === 'pending'): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_READ_PENDING')); ?></p><?php endif; ?>
 	<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['conflict', 'follow_date', 'suggest_sender', 'suggest_draft', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'suggest_updated', 'suggest_documents', 'suggest_documents_large', 'suggest_key', 'suggest_change', 'suggest_full', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'file_skipped'], true) ? 'warning' : (in_array($this->notice, ['link_unchanged', 'follow_unchanged', 'suggest_pending', 'suggest_colleague', 'suggest_changed', 'suggest_busy', 'file_unchanged'], true) ? 'info' : 'success'); ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
 	<?php if ($message['parsestatus'] !== 'complete'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_PARTIAL')); ?></p><?php endif; ?>
+	<?php // A delivery report: what it says per recipient and the reported message (Mail_Model_Inbox::delivery()); a hint only. ?>
+	<?php if ($delivery = $this->delivery): ?>
+	<section class="dw-mail-delivery" aria-labelledby="mail-delivery" data-mail-delivery="<?php echo $e($delivery['report']); ?>">
+		<h3 id="mail-delivery"><?php echo $e($this->translate('MAIL_DELIVERY_' . strtoupper($delivery['report']))); ?></h3>
+		<?php if ($delivery['recipients']): ?>
+		<ul class="dw-mail-delivery__recipients">
+			<?php foreach ($delivery['recipients'] as $recipient): ?>
+			<li><?php echo $e($recipient['recipient'] !== '' ? $recipient['recipient'] : $this->translate('MAIL_DELIVERY_RECIPIENT_UNKNOWN')); ?>: <strong><?php echo $e($this->translate('MAIL_DELIVERY_ACTION_' . strtoupper($recipient['action']))); ?></strong><?php if ($recipient['status'] !== null): ?> <span class="dw-mail-muted">(<?php echo $e($recipient['status']); ?>)</span><?php endif; ?></li>
+			<?php endforeach; ?>
+		</ul>
+		<?php else: ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_DELIVERY_UNREAD')); ?></p><?php endif; ?>
+		<p class="dw-mail-muted"><?php if ($delivery['reported'] !== null): ?><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => $delivery['reported']], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_DELIVERY_REPORTED')); ?></a> · <?php endif; ?><?php echo $e($this->translate('MAIL_DELIVERY_UNCHANGED')); ?></p>
+	</section>
+	<?php endif; ?>
+	<?php // Delivery reports about this message or a reply to it sent through DEWAWI (Mail_Model_Inbox::deliveryReports()). ?>
+	<?php foreach ($this->deliveryReports as $report): ?>
+	<p class="dw-alert dw-alert--<?php echo $report['report'] === 'other' ? 'info' : 'warning'; ?>" role="status" data-mail-delivery-report="<?php echo $e($report['report']); ?>"><span><?php echo $e(sprintf($this->translate('MAIL_DELIVERY_ABOUT'), $this->translate('MAIL_DELIVERY_' . strtoupper($report['report'])), $date($report['receivedutc']))); ?>
+		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => $report['id']], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_DELIVERY_SHOW')); ?></a></span></p>
+	<?php endforeach; ?>
 	<?php if ($message['mailboxtype'] === 'shared' && ($work !== null || $actions)): ?>
 	<section class="dw-mail-work" aria-label="<?php echo $e($this->translate('MAIL_WORK')); ?>">
 		<p class="dw-mail-work__state">

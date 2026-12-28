@@ -2365,6 +2365,18 @@ filtering and paging request no AI check and change nothing on the mail server.
   listed unread under *Zu prüfen* (*Antwort auf eine eigene Nachricht – kurz prüfen, ob etwas zu tun
   ist*, beside *KI · Werbung*) and, once read, is to check under *Aufräumen*, never moved with *Alle*.
   Suspected spam keeps no such protection.
+  A delivery report of a mail system (`multipart/report` with a delivery status, RFC 3464) is read
+  per recipient from its *Action* fields when it is stored: *Zustellung fehlgeschlagen* (every
+  recipient failed), *teilweise fehlgeschlagen* (some failed), *verzögert* (delayed, none failed) or
+  *Zustellbericht* (delivered, relayed or expanded). A message that only carries such a part, a
+  report with an unknown action or without any recipient block is no report; nothing is guessed from
+  the type of an attachment, the sender or the subject. A failed, partial or delayed report that names
+  a message sent from its own mailbox (from the mailbox's address or through DEWAWI) is listed unread
+  under *Zu prüfen* (*Zustellbericht – prüfen, welche Empfänger betroffen sind*) and is a doubt under
+  *Aufräumen*, never moved with *Alle*; one naming another message or none may be forged (backscatter)
+  and only carries its badge. A report changes nothing: the send state of the original
+  message, its assignment and its matter stay, nothing is sent again and no reply goes to the mail
+  system.
   Done requests (shared: the processing state; personal: *Erledigt*) leave the view. Each row shows
   the reason, the AI hint, the next step and in shared mailboxes who works on it. Personal mailboxes
   have no team states; their owner marks a message *Erledigt* (and *Wieder öffnen*); editors of a
@@ -2558,6 +2570,17 @@ known contact, a document or a record of the conversation), after an assignment 
 an unknown sender alone keeps it folded. *KI-Hinweis* opens while a check waits, runs or failed.
 Nothing on the page sends a message: a reply suggestion only fills the editor. On phones the actions
 form an even grid of buttons at least 44 px high, before all administrative details.
+
+A delivery report shows its result above the text: each recipient with what the report says
+(*nicht zugestellt*, *verzögert, wird weiter versucht*, *zugestellt*, *weitergeleitet, ohne
+Zustellbestätigung*, *an eine Verteilerliste weitergegeben*) and its status code, and *Betroffene
+Nachricht öffnen* when the header part of the report names exactly one message of the same mailbox by
+its Message-ID (`mailmessage.deliveryfor`, never by subject); *Nur ein Hinweis: Versandstatus und
+Vorgang bleiben unverändert, nichts wird erneut gesendet.* The message it concerns, and every own
+reply to it, names the newest reports (*Zustellung fehlgeschlagen – Zustellbericht vom … zu dieser
+Nachricht oder einer Antwort darauf.*) with a link to each; this is a hint only. Reports stored
+before migration `1.3.1-1.3.3/003` carry no result; it is filled only by a later explicit
+maintenance task, never by the update.
 
 *Zurück zur Liste* returns to the same list (place, filters, page) at the same height of the window;
 the message opened before has the focus and its longer preview stays closed. The position is kept
