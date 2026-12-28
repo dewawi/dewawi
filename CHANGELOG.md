@@ -92,6 +92,11 @@
   sichtbar, nimmt aber keine neuen Werte mehr an. Der Import ordnet Werte über die Spalte `condition` dem Betriebspunkt
   zu und ändert nur diesen; ohne Bezugsbedingung bei mehreren Betriebspunkten oder mit einer anderen Revision derselben
   Bezugsbedingung lehnt er die Zeile mit Grund ab. Bestehende Werte bleiben unverändert.
+- Artikel › Merkmale: Die Anzeigetexte „W/W“ und „kW/kW“, wie sie Hersteller bei COP und EER schreiben, gelten als
+  Einheit *Verhältnis*; der Einheitenvorschlag bietet sie für solche Zahlen zur Bestätigung an.
+- Herstellerunterlagen: Grundlage, um technische Werte aus Tabellen mit Merkmal, Einheit, Betriebspunkt und Fundstelle
+  zu lesen, nur über genaue Vorlagentitel, Katalogeinheiten und Titel von Bezugsbedingungen oder eine geprüfte
+  Formatregel; Unklares wird mit Grund zurückgehalten, nichts geraten; noch ohne Übernahme und Oberfläche. <!-- intern -->
 - Artikel › Import › Preisliste: Nennt eine andere Datei derselben Fassung (gleicher Hersteller, gleiche Version und
   gleicher Preisstand, etwa Tabelle und PDF einer Liste) für einen Artikel einen anderen Preis, wird diese Zeile nicht
   übernommen und als Widerspruch mit der anderen Liste gezeigt; der Rest der Liste bleibt übernehmbar. Finden die

@@ -40,6 +40,8 @@ class Items_Service_AttributeUnits
 	// Display texts that never name a unit by themselves: K is a temperature difference in the catalog, but a free text
 	// "K" may mean an absolute temperature.
 	private const AMBIGUOUS = ['K'];
+	// Notations of a unit without symbol that manufacturers write, such as the ratio of a COP in "COP [W/W]".
+	private const ALIASES = ['W/W' => 'ratio', 'kW/kW' => 'ratio'];
 
 	// The code a free display text names without doubt (PD-02 P2 suggestion, Q3 column heads): the code itself or the
 	// symbol of exactly one unit, with digits for ² and ³ and with or without one pair of enclosing brackets, compared
@@ -49,6 +51,7 @@ class Items_Service_AttributeUnits
 		$text = trim((string)preg_replace('/\s+/u', ' ', $text));
 		if(preg_match('/^\[(.+)\]$/u', $text, $match) || preg_match('/^\((.+)\)$/u', $text, $match)) $text = trim($match[1]);
 		if($text === '' || in_array($text, self::AMBIGUOUS, true)) return null;
+		if(isset(self::ALIASES[$text])) return self::ALIASES[$text];
 		$plain = static fn(string $value): string => strtr($value, ['²' => '2', '³' => '3', ' ' => '']);
 		$found = [];
 		foreach(self::UNITS as $code => [, $symbol]) {

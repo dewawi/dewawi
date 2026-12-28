@@ -102,8 +102,8 @@ $before = $adapter->fetchAssoc('SELECT * FROM itematr ORDER BY id');
 $suggestions = new Items_Service_AttributeUnitSuggestions();
 
 // The catalog reads a display text only when it names exactly one unit; case, K and texts outside the catalog name none.
-foreach(['kW' => 'kW', ' kW ' => 'kW', '[kW]' => 'kW', '(dB(A))' => 'dBA', 'dB (A)' => 'dBA', 'm3/h' => 'm3_h', 'm³/h' => 'm3_h', '°C' => 'degC', '1/min' => 'rpm', '%' => 'percent',
-	'KW' => null, 'K' => null, 'U/min' => null, 'Stk' => null, '' => null, 'w' => null, 'kW/h' => null, 'kW kW' => null] as $input => $expected) {
+foreach(['kW' => 'kW', ' kW ' => 'kW', '[kW]' => 'kW', '(dB(A))' => 'dBA', 'dB (A)' => 'dBA', 'm3/h' => 'm3_h', 'm³/h' => 'm3_h', '°C' => 'degC', '1/min' => 'rpm', '%' => 'percent', 'W/W' => 'ratio', '(kW/kW)' => 'ratio',
+	'w/w' => null, 'KW' => null, 'K' => null, 'U/min' => null, 'Stk' => null, '' => null, 'w' => null, 'kW/h' => null, 'kW kW' => null] as $input => $expected) {
 	check(Items_Service_AttributeUnits::fromText((string)$input) === $expected, 'Unit of display text ' . var_export($input, true) . ': ' . var_export(Items_Service_AttributeUnits::fromText((string)$input), true));
 }
 
