@@ -12,6 +12,7 @@ anlegt, beschreibt der [Migrationskatalog](../install/config/migrations/README.m
 | `001` | Verarbeitung von Herstellerunterlagen: Formatregeln, Vorgänge, gelesene Dateien und Seitenbereiche |
 | `002` | Bezugsbedingung als Teil der Kennung von Merkmalswerten und Vorlagenzeilen; **Terminal** |
 | `003` | E-Mail: Zustellberichte erkennen (Ergebnis und betroffene Nachricht); **Terminal** |
+| `004` | Nachweis der aus Herstellerunterlagen übernommenen Artikelfelder |
 
 ## 1. Voraussetzungen
 
@@ -21,7 +22,7 @@ anlegt, beschreibt der [Migrationskatalog](../install/config/migrations/README.m
 - **Dauer** auf einem Testserver: für `002` etwa 1 Sekunde je 100 000 Merkmalszeilen (MariaDB 10.11 und 10.5); so lange
   warten Änderungen an Merkmalen, Lesezugriffe nicht. `003` braucht etwa 20 Sekunden (MariaDB 10.11) bis
   25 Sekunden (10.5) je GB der Tabelle `mailmessage`; so lange warten E-Mail-Abruf und -Synchronisation, Lesen geht
-  weiter. `001` braucht Sekundenbruchteile.
+  weiter. `001` und `004` brauchen Sekundenbruchteile.
 - **Speicherplatz**: Auf dem Datenbankserver muss mindestens so viel Platz frei sein, wie `itematr` und `mailmessage`
   zusammen belegen.
 

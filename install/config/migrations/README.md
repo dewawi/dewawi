@@ -423,6 +423,14 @@ contains:
   to 25 s (10.5) per GB of `mailmessage` on a test server (53 s and 70 s for 1 million messages of about
   2.8 KB). Reading emails goes on during the rebuild; retrieval and synchronization wait until it ends.
   Nothing else may use the database during the update (no backup, reports or SQL clients).
+- `004` creates the empty table `sourcejobvalue`, the record of the item fields taken over from
+  manufacturer documents: for each confirmed take-over one row per item field written, with the
+  value taken over, the processing case and file it came from, its page (empty for spreadsheets),
+  the time and the confirming account. Rows are only appended and never changed or removed, so the
+  latest row of an item and field is the last value taken from a source; a stored value that differs
+  from it was changed by hand afterwards. The workbook import and the item page write no rows. All
+  foreign keys restrict (items, cases and files are only marked as deleted by the application). It
+  is not part of the database export. It changes no data and usually runs on the update page.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

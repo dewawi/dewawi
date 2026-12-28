@@ -73,6 +73,7 @@
     'UPDATES_MIGRATION_SOURCE_PROCESSING' => 'Items: processing of manufacturer documents (format rules, cases, files read and their page ranges)',
     'UPDATES_MIGRATION_ATTRIBUTE_CONDITION_IDENTITY' => 'Items: reference condition in the identity of technical attribute values and template lines',
     'UPDATES_MIGRATION_MAIL_DELIVERY_REPORT' => 'Email inbox: recognize delivery reports (outcome and the message concerned)',
+    'UPDATES_MIGRATION_SOURCE_VALUES' => 'Items: record of the item fields taken over from manufacturer documents',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',
