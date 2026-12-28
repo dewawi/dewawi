@@ -25,6 +25,14 @@
   prüfen*. Das gilt sofort auch für vorhandene Nachrichten, ohne neue KI-Prüfung. Details in
   [docs/mail-inbox.md](docs/mail-inbox.md).
 
+### Sicherheit
+
+- E-Mail › KI: Betreiber können für ein Unternehmen auswerten, welche Übertragungen an den KI-Anbieter vor 1.3.2
+  Einmalcodes oder Kennwörter enthielten, die die heutige Erkennung findet. Das Werkzeug
+  `tools/mail-secret-candidates.php` liest nur, mit einem reinen Lesekonto der Datenbank, und schreibt einen neuen
+  privaten Bericht ohne Werte, Betreffe, Namen oder Dateinamen; er nennt Nachricht, Postfach, Tag, Weg und ob die
+  Übertragung sicher, möglich oder nicht erfolgt ist ([E-Mail-Dokumentation](docs/mail-inbox.md)). <!-- betrieb -->
+
 ## 1.3.2 – 28.12.2026
 
 Sicherheitsrelease der gemeinsamen Entwicklungslinie (Tag `1.3.2`): Die E-Mail-KI erkennt Einmalcodes und Kennwörter

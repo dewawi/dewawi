@@ -34,6 +34,7 @@ when switched on, one copy of a sent message in the Sent folder.
 | `application/modules/mail/models/Inbox.php` | All reads; enforces tenant and mailbox membership. |
 | `application/modules/mail/controllers/IndexController.php` | `index` (list, search, filters), `message` (detail), `attachment` (download), POST `read`/`unread`/`readall`. |
 | `tools/mail-import.php` | Local operator CLI: `mailbox-add`, `grant`, `revoke`, `list`, `import`. |
+| `tools/mail-secret-candidates.php`, `application/modules/mail/services/SecretCandidates.php` | Read-only evaluation of the AI transfers before 1.3.2 that held credentials ([Transfers before 1.3.2](#transfers-before-132-candidate-evaluation)). |
 | `library/DEEC/Mail/Imap.php` | Minimal IMAP client (E1B, E1C.1, E1C.2): TLS/STARTTLS, `LOGIN`/`AUTHENTICATE PLAIN`, `LIST`/`LSUB "" "*"`, `EXAMINE "<folder>"` (`SELECT` only to write read flags), `UID SEARCH`, `UID FETCH … BODY.PEEK[]`, `UID STORE <uids> ±FLAGS.SILENT (\Seen)`; every command passes an allowlist. |
 | `application/modules/mail/services/Folders.php` | Folder list parsing, standard folders, the default choice of retrieved folders, display names and the folder tree (E1C.2). |
 | `library/DEEC/Mail/NetworkPolicy.php` | Which servers may be contacted and which may receive a stored sending password (`configs/mail.ini`). |
@@ -2183,6 +2184,58 @@ without its own access sends nothing. Installations that use that release switch
    key file (e.g. `/etc/dewawi/mail-ai.key`) only after a separate decision. Keep and back up
    `configs/mail-credentials.key` and `configs/mail.ini`: the own keys of the companies can only be
    read with the installation key. Neither the application nor a migration deletes key files.
+
+#### Transfers before 1.3.2: candidate evaluation
+
+From 1.2.0 to 1.3.1 the check for credentials (`Mail_Service_Ai::secret()`) recognized one-time
+codes and passwords in running text only in a few spellings, so such values could reach the AI
+provider of the company (security correction of 1.3.2). `tools/mail-secret-candidates.php` lists,
+per company, the stored traces of a transfer whose content today's rule recognizes, so the operator
+can tell those concerned to change passwords or regenerate recovery codes. It reads only, asks no AI
+and writes nothing but its new report. Only the operator runs it, on the installation itself.
+
+```sh
+php tools/mail-secret-candidates.php --config=/secure/read-only.ini --base=/var/www/dewawi \
+    --client=1 --operator-user=42 --report=/root/zs11/client-1.jsonl [--mailbox=7] \
+    [--since='2026-01-01 00:00:00'] [--limit=1000] [--after-hint=0] [--after-suggestion=0]
+```
+
+- **Account.** `--config` names a private (`0600`) database configuration of an account that may only
+  read: `SELECT`, `SHOW VIEW` and `USAGE`; a role, proxy, column privilege, write privilege or the
+  grant option stops the tool (`grants`). The session and its one transaction are read-only besides.
+- **Operator.** `--operator-user` administers the company `--client`: the designated system operator
+  any company, an active administrator the own company and its child companies, never the parent.
+  One company per run; other companies are never read.
+- **Report.** A new file in an existing private directory (`0700`, outside the installation and the
+  repository), written `0600`, never overwritten. One JSON line per finding and a closing summary.
+  Standard output shows the summary counts only; errors only a fixed code (`arguments`, `paths`,
+  `report_exists`, `operator_tenant_or_base`, `mailbox`, `grants`, `report`, `failed`).
+- **A finding** names the message (`message`, internal ID), its mailbox (`mailbox`, `mailboxname`),
+  the day of receipt, the sender's domain, the kind of the value (`code`, `password`, `credential`,
+  `signin`, `limit`), the way (`path`), the scope, the evidence, the minute of the transfer, whether
+  the stored message is the one sent (`content`), the trace (`mailai:<id>`, `mailsuggest:<id>`) and
+  for a suggestion its requesting user. Never the value, an excerpt, the subject, a name, an
+  address, a file name or the title of a document.
+- **Ways.** `hint:<origin>` (the message itself), `suggest:message`, `suggest:conversation` (another
+  message of its conversation; `suggestion` names the suggested one, `part: sentreply` an answer
+  sent without a copy), `suggest:attachment` and `suggest:knowledge` (`source` names the record),
+  `suggest:notes` (the user's instructions), `suggest:previous` (an earlier version sent back for a
+  revision).
+- **Evidence.** `confirmed`: a result or an earlier version came back. `sent`: the provider answered
+  with an error. `possible`: the call may have been made: every other trace that was started
+  (a fault, an interruption, dropped or expired, or a hint whose last state followed a retry,
+  such as one withheld for credentials). Traces never started are not listed.
+- **Scope.** `own`: in the text as it is passed along today. `full`: only in the whole visible text
+  with quotes and signature, or in the whole stored text of a source, which an earlier version may
+  have passed along in part; such findings may overstate.
+- **Limits.** Only stored traces count: a hint keeps only its last state, deleted messages and
+  removed mailboxes leave none, so a missing finding proves no missing transfer. The conversation of
+  a suggestion is rebuilt with today's messages and the requesting user's access; a source by its
+  current record (`content: changed` when it differs). The rule recognizes what the security
+  correction names, with its limits (see [Release notes 1.3.2](release-1.3.2.md#security-correction));
+  some business numbers may be listed wrongly. What the provider kept is no part of it.
+- Large companies are read in pages: run again with `--after-hint` and `--after-suggestion` set to
+  `next_hint` and `next_suggestion` of the summary while `complete` is false (exit code 3).
 
 ### Was ist offen? und Aufräumen (E4.2)
 

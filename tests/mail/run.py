@@ -156,6 +156,8 @@ try:
     # Attachments read locally and the tenant's company knowledge for suggestions (acceptance case K40).
     subprocess.run(['php', str(root/'tests/mail/text.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/knowledge.php')], check=True, env=env)
+    # The evaluation of transfers before the stricter credentials check (ZS-11), with its read-only tool.
+    subprocess.run(['php', str(root/'tests/mail/secret_candidates.php')], check=True, env=env)
     # The central documents: folder rules, inheritance, confirmed widening, versions and duplicates.
     subprocess.run(['php', str(root/'tests/mail/documents_rights.php')], check=True, env=env)
     # The protected library of the documents: protection check, reading order, move in steps, way back, CLI.

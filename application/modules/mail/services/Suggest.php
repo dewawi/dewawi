@@ -282,6 +282,37 @@ final class Mail_Service_Suggest
 	 */
 	public function conversation(array $message): array
 	{
+		$entries = $this->entries($message);
+		$items = $messages = [];
+		$skipped = 0;
+		$ours = '';
+		foreach (array_slice($entries, -self::CONTEXT) as $entry) {
+			$input = Mail_Service_Ai::input($entry['row']);
+			if ($input['status'] !== 'ok') {
+				$skipped++;
+				// A mail of nothing but its attachment passes no text, but its attachment may hold the latest correction (sources()).
+				if (($input['reason'] ?? '') === 'attachment' && !$entry['ours'] && $entry['id'] !== null) $messages[] = ['id' => $entry['id'], 'ours' => false, 'date' => (string)$entry['date'], 'text' => ''];
+				continue;
+			}
+			$text = mb_substr($input['text'], 0, self::CONTEXT_TEXT, 'UTF-8');
+			if ($entry['ours']) $ours .= $text . "\n";
+			$items[] = ['von' => $entry['ours'] ? 'wir' : 'absender', 'datum' => substr((string)$entry['date'], 0, 16), 'nach_dieser_mail' => $entry['date'] > $message['receivedutc'], 'text' => $text];
+			$messages[] = ['id' => $entry['id'], 'ours' => $entry['ours'], 'date' => (string)$entry['date'], 'text' => $text];
+		}
+		$skipped += max(0, count($entries) - self::CONTEXT);
+		$known = $this->known($entries);
+		// Without known details the digest stays the one stored before they existed.
+		return ['items' => $items, 'skipped' => $skipped, 'ours' => $ours, 'messages' => $messages, 'known' => $known,
+			'basis' => hash('sha256', json_encode($known ? [$items, $skipped, $known] : [$items, $skipped], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))];
+	}
+
+	/**
+	 * The messages of the conversation of a message that a suggestion may use (conversation()), each with its readable row
+	 * as it is passed to Mail_Service_Ai::input(), oldest first; id null for an answer sent without a copy. Read with the
+	 * user's access. @return list<array{id: ?int, date: string, ours: bool, row: array}>
+	 */
+	public function entries(array $message): array
+	{
 		$mailbox = (int)$message['mailboxid'];
 		[$ids, $side] = self::line($message, array_filter((new Mail_Model_Inbox($this->db))->thread($message),
 			static fn(array $row) => (int)$row['id'] !== (int)$message['id'] && (int)$row['mailboxid'] === $mailbox));
@@ -307,27 +338,7 @@ final class Mail_Service_Suggest
 			$entries[] = ['id' => null, 'date' => $row['date'], 'ours' => true, 'row' => ['subject' => (string)$row['subject'], 'bodytext' => '', 'bodyhtml' => (string)$row['body'], 'attachmentcount' => 0]];
 		}
 		usort($entries, static fn(array $a, array $b) => $a['date'] <=> $b['date']);
-		$items = $messages = [];
-		$skipped = 0;
-		$ours = '';
-		foreach (array_slice($entries, -self::CONTEXT) as $entry) {
-			$input = Mail_Service_Ai::input($entry['row']);
-			if ($input['status'] !== 'ok') {
-				$skipped++;
-				// A mail of nothing but its attachment passes no text, but its attachment may hold the latest correction (sources()).
-				if (($input['reason'] ?? '') === 'attachment' && !$entry['ours'] && $entry['id'] !== null) $messages[] = ['id' => $entry['id'], 'ours' => false, 'date' => (string)$entry['date'], 'text' => ''];
-				continue;
-			}
-			$text = mb_substr($input['text'], 0, self::CONTEXT_TEXT, 'UTF-8');
-			if ($entry['ours']) $ours .= $text . "\n";
-			$items[] = ['von' => $entry['ours'] ? 'wir' : 'absender', 'datum' => substr((string)$entry['date'], 0, 16), 'nach_dieser_mail' => $entry['date'] > $message['receivedutc'], 'text' => $text];
-			$messages[] = ['id' => $entry['id'], 'ours' => $entry['ours'], 'date' => (string)$entry['date'], 'text' => $text];
-		}
-		$skipped += max(0, count($entries) - self::CONTEXT);
-		$known = $this->known($entries);
-		// Without known details the digest stays the one stored before they existed.
-		return ['items' => $items, 'skipped' => $skipped, 'ours' => $ours, 'messages' => $messages, 'known' => $known,
-			'basis' => hash('sha256', json_encode($known ? [$items, $skipped, $known] : [$items, $skipped], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))];
+		return $entries;
 	}
 
 	/**
