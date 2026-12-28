@@ -1235,9 +1235,9 @@ try:
     for path in [f"/items/item/edit/id/{priced}", f"/items/item/view/id/{priced}"]:
         section = listprices(path)
         verify("Listenpreise des Herstellers" in section and "<strong>105,50 EUR</strong>" in section and "Liste 2027 · 1" in section and "aktuell" in section, f"List price on {path}: {section}")
-    # A later preview compares with the stored price; discarding it writes nothing.
-    # The usual column names of a manufacturer list are read and named.
-    changed = pricelist_post(header, "Bestellnummer;Listenpreis\r\nHN-1;110\r\n".encode())
+    # A later preview (its own price date: another file of the same version and date would be a conflict) compares with the
+    # stored price; discarding it writes nothing. The usual column names of a manufacturer list are read and named.
+    changed = pricelist_post(dict(header, pricedate="2027-02-01"), "Bestellnummer;Listenpreis\r\nHN-1;110\r\n".encode())
     verify("1 geändert" in changed and "+4,3 %" in changed and "105,50 EUR" in changed and "Gelesene Spalten: „Bestellnummer“ = Herstellernummer, „Listenpreis“ = Listenpreis" in changed,
            "Price list change: " + re.sub(r"<[^>]+>", " ", changed)[-1500:])
     request(pricelist_url, {"step": "cancel", "import_csrf": token})
@@ -1383,6 +1383,10 @@ try:
         sql(f"INSERT INTO manufacturer (name, clientid) VALUES ('Hersteller Ost', {client_id})")
         east = sql(f"SELECT id FROM manufacturer WHERE name = 'Hersteller Ost' AND clientid = {client_id}")
         sql(f"INSERT INTO item (catid, shopid, sku, title, manufacturerid, manufacturersku, clientid, deleted) VALUES (0, 0, 'OST-7', 'Ostartikel', {east}, 'HN-7', {client_id}, 0)")
+        # Another file of the same version (B1, same date) that priced HN-1 otherwise, active only for the check of the hints.
+        sql(f"INSERT INTO pricelist (clientid, title, manufacturerid, version, pricedate, currency, priceunit, sha256, state, created) VALUES ({client_id}, 'Tabelle 2027', {maker}, 'B1', '2027-02-01', 'EUR', 1, REPEAT('c', 64), 'withdrawn', NOW())")
+        sql(f"INSERT INTO itemprice (clientid, itemid, type, amount, currency, priceunit, validfrom, pricelistid, created) SELECT {client_id}, i.id, 'listprice', 100, 'EUR', 1, '2027-02-01', l.id, NOW() FROM item i JOIN pricelist l ON l.clientid = i.clientid AND l.title = 'Tabelle 2027'"
+            f" WHERE i.clientid = {client_id} AND i.manufacturersku = 'HN-1' AND i.deleted = 0")
         for width in [1280, 390]:
             driver.emulate_viewport(width)
             driver.navigate(f"http://127.0.0.1:{port}{pricelist_url}")
@@ -1412,6 +1416,25 @@ try:
                 (shots / f"pricelist-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
             driver.execute("document.querySelector('button[value=cancel]').click();")
             driver.wait("return document.readyState === 'complete' && !document.querySelector('button[value=confirm]')", 10)
+            # Most rows without an item asks to check the manufacturer; the row priced otherwise by the same version is held back.
+            sql(f"UPDATE pricelist SET state = 'active' WHERE clientid = {client_id} AND title = 'Tabelle 2027'")
+            driver.navigate(f"http://127.0.0.1:{port}{pricelist_url}")
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('#upload')", 10)
+            driver.execute("""var form = document.querySelector('#upload'); form.querySelector('[name=title]').value = 'Browserliste B1'; form.querySelector('[name=version]').value = 'B1';
+                form.querySelector('[name=manufacturerid]').value = arguments[0]; form.querySelector('[name=pricedate]').value = '2027-02-01';
+                var files = new DataTransfer(); files.items.add(new File([arguments[1]], 'browser-b1.csv', {type: 'text/csv'}));
+                form.querySelector('[name=separator]').value = 'semicolon'; form.querySelector('input[type=file]').files = files.files; form.requestSubmit();""", [maker, "Bestellnummer;Listenpreis\nHN-1;110\nHN-2;250\nNONE-1;1\nNONE-2;2\nNONE-3;3\n"])
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('button[value=confirm]')", 15)
+            shown = driver.execute("""document.querySelectorAll('details').forEach(d => { if (!d.querySelector('#upload')) d.open = true; });
+                return {overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors, raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText), text: document.body.innerText};""")
+            verify(shown["overflow"] <= 1 and not shown["errors"] and not shown["raw"] and all(text in shown["text"] for text in ["Hersteller prüfen: Die meisten Zeilen finden keinen Artikel dieses Herstellers. Ist der gewählte Hersteller der richtige?",
+                   "Eine andere Liste derselben Fassung („Tabelle 2027 B1“) nennt für den Artikel einen anderen Preis; keine wird gewählt.", "Zeilen mit Widerspruch (werden nicht übernommen): 1"]),
+                   f"Price list hints at {width}px: { {k: v for k, v in shown.items() if k != 'text'} } {shown['text'][-800:]}")
+            if shots:
+                (shots / f"pricelist-hints-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            driver.execute("document.querySelector('button[value=cancel]').click();")
+            driver.wait("return document.readyState === 'complete' && !document.querySelector('button[value=confirm]')", 10)
+            sql(f"UPDATE pricelist SET state = 'withdrawn' WHERE clientid = {client_id} AND title = 'Tabelle 2027'")
             # The next version of the stored list: its link in the list of price lists and the prefilled form.
             driver.navigate(f"http://127.0.0.1:{port}{pricelist_url}&from={list_id}")
             driver.wait("return document.readyState === 'complete' && !!document.querySelector('#upload')", 10)
@@ -1460,7 +1483,7 @@ try:
                 (shots / f"pricelist-levy-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
             driver.execute("document.querySelector('button[value=cancel]').click();")
             driver.wait("return document.readyState === 'complete' && !document.querySelector('button[value=confirm]')", 10)
-        verify(sql("SELECT COUNT(*) FROM pricelist") == "1", "A price list was stored from the browser preview")
+        verify(sql("SELECT COUNT(*) FROM pricelist WHERE title <> 'Tabelle 2027'") == "1", "A price list was stored from the browser preview")
         checks += 1
         # The bulk edit dialog on desktop and phone: selection, fields, preview table and apply in the real page.
         for width in [1280, 390]:

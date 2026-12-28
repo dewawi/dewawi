@@ -100,20 +100,22 @@ class Items_Service_PriceList
 	}
 
 	// The preview of a list: nothing is written. Unreadable rows block the list; rows that name no item, several items or
-	// conflicting items are only reported, each kind on its own, and never taken.
-	public function preview(array $rows, array $header, string $sha256, array $errors = []): array
+	// conflicting items are only reported, each kind on its own, and never taken. A caller that read the rows from a
+	// document passes what else it read ($context, part of the fingerprint); partial means the document was not read to
+	// its end, so items it does not name are not counted.
+	public function preview(array $rows, array $header, string $sha256, array $errors = [], array $context = []): array
 	{
 		$this->require('edit');
-		return $this->plan($rows, $header, $sha256, $errors, '');
+		return $this->plan($rows, $header, $sha256, $errors, '', $context);
 	}
 
 	// Writes the reviewed list in one transaction, after the same plan under the tenant's import lock matched the preview.
-	public function save(array $rows, array $header, string $sha256, string $filename, string $fingerprint): array
+	public function save(array $rows, array $header, string $sha256, string $filename, string $fingerprint, array $context = []): array
 	{
 		$this->require('edit');
-		return Items_Service_CsvImport::transaction($this->db, $this->clientId, ['client', 'item', 'itemalias', 'pricelist', 'itemprice'], function() use ($rows, $header, $sha256, $filename, $fingerprint) {
+		return Items_Service_CsvImport::transaction($this->db, $this->clientId, ['client', 'item', 'itemalias', 'pricelist', 'itemprice'], function() use ($rows, $header, $sha256, $filename, $fingerprint, $context) {
 			$this->db->fetchOne('SELECT id FROM client WHERE id = ? FOR UPDATE', [$this->clientId]);
-			$plan = $this->plan($rows, $header, $sha256, [], ' FOR UPDATE');
+			$plan = $this->plan($rows, $header, $sha256, [], ' FOR UPDATE', $context);
 			if(!hash_equals($plan['fingerprint'], $fingerprint)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
 			if(!$plan['prices']) throw new InvalidArgumentException('ITEMS_PRICELIST_NOTHING');
 			$now = date('Y-m-d H:i:s');
@@ -161,7 +163,7 @@ class Items_Service_PriceList
 		return $lists;
 	}
 
-	private function plan(array $rows, array $header, string $sha256, array $errors, string $lock): array
+	private function plan(array $rows, array $header, string $sha256, array $errors, string $lock, array $context = []): array
 	{
 		$validation = new Items_Service_ImportValidation();
 		$validation->setRows($rows);
@@ -197,6 +199,7 @@ class Items_Service_PriceList
 		$identity = new Items_Service_ItemIdentity($this->db, $this->clientId);
 		['results' => $matches, 'items' => $items, 'keys' => $keys] = $identity->resolve($entries, (int)$header['manufacturerid'], $lock);
 		$previous = $this->current(array_keys($items), $lock !== '');
+		$versions = $this->versions(array_keys($items), $header, $sha256, $lock);
 		$prices = []; $groups = []; $conflicts = []; $ambiguous = []; $missing = [];
 		$summary = ['rows' => count($entries) + $empty, 'new' => 0, 'changed' => 0, 'unchanged' => 0, 'missing' => 0, 'ambiguous' => 0, 'conflicts' => 0, 'empty' => $empty, 'deviations' => 0, 'zero' => 0, 'currency' => 0,
 			'levies' => 0, 'levychanges' => 0, 'duplicates' => 0, 'trimmed' => 0];
@@ -230,6 +233,17 @@ class Items_Service_PriceList
 				}
 				continue;
 			}
+			// Another list of the same version (another file) with another price for the item: neither is chosen, the row waits
+			// until one of the lists is withdrawn or the new one gets its own version.
+			$other = array_values(array_filter($versions[$id] ?? [], static fn($price) => $price['currency'] !== $header['currency'] || $price['levy'] !== $entry['levy']
+				|| round($price['amount'] / $price['priceunit'], 8) !== round($entry['amount'] / $header['priceunit'], 8)));
+			if($other) {
+				foreach($group as $row) {
+					$summary['conflicts']++;
+					if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $row['line'], 'identifier' => $row['identifier'], 'reason' => 'version_price', 'lists' => array_values(array_unique(array_column($other, 'list')))];
+				}
+				continue;
+			}
 			$item = $items[$id];
 			$old = $previous[$id] ?? null;
 			$state = !$old ? 'new' : ($old['amount'] === $entry['amount'] && $old['currency'] === $header['currency'] && (int)$old['priceunit'] === $header['priceunit'] ? 'unchanged' : 'changed');
@@ -249,12 +263,32 @@ class Items_Service_PriceList
 		$validation->finish();
 		// Items of the manufacturer the list does not name are only counted: their status stays as it is.
 		$named = count(array_filter($prices, static fn($price) => (int)$items[$price['itemid']]['manufacturerid'] === (int)$header['manufacturerid']));
-		$summary['unlisted'] = max(0, (int)$this->db->fetchOne('SELECT COUNT(*) FROM item WHERE clientid = ? AND manufacturerid = ? AND deleted = 0', [$this->clientId, $header['manufacturerid']]) - $named);
+		$summary['unlisted'] = !empty($context['partial']) ? null : max(0, (int)$this->db->fetchOne('SELECT COUNT(*) FROM item WHERE clientid = ? AND manufacturerid = ? AND deleted = 0', [$this->clientId, $header['manufacturerid']]) - $named);
+		// Most rows name no item of the manufacturer: perhaps the list was given the wrong one.
+		$summary['check'] = $summary['missing'] > 0 && 2 * $summary['missing'] > count($entries);
 		$summary['known'] = (bool)$this->db->fetchOne("SELECT id FROM pricelist WHERE clientid = ? AND sha256 = ? AND state = 'active' AND deleted = 0 LIMIT 1", [$this->clientId, $sha256]);
 		ksort($previous);
-		$fingerprint = hash('sha256', json_encode([$sha256, $header, $prices, $conflicts, $ambiguous, $summary, $items, $previous, ...$keys], JSON_THROW_ON_ERROR));
+		ksort($versions);
+		$fingerprint = hash('sha256', json_encode([$sha256, $header, $prices, $conflicts, $ambiguous, $summary, $items, $previous, $versions, ...$keys, ...($context ? [$context] : [])], JSON_THROW_ON_ERROR));
 		$shown = array_slice(array_values(array_filter($prices, static fn($price) => $price['state'] !== 'unchanged' || $price['zero'] || $price['currency'] || $price['levychange'] || $price['duplicates'] || $price['trimmed'])), 0, self::SHOWN);
 		return ['summary' => $summary, 'prices' => $prices, 'shown' => $shown, 'conflicts' => $conflicts, 'ambiguous' => $ambiguous, 'missing' => $missing, 'elsewhere' => $elsewhere, 'fingerprint' => $fingerprint];
+	}
+
+	// The list prices of the given items in other active lists of the same version as $header (same manufacturer, version
+	// or none, and price date) from another file, such as the spreadsheet and the PDF of one list (itemid => [amount,
+	// currency, priceunit, levy, list]); a price per 10 of the other list compares per piece.
+	private function versions(array $ids, array $header, string $sha256, string $lock): array
+	{
+		$versions = [];
+		foreach(array_chunk(array_map('intval', $ids), self::CHUNK) as $chunk) {
+			$rows = $this->db->fetchAll("SELECT p.itemid, p.amount, p.currency, p.priceunit, f.amount AS levy, l.title, l.version FROM itemprice p JOIN pricelist l ON l.clientid = p.clientid AND l.id = p.pricelistid"
+				." LEFT JOIN itemprice f ON f.clientid = p.clientid AND f.pricelistid = p.pricelistid AND f.itemid = p.itemid AND f.type = '".self::LEVY."' AND f.deleted = 0"
+				." WHERE p.clientid = ? AND p.type = '".self::TYPE."' AND p.deleted = 0 AND l.state = 'active' AND l.deleted = 0 AND l.manufacturerid = ?"
+				.' AND l.version <=> ? AND l.pricedate = ? AND l.sha256 <> ? AND p.itemid IN ('.implode(', ', $chunk).') ORDER BY p.itemid, l.id'.$lock, [$this->clientId, (int)$header['manufacturerid'], $header['version'], $header['pricedate'], $sha256]);
+			foreach($rows as $row) $versions[(int)$row['itemid']][] = ['amount' => self::amount($row['amount']), 'currency' => $row['currency'], 'priceunit' => (int)$row['priceunit'], 'levy' => $row['levy'] === null || (float)$row['levy'] == 0 ? null : self::amount($row['levy']),
+				'list' => $row['title'].($row['version'] === null ? '' : ' '.$row['version'])];
+		}
+		return $versions;
 	}
 
 	// The latest list price of each item from an active list (or without a list), whatever its date.

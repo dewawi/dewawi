@@ -53,7 +53,7 @@ $counts = array_map(fn(string $key): string => $this->translate('ITEMS_PRICELIST
 <?php endif; ?>
 <?php if($summary['known']): ?><p role="note"><?php echo $this->translate('ITEMS_PRICELIST_KNOWN'); ?></p><?php endif; ?>
 <?php // Rows without an item whose numbers belong to other manufacturers' items: perhaps the list was given the wrong manufacturer. ?>
-<?php if($preview['elsewhere']): ?><p role="note"><strong><?php echo $this->translate('ITEMS_PRICELIST_ELSEWHERE_TITLE'); ?></strong> <?php echo $e($this->translate('ITEMS_PRICELIST_ELSEWHERE', [implode(', ', $preview['elsewhere'])])); ?></p><?php endif; ?>
+<?php if($preview['elsewhere']): ?><p role="note"><strong><?php echo $this->translate('ITEMS_PRICELIST_ELSEWHERE_TITLE'); ?></strong> <?php echo $e($this->translate('ITEMS_PRICELIST_ELSEWHERE', [implode(', ', $preview['elsewhere'])])); ?></p><?php elseif($summary['check']): ?><p role="note"><strong><?php echo $this->translate('ITEMS_PRICELIST_ELSEWHERE_TITLE'); ?></strong> <?php echo $this->translate('ITEMS_PRICELIST_CHECK'); ?></p><?php endif; ?>
 <?php // A recycling fee stays its own price: whether the list price already holds it, the file does not say. ?>
 <?php if($summary['levies']): ?><p role="note"><?php echo $this->translate('ITEMS_PRICELIST_LEVY_RULE', [(int)$summary['levies']]); ?></p><?php endif; ?>
 <?php if($preview['shown']): $title = $this->translate('ITEMS_PRICELIST_CHANGES');
@@ -92,7 +92,7 @@ $counts = array_map(fn(string $key): string => $this->translate('ITEMS_PRICELIST
 		<thead><tr><th scope="col"><?php echo $this->translate('ITEMS_PRICELIST_LINE'); ?></th><th scope="col"><?php echo $this->translate('ITEMS_IMPORT_REPORT_IDENTIFIER'); ?></th><?php if($detail): ?><th scope="col"><?php echo $this->translate($detail); ?></th><?php endif; ?></tr></thead>
 		<tbody>
 		<?php foreach($preview[$kind] as $row): ?>
-		<tr><td><?php echo (int)$row['line']; ?></td><td><?php echo $e($row['identifier']); ?></td><?php if($kind === 'conflicts'): ?><td><?php echo $e($this->translate('ITEMS_PRICELIST_CONFLICT_'.$row['reason'], [implode(', ', $row['lines'] ?? [])])); ?></td><?php elseif($kind === 'ambiguous'): ?><td><?php echo implode(', ', array_map(fn(array $item): string => '<a href="'.$e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item['id']], null, true)).'">'.$e($item['sku']).'</a>', $row['items'])); ?></td><?php endif; ?></tr>
+		<tr><td><?php echo (int)$row['line']; ?></td><td><?php echo $e($row['identifier']); ?></td><?php if($kind === 'conflicts'): ?><td><?php echo $e($this->translate('ITEMS_PRICELIST_CONFLICT_'.$row['reason'], [implode(', ', $row['lines'] ?? $row['lists'] ?? [])])); ?></td><?php elseif($kind === 'ambiguous'): ?><td><?php echo implode(', ', array_map(fn(array $item): string => '<a href="'.$e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item['id']], null, true)).'">'.$e($item['sku']).'</a>', $row['items'])); ?></td><?php endif; ?></tr>
 		<?php endforeach; ?>
 		</tbody>
 	</table></div>

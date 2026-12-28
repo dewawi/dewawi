@@ -85,6 +85,15 @@
   sichtbar, nimmt aber keine neuen Werte mehr an. Der Import ordnet Werte über die Spalte `condition` dem Betriebspunkt
   zu und ändert nur diesen; ohne Bezugsbedingung bei mehreren Betriebspunkten oder mit einer anderen Revision derselben
   Bezugsbedingung lehnt er die Zeile mit Grund ab. Bestehende Werte bleiben unverändert.
+- Artikel › Import › Preisliste: Nennt eine andere Datei derselben Fassung (gleicher Hersteller, gleiche Version und
+  gleicher Preisstand, etwa Tabelle und PDF einer Liste) für einen Artikel einen anderen Preis, wird diese Zeile nicht
+  übernommen und als Widerspruch mit der anderen Liste gezeigt; der Rest der Liste bleibt übernehmbar. Finden die
+  meisten Zeilen keinen Artikel des gewählten Herstellers, bittet die Vorschau, den Hersteller zu prüfen.
+- Artikel › Herstellerunterlagen: Listenpreise lassen sich aus den Tabellen gelesener Unterlagen übernehmen. Eine
+  geprüfte Formatregel je Hersteller wählt Tabellen und Spalten; Zeilen mit unklaren Zellen oder ohne eindeutigen Betrag
+  werden mit Grund zurückgestellt. Vorschau und Übernahme laufen über den Preislistenimport, mit Seite und Zeile jeder
+  Angabe; Einkaufs-, Lieferanten- und Verkaufspreise bleiben unberührt. Grundlage für die Oberfläche des Quellenwegs.
+  <!-- intern -->
 
 ### Fehlerbehebungen
 

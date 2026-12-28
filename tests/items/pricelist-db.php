@@ -176,7 +176,7 @@ check(array_column($warnings, 'column') === ['rabatt'], 'Unknown column not repo
 $sha = hash('sha256', $file);
 $preview = $prices->preview($rows, $header, $sha, $errors);
 check($preview['summary'] === ['rows' => 13, 'new' => 4, 'changed' => 0, 'unchanged' => 0, 'missing' => 4, 'ambiguous' => 1, 'conflicts' => 3, 'empty' => 1, 'deviations' => 0, 'zero' => 1, 'currency' => 1,
-	'levies' => 0, 'levychanges' => 0, 'duplicates' => 0, 'trimmed' => 1, 'unlisted' => 4, 'known' => false], 'Summary ' . json_encode($preview['summary']));
+	'levies' => 0, 'levychanges' => 0, 'duplicates' => 0, 'trimmed' => 1, 'unlisted' => 4, 'check' => false, 'known' => false], 'Summary ' . json_encode($preview['summary']));
 check(array_map(static fn($p) => [$p['line'], $p['itemid'], $p['amount'], $p['state'], $p['zero'], $p['currency']], $preview['prices']) === [[2, 1, '100.0000', 'new', false, false], [3, 2, '50.5000', 'new', false, false], [4, 4, '20.0000', 'new', false, true], [11, 11, '0.0000', 'new', true, false]], 'Prices ' . json_encode($preview['prices']));
 check($preview['ambiguous'] === [['line' => 5, 'identifier' => 'DUP', 'items' => [['id' => 5, 'sku' => 'A-5'], ['id' => 6, 'sku' => 'A-6']]]], 'Ambiguous ' . json_encode($preview['ambiguous']));
 check($preview['conflicts'] === [['line' => 8, 'identifier' => 'A-3', 'reason' => 'manufacturer'], ['line' => 9, 'identifier' => 'A-1', 'reason' => 'identity'], ['line' => 10, 'identifier' => 'M-10', 'reason' => 'gtin']], 'Conflicts ' . json_encode($preview['conflicts']));
@@ -224,9 +224,10 @@ check($prices->preview($rows, $header, $sha, $errors)['summary']['known'] === tr
 // Per unit and in another currency: prices are compared per piece and never converted.
 $file3 = $csv(['sku;listprice', 'A-1;1300']);
 [$rows3] = $read($file3);
-$preview3 = $prices->preview($rows3, ['priceunit' => 10] + $header2, hash('sha256', $file3));
+// (A later list: another file of the same version and date would be held back as a conflict.)
+$preview3 = $prices->preview($rows3, ['priceunit' => 10, 'pricedate' => '2027-04-01'] + $header2, hash('sha256', $file3));
 check($preview3['prices'][0]['state'] === 'changed' && $preview3['prices'][0]['deviation'] === false, 'Price per unit compared per piece ' . json_encode($preview3['prices']));
-$preview3 = $prices->preview($rows3, ['currency' => 'CHF'] + $header2, hash('sha256', $file3));
+$preview3 = $prices->preview($rows3, ['currency' => 'CHF', 'pricedate' => '2027-04-01'] + $header2, hash('sha256', $file3));
 check($preview3['prices'][0]['deviation'] === false && $preview3['prices'][0]['currency'] === true, 'Other currency compared ' . json_encode($preview3['prices']));
 
 // While another import holds the tenant's import lock, saving and withdrawing wait and then refuse; nothing changes.
@@ -372,5 +373,33 @@ $adapter->insert('pricelist', ['id' => 91, 'clientid' => 7, 'title' => 'Alt', 'm
 check(refused(fn() => $prices->next(90), DomainException::class, 'ITEMS_PRICELIST_NOT_FOUND') && refused(fn() => $prices->next(999), DomainException::class, 'ITEMS_PRICELIST_NOT_FOUND'), 'Next version of a foreign or missing list');
 check($prices->next(91) === ['title' => 'Alt', 'priceunit' => 10], 'Next version kept a manufacturer or currency the tenant has not: ' . json_encode($prices->next(91)));
 $adapter->delete('pricelist', 'id IN (90, 91)');
+
+// Two files of one version of a list (same manufacturer, version and price date), such as its spreadsheet and its PDF: a row
+// whose price differs from the other file's is held back and neither price is chosen, the rest of the list stays importable;
+// the same price, another version or another price date is no conflict, and after the other list is withdrawn the row
+// imports. A list price never changes the purchase or sales price of an item (E-2).
+$money = static fn(): array => $adapter->fetchAll('SELECT id, cost, price FROM item WHERE id IN (1, 2, 9) ORDER BY id');
+$before = $money();
+$version = ['title' => 'Liste X', 'version' => 'X1', 'pricedate' => '2028-01-01'] + $header;
+[$rows, $errors] = $read($csv(['manufacturersku;listprice', 'M-1;200', 'M-2;300']));
+$first = $prices->save($rows, $version, str_repeat('1', 64), 'liste-x.xlsx', $prices->preview($rows, $version, str_repeat('1', 64), $errors)['fingerprint']);
+[$rows, $errors] = $read($csv(['manufacturersku;listprice', 'M-1;200', 'M-2;310', 'M-9;30']));
+$twin = $prices->preview($rows, $version, str_repeat('2', 64), $errors);
+check($twin['conflicts'] === [['line' => 3, 'identifier' => 'M-2', 'reason' => 'version_price', 'lists' => ['Liste X X1']]] && array_column($twin['prices'], 'itemid') === [1, 9] && $twin['summary']['conflicts'] === 1,
+	'Another file of the same version with another price: ' . json_encode([$twin['conflicts'], $twin['prices']]));
+foreach([['version' => 'X2'], ['version' => null], ['pricedate' => '2028-02-01']] as $other) check(!$prices->preview($rows, $other + $version, str_repeat('2', 64), $errors)['conflicts'], 'Another version is a conflict: ' . json_encode($other));
+check(!$prices->preview($rows, $version, str_repeat('1', 64), $errors)['conflicts'], 'The same file again is a conflict');
+$saved = $prices->save($rows, $version, str_repeat('2', 64), 'liste-x.pdf', $twin['fingerprint']);
+check($adapter->fetchPairs('SELECT itemid, amount FROM itemprice WHERE pricelistid = ? ORDER BY itemid', [$saved['pricelistid']]) === ['1' => '200.0000', '9' => '30.0000'] && $prices->current([2])[2]['amount'] === '300.0000',
+	'A conflicting price of the same version was taken over');
+check($money() === $before, 'A list price changed a purchase or sales price: ' . json_encode($money()));
+$prices->withdraw($saved['pricelistid']);
+$prices->withdraw($first['pricelistid']);
+check(!$prices->preview($rows, $version, str_repeat('3', 64), $errors)['conflicts'], 'A withdrawn list of the same version still holds rows back');
+// Most rows without an item: the manufacturer is to be checked (a hint only).
+foreach([[['M-1;5', 'NONE-1;5', 'NONE-2;5'], true], [['M-1;5', 'M-2;5', 'NONE-1;5'], false], [['M-1;5'], false]] as [$lines, $expected]) {
+	[$rows, $errors] = $read($csv(array_merge(['manufacturersku;listprice'], $lines)));
+	check($prices->preview($rows, $header, str_repeat('4', 64), $errors)['summary']['check'] === $expected, 'Manufacturer check ' . json_encode($lines));
+}
 
 echo 'PASS: ' . $checks . " price list checks on isolated MariaDB (rights, header, matching, conflicts, preview, fingerprint, saving, withdrawal, lock, tenants, workbook)\n";
