@@ -2675,6 +2675,141 @@
                     "template": false,
                     "example": null,
                     "notes": "Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n."
+                },
+                {
+                    "name": "media{n}doctype",
+                    "label": {
+                        "de": "Download n: Dokumentart",
+                        "en": "Download n: document type"
+                    },
+                    "type": "text",
+                    "length": 32,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database (media)",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Art des Downloads als Code: `datasheet`, `manual`, `certificate`, `conformity`, `energylabel`, `spareparts`, `pricelist`, `drawing` oder `other`. Leer behält den gespeicherten Wert, außer die Spalte wird in der Vorschau zum Leeren gewählt. Nur zusammen mit der Datei-Spalte desselben n; nur für Downloads, nie für Bilder."
+                },
+                {
+                    "name": "media{n}language",
+                    "label": {
+                        "de": "Download n: Sprache",
+                        "en": "Download n: language"
+                    },
+                    "type": "text",
+                    "length": 16,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database (media)",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Sprachcode einer Sprache des Mandanten (wie bei der Website, z. B. de_DE); leer = für alle Sprachen. Leer behält den gespeicherten Wert, außer die Spalte wird in der Vorschau zum Leeren gewählt. Nur zusammen mit der Datei-Spalte desselben n; nur für Downloads."
+                },
+                {
+                    "name": "media{n}revision",
+                    "label": {
+                        "de": "Download n: Revision",
+                        "en": "Download n: revision"
+                    },
+                    "type": "text",
+                    "length": 64,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database (media)",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Revision oder Ausgabe der Unterlage, höchstens 64 Zeichen. Leer behält den gespeicherten Wert, außer die Spalte wird in der Vorschau zum Leeren gewählt. Nur zusammen mit der Datei-Spalte desselben n; nur für Downloads."
+                },
+                {
+                    "name": "media{n}validfrom",
+                    "label": {
+                        "de": "Download n: gültig ab",
+                        "en": "Download n: valid from"
+                    },
+                    "type": "date",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database (media)",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Beginn der Gültigkeit als Datum JJJJ-MM-TT (der Import nimmt auch TT.MM.JJJJ). Leer behält den gespeicherten Wert, außer die Spalte wird in der Vorschau zum Leeren gewählt. Nur zusammen mit der Datei-Spalte desselben n; nur für Downloads."
+                },
+                {
+                    "name": "media{n}validuntil",
+                    "label": {
+                        "de": "Download n: gültig bis",
+                        "en": "Download n: valid until"
+                    },
+                    "type": "date",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database (media)",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Ende der Gültigkeit als Datum JJJJ-MM-TT (der Import nimmt auch TT.MM.JJJJ); ein Ende vor dem Beginn wird abgelehnt. Leer behält den gespeicherten Wert, außer die Spalte wird in der Vorschau zum Leeren gewählt. Nur zusammen mit der Datei-Spalte desselben n; nur für Downloads."
                 }
             ],
             "export_only": [
@@ -5516,6 +5651,11 @@
                 "media{n}url",
                 "media{n}title",
                 "media{n}ordering",
+                "media{n}doctype",
+                "media{n}language",
+                "media{n}revision",
+                "media{n}validfrom",
+                "media{n}validuntil",
                 "listprice",
                 "listpricecurrency",
                 "listpriceunit",
@@ -5684,7 +5824,12 @@
                 "image{n}ordering",
                 "media{n}url",
                 "media{n}title",
-                "media{n}ordering"
+                "media{n}ordering",
+                "media{n}doctype",
+                "media{n}language",
+                "media{n}revision",
+                "media{n}validfrom",
+                "media{n}validuntil"
             ],
             "attributes": [
                 "sku",

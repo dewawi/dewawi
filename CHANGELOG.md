@@ -98,6 +98,9 @@
   `media{n}language`, `media{n}revision`, `media{n}validfrom` und `media{n}validuntil` an, geprüft wie im Reiter
   *Downloads* (Daten auch als TT.MM.JJJJ). Eine leere Zelle behält die gespeicherte Angabe, außer ihr Leeren ist in der
   Vorschau gewählt; ein Fehler nennt Spalte und Grund.
+- Artikel › Import › Produktdaten exportieren: Die Exporte *Vollständig* und *KI* geben zu jedem Download Art, Sprache,
+  Revision und Gültigkeit in den Spalten `media{n}doctype` bis `media{n}validuntil` aus, direkt nach der Reihenfolge des
+  Downloads. Eine zurückgespielte Datei übernimmt sie, unverändert ohne Schreibzugriff; die Feldreferenz beschreibt sie.
 
 ### Fehlerbehebungen
 

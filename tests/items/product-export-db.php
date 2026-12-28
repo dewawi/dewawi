@@ -310,6 +310,40 @@ foreach([['prices', 'DEMO-1000', 'price', '13000.0000'], ['text', 'DEMO-1000', '
 		&& array_values(array_filter($differences, static fn($difference) => !in_array($difference[2], ['modified', 'modifiedby'], true))) === $expected, $profile.' changed more than '.$field.': '.json_encode([$summary, $differences]));
 	$adapter->update('item', [$field => $state['item'][array_search($item, array_map('intval', array_column($state['item'], 'id')), true)][$field]], ['id = ?' => $item]);
 }
+// Download facts (PIM-132 K6 L9): a download carries its type, language, revision and validity after its order, in the full
+// and the AI export, an image none. The own file imports without a write, and a changed fact changes only that fact.
+mkdir(BASE_PATH.'/media/2/1/21/downloads', 0700, true);
+foreach(['datenblatt.pdf', 'anleitung.pdf'] as $file) file_put_contents(BASE_PATH.'/media/2/1/21/downloads/'.$file, '%PDF-1.4');
+$adapter->insert('language', ['code' => 'de_DE', 'name' => 'Deutsch', 'clientid' => $tenant]);
+$downloadLanguage = (int)$adapter->lastInsertId();
+$downloadItem = (int)$adapter->fetchOne("SELECT id FROM item WHERE clientid = ? AND sku = 'DEMO-1000' AND deleted = 0", [$tenant]);
+$downloads = [];
+foreach([['datenblatt.pdf', 'Datenblatt', ['doctype' => 'datasheet', 'language' => 'de_DE', 'revision' => 'Rev. 3', 'validfrom' => '2026-01-01', 'validuntil' => '2027-12-31']], ['anleitung.pdf', 'Anleitung', []]] as $index => [$file, $title, $facts]) {
+	$adapter->insert('media', ['parentid' => $downloadItem, 'module' => 'items', 'controller' => 'item', 'type' => 'download', 'url' => $file, 'title' => $title, 'ordering' => $index + 1, 'clientid' => $tenant] + $facts);
+	$downloads[] = (int)$adapter->lastInsertId();
+}
+$factColumns = static fn(int $n): array => array_map(static fn($part) => 'media'.$n.$part, ['url', 'title', 'ordering', ...Application_Service_Documents::DOWNLOAD_FACTS]);
+$downloadColumns = [...$factColumns(1), ...$factColumns(2)];
+$fieldHints = require dirname(__DIR__, 2).'/application/modules/items/data/field-hints.php';
+foreach(['full', 'ai'] as $profile) {
+	[$plan, $path] = exportFile($tenant, $profile, 'xlsx');
+	$columns = $plan['sheets']['items'];
+	$first = array_search('media1url', $columns, true);
+	$line = array_column(exportLines(exportFile($tenant, $profile, 'jsonl')[1]), null, 'sku')['DEMO-1000'];
+	$hints = array_column(exportArchive(exportFile($tenant, $profile, 'csv')[1])[0]['hints']['rows'] ?? [], 'label', 'column');
+	checkImport(array_slice($columns, $first, count($downloadColumns)) === $downloadColumns && !preg_grep('/^image\d+(?:'.implode('|', Application_Service_Documents::DOWNLOAD_FACTS).')$/D', $columns)
+		&& array_intersect_key($line, array_flip($downloadColumns)) === array_combine($downloadColumns, ['datenblatt.pdf', 'Datenblatt', '1', 'datasheet', 'de_DE', 'Rev. 3', '2026-01-01', '2027-12-31', 'anleitung.pdf', 'Anleitung', '2', null, null, null, null, null])
+		&& ($profile !== 'ai' || $hints['media2validuntil'] === $fieldHints['items']['media{n}validuntil']['label']['de']), $profile.' download facts wrong: '.json_encode([array_slice($columns, $first), array_intersect_key($line, array_flip($downloadColumns)), $hints['media2validuntil'] ?? null], JSON_UNESCAPED_UNICODE));
+	$state = roundtripState($tenant); $writes = $adapter->writes;
+	$summary = exportImport($tenant, $path);
+	checkImport($summary['changedItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, $profile.' export with download facts did not import unchanged: '.json_encode($summary).' writes '.($adapter->writes - $writes));
+	$summary = exportImport($tenant, exportChange($path, 'DEMO-1000', array_search('media1revision', $columns, true), 'Rev. 4'));
+	$differences = array_values(array_filter(exportDifferences($state, roundtripState($tenant)), static fn($difference) => !in_array($difference[2], ['modified', 'modifiedby'], true)));
+	checkImport($summary['changedItems'] === 1 && $differences === [['media', $downloads[0], 'revision']] && $adapter->fetchOne('SELECT revision FROM media WHERE id = ?', [$downloads[0]]) === 'Rev. 4', $profile.' changed more than the revision: '.json_encode([$summary, $differences]));
+	$adapter->update('media', ['revision' => 'Rev. 3'], ['id = ?' => $downloads[0]]);
+}
+$adapter->delete('media', ['id IN (?)' => $downloads]);
+$adapter->delete('language', ['id = ?' => $downloadLanguage]);
 // The full and prices exports carry the current manufacturer list price (only of an active list, none without one);
 // the import reads none of these columns and writes nothing.
 $listItems = $adapter->fetchPairs("SELECT sku, id FROM item WHERE clientid = ? AND sku IN ('DEMO-1000', 'DEMO-1001')", [$tenant]);

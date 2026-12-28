@@ -215,14 +215,16 @@ class Items_Service_ProductExport
 		return (int)$manufacturer;
 	}
 
-	// Media patterns become numbered columns, as many as the item with the most files of the kind needs.
+	// Media patterns become numbered columns, as many as the item with the most files of the kind needs, each number with
+	// the parts of its kind in the order of the profile (a download with its facts).
 	private function mediaColumns(array $columns, string $filter): array
 	{
 		$counts = $this->adapter->fetchPairs('SELECT m.type, MAX(m.files) FROM (SELECT m.type, COUNT(*) AS files FROM media m JOIN item i ON i.id = m.parentid AND i.clientid = m.clientid WHERE '.$filter.' AND m.module = ? AND m.controller = ? AND m.deleted = 0 AND m.type IN (?, ?) GROUP BY m.type, m.parentid) m GROUP BY m.type', ['items', 'item', 'image', 'download']);
-		$result = [];
+		$parts = $result = [];
+		foreach($columns as $column) if(preg_match('/^(image|media)\{n\}([a-z]+)$/D', $column, $match)) $parts[$match[1]][] = $match[2];
 		foreach($columns as $column) {
 			if(!preg_match('/^(image|media)\{n\}url$/D', $column, $match)) { if(!str_contains($column, '{n}')) $result[] = $column; continue; }
-			for($n = 1; $n <= (int)($counts[$match[1] === 'image' ? 'image' : 'download'] ?? 0); $n++) array_push($result, $match[1].$n.'url', $match[1].$n.'title', $match[1].$n.'ordering');
+			for($n = 1; $n <= (int)($counts[$match[1] === 'image' ? 'image' : 'download'] ?? 0); $n++) foreach($parts[$match[1]] as $part) $result[] = $match[1].$n.$part;
 		}
 		return $result;
 	}
@@ -361,7 +363,7 @@ class Items_Service_ProductExport
 		$items = $this->adapter->fetchAssoc('SELECT * FROM item WHERE clientid = ? AND deleted = 0 AND id IN ('.$in.')', [$this->clientId]);
 		if($sheet === 'items') {
 			$media = [];
-			foreach($this->adapter->fetchAll('SELECT parentid, type, url, title, ordering FROM media WHERE clientid = ? AND module = ? AND controller = ? AND deleted = 0 AND type IN (?, ?) AND parentid IN ('.$in.') ORDER BY parentid, ordering, id', [$this->clientId, 'items', 'item', 'image', 'download']) as $file) {
+			foreach($this->adapter->fetchAll('SELECT parentid, type, url, title, ordering, '.implode(', ', Application_Service_Documents::DOWNLOAD_FACTS).' FROM media WHERE clientid = ? AND module = ? AND controller = ? AND deleted = 0 AND type IN (?, ?) AND parentid IN ('.$in.') ORDER BY parentid, ordering, id', [$this->clientId, 'items', 'item', 'image', 'download']) as $file) {
 				$media[$file['parentid']][$file['type'] === 'image' ? 'image' : 'media'][] = $file;
 			}
 			// Values the import only reads: the SKU of a variant's parent, the address of the item on its website (the first
@@ -392,7 +394,7 @@ class Items_Service_ProductExport
 				$row = [];
 				foreach($columns as $column) {
 					if(isset($listFields[$column])) $row[] = isset($listPrices[$id]) ? (string)$listPrices[$id][$listFields[$column]] : null;
-					elseif(preg_match('/^(image|media)(\d+)(url|title|ordering)$/D', $column, $match)) $row[] = $media[$id][$match[1]][$match[2] - 1][$match[3]] ?? null;
+					elseif(preg_match('/^(image|media)(\d+)(url|title|ordering|'.implode('|', Application_Service_Documents::DOWNLOAD_FACTS).')$/D', $column, $match)) $row[] = $media[$id][$match[1]][$match[2] - 1][$match[3]] ?? null;
 					elseif(is_array($plan['references'][$column] ?? null)) $row[] = $plan['references'][$column][(int)$item[Items_Service_ProductProfiles::ALIASES[$column]]] ?? null;
 					elseif(isset($read[$column])) $row[] = $read[$column][$id] ?? null;
 					elseif(isset($translated[$column])) $row[] = $texts[$id][$translated[$column]['language']][$translated[$column]['field']] ?? null;

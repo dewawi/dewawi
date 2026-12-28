@@ -789,6 +789,56 @@ return [
 				'en' => 'Integer ≥ 0; empty = position in the file. Only together with the file column of the same n.',
 			],
 		],
+		'media{n}doctype' => [
+			'label' => [
+				'de' => 'Download n: Dokumentart',
+				'en' => 'Download n: document type',
+			],
+			'note' => [
+				'de' => 'Art des Downloads als Code: `datasheet`, `manual`, `certificate`, `conformity`, `energylabel`, `spareparts`, `pricelist`, `drawing` oder `other`. Leer behält den gespeicherten Wert, außer die Spalte wird in der Vorschau zum Leeren gewählt. Nur zusammen mit der Datei-Spalte desselben n; nur für Downloads, nie für Bilder.',
+				'en' => 'Kind of the download as a code: `datasheet`, `manual`, `certificate`, `conformity`, `energylabel`, `spareparts`, `pricelist`, `drawing` or `other`. Empty keeps the stored value unless the column is chosen for clearing in the preview. Only together with the file column of the same n; only for downloads, never for images.',
+			],
+		],
+		'media{n}language' => [
+			'label' => [
+				'de' => 'Download n: Sprache',
+				'en' => 'Download n: language',
+			],
+			'note' => [
+				'de' => 'Sprachcode einer Sprache des Mandanten (wie bei der Website, z. B. de_DE); leer = für alle Sprachen. Leer behält den gespeicherten Wert, außer die Spalte wird in der Vorschau zum Leeren gewählt. Nur zusammen mit der Datei-Spalte desselben n; nur für Downloads.',
+				'en' => 'Language code of one of the tenant\'s languages (as for the website, e.g. en_US); empty = for all languages. Empty keeps the stored value unless the column is chosen for clearing in the preview. Only together with the file column of the same n; only for downloads.',
+			],
+		],
+		'media{n}revision' => [
+			'label' => [
+				'de' => 'Download n: Revision',
+				'en' => 'Download n: revision',
+			],
+			'note' => [
+				'de' => 'Revision oder Ausgabe der Unterlage, höchstens 64 Zeichen. Leer behält den gespeicherten Wert, außer die Spalte wird in der Vorschau zum Leeren gewählt. Nur zusammen mit der Datei-Spalte desselben n; nur für Downloads.',
+				'en' => 'Revision or edition of the document, at most 64 characters. Empty keeps the stored value unless the column is chosen for clearing in the preview. Only together with the file column of the same n; only for downloads.',
+			],
+		],
+		'media{n}validfrom' => [
+			'label' => [
+				'de' => 'Download n: gültig ab',
+				'en' => 'Download n: valid from',
+			],
+			'note' => [
+				'de' => 'Beginn der Gültigkeit als Datum JJJJ-MM-TT (der Import nimmt auch TT.MM.JJJJ). Leer behält den gespeicherten Wert, außer die Spalte wird in der Vorschau zum Leeren gewählt. Nur zusammen mit der Datei-Spalte desselben n; nur für Downloads.',
+				'en' => 'Start of validity as a date YYYY-MM-DD (the import also takes DD.MM.YYYY). Empty keeps the stored value unless the column is chosen for clearing in the preview. Only together with the file column of the same n; only for downloads.',
+			],
+		],
+		'media{n}validuntil' => [
+			'label' => [
+				'de' => 'Download n: gültig bis',
+				'en' => 'Download n: valid until',
+			],
+			'note' => [
+				'de' => 'Ende der Gültigkeit als Datum JJJJ-MM-TT (der Import nimmt auch TT.MM.JJJJ); ein Ende vor dem Beginn wird abgelehnt. Leer behält den gespeicherten Wert, außer die Spalte wird in der Vorschau zum Leeren gewählt. Nur zusammen mit der Datei-Spalte desselben n; nur für Downloads.',
+				'en' => 'End of validity as a date YYYY-MM-DD (the import also takes DD.MM.YYYY); an end before the start is refused. Empty keeps the stored value unless the column is chosen for clearing in the preview. Only together with the file column of the same n; only for downloads.',
+			],
+		],
 		'listprice' => [
 			'label' => [
 				'de' => 'Listenpreis des Herstellers (nur Export)',
