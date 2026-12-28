@@ -22,16 +22,6 @@ final class Items_Service_SourcePrices
 	// A header of the price column that names a gross price (4d): only a hint, the price type comes from the rule.
 	private const GROSS = '/\b(?:brutto|gross|lordo)\b|\binkl\.?\s*mwst|\bincl\.?\s*vat|\biva\s+inclusa/iu';
 
-	private Zend_Db_Adapter_Abstract $db;
-	private int $clientId;
-
-	public function __construct()
-	{
-		$items = new Items_Model_DbTable_Item();
-		$this->db = $items->getAdapter();
-		$this->clientId = $items->getClientId();
-	}
-
 	/**
 	 * The preview of the list prices of file $fileId under rule $formatId with the header $data of the price list import
 	 * (title, version, price date; currency only when the rule names none); nothing is written. The preview of the price
@@ -54,27 +44,16 @@ final class Items_Service_SourcePrices
 	{
 		$prices = new Items_Service_PriceList();
 		if(!Items_Service_PriceList::allowed()) throw new DomainException('MESSAGES_ACCESS_DENIED');
-		$format = (new Items_Service_SourceFormat())->rule($formatId);
+		$formats = new Items_Service_SourceFormat();
+		$format = $formats->rule($formatId, 'pricelist');
 		$rule = $format['rule'];
-		$file = $this->db->fetchRow('SELECT f.id, f.sourceclientid, f.versionid, f.sha256, j.manufacturerid FROM sourcejobfile f JOIN sourcejob j ON j.clientid = f.clientid AND j.id = f.jobid WHERE f.clientid = ? AND f.id = ?', [$this->clientId, $fileId]);
-		if(!$file) throw new DomainException('ITEMS_SOURCE_NOT_FOUND');
-		if($file['manufacturerid'] !== null && (int)$file['manufacturerid'] !== $format['manufacturerid']) throw new DomainException('ITEMS_SOURCE_RULE_MANUFACTURER');
-		// The version as the user may use it now; result() checks the read right again and the checksums of the parts.
-		$documents = Application_Service_Documents::home();
-		$version = $documents && $documents->clientId() === (int)$file['sourceclientid'] ? Items_Service_Source::version($documents, (int)$file['versionid']) : 'rights';
-		if(!is_array($version) || !hash_equals($file['sha256'], $version['sha256'])) throw new DomainException($version === 'withdrawn' ? 'ITEMS_SOURCE_WITHDRAWN' : 'ITEMS_SOURCE_NOT_FOUND');
-		$later = $this->db->fetchOne('SELECT l.id FROM libraryversion v JOIN libraryversion l ON l.clientid = v.clientid AND l.knowledgeid = v.knowledgeid AND l.id <> v.id AND l.revision > v.revision AND l.withdrawn IS NULL WHERE v.clientid = ? AND v.id = ? LIMIT 1',
-			[(int)$file['sourceclientid'], (int)$file['versionid']]);
-		if($later) throw new DomainException('ITEMS_SOURCE_OUTDATED');
-		$result = (new Items_Service_Source())->result($fileId);
-		if(!($result['state'] === 'done' && $result['complete'] || $result['state'] === 'partial')) throw new DomainException('ITEMS_SOURCE_UNREAD');
+		$document = $formats->document($fileId, $format);
 		$header = $prices->header(array_merge($data, ['basis' => 'net', 'manufacturerid' => $format['manufacturerid'], 'priceunit' => $rule['priceunit']], $rule['currency'] === null ? [] : ['currency' => $rule['currency']]));
-		[$rows, $held, $tables, $sources, $gross] = self::rows($result['tables'], $rule);
+		[$rows, $held, $tables, $sources, $gross] = self::rows($document['tables'], $rule);
 		if(!$rows && !$held) throw new DomainException('ITEMS_SOURCE_NO_TABLE');
-		$partial = $result['state'] === 'partial';
-		$context = ['format' => [$format['id'], $format['sha256']], 'version' => (int)$file['versionid'], 'partial' => $partial, 'held' => $held, 'tables' => $tables, 'sources' => $sources, 'gross' => $gross];
-		$filename = (string)$this->db->fetchOne('SELECT filename FROM libraryversion WHERE clientid = ? AND id = ?', [(int)$file['sourceclientid'], (int)$file['versionid']]);
-		return ['prices' => $prices, 'rows' => $rows, 'header' => $header, 'sha256' => $file['sha256'], 'filename' => $filename, 'context' => $context,
+		$partial = $document['partial'];
+		$context = ['format' => [$format['id'], $format['sha256']], 'version' => $document['versionid'], 'partial' => $partial, 'held' => $held, 'tables' => $tables, 'sources' => $sources, 'gross' => $gross];
+		return ['prices' => $prices, 'rows' => $rows, 'header' => $header, 'sha256' => $document['sha256'], 'filename' => $document['filename'], 'context' => $context,
 			'shown' => ['held' => array_slice($held, 0, self::SHOWN), 'heldcount' => count($held), 'tables' => $tables, 'sources' => $sources, 'gross' => $gross, 'partial' => $partial, 'header' => $header,
 				'rule' => ['id' => $format['id'], 'name' => $format['name'], 'revision' => $format['revision']]]];
 	}
@@ -86,34 +65,15 @@ final class Items_Service_SourcePrices
 	 */
 	public static function rows(array $tables, array $rule): array
 	{
-		$texts = [];
-		foreach($rule['columns'] as $field => $headers) foreach($headers as $text) $texts[Items_Service_SourceFormat::same($text)] = $field;
-		$rows = []; $held = []; $used = []; $sources = []; $gross = false; $line = 0;
-		foreach($tables as $table) {
-			$columns = [];
-			foreach($table['columns'] as $column) if(isset($texts[$key = Items_Service_SourceFormat::same((string)$column['title'])])) $columns[$texts[$key]][] = $column;
-			$state = array_filter($columns, static fn($found) => count($found) > 1) ? 'ambiguous' : (isset($columns['listprice']) && array_intersect_key($columns, array_flip(self::IDENTIFIERS)) ? 'used' : 'columns');
-			$used[] = ['table' => (int)$table['table'], 'pages' => $table['pages'], 'state' => $state];
-			if($state !== 'used') continue;
-			$columns = array_map(static fn($found) => $found[0], $columns);
-			if(preg_match(self::GROSS, (string)$columns['listprice']['title'])) $gross = true;
-			foreach($table['rows'] as $row) {
-				$values = []; $unclear = false;
-				foreach($columns as $field => $column) {
-					$cells = array_values(array_filter($row['cells'], static fn($cell) => $cell['column'] === $column['column']));
-					$values[$field] = $cells ? (string)$cells[0]['text'] : '';
-					if($cells && $cells[0]['state'] !== 'ok') $unclear = true;
-				}
-				// A cell over several columns may hold a value of a column read.
-				foreach($row['cells'] as $cell) if($cell['column'] === null) foreach($columns as $column) if(min($cell['box'][2], $column['x1']) - max($cell['box'][0], $column['x0']) > 0) $unclear = true;
-				if(!array_filter($values, static fn($value) => trim($value) !== '')) continue;
-				$line++;
-				$sources[$line] = ['page' => (int)$row['page'], 'table' => (int)$table['table'], 'row' => (int)$row['row']];
-				$identifier = trim($values['sku'] ?? '') !== '' ? trim($values['sku']) : trim($values['manufacturersku'] ?? '');
-				$reason = $unclear ? 'unclear' : self::invalid($values, $identifier, $line);
-				if($reason !== null) { $held[] = ['line' => $line, 'page' => (int)$row['page'], 'identifier' => mb_substr($identifier, 0, self::LENGTH), 'reason' => $reason]; continue; }
-				$rows[] = $values + ['_line' => $line];
-			}
+		[$lines, $used, $titles] = Items_Service_SourceFormat::lines($tables, $rule, static fn(array $columns) => isset($columns['listprice']) && array_intersect_key($columns, array_flip(self::IDENTIFIERS)));
+		$gross = (bool)array_filter($titles, static fn(array $title) => preg_match(self::GROSS, $title['listprice']));
+		$rows = []; $held = []; $sources = [];
+		foreach($lines as ['line' => $line, 'page' => $page, 'table' => $table, 'row' => $row, 'values' => $values, 'unclear' => $unclear]) {
+			$sources[$line] = ['page' => $page, 'table' => $table, 'row' => $row];
+			$identifier = trim($values['sku'] ?? '') !== '' ? trim($values['sku']) : trim($values['manufacturersku'] ?? '');
+			$reason = $unclear ? 'unclear' : self::invalid($values, $identifier, $line);
+			if($reason !== null) { $held[] = ['line' => $line, 'page' => $page, 'identifier' => mb_substr($identifier, 0, self::LENGTH), 'reason' => $reason]; continue; }
+			$rows[] = $values + ['_line' => $line];
 		}
 		return [$rows, $held, $used, $sources, $gross];
 	}

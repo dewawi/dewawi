@@ -389,6 +389,12 @@ check($twin['conflicts'] === [['line' => 3, 'identifier' => 'M-2', 'reason' => '
 	'Another file of the same version with another price: ' . json_encode([$twin['conflicts'], $twin['prices']]));
 foreach([['version' => 'X2'], ['version' => null], ['pricedate' => '2028-02-01']] as $other) check(!$prices->preview($rows, $other + $version, str_repeat('2', 64), $errors)['conflicts'], 'Another version is a conflict: ' . json_encode($other));
 check(!$prices->preview($rows, $version, str_repeat('1', 64), $errors)['conflicts'], 'The same file again is a conflict');
+// The other list is compared per piece and with its fee and currency (SEC note 28.12.).
+[$tens, $tenErrors] = $read($csv(['manufacturersku;listprice', 'M-1;2000', 'M-2;3000']));
+check(!$prices->preview($tens, ['priceunit' => 10] + $version, str_repeat('2', 64), $tenErrors)['conflicts'], 'The same price per piece in another price unit is a conflict');
+[$fees, $feeErrors] = $read($csv(['manufacturersku;listprice;levy', 'M-1;200;5', 'M-2;300;']));
+check(array_column($prices->preview($fees, $version, str_repeat('2', 64), $feeErrors)['conflicts'], 'identifier') === ['M-1'], 'Another recycling fee of the same version is no conflict');
+check(array_column($prices->preview($tens, ['currency' => 'CHF', 'priceunit' => 10] + $version, str_repeat('2', 64), $tenErrors)['conflicts'], 'reason') === ['version_price', 'version_price'], 'Another currency of the same version is no conflict');
 $saved = $prices->save($rows, $version, str_repeat('2', 64), 'liste-x.pdf', $twin['fingerprint']);
 check($adapter->fetchPairs('SELECT itemid, amount FROM itemprice WHERE pricelistid = ? ORDER BY itemid', [$saved['pricelistid']]) === ['1' => '200.0000', '9' => '30.0000'] && $prices->current([2])[2]['amount'] === '300.0000',
 	'A conflicting price of the same version was taken over');

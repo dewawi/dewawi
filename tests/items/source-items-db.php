@@ -1,0 +1,235 @@
+<?php
+
+// Run with: python3 tests/items/source-items-db.py (isolated MariaDB and installation folder only).
+// Item fields from manufacturer documents read on the source path (Items_Service_SourceFormat area item,
+// Items_Service_SourceItems): the rule schema with units, rows held back with their reason, the preview without writes,
+// hand corrections and conflicts against the last value taken over (sourcejobvalue, R9/R9a), saving through the item import
+// with its fingerprint, only the confirmed fields of a public item, rights and tenants; prices never change. Synthetic PDFs.
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$work = $argv[1] ?? '';
+if (!preg_match('#^/tmp/dewawi-source-items-db-[a-zA-Z0-9_]+$#D', $work) || !is_dir($work)) { echo "SKIP: start the isolated database with python3 tests/items/source-items-db.py\n"; exit; }
+error_reporting(E_ALL & ~E_DEPRECATED);
+$root = dirname(__DIR__, 2);
+define('BASE_PATH', $work);
+define('APPLICATION_PATH', $root . '/application');
+set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+require $root . '/vendor/autoload.php';
+spl_autoload_register(static function (string $class) use ($root): void {
+	$path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php');
+	if (!$path && preg_match('/^([A-Z][a-z]+)_(Model|Service)_(\w+)$/D', $class, $parts)) $path = $root . '/application/' . ($parts[1] === 'Application' ? '' : 'modules/' . strtolower($parts[1]) . '/')
+		. strtolower($parts[2]) . 's/' . str_replace('_', '/', $parts[3]) . '.php';
+	if ($path && is_file($path)) require_once $path;
+});
+require __DIR__ . '/pdf-table-fixtures.php';
+set_error_handler(static function (int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
+
+$checks = 0;
+function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) { fwrite(STDERR, "FAIL: $message\n"); exit(1); } }
+function fails(callable $run): string { try { $run(); return 'none'; } catch (Throwable $e) { return $e->getMessage(); } }
+
+$db = Zend_Db::factory('Pdo_Mysql', ['host' => 'localhost', 'unix_socket' => $work . '/mysql.sock', 'username' => 'root', 'password' => '', 'dbname' => 'source_items_test', 'charset' => 'utf8mb4']);
+Zend_Db_Table::setDefaultAdapter($db);
+Zend_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());
+$required = static function (string $table) use ($db): array {
+	$values = [];
+	foreach ($db->fetchAll("SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND IS_NULLABLE = 'NO' AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE '%auto_increment%'", [$table]) as $column) {
+		$values[$column['COLUMN_NAME']] = str_contains($column['DATA_TYPE'], 'int') || in_array($column['DATA_TYPE'], ['decimal', 'float', 'double'], true) ? 0 : (in_array($column['DATA_TYPE'], ['date', 'datetime', 'timestamp'], true) ? '2026-01-01' : '');
+	}
+	return $values;
+};
+
+// Tenant 7 with its administrator 71, 73 (items, documents only as staff), 75 (items, purchase prices only to view) and 77
+// (items only to view); the foreign tenant 8 with 81.
+foreach ([7, 8] as $client) $db->insert('client', ['id' => $client, 'parentid' => 0, 'company' => 'Mandant ' . $client, 'activated' => 1] + $required('client'));
+$items = json_encode(['item' => ['view', 'add', 'edit']]);
+foreach ([71 => [7, 1, $items, null], 73 => [7, 0, $items, ['documents' => ['view']]], 75 => [7, 0, json_encode(['item' => ['view', 'add', 'edit'], 'purchaseprice' => ['view']]), ['documents' => ['edit']]],
+	77 => [7, 0, json_encode(['item' => ['view']]), ['documents' => ['edit']]], 81 => [8, 1, $items, null]] as $id => [$client, $admin, $rights, $default]) {
+	$db->insert('user', ['id' => $id, 'name' => 'Konto ' . $id, 'password' => 'fixture', 'clientid' => $client, 'admin' => $admin, 'activated' => 1, 'deleted' => 0] + $required('user'));
+	$db->insert('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0, 'items' => $rights, 'default' => $default ? json_encode($default) : null]);
+}
+$as = static function (int $user, int $client = 0) use ($db): void {
+	$client = $client ?: (int)$db->fetchOne('SELECT clientid FROM user WHERE id = ?', [$user]);
+	Zend_Auth::getInstance()->getStorage()->write((object)['id' => $user, 'clientid' => $client]);
+	Zend_Registry::set('User', ['id' => $user, 'clientid' => $client, 'admin' => (int)$db->fetchOne('SELECT admin FROM user WHERE id = ?', [$user])]);
+	Zend_Registry::set('Client', ['id' => $client, 'parentid' => 0, 'modules' => []]);
+};
+foreach ([[3, 7], [4, 7], [5, 8], [6, 7]] as [$id, $client]) $db->insert('manufacturer', ['id' => $id, 'name' => 'Hersteller ' . $id, 'clientid' => $client, 'deleted' => 0] + $required('manufacturer'));
+$item = static function (int $id, string $number, int $manufacturer = 3, int $client = 7, array $values = []) use ($db, $required): void {
+	$db->insert('item', $values + ['id' => $id, 'clientid' => $client, 'sku' => 'A-' . $id, 'title' => 'Artikel ' . $id, 'manufacturerid' => $manufacturer, 'manufacturersku' => $number, 'currency' => 'EUR', 'cost' => 500, 'price' => 900,
+		'deleted' => 0] + $required('item'));
+};
+// Item 1 is public in a shop with its slug; 3 and 4 were corrected by hand after a take-over (records below).
+$item(1, 'MX-10', 3, 7, ['shopid' => 1, 'shopcatid' => 5, 'shopenabled' => 1, 'shoptitle' => 'Shop 1', 'description' => 'Alt', 'lifecycle' => 'active']);
+$item(2, 'MX-12', 3, 7, ['weight' => 0.98]);
+$item(3, 'MX-14', 3, 7, ['title' => 'Hand 3', 'weight' => 0.5]);
+$item(4, 'MX-16', 3, 7, ['title' => 'Hand <4>']);
+foreach ([5 => 'MX-18', 6 => 'MX-20', 7 => 'MX-22', 8 => 'MX-24'] as $id => $number) $item($id, $number);
+$item(9, 'OT-1', 4);
+$item(10, 'MX-10', 5, 8);
+$db->insert('slug', ['shopid' => 1, 'parentid' => 5, 'module' => 'shops', 'controller' => 'item', 'entityid' => 1, 'slug' => 'artikel-1', 'clientid' => 7]);
+$money = static fn(): array => $db->fetchAll('SELECT id, cost, price FROM item ORDER BY id');
+$prices = static fn(): array => [(int)$db->fetchOne('SELECT COUNT(*) FROM pricelist'), (int)$db->fetchOne('SELECT COUNT(*) FROM itemprice'), (int)$db->fetchOne('SELECT COUNT(*) FROM itemsupplier')];
+$rows = static fn(): array => $db->fetchAll('SELECT * FROM item ORDER BY id');
+$slugs = static fn(): array => $db->fetchAll('SELECT * FROM slug ORDER BY id');
+$records = static fn(): array => $db->fetchAll('SELECT itemid, field, value, page, createdby FROM sourcejobvalue ORDER BY id');
+$before = $money();
+
+// --- The rule of area item: fields of the list only, the unit of each length and weight read ---------------------------
+$rule = ['version' => 1, 'area' => 'item', 'units' => ['length' => 'mm', 'weight' => 'g'], 'columns' => ['manufacturersku' => ['Codice'], 'title' => [' Descrizione '], 'weight' => ['Peso g'], 'length' => ['Lunghezza mm']]];
+$checked = Items_Service_SourceFormat::check($rule);
+check($checked === ['version' => 1, 'area' => 'item', 'units' => ['length' => 'mm', 'weight' => 'g'], 'columns' => ['manufacturersku' => ['Codice'], 'title' => ['Descrizione'], 'length' => ['Lunghezza mm'], 'weight' => ['Peso g']]], 'The checked rule ' . json_encode($checked));
+check(Items_Service_SourceFormat::check(['units' => [], 'columns' => ['sku' => ['Art.'], 'gtin' => ['EAN'], 'ctn' => ['HS']]] + $rule)['units'] === [], 'Without lengths or weights no unit');
+foreach ([['columns' => ['manufacturersku' => ['Codice']]], ['columns' => ['title' => ['Descrizione']]], ['columns' => ['price' => ['VK']] + $rule['columns']], ['columns' => ['cost' => ['EK']] + $rule['columns']],
+	['columns' => ['listprice' => ['Listino']] + $rule['columns']], ['columns' => ['lifecycle' => ['Stato']] + $rule['columns']], ['columns' => ['catid' => ['Kat']] + $rule['columns']], ['columns' => ['shopid' => ['Shop']] + $rule['columns']],
+	['columns' => ['manufacturerid' => ['Hersteller']] + $rule['columns']], ['columns' => ['inventory' => ['Lager']] + $rule['columns']], ['basis' => 'net'], ['priceunit' => 1], ['currency' => 'EUR'], ['version' => 2], ['area' => 'items'],
+	['columns' => ['title' => ['Codice']] + $rule['columns']]] as $change) {
+	check(fails(static fn() => Items_Service_SourceFormat::check(array_merge($rule, $change))) === 'ITEMS_SOURCE_RULE', 'Refused rule ' . json_encode($change));
+}
+foreach ([['units' => []], ['units' => ['length' => 'mm']], ['units' => ['length' => 'inch', 'weight' => 'g']], ['units' => ['length' => 'mm', 'weight' => 'lb']], ['units' => ['length' => 'mm', 'weight' => 'g', 'volume' => 'l']],
+	['units' => ['mm', 'g']], ['units' => 'mm'], ['units' => ['length' => 1, 'weight' => 'g']]] as $change) {
+	check(fails(static fn() => Items_Service_SourceFormat::check(array_merge($rule, $change))) === 'ITEMS_SOURCE_RULE_UNIT', 'Refused units ' . json_encode($change));
+}
+check(fails(static fn() => Items_Service_SourceFormat::check(['units' => ['length' => 'mm']] + ['columns' => ['sku' => ['Art.'], 'title' => ['Name']]] + $rule)) === 'ITEMS_SOURCE_RULE_UNIT', 'A unit without a length read');
+$as(71);
+$formats = new Items_Service_SourceFormat();
+$first = $formats->save(3, 'Ricambi', $rule);
+$formats->review($first);
+$metres = $formats->save(3, 'Ricambi m', ['units' => ['length' => 'm', 'weight' => 'kg']] + $rule);
+$formats->review($metres);
+$prices3 = $formats->save(3, 'Listino', ['version' => 1, 'area' => 'pricelist', 'basis' => 'net', 'currency' => 'EUR', 'priceunit' => 1, 'columns' => ['manufacturersku' => ['Codice'], 'listprice' => ['Peso g']]]);
+$formats->review($prices3);
+check(fails(static fn() => $formats->rule($first, 'pricelist')) === 'ITEMS_SOURCE_RULE_NOT_FOUND' && fails(static fn() => $formats->rule($prices3, 'item')) === 'ITEMS_SOURCE_RULE_NOT_FOUND' && $formats->rule($first, 'item')['rule'] === $checked,
+	'A rule is used only in its area');
+// SEC note 28.12.: a removed revision is not given back for the same rule; it gets the next revision.
+$removed = $formats->save(3, 'Weg', $rule);
+$formats->remove($removed);
+$again = $formats->save(3, 'Weg', $rule);
+check($again !== $removed && $db->fetchCol('SELECT revision FROM sourceformat WHERE name = ? ORDER BY revision', ['Weg']) === ['1', '2'], 'A removed revision is not given back');
+$formats->review($again);
+// Item rules need the right to edit items, not the rights of purchase prices; price rules stay with the price list import.
+$as(75);
+check(array_column((new Items_Service_SourceFormat())->rules(3), 'name') === ['Ricambi', 'Ricambi m', 'Weg'] && fails(static fn() => (new Items_Service_SourceFormat())->rule($prices3, 'pricelist')) === 'MESSAGES_ACCESS_DENIED'
+	&& fails(static fn() => (new Items_Service_SourceFormat())->review($prices3)) === 'MESSAGES_ACCESS_DENIED' && (new Items_Service_SourceFormat())->rule($first, 'item')['id'] === $first, 'Item rules without the rights of purchase prices: ' . json_encode((new Items_Service_SourceFormat())->rules(3)));
+$as(77);
+foreach ([static fn() => (new Items_Service_SourceFormat())->save(3, 'Ricambi', $rule), static fn() => (new Items_Service_SourceFormat())->rule($first, 'item'), static fn() => (new Items_Service_SourceFormat())->rules(),
+	static fn() => (new Items_Service_SourceFormat())->remove($first)] as $call) check(fails($call) === 'MESSAGES_ACCESS_DENIED', 'Rules without the right to edit items');
+$as(81);
+check(fails(static fn() => (new Items_Service_SourceFormat())->rule($first, 'item')) === 'ITEMS_SOURCE_RULE_NOT_FOUND' && (new Items_Service_SourceFormat())->rules() === [], 'Another tenant sees no rule');
+$as(71);
+
+// --- A spare parts list read by the worker -------------------------------------------------------------------------------
+$catalog = PdfTableFixtures::pdf([
+	array_merge([[20, 20, 'Ricambi 2028']], PdfTableFixtures::table([20, 60, 110, 150], 40, [['Codice', 'Descrizione', 'Peso g', 'Lunghezza mm'], ['MX-10', 'Kuehler A', '9500', '1205'], ['MX-12', 'Artikel 2', '980', null],
+		['MX-14', 'Alt 3', '500', null], ['MX-16', 'Neu 4', '2000', null], ['MX-99', 'Fremd', '10', null], ['MX-18', 'Kuehler 5', '700', null], ['MX-18', 'Kuehler 5', '700', null], ['MX-20', 'Kuehler 6', '100', null],
+		['MX-20', 'Kuehler 6b', '100', null], ['MX-22', 'Kuehler 7', '-5', null], ['MX-24', 'Kuehler 8', '1', '0,12345'], [null, 'Ohne', '15', null], ['OT-1', 'Fremd', '20', null]])),
+	PdfTableFixtures::table([20, 70, 120], 40, [['Modell', 'MX-10', 'MX-12'], ['Leistung kW', '10', '12'], ['Gewicht kg', '95', '98']]),
+]);
+$source = new Items_Service_Source();
+$job = $source->create('Ricambi 2028', 3);
+$db->query('INSERT INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $catalog), strlen($catalog), 'application/pdf']);
+$path = DEEC_Storage::library(7, hash('sha256', $catalog));
+mkdir(dirname(BASE_PATH . '/' . $path), 0770, true);
+file_put_contents(BASE_PATH . '/' . $path, $catalog);
+$db->insert('librarydocument', ['clientid' => 7, 'title' => 'Ricambi', 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
+$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => 'ricambi.pdf', 'contenttype' => 'application/pdf', 'size' => strlen($catalog), 'sha256' => hash('sha256', $catalog), 'status' => 'ok',
+	'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
+$file = $source->capture($job, (int)$db->lastInsertId());
+$sources = new Items_Service_SourceItems();
+check(fails(static fn() => $sources->preview($file, $first)) === 'ITEMS_SOURCE_UNREAD', 'A file not read yet gives no fields');
+$run = (new Items_Service_SourceWorker($db))->run(60);
+check($run['done'] === 1, 'The worker read the list: ' . json_encode($run));
+// The take-over before the hand corrections of items 3 and 4 (R9): the last values from a source.
+foreach ([[3, 'Alt 3'], [4, 'Alt 4']] as [$id, $value]) $db->insert('sourcejobvalue', ['clientid' => 7, 'jobid' => $job, 'fileid' => $file, 'itemid' => $id, 'field' => 'title', 'value' => $value, 'page' => 1, 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
+$public = $rows();
+$slug = $slugs();
+
+$preview = $sources->preview($file, $first);
+check($preview['tables'] === [['table' => 1, 'pages' => [1], 'state' => 'used'], ['table' => 2, 'pages' => [2], 'state' => 'columns']] && !$preview['partial'] && !isset($preview['entries'], $preview['document']), 'Tables chosen by the rule: ' . json_encode($preview['tables']));
+check(array_map(static fn($row) => [$row['line'], $row['page'], $row['identifier'], $row['reason'], $row['lines'] ?? null], $preview['held']) === [[5, 1, 'MX-99', 'missing', null], [8, 1, 'MX-20', 'duplicate_identity', [9]], [9, 1, 'MX-20', 'duplicate_identity', [8]],
+	[10, 1, 'MX-22', 'number_negative', null], [11, 1, 'MX-24', 'decimal', null], [12, 1, '', 'identifier', null], [13, 1, 'OT-1', 'missing', null]] && $preview['heldcount'] === 7, 'Rows held back: ' . json_encode($preview['held']));
+check(array_values($preview['elsewhere']) === ['Hersteller 4'] && !$preview['summary']['check'], 'An unmatched number of another manufacturer is named');
+$fields = static fn(array $preview): array => array_map(static fn($entry) => [$entry['itemid'], array_map(static fn($field) => [$field['old'], $field['new'], $field['state'], $field['manual']], $entry['fields']), $entry['duplicates']], $preview['changes']);
+check($fields($preview) === [
+	[1, ['title' => ['Artikel 1', 'Kuehler A', 'change', false], 'weight' => ['', '9.5000', 'change', false], 'length' => ['', '120.5000', 'change', false]], []],
+	[3, ['title' => ['Hand 3', 'Alt 3', 'kept', true], 'weight' => ['0.5000', '0.5000', 'same', false]], []],
+	[4, ['title' => ['Hand <4>', 'Neu 4', 'conflict', true], 'weight' => ['', '2.0000', 'change', false]], []],
+	[5, ['title' => ['Artikel 5', 'Kuehler 5', 'change', false], 'weight' => ['', '0.7000', 'change', false]], [7]]], 'The changes per item and field: ' . json_encode($fields($preview)));
+check($preview['changes'][1]['fields']['title']['last'] === 'Alt 3' && $preview['changes'][0]['fields']['title']['last'] === null && $preview['sources'][4] === ['page' => 1, 'table' => 1, 'row' => 4], 'The last value taken over and the source of each line');
+check(array_diff_key($preview['summary'], ['check' => true]) === ['rows' => 13, 'items' => 5, 'changed' => 3, 'fields' => 6, 'unchanged' => 1, 'kept' => 1, 'conflicts' => 1, 'duplicates' => 1, 'held' => 7, 'missing' => 2], 'Summary: ' . json_encode($preview['summary']));
+check($rows() === $public && $slugs() === $slug && count($records()) === 2 && $prices() === [0, 0, 0], 'The preview wrote something');
+// The preview as the page shows it: every text translated, values of items and documents escaped.
+$translate = new DEEC_Translate('de_DE');
+$translate->loadModule('items');
+Zend_Registry::set('DEEC_Translate', $translate);
+Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE'));
+Zend_Controller_Front::getInstance()->setRequest(new Zend_Controller_Request_Http());
+Zend_Controller_Front::getInstance()->getRouter()->addDefaultRoutes();
+$view = new Zend_View();
+$view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
+$view->setScriptPath($root . '/application/modules/items/views/scripts');
+$view->sourceItems = $preview;
+$html = $view->render('partials/source-items.phtml');
+check(str_contains($html, 'Hand &lt;4&gt;') && !str_contains($html, 'Hand <4>') && !preg_match('/ITEMS_[A-Z_]+/', $html) && str_contains($html, 'Korrektur bleibt') && str_contains($html, '120,5') && str_contains($html, 'Zurückgestellte Zeilen (7)') && str_contains($html, 'Geänderte Artikel: 3') && substr_count($html, '<tbody>') === 5 && str_contains($html, 'bei Bedarf am Artikel von Hand eintragen') && str_contains($html, 'Korrekturen von Hand bleiben: 1') && str_contains($html, 'Formatregel „Ricambi“, Revision 1'),
+	'The preview page: ' . $html);
+if (isset($argv[2])) file_put_contents($argv[2], $html);
+// Lengths in metres and weights in kilograms as stored; a value that does not fit four decimals is held back.
+$metric = $sources->preview($file, $metres);
+check($metric['changes'][0]['fields']['length']['new'] === '120500.0000' && $metric['changes'][0]['fields']['weight']['new'] === '9500.0000' && !in_array(11, array_column($metric['held'], 'line'), true), 'Units of the rule: ' . json_encode($metric['changes'][0]));
+
+// Saving: the same reading under the lock; a field changed in between is another preview.
+$db->update('item', ['title' => 'Zwischendurch'], ['id = ?' => 2]);
+check(fails(static fn() => $sources->save($file, $first, $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED' && $rows()[0] === $public[0], 'A preview from before a change of an item');
+$db->update('item', ['title' => 'Artikel 2'], ['id = ?' => 2]);
+$db->insert('sourcejobvalue', ['clientid' => 7, 'jobid' => $job, 'fileid' => $file, 'itemid' => 5, 'field' => 'weight', 'value' => '0.7000', 'page' => 1, 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
+check(fails(static fn() => $sources->save($file, $first, $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED', 'A preview from before another take-over');
+$db->query('DELETE FROM sourcejobvalue WHERE itemid = 5');
+check(fails(static fn() => $sources->save($file, $metres, $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED', 'Another rule was saved under the preview');
+$saved = $sources->save($file, $first, $preview['fingerprint']);
+check($saved['changed'] === 3 && $saved['fields'] === 6, 'The counts of the take-over: ' . json_encode($saved));
+$after = $rows();
+$changed = static fn(int $index): array => array_keys(array_diff_assoc($after[$index], $public[$index]));
+check($changed(0) === ['title', 'length', 'weight', 'modified', 'modifiedby'] && $after[0]['title'] === 'Kuehler A' && $after[0]['weight'] === '9.5000' && $after[0]['length'] === '120.5000' && $after[0]['shoptitle'] === 'Shop 1'
+	&& $after[0]['description'] === 'Alt' && $after[0]['shopenabled'] === '1' && $slugs() === $slug, 'The public item changed only in the confirmed fields: ' . json_encode($changed(0)));
+check($changed(1) === [] && $changed(2) === [] && $changed(3) === ['weight', 'modified', 'modifiedby'] && $after[2]['title'] === 'Hand 3' && $after[3]['title'] === 'Hand <4>' && $changed(4) === ['title', 'weight', 'modified', 'modifiedby']
+	&& !array_filter([5, 6, 7, 8, 9], static fn($index) => $changed($index)), 'A correction stays, a conflict is held back, other items stay');
+check(array_slice($records(), 2) === [['itemid' => '1', 'field' => 'title', 'value' => 'Kuehler A', 'page' => '1', 'createdby' => '71'], ['itemid' => '1', 'field' => 'weight', 'value' => '9.5000', 'page' => '1', 'createdby' => '71'],
+	['itemid' => '1', 'field' => 'length', 'value' => '120.5000', 'page' => '1', 'createdby' => '71'], ['itemid' => '2', 'field' => 'title', 'value' => 'Artikel 2', 'page' => '1', 'createdby' => '71'],
+	['itemid' => '2', 'field' => 'weight', 'value' => '0.9800', 'page' => '1', 'createdby' => '71'], ['itemid' => '3', 'field' => 'weight', 'value' => '0.5000', 'page' => '1', 'createdby' => '71'],
+	['itemid' => '4', 'field' => 'weight', 'value' => '2.0000', 'page' => '1', 'createdby' => '71'], ['itemid' => '5', 'field' => 'title', 'value' => 'Kuehler 5', 'page' => '1', 'createdby' => '71'],
+	['itemid' => '5', 'field' => 'weight', 'value' => '0.7000', 'page' => '1', 'createdby' => '71']] && count(array_unique($db->fetchCol('SELECT CONCAT(jobid, ":", fileid) FROM sourcejobvalue'))) === 1, 'Every field taken over is recorded by the confirming account: ' . json_encode($records()));
+// E-2: no price of any kind changes.
+check($money() === $before && $prices() === [0, 0, 0], 'A take-over of item fields changed a price: ' . json_encode($money()));
+check(fails(static fn() => $sources->save($file, $first, $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED', 'The same preview saved twice');
+$again = $sources->preview($file, $first);
+check(array_column($again['changes'], 'itemid') === [3, 4, 5] && $again['summary']['changed'] === 0 && $again['summary']['unchanged'] === 3 && fails(static fn() => $sources->save($file, $first, $again['fingerprint'])) === 'ITEMS_SOURCE_NOTHING',
+	'The same document again changes nothing: ' . json_encode($fields($again)));
+// R9a: a field changed by hand after the take-over keeps the correction and says so.
+$db->update('item', ['title' => 'Hand 1'], ['id = ?' => 1]);
+$hand = $sources->preview($file, $first)['changes'][0]['fields']['title'];
+check($hand['state'] === 'kept' && $hand['manual'] && $hand['last'] === 'Kuehler A' && $hand['old'] === 'Hand 1', 'A hand correction after the take-over stays: ' . json_encode($hand));
+
+// --- The rights, the tenant and the area -------------------------------------------------------------------------------
+check(fails(static fn() => $sources->preview($file, $prices3)) === 'ITEMS_SOURCE_RULE_NOT_FOUND' && fails(static fn() => (new Items_Service_SourcePrices())->preview($file, $first, ['title' => 'x', 'pricedate' => '2028-01-01'])) === 'ITEMS_SOURCE_RULE_NOT_FOUND',
+	'A price rule gives no item fields and an item rule no prices');
+$other = $formats->save(6, 'Andere', $rule);
+$formats->review($other);
+check(fails(static fn() => $sources->preview($file, $other)) === 'ITEMS_SOURCE_RULE_MANUFACTURER' && fails(static fn() => $sources->preview(999999, $first)) === 'ITEMS_SOURCE_NOT_FOUND', 'A rule of another manufacturer, an unknown file');
+$as(73);
+check(fails(static fn() => (new Items_Service_SourceItems())->preview($file, $first)) === 'ITEMS_SOURCE_NOT_FOUND', 'Staff who do not read the document get no fields');
+$as(75);
+check((new Items_Service_SourceItems())->preview($file, $first)['summary']['items'] === 5, 'Item fields need no rights of purchase prices');
+$as(77);
+check(fails(static fn() => (new Items_Service_SourceItems())->preview($file, $first)) === 'MESSAGES_ACCESS_DENIED' && fails(static fn() => (new Items_Service_SourceItems())->save($file, $first, $again['fingerprint'])) === 'MESSAGES_ACCESS_DENIED', 'Without the right to edit items');
+$as(81);
+check(fails(static fn() => (new Items_Service_SourceItems())->preview($file, $first)) === 'ITEMS_SOURCE_RULE_NOT_FOUND', 'Another tenant uses no rule of the tenant');
+check($db->fetchOne('SELECT title FROM item WHERE id = 10') === 'Artikel 10', 'The item of another tenant with the same number stays');
+
+// Every reason and field has its text in every language.
+foreach (['de_DE', 'en_US'] as $language) {
+	$texts = require $root . '/languages/' . $language . '/items/import.php';
+	$keys = [...array_map(static fn($reason) => 'ITEMS_IMPORT_REASON_' . $reason, Items_Service_SourceItems::REASONS), ...array_map(static fn($state) => 'ITEMS_SOURCE_STATE_' . $state, Items_Service_SourceItems::STATES),
+		...array_map(static fn($field) => 'ITEMS_SOURCE_FIELD_' . $field, array_diff(Items_Service_SourceItems::FIELDS, ['sku', 'manufacturersku'])), 'ITEMS_SOURCE_RULE_UNIT', 'ITEMS_SOURCE_NOTHING'];
+	check(!array_diff($keys, array_keys($texts)), "Texts missing in $language: " . implode(', ', array_diff($keys, array_keys($texts))));
+}
+
+echo 'PASS: ' . $checks . " source item checks on isolated MariaDB (rule and units, rights, tables, held rows, preview, R9 corrections and conflicts, saving, public item, E-2)\n";

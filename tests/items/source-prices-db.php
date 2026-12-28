@@ -100,25 +100,26 @@ $as(71);
 $formats = new Items_Service_SourceFormat();
 $first = $formats->save(3, 'Listino', $rule);
 check($formats->save(3, ' Listino ', ['columns' => ['manufacturersku' => ['Codice'], 'listprice' => ['Listino 2028'], 'levy' => ['RAEE'], 'title' => ['Descrizione']]] + $rule) === $first, 'The same rule again gives its revision');
-check(fails(static fn() => $formats->rule($first)) === 'ITEMS_SOURCE_RULE_NOT_FOUND', 'An unreviewed rule is not used');
+check(fails(static fn() => $formats->rule($first, 'pricelist')) === 'ITEMS_SOURCE_RULE_NOT_FOUND', 'An unreviewed rule is not used');
 $formats->review($first);
 $formats->review($first);
-check($formats->rule($first)['rule'] === $checked && $formats->rule($first)['revision'] === 1 && $db->fetchOne('SELECT reviewedby FROM sourceformat WHERE id = ?', [$first]) === '71', 'Reviewed by the user, once');
+check($formats->rule($first, 'pricelist')['rule'] === $checked && $formats->rule($first, 'pricelist')['revision'] === 1 && $db->fetchOne('SELECT reviewedby FROM sourceformat WHERE id = ?', [$first]) === '71', 'Reviewed by the user, once');
 $second = $formats->save(3, 'Listino', ['currency' => null] + $rule);
-check($second !== $first && $db->fetchCol('SELECT revision FROM sourceformat WHERE name = ? ORDER BY revision', ['Listino']) === ['1', '2'] && $formats->rule($first)['rule'] === $checked, 'A changed rule is the next revision; the first stays');
+check($second !== $first && $db->fetchCol('SELECT revision FROM sourceformat WHERE name = ? ORDER BY revision', ['Listino']) === ['1', '2'] && $formats->rule($first, 'pricelist')['rule'] === $checked, 'A changed rule is the next revision; the first stays');
 check(fails(static fn() => $formats->save(5, 'Listino', $rule)) === 'ITEMS_SOURCE_MANUFACTURER' && fails(static fn() => $formats->save(99, 'Listino', $rule)) === 'ITEMS_SOURCE_MANUFACTURER', 'A rule for a manufacturer of another tenant or none');
 check(fails(static fn() => $formats->save(3, ' ', $rule)) === 'ITEMS_SOURCE_RULE_NAME' && fails(static fn() => $formats->save(3, str_repeat('n', 129), $rule)) === 'ITEMS_SOURCE_RULE_NAME', 'A rule needs a name');
 check(array_column($formats->rules(3), 'revision') === ['2', '1'] && $formats->rules(4) === [], 'The rules of a manufacturer, latest first');
 $as(81);
-check(fails(static fn() => (new Items_Service_SourceFormat())->rule($first)) === 'ITEMS_SOURCE_RULE_NOT_FOUND' && (new Items_Service_SourceFormat())->rules() === [], 'Another tenant sees no rule');
+check(fails(static fn() => (new Items_Service_SourceFormat())->rule($first, 'pricelist')) === 'ITEMS_SOURCE_RULE_NOT_FOUND' && (new Items_Service_SourceFormat())->rules() === [], 'Another tenant sees no rule');
 check(fails(static fn() => (new Items_Service_SourceFormat())->remove($first)) === 'ITEMS_SOURCE_RULE_NOT_FOUND', 'Another tenant removes no rule');
 $as(75);
-foreach ([static fn() => (new Items_Service_SourceFormat())->save(3, 'Listino', $rule), static fn() => (new Items_Service_SourceFormat())->review($second), static fn() => (new Items_Service_SourceFormat())->rule($first),
-	static fn() => (new Items_Service_SourceFormat())->rules()] as $call) check(fails($call) === 'MESSAGES_ACCESS_DENIED', 'Rules without the edit right for purchase prices');
+foreach ([static fn() => (new Items_Service_SourceFormat())->save(3, 'Listino', $rule), static fn() => (new Items_Service_SourceFormat())->review($second), static fn() => (new Items_Service_SourceFormat())->rule($first, 'pricelist'),
+	static fn() => (new Items_Service_SourceFormat())->remove($first)] as $call) check(fails($call) === 'MESSAGES_ACCESS_DENIED', 'Rules without the edit right for purchase prices');
+check((new Items_Service_SourceFormat())->rules() === [], 'Price rules are not listed without the edit right for purchase prices');
 $as(71);
 // A rule changed in the database is no longer the reviewed one.
 $db->query("UPDATE sourceformat SET mapping_json = REPLACE(mapping_json, 'RAEE', 'IVA') WHERE id = ?", [$first]);
-check(fails(static fn() => $formats->rule($first)) === 'ITEMS_SOURCE_RULE_NOT_FOUND', 'A changed rule is refused');
+check(fails(static fn() => $formats->rule($first, 'pricelist')) === 'ITEMS_SOURCE_RULE_NOT_FOUND', 'A changed rule is refused');
 $db->query("UPDATE sourceformat SET mapping_json = REPLACE(mapping_json, 'IVA', 'RAEE') WHERE id = ?", [$first]);
 
 // --- A price list document read by the worker -------------------------------------------------------------------------

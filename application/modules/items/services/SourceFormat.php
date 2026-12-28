@@ -1,20 +1,20 @@
 <?php
 
 // Format rules of manufacturer documents (Q2a, table sourceformat): which columns of a table read from a document are which
-// fields of a price list. A rule belongs to the owner tenant of the items and one of its manufacturers; it is data in the
-// fixed schema of check(), never executed. A saved revision never changes: a changed rule is the next revision of its name,
-// and only a revision a user marked as reviewed is used. Version 1 knows one price type only, the net list price of a
-// manufacturer list (Q5 price types): never a purchase, supplier or sales price, never a gross list. Reading, saving and
-// reviewing rules need the rights of the price list import.
+// fields of a price list (area pricelist) or of the items (area item). A rule belongs to the owner tenant of the items and one
+// of its manufacturers; it is data in the fixed schema of check(), never executed. A saved revision never changes: a changed
+// rule is the next revision of its name, and only a revision a user marked as reviewed is used. Version 1 knows one price
+// type only, the net list price of a manufacturer list (Q5 price types): never a purchase, supplier or sales price, never a
+// gross list. Rules of the price list need the rights of the price list import, rules of the items the right to edit items.
 final class Items_Service_SourceFormat
 {
 	public const VERSION = 1;
-	public const AREAS = ['pricelist'];
+	public const AREAS = ['pricelist', 'item'];
 	// Header texts per field and their length; a table column is the field when its header is one of them (same() rules).
 	public const HEADERS = 10;
 	private const LENGTH = 255;
 	private const NAME = 128;
-	private const KEYS = ['version', 'area', 'basis', 'currency', 'priceunit', 'columns'];
+	private const KEYS = ['pricelist' => ['version', 'area', 'basis', 'currency', 'priceunit', 'columns'], 'item' => ['version', 'area', 'units', 'columns']];
 
 	private Zend_Db_Adapter_Abstract $db;
 	private int $clientId;
@@ -29,20 +29,25 @@ final class Items_Service_SourceFormat
 	}
 
 	/**
-	 * The rule in its one form (keys in order, header texts trimmed), or DomainException ITEMS_SOURCE_RULE: version 1, area
-	 * pricelist, basis net, a price unit of the price list import, a currency code or none (then chosen in the preview), and
-	 * columns of the price list fields, each with 1 to HEADERS header texts. listprice and an item number (sku or
-	 * manufacturersku) are required; one header text may name only one field.
+	 * The rule in its one form (keys in order, header texts trimmed), or DomainException ITEMS_SOURCE_RULE: version 1, an
+	 * area, and columns of the fields of the area, each with 1 to HEADERS header texts, an item number (sku or
+	 * manufacturersku) among them; one header text may name only one field.
+	 * - pricelist: basis net, a price unit of the price list import, a currency code or none (then chosen in the preview);
+	 *   listprice is required.
+	 * - item: at least one item field besides the numbers, and the unit of the lengths and of the weights read (units), each
+	 *   only when such a column is read (ITEMS_SOURCE_RULE_UNIT).
 	 */
 	public static function check(array $rule): array
 	{
-		$valid = !array_diff(array_keys($rule), self::KEYS) && ($rule['version'] ?? null) === self::VERSION && in_array($rule['area'] ?? null, self::AREAS, true) && ($rule['basis'] ?? null) === 'net'
-			&& in_array($rule['priceunit'] ?? null, Items_Service_PriceList::UNITS, true) && (($rule['currency'] ?? null) === null || is_string($rule['currency']) && preg_match('/^[A-Z]{3}$/D', $rule['currency']))
-			&& is_array($rule['columns'] ?? null) && $rule['columns'] && !array_diff(array_keys($rule['columns']), Items_Service_PriceList::FIELDS)
-			&& isset($rule['columns']['listprice']) && (isset($rule['columns']['sku']) || isset($rule['columns']['manufacturersku']));
+		$area = $rule['area'] ?? null;
+		$fields = match($area) { 'pricelist' => Items_Service_PriceList::FIELDS, 'item' => Items_Service_SourceItems::FIELDS, default => [] };
+		$valid = $fields && !array_diff(array_keys($rule), self::KEYS[$area]) && ($rule['version'] ?? null) === self::VERSION
+			&& is_array($rule['columns'] ?? null) && $rule['columns'] && !array_diff(array_keys($rule['columns']), $fields) && (isset($rule['columns']['sku']) || isset($rule['columns']['manufacturersku']))
+			&& ($area === 'item' ? (bool)array_diff(array_keys($rule['columns']), ['sku', 'manufacturersku']) : ($rule['basis'] ?? null) === 'net' && in_array($rule['priceunit'] ?? null, Items_Service_PriceList::UNITS, true)
+				&& (($rule['currency'] ?? null) === null || is_string($rule['currency']) && preg_match('/^[A-Z]{3}$/D', $rule['currency'])) && isset($rule['columns']['listprice']));
 		if(!$valid) throw new DomainException('ITEMS_SOURCE_RULE');
 		$columns = []; $seen = [];
-		foreach(Items_Service_PriceList::FIELDS as $field) {
+		foreach($fields as $field) {
 			if(!isset($rule['columns'][$field])) continue;
 			$texts = $rule['columns'][$field];
 			if(!is_array($texts) || !array_is_list($texts) || !$texts || count($texts) > self::HEADERS) throw new DomainException('ITEMS_SOURCE_RULE');
@@ -53,7 +58,17 @@ final class Items_Service_SourceFormat
 				$columns[$field][] = $text;
 			}
 		}
-		return ['version' => self::VERSION, 'area' => $rule['area'], 'basis' => 'net', 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'], 'columns' => $columns];
+		if($area === 'pricelist') return ['version' => self::VERSION, 'area' => $area, 'basis' => 'net', 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'], 'columns' => $columns];
+		// The units the read lengths and weights are given in: exactly those of the kinds read.
+		$units = $rule['units'] ?? [];
+		$kinds = array_keys(array_filter(Items_Service_SourceItems::KINDS, static fn(array $kind) => array_intersect($kind, array_keys($columns))));
+		if(!is_array($units) || array_is_list($units) && $units || array_diff(array_keys($units), $kinds) || array_diff($kinds, array_keys($units))) throw new DomainException('ITEMS_SOURCE_RULE_UNIT');
+		$normal = [];
+		foreach($kinds as $kind) {
+			if(!is_string($units[$kind]) || !isset(Items_Service_SourceItems::UNITS[$kind][$units[$kind]])) throw new DomainException('ITEMS_SOURCE_RULE_UNIT');
+			$normal[$kind] = $units[$kind];
+		}
+		return ['version' => self::VERSION, 'area' => $area, 'units' => $normal, 'columns' => $columns];
 	}
 
 	/** A header as it is compared: case and the spaces between words do not count. */
@@ -64,19 +79,22 @@ final class Items_Service_SourceFormat
 
 	/**
 	 * Saves the rule as the next revision of its name for a manufacturer of the tenant, unreviewed; the same rule as the
-	 * latest revision gives that one. Returns the id of the revision.
+	 * latest revision in use gives that one. Returns the id of the revision.
 	 */
 	public function save(int $manufacturerId, string $name, array $rule): int
 	{
-		$this->require();
+		self::require();
 		$name = trim($name);
 		if($name === '' || mb_strlen($name) > self::NAME || !mb_check_encoding($name, 'UTF-8') || preg_match('/[\x00-\x1f\x7f]/', $name)) throw new DomainException('ITEMS_SOURCE_RULE_NAME');
-		$json = json_encode(self::check($rule), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+		$rule = self::check($rule);
+		self::require($rule['area']);
+		$json = json_encode($rule, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 		$this->db->beginTransaction();
 		try {
 			if(!$this->db->fetchOne('SELECT id FROM manufacturer WHERE clientid = ? AND id = ? AND deleted = 0 FOR UPDATE', [$this->clientId, $manufacturerId])) throw new DomainException('ITEMS_SOURCE_MANUFACTURER');
-			$latest = $this->db->fetchRow('SELECT id, revision, mapping_sha256 FROM sourceformat WHERE clientid = ? AND manufacturerid = ? AND name = ? ORDER BY revision DESC LIMIT 1 FOR UPDATE', [$this->clientId, $manufacturerId, $name]);
-			if($latest && hash_equals($latest['mapping_sha256'], hash('sha256', $json))) $id = (int)$latest['id'];
+			$latest = $this->db->fetchRow('SELECT id, revision, mapping_sha256, deleted FROM sourceformat WHERE clientid = ? AND manufacturerid = ? AND name = ? ORDER BY revision DESC LIMIT 1 FOR UPDATE', [$this->clientId, $manufacturerId, $name]);
+			// A removed revision is not given back: the same rule again is its next revision.
+			if($latest && !(int)$latest['deleted'] && hash_equals($latest['mapping_sha256'], hash('sha256', $json))) $id = (int)$latest['id'];
 			else {
 				$now = $this->db->fetchOne('SELECT NOW()');
 				$this->db->insert('sourceformat', ['clientid' => $this->clientId, 'manufacturerid' => $manufacturerId, 'name' => $name, 'kind' => 'table', 'revision' => $latest ? (int)$latest['revision'] + 1 : 1,
@@ -94,7 +112,7 @@ final class Items_Service_SourceFormat
 	/** Marks a revision as reviewed by the user: from now on it may be used. */
 	public function review(int $id): void
 	{
-		$this->require();
+		$this->area($id);
 		$set = $this->db->query('UPDATE sourceformat SET reviewed = NOW(), reviewedby = ?, modified = NOW(), modifiedby = ? WHERE clientid = ? AND id = ? AND deleted = 0 AND reviewed IS NULL', [$this->userId, $this->userId, $this->clientId, $id])->rowCount();
 		if($set !== 1 && !$this->db->fetchOne('SELECT id FROM sourceformat WHERE clientid = ? AND id = ? AND deleted = 0 AND reviewed IS NOT NULL', [$this->clientId, $id])) throw new DomainException('ITEMS_SOURCE_RULE_NOT_FOUND');
 	}
@@ -102,39 +120,115 @@ final class Items_Service_SourceFormat
 	/** Removes a revision from use; it stays as the record of what was read with it. */
 	public function remove(int $id): void
 	{
-		$this->require();
+		$this->area($id);
 		$set = $this->db->query('UPDATE sourceformat SET deleted = 1, modified = NOW(), modifiedby = ? WHERE clientid = ? AND id = ? AND deleted = 0', [$this->userId, $this->clientId, $id])->rowCount();
 		if($set !== 1) throw new DomainException('ITEMS_SOURCE_RULE_NOT_FOUND');
 	}
 
-	/** The revisions in use of the tenant (of one manufacturer), latest first, with their rule. */
+	/** The revisions in use of the tenant (of one manufacturer) the user may use, latest first, with their rule. */
 	public function rules(?int $manufacturerId = null): array
 	{
-		$this->require();
+		self::require();
 		$rows = $this->db->fetchAll('SELECT f.id, f.manufacturerid, m.name AS manufacturer, f.name, f.revision, f.mapping_json, f.reviewed, f.reviewedby, f.created, f.createdby FROM sourceformat f'
 			.' JOIN manufacturer m ON m.clientid = f.clientid AND m.id = f.manufacturerid AND m.deleted = 0 WHERE f.clientid = ? AND f.deleted = 0'.($manufacturerId === null ? '' : ' AND f.manufacturerid = '.(int)$manufacturerId)
 			.' ORDER BY m.name, f.name, f.revision DESC', [$this->clientId]);
 		foreach($rows as &$row) $row['rule'] = self::check(json_decode($row['mapping_json'], true, 8, JSON_THROW_ON_ERROR));
 		unset($row);
-		return array_map(static function(array $row): array { unset($row['mapping_json']); return $row; }, $rows);
+		$rows = array_filter($rows, static fn(array $row) => self::allowed($row['rule']['area']));
+		return array_values(array_map(static function(array $row): array { unset($row['mapping_json']); return $row; }, $rows));
 	}
 
 	/**
-	 * A reviewed revision in use, of a manufacturer of the tenant, for reading a document: id, manufacturerid, name, revision,
-	 * sha256 and the checked rule.
+	 * A reviewed revision in use of area $area, of a manufacturer of the tenant, for reading a document: id, manufacturerid,
+	 * name, revision, sha256 and the checked rule.
 	 */
-	public function rule(int $id): array
+	public function rule(int $id, string $area): array
 	{
-		$this->require();
+		self::require($area);
 		$row = $this->db->fetchRow('SELECT f.id, f.manufacturerid, f.name, f.revision, f.mapping_json, f.mapping_sha256 FROM sourceformat f JOIN manufacturer m ON m.clientid = f.clientid AND m.id = f.manufacturerid AND m.deleted = 0'
 			." WHERE f.clientid = ? AND f.id = ? AND f.deleted = 0 AND f.kind = 'table' AND f.reviewed IS NOT NULL", [$this->clientId, $id]);
 		if(!$row || !hash_equals($row['mapping_sha256'], hash('sha256', $row['mapping_json']))) throw new DomainException('ITEMS_SOURCE_RULE_NOT_FOUND');
-		return ['id' => (int)$row['id'], 'manufacturerid' => (int)$row['manufacturerid'], 'name' => $row['name'], 'revision' => (int)$row['revision'], 'sha256' => $row['mapping_sha256'],
-			'rule' => self::check(json_decode($row['mapping_json'], true, 8, JSON_THROW_ON_ERROR))];
+		$rule = self::check(json_decode($row['mapping_json'], true, 8, JSON_THROW_ON_ERROR));
+		if($rule['area'] !== $area) throw new DomainException('ITEMS_SOURCE_RULE_NOT_FOUND');
+		return ['id' => (int)$row['id'], 'manufacturerid' => (int)$row['manufacturerid'], 'name' => $row['name'], 'revision' => (int)$row['revision'], 'sha256' => $row['mapping_sha256'], 'rule' => $rule];
 	}
 
-	private function require(): void
+	/**
+	 * The read file $fileId of a processing case of the tenant for a reviewed rule (rule()): the job and file ids, the version,
+	 * its file name and the read result. The case must name no manufacturer or the rule's, the version must be readable by the
+	 * user now, unchanged, not withdrawn and not followed by a later version of its document, and the file read (done, or
+	 * partial: then partial is true).
+	 */
+	public function document(int $fileId, array $format): array
 	{
-		if(!Items_Service_PriceList::allowed()) throw new DomainException('MESSAGES_ACCESS_DENIED');
+		$file = $this->db->fetchRow('SELECT f.id, f.jobid, f.sourceclientid, f.versionid, f.sha256, j.manufacturerid FROM sourcejobfile f JOIN sourcejob j ON j.clientid = f.clientid AND j.id = f.jobid WHERE f.clientid = ? AND f.id = ?', [$this->clientId, $fileId]);
+		if(!$file) throw new DomainException('ITEMS_SOURCE_NOT_FOUND');
+		if($file['manufacturerid'] !== null && (int)$file['manufacturerid'] !== $format['manufacturerid']) throw new DomainException('ITEMS_SOURCE_RULE_MANUFACTURER');
+		// The version as the user may use it now; result() checks the read right again and the checksums of the parts.
+		$documents = Application_Service_Documents::home();
+		$version = $documents && $documents->clientId() === (int)$file['sourceclientid'] ? Items_Service_Source::version($documents, (int)$file['versionid']) : 'rights';
+		if(!is_array($version) || !hash_equals($file['sha256'], $version['sha256'])) throw new DomainException($version === 'withdrawn' ? 'ITEMS_SOURCE_WITHDRAWN' : 'ITEMS_SOURCE_NOT_FOUND');
+		$later = $this->db->fetchOne('SELECT l.id FROM libraryversion v JOIN libraryversion l ON l.clientid = v.clientid AND l.knowledgeid = v.knowledgeid AND l.id <> v.id AND l.revision > v.revision AND l.withdrawn IS NULL WHERE v.clientid = ? AND v.id = ? LIMIT 1',
+			[(int)$file['sourceclientid'], (int)$file['versionid']]);
+		if($later) throw new DomainException('ITEMS_SOURCE_OUTDATED');
+		$result = (new Items_Service_Source())->result($fileId);
+		if(!($result['state'] === 'done' && $result['complete'] || $result['state'] === 'partial')) throw new DomainException('ITEMS_SOURCE_UNREAD');
+		$filename = (string)$this->db->fetchOne('SELECT filename FROM libraryversion WHERE clientid = ? AND id = ?', [(int)$file['sourceclientid'], (int)$file['versionid']]);
+		return ['fileid' => (int)$file['id'], 'jobid' => (int)$file['jobid'], 'versionid' => (int)$file['versionid'], 'sha256' => $file['sha256'], 'filename' => $filename, 'tables' => $result['tables'], 'partial' => $result['state'] === 'partial'];
+	}
+
+	/**
+	 * The rows of the tables of a read file under a checked rule: [lines (line, page, table, row, values by field, unclear),
+	 * tables (table, pages, state used|columns|ambiguous), header titles by field of each used table]. A table is used only
+	 * when its headers name each field in at most one column and $usable accepts the fields found; nothing is taken by the
+	 * order of the text. A row is unclear when a cell read is not ok or a cell over several columns crosses a column read;
+	 * rows without any value read are left out.
+	 */
+	public static function lines(array $tables, array $rule, callable $usable): array
+	{
+		$texts = [];
+		foreach($rule['columns'] as $field => $headers) foreach($headers as $text) $texts[self::same($text)] = $field;
+		$lines = []; $used = []; $titles = []; $line = 0;
+		foreach($tables as $table) {
+			$columns = [];
+			foreach($table['columns'] as $column) if(isset($texts[$key = self::same((string)$column['title'])])) $columns[$texts[$key]][] = $column;
+			$state = array_filter($columns, static fn($found) => count($found) > 1) ? 'ambiguous' : ($usable($columns) ? 'used' : 'columns');
+			$used[] = ['table' => (int)$table['table'], 'pages' => $table['pages'], 'state' => $state];
+			if($state !== 'used') continue;
+			$columns = array_map(static fn($found) => $found[0], $columns);
+			$titles[] = array_map(static fn($column) => (string)$column['title'], $columns);
+			foreach($table['rows'] as $row) {
+				$values = []; $unclear = false;
+				foreach($columns as $field => $column) {
+					$cells = array_values(array_filter($row['cells'], static fn($cell) => $cell['column'] === $column['column']));
+					$values[$field] = $cells ? (string)$cells[0]['text'] : '';
+					if($cells && $cells[0]['state'] !== 'ok') $unclear = true;
+				}
+				foreach($row['cells'] as $cell) if($cell['column'] === null) foreach($columns as $column) if(min($cell['box'][2], $column['x1']) - max($cell['box'][0], $column['x0']) > 0) $unclear = true;
+				if(!array_filter($values, static fn($value) => trim($value) !== '')) continue;
+				$lines[] = ['line' => ++$line, 'page' => (int)$row['page'], 'table' => (int)$table['table'], 'row' => (int)$row['row'], 'values' => $values, 'unclear' => $unclear];
+			}
+		}
+		return [$lines, $used, $titles];
+	}
+
+	// Who may use rules of an area: every area needs the right to edit items, a price list also the price list import's.
+	private static function allowed(?string $area): bool
+	{
+		return $area === 'pricelist' ? Items_Service_PriceList::allowed() : Items_Service_SourceItems::allowed();
+	}
+
+	private static function require(?string $area = null): void
+	{
+		if(!self::allowed($area)) throw new DomainException('MESSAGES_ACCESS_DENIED');
+	}
+
+	// The rights for a stored revision of the tenant, by its area.
+	private function area(int $id): void
+	{
+		self::require();
+		$json = $this->db->fetchOne('SELECT mapping_json FROM sourceformat WHERE clientid = ? AND id = ? AND deleted = 0', [$this->clientId, $id]);
+		if($json === false) throw new DomainException('ITEMS_SOURCE_RULE_NOT_FOUND');
+		self::require(self::check(json_decode($json, true, 8, JSON_THROW_ON_ERROR))['area']);
 	}
 }

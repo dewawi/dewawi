@@ -121,6 +121,12 @@
   hat, und widersprüchliche Werte eines Merkmals am selben Betriebspunkt (zwei Revisionen einer Bezugsbedingung oder
   gleiche Bedingungen unter zwei Namen). Der Grund in der Zeile führt in den Reiter *Eigenschaften* des Artikels; mit
   gewähltem Filter steht dessen Grund zuerst. Geändert wird dabei nichts.
+- Artikel › Herstellerunterlagen: Auch Artikelfelder lassen sich aus Tabellen gelesener Unterlagen übernehmen
+  (Bezeichnung, Beschreibung, GTIN, Zolltarifnummer, Ursprungsland, Maße und Gewichte in der Einheit der Formatregel),
+  nur bei vorhandenen Artikeln des Herstellers und nach Vorschau und Bestätigung; Preise, Status, Kategorien und
+  Shop-Angaben ändern sich nicht. Jeder übernommene Wert wird festgehalten: Wurde ein Feld seither von Hand geändert,
+  bleibt die Korrektur bei unverändertem Herstellerwert, und ein neuer Herstellerwert wird als Konflikt zurückgehalten.
+  Grundlage für die Oberfläche des Quellenwegs. <!-- intern -->
 
 ### Fehlerbehebungen
 
