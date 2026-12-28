@@ -144,6 +144,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				$seen[$key] = $source;
 				$row['parentid'] = $itemId;
 				$row['itemid'] = $itemId;
+				// The line of the file names a changed value in the preview; importPlan() takes it off the row.
+				$row['_line'] = $line;
 				$attributes[$itemId][] = $row;
 				$sources[$itemId][] = $source;
 			} catch(Items_Service_ImportValueError $e) {
@@ -384,11 +386,12 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	}
 
 	// Counts for the import preview: unchanged lists, rows that keep their ID, removed rows and groups, stored rows the
-	// file does not list and that stay ('add'), the names of the shared formulas that stay or are removed, and the IDs of
-	// the items given an empty list whose stored attributes are removed ('emptied').
+	// file does not list and that stay ('add'), the names of the shared formulas that stay or are removed, the IDs of
+	// the items given an empty list whose stored attributes are removed ('emptied') and the stored values the file changes
+	// ('values': item ID, stored row, new row, line, group).
 	public function previewImport(array $attributes, string $mode = 'replace', bool $keepInternal = false): array
 	{
-		$result = ['unchangedLists' => 0, 'kept' => 0, 'removed' => 0, 'removedGroups' => 0, 'removedLists' => 0, 'changed' => 0, 'retained' => 0, 'retainedLists' => 0, 'details' => [], 'spelling' => [], 'formulas' => ['retained' => [], 'removed' => []], 'emptied' => []];
+		$result = ['unchangedLists' => 0, 'kept' => 0, 'removed' => 0, 'removedGroups' => 0, 'removedLists' => 0, 'changed' => 0, 'retained' => 0, 'retainedLists' => 0, 'details' => [], 'spelling' => [], 'formulas' => ['retained' => [], 'removed' => []], 'emptied' => [], 'values' => []];
 		$keepInternal = $keepInternal && !self::listsInternal($attributes);
 		foreach(Items_Service_CsvImport::stored($attributes, fn(array $ids): array => $this->importStored($ids)) as $itemId => [$itemRows, $lists]) {
 			$plan = $this->importPlan($itemId, $itemRows, $mode, $keepInternal, $lists);
@@ -403,6 +406,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			$result['retained'] += count($plan['retained']);
 			if($plan['retained']) $result['retainedLists']++;
 			if($plan['retained'] && $itemId) $result['details'][$itemId] = array_column($plan['retained'], 'title');
+			foreach($plan['values'] as $value) $result['values'][] = [$itemId, ...$value];
 			// A new title that differs from a stored one of its group only in case or spacing is another attribute.
 			if($itemId) foreach($plan['rows'] as [$row, $id, $match, $title]) {
 				if($id) continue;
@@ -480,7 +484,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		};
 		foreach($available as &$list) usort($list, static fn($a, $b) => count($a['_fill']) <=> count($b['_fill']));
 		unset($list);
-		$sets = []; $byTitle = []; $orderings = []; $rows = []; $pairs = []; $levels = [];
+		$sets = []; $byTitle = []; $orderings = []; $rows = []; $pairs = []; $levels = []; $values = [];
 		foreach($currentSets as $set) $byTitle[(string)$set['title']] ??= $set;
 		// 'replace' numbers around the kept markers, so their rows and groups need no write.
 		$taken = ['sets' => [], 'rows' => []]; $setOrdering = 0;
@@ -504,7 +508,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			// (PE-7a). A kept row keeps its stored origin and check.
 			$row['origin'] = Items_Service_AttributeReview::imported($paired, $this->importAi);
 			if(isset($row['setvisibility']) && $title !== '') $levels[$title] = $row['setvisibility'];
-			unset($row['_stored'], $row['setvisibility']);
+			$line = (int)($row['_line'] ?? 0);
+			unset($row['_stored'], $row['setvisibility'], $row['_line']);
 			if($title !== '' && !isset($sets[$title])) {
 				$stored = $byTitle[$title] ?? null;
 				// Added groups follow the stored ones; 'replace' numbers the groups in file order.
@@ -526,6 +531,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				if($this->importIdentity($fill + $paired, $title) === $key && ($match = $take((int)$paired['id']))) $match['_fill'] = $fill;
 			}
 			if($paired) $pairs[count($rows)] = (int)$paired['id'];
+			// A stored value the row changes: the stored row, the new one, its line and group.
+			if($paired && !$match && $itemId > 0) $values[] = [$paired, $row, $line, $title];
 			$rows[] = [$row, $match ? (int)$match['id'] : 0, $match, $title];
 		}
 		$changed = 0;
@@ -563,7 +570,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		foreach($sets as [$id, $ordering, $old, $level, $oldLevel]) if(!$id || $ordering !== $old || $level !== $oldLevel) $unchanged = false;
 		foreach($rows as [$row, $id, $match, $title]) if(!$id || $match['_fill'] || (int)$match['ordering'] !== $row['ordering'] || (int)$match['atrsetid'] !== ($title === '' ? 0 : $sets[$title][0])) $unchanged = false;
 		$stored = array_map(static fn(array $row): array => ['title' => (string)$row['title'], 'group' => $setOf($row) ?? ''], $current);
-		return ['rows' => $rows, 'sets' => $sets, 'removed' => $removed, 'removedSets' => $removedSets, 'retained' => $retained, 'stored' => $stored, 'changed' => $changed, 'unchanged' => $unchanged];
+		return ['rows' => $rows, 'sets' => $sets, 'removed' => $removed, 'removedSets' => $removedSets, 'retained' => $retained, 'stored' => $stored, 'changed' => $changed, 'unchanged' => $unchanged, 'values' => $values];
 	}
 
 	// Stored values compared exactly; decimals by their stored number, absent import columns as the NULL a new row gets.

@@ -1201,6 +1201,8 @@ excelFixture(dirname($socket).'/http-errors.xlsx', 'Xlsx', static function($book
 excelFixture(dirname($socket).'/http-rounding.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', '=10+0.123456'); });
 // Item sheet only, with an empty price cell of the existing item: the stored price is kept unless clearing is chosen.
 excelFixture(dirname($socket).'/http-keep.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', null); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
+// A changed attribute value of the existing item: the preview names it with its old and new value (L4).
+excelFixture(dirname($socket).'/http-values.xlsx', 'Xlsx', static function($book) { $book->getSheet(1)->setCellValueExplicit('E2', '13,5', 's'); });
 // Header-only attribute and option sheets: the lists of the existing item may be emptied in the preview (L8).
 excelFixture(dirname($socket).'/http-empty.xlsx', 'Xlsx', static function($book) { $book->getSheet(1)->removeRow(2); $book->getSheet(2)->removeRow(2, 2); });
 // The item sheet and a relations sheet: one accessory and one successor of the existing item.

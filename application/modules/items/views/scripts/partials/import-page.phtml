@@ -183,7 +183,7 @@ $badges = ($mapping['item'] ?? '') !== '' ? ['newItems' => 'created', 'changedIt
 	</details>
 </section>
 <?php endif; ?>
-<?php if($this->workbookPreview && $changes && (($this->mapping['item'] ?? '') !== '' || ($this->workbookNotices['count'] ?? 0))): echo $this->partial('partials/import-changes.phtml', ['label' => $fieldName, 'changes' => $changes, 'notices' => $this->workbookNotices, 'clear' => $this->workbookClear]); endif; ?>
+<?php if($this->workbookPreview && $changes && (($this->mapping['item'] ?? '') !== '' || ($this->workbookNotices['count'] ?? 0) || ($changes['count']['attributes'] ?? 0))): echo $this->partial('partials/import-changes.phtml', ['label' => $fieldName, 'changes' => $changes, 'notices' => $this->workbookNotices, 'clear' => $this->workbookClear]); endif; ?>
 <?php if($this->workbookPreview && $this->workbookSimilar): ?>
 <section aria-labelledby="import-similar">
 	<h3 id="import-similar"><?php echo $this->translate('ITEMS_IMPORT_SIMILAR'); ?></h3>

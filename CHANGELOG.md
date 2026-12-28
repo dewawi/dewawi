@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Verbesserungen
+
+- Artikel › Import: Die Vorschau einer Mappe oder eines ZIP-Archivs listet jeden geänderten Merkmalswert mit Blatt,
+  Zeile, Artikel, Merkmal, Bezugsbedingung, bisherigem und neuem Wert samt Einheit. Sie markiert Werte, die geprüft
+  waren, aus einer Unterlage stammen oder von Hand eingetragen wurden; die Datei bleibt maßgeblich, der bisherige Wert
+  bleibt im Verlauf.
+
 ## 1.3.2 – 28.12.2026
 
 Sicherheitsrelease der gemeinsamen Entwicklungslinie (Tag `1.3.2`): Die E-Mail-KI erkennt Einmalcodes und Kennwörter

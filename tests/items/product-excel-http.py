@@ -284,6 +284,14 @@ def run(socket_path):
         assert result['preview']['unchangedItems'] == reviewed['newItems'] + reviewed['changedItems'] + reviewed['unchangedItems'] and not result['preview']['removedAttributes'] and not result['preview']['removedOptions'], result
         result = post({'import_csrf': token, 'step': 'cancel'})
         checks += 3
+        # A changed attribute value of the stored item is listed with its old and new value (L4).
+        result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'values.xlsx', (work / 'http-values.xlsx').read_bytes())])
+        markup = html.unescape(result['html'])
+        values = result['changes']['attributes']
+        assert result['changes']['count']['attributes'] == 1 and [(v['sheet'], v['line'], v['sku'], v['attribute'], v['old'], v['new'], v['note']) for v in values] == [('Attribute', 2, '000123', 'Technik › Nennleistung', '12,5', '13,5', '')], result['changes']
+        assert 'Geänderte Merkmalswerte: 1' in markup and '<td>000123</td><td>Technik › Nennleistung<br><small>Attribute, Zeile 2</small></td><td>12,5 → 13,5</td></tr>' in markup and 'Bezugsbedingung' not in markup and 'ITEMS_' not in markup, markup
+        result = post({'import_csrf': token, 'step': 'cancel'})
+        checks += 2
         # Lists of the file's items without a row on their sheet stay; only "Replace, also empty lists", chosen in the
         # preview, empties them, and the mode posted with a confirmation changes nothing.
         api = '/item?format=excel&locale=de_DE'
@@ -372,6 +380,8 @@ def run(socket_path):
                         subprocess.run([chromium, '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', f'--user-data-dir={profile}', f'--window-size={max(width + 40, 600)},900', '--virtual-time-budget=12000', f'--screenshot={shot}', f'{base}/browser?width={width}&locale={locale}&shot=terms'], capture_output=True, timeout=40)
                         shot = Path(os.environ['DEWAWI_EXCEL_SHOTS']) / f'excel-texts-{width}-{locale}.png'
                         subprocess.run([chromium, '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', f'--user-data-dir={profile}', f'--window-size={max(width + 40, 600)},900', '--virtual-time-budget=12000', f'--screenshot={shot}', f'{base}/browser?width={width}&locale={locale}&shot=texts'], capture_output=True, timeout=40)
+                        shot = Path(os.environ['DEWAWI_EXCEL_SHOTS']) / f'excel-values-{width}-{locale}.png'
+                        subprocess.run([chromium, '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', f'--user-data-dir={profile}', f'--window-size={max(width + 40, 600)},900', '--virtual-time-budget=12000', f'--screenshot={shot}', f'{base}/browser?width={width}&locale={locale}&shot=values'], capture_output=True, timeout=40)
                 matches = re.findall(r'<pre id="metrics">(.*?)</pre>', result.stdout, re.S)
                 assert result.returncode == 0 and matches and matches[-1], result.stderr
                 metrics = json.loads(html.unescape(matches[-1]))

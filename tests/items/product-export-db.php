@@ -780,6 +780,46 @@ checkImport($profile === 'ai' && $flag === true && $p1State('P1 Anschluss') === 
 $fromImport();
 [$profile] = $archiveImport(exportFile($tenant, 'full', 'csv')[1], $aiEdit('1/2', '1/4', 'AI'));
 checkImport($profile === null && $p1State('P1 Anschluss')['origin'] === 'import', 'A profile other than ai took the AI origin');
+// The preview of a file that changes stored attribute values names each one with its old and new value and unit, and
+// marks the values that need a look: a checked value, a value from a document, a value entered by hand (L4, R6, R9a).
+// The preview writes nothing.
+$adapter->update('itematr', ['origin' => 'document'], ['clientid = ?' => $tenant, 'parentid = ?' => $p1Item, "title = 'P1 Leistung'", 'deleted = 0']);
+copy(exportFile($tenant, 'full', 'csv')[1], $changed = $work.'/l4-values.zip');
+$zip = new ZipArchive(); $zip->open($changed);
+$csv = $zip->getFromName('attributes.csv');
+// Each value is changed in the row of its attribute of DEMO-1000.
+foreach([['P1 Volumenstrom', '3.5', '3.6'], ['P1 Kältemittel', 'R290', 'R32'], ['P1 Leistung', '12.5', '12.8'], ['P1 Anschluss', '1/4', '3/8']] as [$title, $from, $to]) {
+	$lines = explode("\n", $csv);
+	$hits = array_keys(array_filter($lines, static fn(string $line): bool => str_starts_with($line, 'DEMO-1000;') && str_contains($line, ';"'.$title.'";') && str_contains($line, ';'.$from.';')));
+	if(count($hits) !== 1) throw new RuntimeException('Attribute row '.$title.' found '.count($hits).' times: '.json_encode(array_values(preg_grep('/'.preg_quote($title, '/').'/u', $lines)), JSON_UNESCAPED_UNICODE));
+	$lines[$hits[0]] = str_replace(';'.$from.';', ';'.$to.';', $lines[$hits[0]]);
+	$csv = implode("\n", $lines);
+}
+$zip->addFromString('attributes.csv', $csv); $zip->close();
+Zend_Registry::set('Client', ['id' => $tenant]);
+$writes = $adapter->writes;
+try {
+	$book = (new Items_Service_ProductArchive())->read($changed, [Items_Service_WorkbookImport::class, 'known']);
+	$preview = (new Items_Service_WorkbookImport())->process($book, (new Items_Service_ExcelImport())->mapping($book));
+} finally { Zend_Registry::set('Client', ['id' => 7]); }
+$values = [];
+foreach($preview['changes']['attributes'] as $value) $values[preg_replace('/^.* › /u', '', $value['attribute'])] = $value;
+$conditionTitle = $adapter->fetchOne('SELECT title FROM itematrcondition WHERE id = ?', [$p3Condition]);
+$valueRow = static fn(string $title): array => array_intersect_key($values[$title] ?? [], array_flip(['sku', 'condition', 'old', 'new', 'note']));
+checkImport($preview['changes']['count']['attributes'] === 4 && $adapter->writes === $writes && $p1State('P1 Volumenstrom') === $checked
+	&& $valueRow('P1 Volumenstrom') === ['sku' => 'DEMO-1000', 'condition' => $conditionTitle, 'old' => '3.5 m3_h', 'new' => '3.6 m3_h', 'note' => 'checked']
+	&& $valueRow('P1 Kältemittel') === ['sku' => 'DEMO-1000', 'condition' => '', 'old' => 'R290', 'new' => 'R32', 'note' => 'manual']
+	&& $valueRow('P1 Leistung') === ['sku' => 'DEMO-1000', 'condition' => '', 'old' => '12.5 kW', 'new' => '12.8 kW', 'note' => 'source'] && $values['P1 Leistung']['attribute'] === 'P1 Leistung › P1 Leistung'
+	&& $valueRow('P1 Anschluss') === ['sku' => 'DEMO-1000', 'condition' => '', 'old' => '1/4', 'new' => '3/8', 'note' => '']
+	&& array_unique(array_column($values, 'sheet')) === [$preview['changes']['attributes'][0]['sheet']] && $preview['changes']['attributes'][0]['sheet'] !== '' && min(array_column($values, 'line')) > 1,
+	'Changed attribute values in the preview: '.json_encode([$preview['changes']['count']['attributes'] ?? null, $preview['changes']['attributes'] ?? null, $adapter->writes - $writes], JSON_UNESCAPED_UNICODE));
+// An unchanged file shows no changed values.
+Zend_Registry::set('Client', ['id' => $tenant]);
+try {
+	$book = (new Items_Service_ProductArchive())->read(exportFile($tenant, 'full', 'csv')[1], [Items_Service_WorkbookImport::class, 'known']);
+	$preview = (new Items_Service_WorkbookImport())->process($book, (new Items_Service_ExcelImport())->mapping($book));
+} finally { Zend_Registry::set('Client', ['id' => 7]); }
+checkImport($preview['changes']['count']['attributes'] === 0 && $preview['changes']['attributes'] === [], 'An unchanged file showed changed attribute values');
 // The workbook names its profile in its document property; a workbook without it imports as before.
 $parser = new Items_Service_ExcelImport();
 checkImport($parser->read(exportFile($tenant, 'ai', 'xlsx')[1], 'xlsx')['profile'] === 'ai' && $parser->read(exportFile($tenant, 'full', 'xlsx')[1], 'xlsx')['profile'] === null

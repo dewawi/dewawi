@@ -1,6 +1,6 @@
 <?php
-// Workbook preview: changes of public visibility, cleared and kept values, financial and other changes and non-blocking
-// notices of the planned import.
+// Workbook preview: changes of public visibility, cleared and kept values, financial and other changes, changed attribute
+// values and non-blocking notices of the planned import.
 $changes = $this->changes;
 $label = $this->label;
 // Product status codes show their name with the code used in the file.
@@ -64,7 +64,25 @@ foreach($this->notices['notices'] as $notice) {
 	<?php if($changes['count']['deviation']) $table($this->translate('ITEMS_EXCEL_DEVIATIONS', [$changes['count']['deviation']]), $changes['deviation'], $changes['count']['deviation'], true, true, 'excel-deviation', 'ITEMS_EXCEL_DEVIATION_RULE'); ?>
 	<?php if($changes['count']['financial']) $table($this->translate('ITEMS_EXCEL_FINANCIAL', [$changes['count']['financial']]), $changes['financial'], $changes['count']['financial'], true, false, 'excel-financial'); ?>
 	<?php if($changes['count']['other']) $table($this->translate('ITEMS_EXCEL_OTHER', [$changes['count']['other']]), $changes['other'], $changes['count']['other'], true, false, 'excel-other'); ?>
-	<?php if(!$fields && !$changes['count']['cleared'] && !$changes['count']['kept']): ?><p><?php echo $this->translate('ITEMS_EXCEL_NO_CHANGES'); ?></p><?php endif; ?>
+	<?php // At most four columns, which fit a narrow screen: the attribute names its reference condition and place in the file. ?>
+	<?php if($changes['count']['attributes'] ?? 0): $title = $this->translate('ITEMS_EXCEL_VALUES', [$changes['count']['attributes']]); $values = $changes['attributes']; $notes = (bool)array_filter(array_column($values, 'note')); ?>
+	<details id="excel-values" open>
+		<summary><?php echo $this->escape($title); ?></summary>
+		<?php if($notes): ?><p><?php echo $this->translate('ITEMS_EXCEL_VALUES_RULE'); ?></p><?php endif; ?>
+		<?php if($changes['count']['attributes'] > count($values)): ?><p><?php echo $this->translate('ITEMS_EXCEL_DETAILS_BOUNDED', [count($values), $changes['count']['attributes']]); ?></p><?php endif; ?>
+		<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $this->escape($title); ?>"><table class="dw-table">
+			<thead><tr>
+				<?php foreach(array_merge(['ITEMS_IMPORT_REPORT_IDENTIFIER', 'ITEMS_EXCEL_VALUE_ATTRIBUTE', 'ITEMS_EXCEL_VALUE_CHANGE'], $notes ? ['ITEMS_EXCEL_VALUE_NOTE'] : []) as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?>
+			</tr></thead>
+			<tbody>
+			<?php foreach($values as $row): ?>
+			<tr><td><?php echo $this->escape($row['sku']); ?></td><td><?php echo $this->escape($row['attribute']); ?><?php if($row['condition'] !== ''): ?><br><small><?php echo $this->escape($this->translate('ITEMS_EXCEL_VALUE_CONDITION', [$row['condition']])); ?></small><?php endif; ?><br><small><?php echo $this->escape($this->translate('ITEMS_EXCEL_VALUE_PLACE', [$row['sheet'], (int)$row['line']])); ?></small></td><td><?php echo $this->escape($row['old'].' → '.$row['new']); ?></td><?php if($notes): ?><td><?php if($row['note'] !== ''): ?><strong><?php echo $this->translate('ITEMS_EXCEL_VALUE_'.$row['note']); ?></strong><?php endif; ?></td><?php endif; ?></tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table></div>
+	</details>
+	<?php endif; ?>
+	<?php if(!$fields && !$changes['count']['cleared'] && !$changes['count']['kept'] && !($changes['count']['attributes'] ?? 0)): ?><p><?php echo $this->translate('ITEMS_EXCEL_NO_CHANGES'); ?></p><?php endif; ?>
 	<?php if($groups): ?>
 	<h4><?php echo $this->translate('ITEMS_EXCEL_NOTICES'); ?></h4>
 	<?php if($this->notices['count'] > count($this->notices['notices'])): ?><p><?php echo $this->translate('ITEMS_EXCEL_DETAILS_BOUNDED', [count($this->notices['notices']), $this->notices['count']]); ?></p><?php endif; ?>

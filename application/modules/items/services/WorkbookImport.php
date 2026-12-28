@@ -137,8 +137,8 @@ class Items_Service_WorkbookImport
 			}
 			$result = $report->report();
 			if($result['errorCount'] || !$result['complete']) throw $report;
-			$formulas = $retained = $similar = [];
-			$summary = $this->summary($items, $attributes, $options, $modes, $formulas, $retained, $similar, $emptied, $identities);
+			$formulas = $retained = $similar = $values = [];
+			$summary = $this->summary($items, $attributes, $options, $modes, $formulas, $retained, $similar, $values, $emptied, $identities);
 			if(isset($checks['relation'])) $summary += Items_Service_RelationImport::summary($relations);
 			if(isset($checks['supplier'])) $summary += Items_Service_SupplierImport::summary($supplierPlan);
 			if(isset($checks['term'])) $summary += Items_Service_TermImport::summary($termPlan);
@@ -174,7 +174,9 @@ class Items_Service_WorkbookImport
 			$notices = [];
 			foreach($checks as $type => $check) foreach($check['validation']->notices()['notices'] as $notice) $notices[] = ['sheet' => $mapping[$type]] + $notice;
 			$count = array_sum(array_map(static fn($check) => $check['validation']->notices()['count'], $checks));
-			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $this->changes($items, $mapping['item'], $rows['item'], $textPlan), 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'existing' => $existing, 'modes' => $modes, 'formulas' => $formulas, 'retained' => $retained, 'similar' => $similar, 'literal' => $literal, 'ai' => $ai, 'publications' => Application_Service_DocumentList::publications($documentPlan), 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
+			$changes = $this->changes($items, $mapping['item'], $rows['item'], $textPlan);
+			[$changes['attributes'], $changes['count']['attributes']] = $this->attributeChanges($values, $mapping['attribute'] ?? '');
+			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $changes, 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'existing' => $existing, 'modes' => $modes, 'formulas' => $formulas, 'retained' => $retained, 'similar' => $similar, 'literal' => $literal, 'ai' => $ai, 'publications' => Application_Service_DocumentList::publications($documentPlan), 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
 		};
 		try {
 			// The log and library tables are only checked to be transactional: DocumentList::state() locks and hashes exactly the rows the
@@ -288,9 +290,10 @@ class Items_Service_WorkbookImport
 	}
 
 	// $retained lists per item the stored attribute and option titles that 'add' keeps because the file does not list them,
-	// $similar the new attribute titles that differ from a stored one of their group only in case or spacing.
+	// $similar the new attribute titles that differ from a stored one of their group only in case or spacing, $values the
+	// stored attribute values the file changes (see attributeChanges()).
 	// $emptied holds per list the preview of emptying the stored lists of the items without a row on its sheet.
-	private function summary(array $items, array $attributes, array $options, array $modes, array &$formulas, array &$retained, array &$similar, array $emptied, array $identities): array
+	private function summary(array $items, array $attributes, array $options, array $modes, array &$formulas, array &$retained, array &$similar, array &$values, array $emptied, array $identities): array
 	{
 		$result = ['newItems' => 0, 'changedItems' => 0, 'unchangedItems' => 0, 'attributes' => array_sum(array_map('count', $attributes)), 'options' => array_sum(array_map('count', $options)), 'attributeLists' => count($attributes), 'unchangedAttributeLists' => 0, 'optionLists' => count($options), 'unchangedOptions' => 0, 'changedAttributes' => 0, 'removedAttributes' => 0, 'removedAttributeLists' => 0, 'removedAttributeGroups' => 0, 'retainedAttributes' => 0, 'retainedAttributeLists' => 0, 'removedOptions' => 0, 'removedOptionLists' => 0, 'removedOptionGroups' => 0, 'retainedOptions' => 0, 'retainedOptionLists' => 0, 'imageLists' => 0, 'retainedImages' => 0, 'retainedImageLists' => 0, 'removedImages' => 0, 'removedImageLists' => 0, 'downloadLists' => 0, 'retainedDownloads' => 0, 'retainedDownloadLists' => 0, 'removedDownloads' => 0, 'removedDownloadLists' => 0, 'optionsPriced' => 0, 'optionsIncluded' => 0, 'optionsOnRequest' => 0, 'optionsUnavailable' => 0];
 		foreach($items as [$item, $data, $media, $listing, $plan]) {
@@ -312,6 +315,7 @@ class Items_Service_WorkbookImport
 		$result['retainedAttributes'] = $plan['retained'];
 		$result['retainedAttributeLists'] = $plan['retainedLists'];
 		$formulas = $plan['formulas'];
+		$values = $plan['values'];
 		$details = ['attributes' => $plan['details']];
 		$spelling = $plan['spelling'];
 		$plan = $this->options->previewImport($options, self::listMode($modes['options']));
@@ -338,6 +342,30 @@ class Items_Service_WorkbookImport
 		$states = ['priced' => 'optionsPriced', 'included' => 'optionsIncluded', 'on_request' => 'optionsOnRequest', 'unavailable' => 'optionsUnavailable'];
 		foreach($options as $list) foreach($list as $option) $result[$states[Items_Model_DbTable_Itemopt::priceState($option['price'] ?? null)]]++;
 		return $result;
+	}
+
+	// The stored attribute values the file changes, old and new with their unit, and why a change needs a look before the
+	// confirmation: it replaces a checked value or a value from another document or data set
+	// (Items_Service_AttributeReview::conflict()), or a value someone entered by hand. The file stays authoritative; the
+	// replaced row stays as history. [rows, count]; the rows are bounded like the other details.
+	private function attributeChanges(array $values, string $sheet): array
+	{
+		$shown = array_slice($values, 0, self::DETAILS);
+		$in = static fn(array $ids): string => implode(',', array_fill(0, count($ids), '?'));
+		$read = fn(string $sql, array $ids): array => $ids ? $this->adapter->fetchPairs($sql.' WHERE clientid = ? AND id IN ('.$in($ids).')', array_merge([$this->clientId], $ids)) : [];
+		$skus = $read('SELECT id, sku FROM item', array_values(array_unique(array_column($shown, 0))));
+		$conditions = $read('SELECT id, title FROM itematrcondition', array_values(array_unique(array_filter(array_map(static fn(array $value): int => (int)($value[2]['conditionid'] ?? 0), $shown)))));
+		$text = static fn($value): string => mb_strimwidth(preg_replace('/\s+/u', ' ', trim((string)$value)), 0, self::TEXT, '…', 'UTF-8');
+		$show = static fn(array $row): string => $text(trim($row['value'] ?? '').' '.(trim($row['uom'] ?? '') !== '' ? $row['uom'] : ($row['unitcode'] ?? '')));
+		$rows = [];
+		foreach($shown as [$itemId, $stored, $row, $line, $group]) {
+			[$old, $new] = [$show($stored), $show($row)];
+			// A changed display text shows that text when value and unit stay.
+			if($old === $new) [$old, $new] = [$text($stored['description'] ?? ''), $text($row['description'] ?? '')];
+			$note = Items_Service_AttributeReview::conflict($stored, $row) ?? (($stored['origin'] ?? null) === 'manual' && $old !== $new ? 'manual' : '');
+			$rows[] = ['sheet' => $sheet, 'line' => $line, 'sku' => (string)($skus[$itemId] ?? ''), 'attribute' => ($group === '' ? '' : $group.' › ').$row['title'], 'condition' => (string)($conditions[$row['conditionid'] ?? 0] ?? ''), 'old' => $old, 'new' => $new, 'note' => $note];
+		}
+		return [$rows, count($values)];
 	}
 
 	// Adds $value to the hash $context: arrays entry by entry down to $depth levels, each entry serialized on its own.
