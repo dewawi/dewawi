@@ -13,10 +13,11 @@ $url = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'con
 // The item the page was opened from, for the way back.
 $item = (int)Zend_Controller_Front::getInstance()->getRequest()->getParam('item', 0);
 $conditions = $this->conditions;
-$latest = $revisions = [];
+$latest = $revisions = $public = [];
 foreach($conditions as $condition) {
 	if($condition['latest']) $latest[$condition['conditionkey']] = $condition;
 	$revisions[$condition['conditionkey']] = ($revisions[$condition['conditionkey']] ?? 0) + 1;
+	if($condition['published']) $public[$condition['conditionkey']] = max($public[$condition['conditionkey']] ?? 0, (int)$condition['revision']);
 }
 // The conditions of other keys with the same measurement conditions, by title and revision (samePoint: key@revision).
 $named = array_column($conditions, null, 'reference');
@@ -26,6 +27,7 @@ $points = array_filter($conditions, static fn(array $condition): bool => $condit
 <div class="dw-item-catalog" data-conditions data-url="<?php echo $e($url); ?>">
 	<?php if($item): ?><p><a href="<?php echo $e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item], null, true)); ?>"><?php echo $e($t('ITEMS_CONDITION_BACK')); ?></a></p><?php endif; ?>
 	<p><?php echo $e($t('ITEMS_CONDITIONS_INTRO')); ?></p>
+	<p class="dw-field__description"><?php echo $e($t('ITEMS_CONDITION_PUBLIC_HINT')); ?></p>
 	<?php if((new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'item', 'units')): ?>
 		<p><a href="<?php echo $e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'units'], null, true) . ($item ? '?item=' . $item : '')); ?>"><?php echo $e($t('ITEMS_UNITS_MANAGE')); ?></a></p>
 	<?php endif; ?>
@@ -110,11 +112,12 @@ $points = array_filter($conditions, static fn(array $condition): bool => $condit
 					<th scope="col"><?php echo $e($t('ITEMS_CONDITION_KIND')); ?></th>
 					<th scope="col"><?php echo $e($t('ITEMS_CONDITION_REVISION')); ?></th>
 					<th scope="col"><?php echo $e($t('ITEMS_CONDITION_USES')); ?></th>
+					<th scope="col"><?php echo $e($t('ITEMS_CONDITION_SITE')); ?></th>
 					<th scope="col" aria-label="<?php echo $e($t('ITEMS_CONDITION_ACTIONS')); ?>"></th>
 				</tr></thead>
 				<tbody>
 				<?php foreach($conditions as $condition): $newest = $latest[$condition['conditionkey']]; ?>
-					<tr data-condition="<?php echo (int)$condition['id']; ?>"<?php if(!$condition['latest']) echo ' class="dw-item-catalog__older"'; ?>
+					<tr id="condition-<?php echo (int)$condition['id']; ?>" data-condition="<?php echo (int)$condition['id']; ?>" data-condition-key="<?php echo $e($condition['conditionkey']); ?>" data-revision="<?php echo (int)$condition['revision']; ?>"<?php if(!$condition['latest']) echo ' class="dw-item-catalog__older"'; ?>
 						data-values="<?php echo $e(json_encode(['id' => $condition['id'], 'kind' => $condition['kind'], 'title' => $condition['title'], 'basis' => (string)$condition['basis'], 'conditionkey' => $condition['conditionkey'], 'fixed' => $revisions[$condition['conditionkey']] > 1, 'parameters' => (object)$condition['parameters']], JSON_UNESCAPED_UNICODE)); ?>">
 						<td data-label="<?php echo $e($t('ITEMS_CONDITION_TITLE')); ?>">
 							<strong><?php echo $e($condition['title']); ?></strong>
@@ -125,6 +128,13 @@ $points = array_filter($conditions, static fn(array $condition): bool => $condit
 						<td data-label="<?php echo $e($t('ITEMS_CONDITION_KIND')); ?>"><?php echo $e($condition['kindTitle']); ?></td>
 						<td data-label="<?php echo $e($t('ITEMS_CONDITION_REVISION')); ?>"><?php echo (int)$condition['revision']; ?><?php if(!$condition['latest']): ?> <span class="dw-item-catalog__muted"><?php echo $e($t('ITEMS_CONDITION_OLDER')); ?></span><?php endif; ?></td>
 						<td data-label="<?php echo $e($t('ITEMS_CONDITION_USES')); ?>"><?php echo (int)$condition['uses']; ?></td>
+						<td data-label="<?php echo $e($t('ITEMS_CONDITION_SITE')); ?>">
+							<label class="dw-checkbox"><input type="checkbox" data-condition-publish aria-describedby="condition-key-<?php echo (int)$condition['id']; ?>"<?php if($condition['published']) echo ' checked'; ?>> <span class="dw-checkbox__label"><?php echo $e($t('ITEMS_CONDITION_PUBLIC')); ?></span></label>
+							<span class="dw-item-catalog__muted dw-item-catalog__public-key" id="condition-key-<?php echo (int)$condition['id']; ?>" data-condition-public-key><?php echo $e($condition['reference']); ?></span>
+							<?php $older = $condition['latest'] && !$condition['published'] ? ($public[$condition['conditionkey']] ?? 0) : 0; ?>
+							<span class="dw-item-catalog__muted dw-item-catalog__public-older" data-condition-public-older data-template="<?php echo $e($t('ITEMS_CONDITION_PUBLIC_OLDER', ['%revision%'])); ?>"<?php if(!$older) echo ' hidden'; ?>><?php if($older) echo $e($t('ITEMS_CONDITION_PUBLIC_OLDER', [$older])); ?></span>
+							<span class="dw-item-catalog__result dw-item-catalog__public-status" role="status" data-condition-publish-status></span>
+						</td>
 						<td><div class="dw-item-catalog__row-actions">
 							<?php if(!$condition['uses']): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="update"><?php echo $e($t('TOOLBAR_EDIT')); ?></button><?php endif; ?>
 							<?php if($condition['latest']): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="revise"><?php echo $e($t('ITEMS_CONDITION_REVISE')); ?></button><?php endif; ?>
@@ -139,6 +149,7 @@ $points = array_filter($conditions, static fn(array $condition): bool => $condit
 		<div class="dw-item-catalog__switch" data-condition-switch hidden role="region" aria-live="polite">
 			<p data-condition-switch-text data-template="<?php echo $e($t('ITEMS_CONDITION_SWITCH_PREVIEW', ['%count%', '%items%', '%revision%'])); ?>"></p>
 			<ul data-condition-switch-items></ul>
+			<p class="dw-alert dw-alert--warning" data-condition-switch-public data-template="<?php echo $e($t('ITEMS_CONDITION_SWITCH_PUBLIC', ['%revision%'])); ?>" hidden></p>
 			<div class="dw-item-catalog__actions">
 				<button type="button" class="dw-btn dw-btn--primary" data-condition-switch-confirm><?php echo $e($t('ITEMS_CONDITION_SWITCH_CONFIRM')); ?></button>
 				<button type="button" class="dw-btn" data-condition-switch-cancel><?php echo $e($t('ITEMS_CONDITION_CANCEL')); ?></button>

@@ -239,8 +239,22 @@ check((new Items_Service_AttributeConditions())->create($other)['conditionkey'] 
 Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0, 'modules' => []]);
 Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
 
-// A site page reads only kind, title and basis of its owner's conditions that are not removed, and the opaque point of
-// their parameters; the owner comes from the site context, and nothing is read without one.
+// A condition is internal until marked public (PIM-132 E-5); marking needs the edit permission and stays in the tenant.
+check($a2['published'] === false && $conditions->get($a2['id'])['published'] === false && (int)$adapter->fetchOne('SELECT COUNT(*) FROM itematrcondition WHERE published = 1') === 0, 'A condition started public');
+Zend_Registry::set('SiteContext', new class { public function getClientId(): int { return 7; } });
+check(Items_Service_AttributeConditions::published([$a2['id'], $x['id']]) === [], 'An internal condition read by a site');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view']])], 'userid = 42');
+check(refused(fn() => $conditions->publish($a2['id'], true), 'MESSAGES_ACCESS_DENIED'), 'A condition marked public with the view permission only');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit']])], 'userid = 42');
+check(refused(fn() => $conditions->publish(900, true), 'ITEMS_CONDITION_NOT_FOUND') && (int)$adapter->fetchOne('SELECT published FROM itematrcondition WHERE id = 900') === 0, 'A foreign condition marked public');
+foreach([$a2, $x, $copy, $x2, $a2w35] as $public) check($conditions->publish($public['id'], true)['published'] === true, 'A condition not marked public');
+// Marked public directly, so the checks below show that a removed or foreign condition stays out all the same.
+$adapter->update('itematrcondition', ['published' => 1], 'id IN (' . (int)$w['id'] . ', 900)');
+$registry = Zend_Registry::getInstance();
+$registry->offsetUnset('SiteContext');
+
+// A site page reads only kind, title and basis of its owner's public conditions that are not removed, and the opaque
+// point of their parameters; the owner comes from the site context, and nothing is read without one.
 try { $conditions->published([$a2['id']]); $outside = true; } catch(RuntimeException $error) { $outside = false; }
 check(!$outside, 'Published conditions read without site context');
 Zend_Registry::set('SiteContext', new class { public function getClientId(): int { return 7; } });
@@ -278,4 +292,18 @@ check(array_column($kinds['part_load_point']['parameters'], 'name') === ['standa
 	&& array_column($kinds['part_load_point']['parameters'], 'oneOf', 'name') === ['standard' => false, 'climate' => false, 'application' => false, 'outdoor' => true, 'limit' => true] && $kinds['part_load_point']['rule'] === 'ITEMS_CONDITION_ONE_OF_PART_LOAD_POINT' && !isset($kinds['rating_point_air_water']['rule']), 'Form of the new kinds: ' . json_encode([$kinds['part_load_point'], $kinds['integrated_part_load']]));
 check(array_column($kinds['rating_point_air_water']['parameters'], 'name') === ['mode', 'air_in', 'water_out', 'water_in', 'spread', 'air_wet', 'fluid', 'fluid_share'] && $kinds['rating_point_air_water']['parameters'][7]['unit'] === '%', 'Form of the air/water point');
 
+// A new revision starts internal, also of a public condition; marking it internal again hides it from sites.
+$iplvPublic = $conditions->publish($iplv['id'], true);
+$iplv2 = $conditions->revise($iplv['id'], ['title' => 'IPLV (SI)', 'parameters' => ['standard' => 'AHRI 551/591']]);
+check($iplvPublic['published'] && $iplv2['revision'] === 2 && $iplv2['published'] === false && array_keys(Items_Service_AttributeConditions::published([$iplv['id'], $iplv2['id']])) === [$iplv['id']], 'A revision of a public condition started public');
+check($conditions->publish($iplv['id'], false)['published'] === false && Items_Service_AttributeConditions::published([$iplv['id'], $iplv2['id']]) === [], 'A condition marked internal still read by a site');
+// A condition of a kind the code does not know (stored past the application, VM-119) shows its title and the kind as
+// unknown on the item page and the condition page; reading writes nothing.
+$adapter->insert('itematrcondition', ['id' => 950, 'clientid' => 7, 'conditionkey' => 'legacy', 'revision' => 1, 'kind' => 'legacy_kind', 'title' => 'Alter Punkt', 'parameters_json' => '{"a":"1"}', 'created' => '2026-01-01 00:00:00', 'createdby' => 42]);
+$adapter->update('itematr', ['conditionid' => 950], 'id = 3');
+$state = static fn(): string => json_encode([$adapter->fetchAll('SELECT * FROM itematrcondition ORDER BY id'), $adapter->fetchAll('SELECT * FROM itematr ORDER BY id')]);
+$before = $state();
+$legacy = array_values(array_filter($settings->forItem(1)['groups'][0]['attributes'] ?? [], static fn(array $row): bool => $row['id'] === 3))[0]['condition'] ?? null;
+$listed = array_column($conditions->all(), null, 'id')[950] ?? null;
+check($legacy !== null && $legacy['id'] === 950 && $legacy['title'] === 'Alter Punkt' && $legacy['label'] === '' && $listed['kindTitle'] === 'ITEMS_CONDITION_KIND_UNKNOWN' && $listed['label'] === '' && $state() === $before, 'Unknown kind on the item or condition page: ' . json_encode([$legacy, $listed]));
 echo "PASS attribute-conditions-db ($checks checks)\n";

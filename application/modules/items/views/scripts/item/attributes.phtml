@@ -20,6 +20,9 @@ $conditionText = fn(array $condition): string => $condition['label'] !== '' && !
 $symbols = array_replace([], ...array_map(static fn(array $quantity): array => $quantity['units'], array_values($settings['units'])));
 $mayConfirmUnits = (new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'item', 'units');
 $unitsUrl = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'units'], null, true);
+// A value at an internal reference condition stays off website and shop; whoever may release it gets the way to its row.
+$mayPublish = (new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'item', 'condition');
+$conditionsUrl = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'condition'], null, true);
 // A template line for one reference point is named after it, e.g. "Heizleistung bei A7/W35" (as item/template.phtml).
 $templatePoint = fn(array $line): string => $line['conditionkey'] === '' ? (string)$line['title'] : $this->translate('ITEMS_TEMPLATE_LINE_AT', [$line['title'], $line['conditionLabel'] ?: $line['conditionTitle'] ?: $line['conditionkey']]);
 $display = fn(array $attribute): string => $attribute['description'] !== '' ? $attribute['description'] : trim($attribute['value'] . ' ' . ($attribute['uom'] !== '' ? $attribute['uom'] : $attribute['unitSymbol']));
@@ -97,6 +100,10 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 								</span>
 							</div>
 							<div class="dw-item-attribute__value" data-attribute-value><?php echo $this->escape($display($attribute)); ?></div>
+							<?php if($internal = $attribute['conditionInternal']): ?>
+								<p class="dw-field__description" data-attribute-condition-internal><?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_CONDITION_INTERNAL', [$internal['title'], (int)$internal['revision']])); ?>
+									<?php if($mayPublish): ?><a href="<?php echo $this->escape($conditionsUrl . '#condition-' . (int)$internal['id']); ?>"><?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_CONDITION_RELEASE')); ?></a><?php endif; ?></p>
+							<?php endif; ?>
 							<details class="dw-item-attribute__settings">
 								<summary>
 									<span class="dw-item-attribute__heading"><?php echo $this->translate('ITEMS_ATTRIBUTE_COMPARISON'); ?></span>

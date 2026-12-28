@@ -2,9 +2,9 @@
 
 Run with: python3 -B tests/site/product-facets-http.py (temporary MariaDB, loopback PHP server, synthetic data only).
 Only values of public attributes count whose key the template allows for filtering or comparing, with the key's data
-type, a canonical number in a unit that converts to the key's unit, and no reference condition (conditions are not public
-yet): a value under a condition and a key that requires one never count. Other public values are "not comparable",
-internal values and conditions never appear. Only
+type, a canonical number in a unit that converts to the key's unit, and no reference condition: a value under a
+condition and a key that requires one never count, and a value at a condition that is not public is not shown at all.
+Other public values are "not comparable", internal values and conditions never appear. Only
 public items of the website take part; without definitions the category page stays as it was."""
 import re
 import sys
@@ -142,7 +142,7 @@ INSERT INTO itematrtemplateline (clientid, templateid, attrkey, settitle, title,
     check(status == 200 and listed(body) == [] and 'No product meets all chosen properties.' in body and 'Reset filters' in body, 'Empty filter result not explained')
 
     # Comparison: up to four public items of the category side by side; a public value that does not count is "not
-    # comparable", also every value under a condition; internal values and keys never appear.
+    # comparable", also every value under a public condition; internal values and keys never appear.
     status, body = page({'compare[]': ['21', '22', '23', '25']})
     table = re.search(r'<section id="comparison".*?</section>', body, re.S)
     check(status == 200 and table, 'Comparison missing')
@@ -150,7 +150,8 @@ INSERT INTO itematrtemplateline (clientid, templateid, attrkey, settitle, title,
             for row in re.finditer(r'<tr>\s*<th scope="row">(.*?)</th>(.*?)</tr>', table.group(0), re.S)}
     check(rows.get('Cooling capacity kW') == ['5', '9', 'not comparable', 'not comparable'], f'Cooling capacity row wrong: {rows}')
     check(rows.get('Refrigerant') == ['R290 (propane)', 'R32', 'R290 (propane)', 'not comparable'], f'Refrigerant row wrong: {rows}')
-    check(rows.get('Sound pressure dB(A)') == ['not comparable', 'not comparable', '40', 'not comparable'], f'Sound pressure row wrong: {rows}')
+    # A value at a reference condition that is not public is no public value at all (PIM-132 E-5): no cell names it.
+    check(rows.get('Sound pressure dB(A)') == ['–', '–', '40', '–'], f'Sound pressure row wrong: {rows}')
     check('Sound power' not in body and 'Inverter' not in rows and 'X1-SECRET' not in body, f'Condition key, filter-only or internal key compared: {rows}')
     # No condition reaches the website: neither title, basis, key nor parameters, nor a value stated under one.
     for secret in ['free field', 'EN ISO', 'EN 12102', 'Deleted condition', 'Foreign condition', 'COND-KEY', 'PARAM-SECRET', '>45<', '>48<', '>50<', '>30<']:
@@ -170,6 +171,17 @@ INSERT INTO itematrtemplateline (clientid, templateid, attrkey, settitle, title,
     status, body = page({'f[refrigerant][]': 'R290', 'compare[]': ['21', '23']})
     compare_form = re.search(r'<form id="dw-compare".*?</form>', body, re.S).group(0)
     check('name="f[refrigerant][]" value="R290"' in compare_form and listed(body) == ['CH-5', 'CH-COMMA'] and 'id="comparison"' in body, 'Filters lost by the comparison')
+
+    # Released conditions (PIM-132 E-5): values at different points never stand side by side in one comparison row or
+    # count as one filter value; a removed condition stays hidden even when marked public.
+    site.sql('UPDATE itematrcondition SET published = 1 WHERE id IN (1, 2, 4, 5, 6);')
+    status, body = page({'compare[]': ['21', '22', '23', '25']})
+    table = re.search(r'<section id="comparison".*?</section>', body, re.S)
+    cells = re.findall(r'<td>(.*?)</td>', table.group(0), re.S) if table else []
+    check(status == 200 and table and not {'45', '48', '50', '30'} & {text(cell).strip() for cell in cells}, f'Values at different points compared: {cells}')
+    status, body = page({})
+    check('Sound pressure' not in (re.search(r'<details class="dw-product-filters.*?</details>', body, re.S) or re.search('', '')).group(0), 'Values at points offered as one filter')
+    site.sql('UPDATE itematrcondition SET published = 0;')
 
     check(not site.errors(), 'PHP errors: ' + '\n'.join(site.errors()))
     print(f'PASS: product-facets-http, {checks} checks')

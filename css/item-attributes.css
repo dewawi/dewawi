@@ -325,8 +325,25 @@
 	gap: var(--dw-space-2) var(--dw-space-4);
 }
 
+/* Conditions page: the public mark of a revision with the key it is exported under, the older revision still public and
+   the outcome below it. */
+.dw-item-catalog__public-key,
+.dw-item-catalog__public-older,
+.dw-item-catalog__public-status {
+	display: block;
+}
+
+.dw-item-catalog__public-key {
+	overflow-wrap: anywhere;
+}
+
 .dw-item-catalog__older td {
 	color: var(--dw-color-text-muted);
+}
+
+/* A link to one condition, e.g. from the hint at a value of an internal condition, marks its row. */
+.dw-item-catalog__list tr:target > td {
+	background: var(--dw-color-info);
 }
 
 .dw-item-catalog__switch {
@@ -336,7 +353,8 @@
 }
 
 @media (min-width: 768px) {
-	.dw-item-catalog__list {
+	/* ui.css comes later and fixes .dw-table to equal columns; the lists size their columns by content. */
+	.dw-table.dw-item-catalog__list {
 		table-layout: auto;
 	}
 
@@ -387,6 +405,7 @@
 
 	.dw-item-catalog__new > summary,
 	.dw-item-catalog__flags .dw-checkbox,
+	.dw-item-catalog__list .dw-checkbox,
 	.dw-item-template__input .dw-input,
 	.dw-item-template__input .dw-select,
 	.dw-item-catalog__form .dw-input,

@@ -42,13 +42,13 @@ $bootstrap = null;
 $adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '',
 	'dbname' => 'dewawi_attribute_visibility_test', 'charset' => 'utf8mb4']);
 $schema = file_get_contents($root . '/install/config/structure.sql');
-foreach(['itematr', 'itematrset'] as $table) {
+foreach(['itematr', 'itematrset', 'itematrcondition'] as $table) {
 	if(!preg_match('/CREATE TABLE IF NOT EXISTS `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
 	$adapter->query($match[0]);
 }
 Zend_Db_Table::setDefaultAdapter($adapter);
 $channels = array_keys(Items_Service_AttributeVisibility::CHANNELS);
-check($channels === ['website', 'search', 'feed', 'marketplace', 'inquiry', 'documents', 'ai', 'full', 'internal'], 'The channels changed');
+check($channels === ['website', 'search', 'feed', 'marketplace', 'inquiry', 'documents', 'ai', 'exchange', 'full', 'internal'], 'The channels changed');
 
 // Every attribute level, also the empty value that MariaDB stores for an unknown ENUM value without strict mode, in
 // every group level and without group, for an ordinary title and the internal titles of the technical selection.
@@ -87,32 +87,32 @@ foreach($channels as $channel) {
 $shows = static fn(string $channel, ?string $attribute, $group = false, string $title = 'Kälteleistung'): bool
 	=> Items_Service_AttributeVisibility::visible($channel, ['title' => $title, 'visibility' => $attribute], $group === false ? null : ['visibility' => $group]);
 $matrix = [
-	// attribute, group => website, search, feed, marketplace, inquiry, documents, ai, full, internal
-	[null, false, [1, 1, 0, 1, 1, 1, 1, 1, 1]],
-	[null, null, [1, 1, 0, 1, 1, 1, 1, 1, 1]],
-	['public', false, [1, 1, 1, 1, 1, 1, 1, 1, 1]],
-	['public', null, [1, 1, 1, 1, 1, 1, 1, 1, 1]],
-	['documents', false, [0, 0, 0, 0, 0, 1, 0, 1, 1]],
-	['internal', false, [0, 0, 0, 0, 0, 0, 0, 1, 1]],
-	['public', 'documents', [0, 0, 0, 0, 0, 1, 0, 1, 1]],
-	['public', 'internal', [0, 0, 0, 0, 0, 0, 0, 1, 1]],
-	['documents', 'public', [0, 0, 0, 0, 0, 1, 0, 1, 1]],
-	[null, 'public', [1, 1, 1, 1, 1, 1, 1, 1, 1]],
-	[null, 'internal', [0, 0, 0, 0, 0, 0, 0, 1, 1]],
-	['', false, [0, 0, 0, 0, 0, 0, 0, 1, 1]],
-	['bogus', 'public', [0, 0, 0, 0, 0, 0, 0, 1, 1]],
-	['public', '', [0, 0, 0, 0, 0, 0, 0, 1, 1]],
+	// attribute, group => website, search, feed, marketplace, inquiry, documents, ai, exchange, full, internal
+	[null, false, [1, 1, 0, 1, 1, 1, 1, 1, 1, 1]],
+	[null, null, [1, 1, 0, 1, 1, 1, 1, 1, 1, 1]],
+	['public', false, [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]],
+	['public', null, [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]],
+	['documents', false, [0, 0, 0, 0, 0, 1, 0, 0, 1, 1]],
+	['internal', false, [0, 0, 0, 0, 0, 0, 0, 0, 1, 1]],
+	['public', 'documents', [0, 0, 0, 0, 0, 1, 0, 0, 1, 1]],
+	['public', 'internal', [0, 0, 0, 0, 0, 0, 0, 0, 1, 1]],
+	['documents', 'public', [0, 0, 0, 0, 0, 1, 0, 0, 1, 1]],
+	[null, 'public', [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]],
+	[null, 'internal', [0, 0, 0, 0, 0, 0, 0, 0, 1, 1]],
+	['', false, [0, 0, 0, 0, 0, 0, 0, 0, 1, 1]],
+	['bogus', 'public', [0, 0, 0, 0, 0, 0, 0, 0, 1, 1]],
+	['public', '', [0, 0, 0, 0, 0, 0, 0, 0, 1, 1]],
 ];
 foreach($matrix as [$attribute, $group, $expected]) foreach($channels as $index => $channel) {
 	check($shows($channel, $attribute, $group) === (bool)$expected[$index], 'Matrix ' . json_encode([$channel, $attribute, $group]) . ' wrong');
 }
 // The marker of the technical selection stays out of every public channel and the AI export, whatever its level, but
 // customer documents keep showing it when nothing is set, as before.
-foreach([null, 'public'] as $attribute) foreach(['website', 'search', 'feed', 'marketplace', 'inquiry', 'ai'] as $channel) {
+foreach([null, 'public'] as $attribute) foreach(['website', 'search', 'feed', 'marketplace', 'inquiry', 'ai', 'exchange'] as $channel) {
 	check(!$shows($channel, $attribute, false, ' auslegungsverfahren'), "The internal marker shows in $channel at level " . json_encode($attribute));
 }
 check($shows('documents', null, false, 'Auslegungsverfahren') && !$shows('documents', 'public', false, 'Auslegungsverfahren') && $shows('full', 'public', 'public', 'Auslegungsverfahren'), 'Internal marker in documents or exports');
-foreach(['website' => true, 'search' => true, 'marketplace' => true, 'inquiry' => true, 'ai' => true] as $channel => $hidden) check($shows($channel, null, false, 'Auslegungsverfahren') !== $hidden, "Legacy marker rule of $channel");
+foreach(['website' => true, 'search' => true, 'marketplace' => true, 'inquiry' => true, 'ai' => true, 'exchange' => true] as $channel => $hidden) check($shows($channel, null, false, 'Auslegungsverfahren') !== $hidden, "Legacy marker rule of $channel");
 
 // Entered levels: one of three or none; anything else is refused, never stored as public.
 check(Items_Service_AttributeVisibility::level(null) === null && Items_Service_AttributeVisibility::level('') === null && Items_Service_AttributeVisibility::level('documents') === 'documents', 'Valid levels');
@@ -124,6 +124,62 @@ foreach(['Public', 'extern', ' public', 0, 1, ['public']] as $invalid) {
 $unknown = false;
 try { Items_Service_AttributeVisibility::visible('shop', ['title' => 'x']); } catch(InvalidArgumentException $error) { $unknown = true; }
 check($unknown, 'An unknown channel was accepted');
+
+// PIM-132 E-5: a value at a reference condition shows on public channels only when that revision is released, of the
+// value's tenant and not removed; customer documents, maintenance files, full exports and internal pages show it as
+// before. A reader
+// without the release field shows no such value publicly, and visible() and where() decide alike.
+foreach([[1, 7, 0, 0], [2, 7, 1, 0], [3, 7, 1, 1], [4, 8, 1, 0]] as [$id, $client, $published, $deleted]) {
+	$adapter->insert('itematrcondition', ['id' => $id, 'clientid' => $client, 'conditionkey' => 'c' . $id, 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'P' . $id,
+		'parameters_json' => '{}', 'created' => '2026-01-01 00:00:00', 'createdby' => 1, 'published' => $published, 'deleted' => $deleted]);
+}
+$atCondition = [];
+foreach([null, 1, 2, 3, 4] as $condition) foreach([null, 'public'] as $level) {
+	$adapter->insert('itematr', ['parentid' => 20, 'itemid' => 20, 'atrsetid' => 0, 'title' => 'Kälteleistung', 'value' => '5', 'clientid' => 7, 'visibility' => $level, 'conditionid' => $condition]);
+	$atCondition[(int)$adapter->lastInsertId()] = $condition;
+}
+$released = static fn(): array => $adapter->fetchAll('SELECT a.id, a.title, a.visibility, a.conditionid, ' . Items_Service_AttributeVisibility::conditionPublic() . ' AS ' . Items_Service_AttributeVisibility::CONDITION_FIELD
+	. ' FROM itematr a WHERE a.parentid = 20 ORDER BY a.id');
+$decide = static function(string $channel) use ($adapter, $released): array {
+	$php = array_values(array_map(static fn(array $row): int => (int)$row['id'], array_filter($released(), static fn(array $row): bool => Items_Service_AttributeVisibility::visible($channel, $row))));
+	$sql = array_map('intval', $adapter->fetchCol('SELECT a.id FROM itematr a WHERE a.parentid = 20 AND ' . Items_Service_AttributeVisibility::where($channel, 'a', null) . ' ORDER BY a.id'));
+	check($php === $sql, "visible() and where() differ at conditions in channel $channel: " . json_encode([$php, $sql]));
+	return $sql;
+};
+$withCondition = static fn(array $conditions): array => array_keys(array_filter($atCondition, static fn($condition): bool => in_array($condition, $conditions, true)));
+foreach($channels as $channel) {
+	// Every channel of level public hides them unless named in CONDITION_EXEMPT, also a channel added later.
+	$public = Items_Service_AttributeVisibility::CHANNELS[$channel] === 'public' && !in_array($channel, Items_Service_AttributeVisibility::CONDITION_EXEMPT, true);
+	$expected = $public ? $withCondition([null, 2]) : array_keys($atCondition);
+	// The feed shows only values of level public; the others also those without level.
+	if($channel === 'feed') $expected = array_values(array_filter($expected, static fn(int $id): bool => $adapter->fetchOne('SELECT visibility FROM itematr WHERE id = ?', [$id]) === 'public'));
+	check($decide($channel) === $expected, "Values at conditions in channel $channel: " . json_encode($decide($channel)));
+}
+// Marking a condition internal again or removing it takes effect at once; marking one public shows its values.
+$adapter->update('itematrcondition', ['published' => 0], 'id = 2');
+$adapter->update('itematrcondition', ['published' => 1], 'id = 1');
+check($decide('website') === $withCondition([null, 1]), 'A released condition changed without effect');
+$adapter->update('itematrcondition', ['deleted' => 1], 'id = 1');
+check($decide('inquiry') === $withCondition([null]) && $decide('documents') === array_keys($atCondition), 'A removed condition still released');
+check(Items_Service_AttributeVisibility::CONDITION_EXEMPT === ['exchange'], 'Channels without the release rule changed');
+// Only the product data export reads the exchange channel; website, shop, search, inquiry, offers, eBay and feeds never:
+// no code, view or script outside the two names the channel as a string.
+$readers = [];
+foreach(['application', 'library', 'js'] as $folder) foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/' . $folder, FilesystemIterator::SKIP_DOTS)) as $file) {
+	$path = substr($file->getPathname(), strlen($root) + 1);
+	if(preg_match('/\.(php|phtml|js)$/', $path) && !str_starts_with($path, 'library/Zend/') && preg_match("/['\"]exchange['\"]/", file_get_contents($file->getPathname()))) $readers[] = $path;
+}
+sort($readers);
+check($readers === ['application/modules/items/services/AttributeVisibility.php', 'application/modules/items/services/ProductExport.php'], 'The exchange channel read elsewhere: ' . json_encode($readers));
+// Fail closed: a row with a condition but without the release field is hidden publicly and shown in documents.
+$row = ['title' => 'Kälteleistung', 'visibility' => 'public', 'conditionid' => 2];
+foreach(['website', 'search', 'feed', 'marketplace', 'inquiry', 'ai'] as $channel) check(!Items_Service_AttributeVisibility::visible($channel, $row) && Items_Service_AttributeVisibility::visible($channel, ['conditionpublic' => 1] + $row), "Release not read in $channel");
+check(Items_Service_AttributeVisibility::visible('documents', $row) && Items_Service_AttributeVisibility::visible('exchange', $row) && Items_Service_AttributeVisibility::visible('full', $row) && Items_Service_AttributeVisibility::visible('internal', $row), 'A condition hides the value internally or in maintenance files');
+// For people: 'condition' only when the release alone hides the value; a stricter level names the level.
+check(Items_Service_AttributeVisibility::decision('website', $row) === ['visible' => false, 'source' => 'condition', 'level' => null]
+	&& Items_Service_AttributeVisibility::decision('website', ['visibility' => 'internal'] + $row)['source'] === 'attribute'
+	&& Items_Service_AttributeVisibility::decision('website', ['conditionpublic' => '1'] + $row)['visible'] === true
+	&& Items_Service_AttributeVisibility::decision('documents', $row)['visible'] === true, 'Decision at a condition: ' . json_encode(Items_Service_AttributeVisibility::decision('website', $row)));
 
 // The active identity: one active row per tenant, item, key and instance; other instances, removed rows, rows
 // without key and other tenants stay free.

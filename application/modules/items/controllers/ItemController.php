@@ -860,8 +860,8 @@ class Items_ItemController extends DEEC_Controller_Action
 		}
 	}
 
-	// Reference conditions of the tenant (PD-02 P3): GET lists them with their kinds; POST creates, changes, revises or
-	// removes one, previews a switch of values to a later revision or performs it. Parameters come as parameters[name].
+	// Reference conditions of the tenant (PD-02 P3): GET lists them with their kinds; POST creates, changes, revises, marks
+	// public or internal (E-5) or removes one, previews a switch of values to a later revision or performs it. Parameters come as parameters[name].
 	public function conditionAction()
 	{
 		$request = $this->getRequest();
@@ -887,6 +887,9 @@ class Items_ItemController extends DEEC_Controller_Action
 				case 'create': return $this->_helper->json(['ok' => true, 'condition' => $conditions->create($input())]);
 				case 'update': return $this->_helper->json(['ok' => true, 'condition' => $conditions->update($id, $input())]);
 				case 'revise': return $this->_helper->json(['ok' => true, 'condition' => $conditions->revise($id, $input())]);
+				case 'publish':
+					if(!in_array($post('published'), ['0', '1'], true)) throw new DomainException('MESSAGES_INVALID_REQUEST');
+					return $this->_helper->json(['ok' => true, 'condition' => $conditions->publish($id, $post('published') === '1')]);
 				case 'remove': $conditions->remove($id); return $this->_helper->json(['ok' => true]);
 				case 'preview': return $this->_helper->json(['ok' => true, 'preview' => $conditions->switchPreview($id, (int)$post('to'))]);
 				case 'switch': return $this->_helper->json(['ok' => true, 'switched' => $conditions->switchValues($id, (int)$post('to'), (int)$post('expected'))]);

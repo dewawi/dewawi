@@ -813,9 +813,11 @@ checkImport($profile === null && $flag === false && $p1State('P1 Anschluss') ===
 // rate at its operating point, with nothing written. Without that row it changes nothing but the origin of the values it
 // changes; checked values stay checked.
 $forged = [];
-try { $archiveImport(exportFile($tenant, 'full', 'csv')[1], $aiEdit('5/8', '1/2', 'ai')); }
+$forgedFile = exportFile($tenant, 'full', 'csv')[1];
+$writes = $adapter->writes;
+try { $archiveImport($forgedFile, $aiEdit('5/8', '1/2', 'ai')); }
 catch(Items_Service_ImportValidation $e) { $forged = array_values(array_unique(array_column($e->report()['errors'], 'reason'))); }
-checkImport($forged === ['attribute_ai_omitted'] && $p1State('P1 Anschluss')['value'] === '5/8' && $p1State('P1 Volumenstrom') === $checked, 'Forged AI manifest with a point value: '.json_encode([$forged, $p1State('P1 Anschluss')]));
+checkImport($forged === ['attribute_ai_omitted'] && $adapter->writes === $writes && $p1State('P1 Anschluss')['value'] === '5/8' && $p1State('P1 Volumenstrom') === $checked, 'Forged AI manifest with a point value: '.json_encode([$forged, $p1State('P1 Anschluss')]));
 // The row goes out of attributes.csv and its count out of the manifest.
 $withoutPoint = static fn(callable $edit): callable => static function(string $name, string $content) use($edit): string {
 	$content = $edit($name, $content);
@@ -953,8 +955,9 @@ foreach([['vm114_heating', 'vm114_a7w35', '9'], ['vm114_heating', 'vm114_a2w35',
 		'conditionid' => $key === null ? null : $vmConditions[$key], 'origin' => 'document', 'reviewed' => '2026-12-28 11:00:00', 'reviewhash' => str_repeat('1', 64), 'ordering' => 120 + $index, 'clientid' => $tenant]);
 	$vmValues[] = (int)$adapter->lastInsertId();
 }
-$vmStored = static fn(): array => $adapter->fetchAll('SELECT id, value, conditionid, origin, reviewed, reviewhash, deleted FROM itematr WHERE id IN (?) ORDER BY id', [$vmValues]);
+$vmStored = static fn(): array => $adapter->fetchAll('SELECT id, value, conditionid, origin, reviewed, reviewhash, deleted FROM itematr WHERE '.$adapter->quoteInto('id IN (?)', $vmValues).' ORDER BY id');
 $vmBefore = $vmStored();
+checkImport(count($vmBefore) === count($vmValues), 'VM-114 values not read back');
 foreach(Items_Service_ProductExport::FORMATS as $format) {
 	$ai = $e6Text(exportFile($tenant, 'ai', $format)[1]);
 	$named = array_filter(['vm114_heating', 'vm114_mixed', 'vm114_a7w35', 'vm114_a2w35', 'VM114 A'], static fn($marker) => str_contains($ai, $marker));
@@ -973,10 +976,16 @@ $vmOnly = (int)$adapter->lastInsertId();
 $adapter->insert('itematr', ['parentid' => $vmOnly, 'itemid' => $vmOnly, 'atrsetid' => 0, 'sku' => 'VM114-ONLY', 'title' => 'VM114 vm114_heating', 'value' => '7', 'attrkey' => 'vm114_heating', 'datatype' => 'number', 'unitcode' => 'kW', 'visibility' => 'public',
 	'conditionid' => $vmConditions['vm114_a7w35'], 'origin' => 'document', 'reviewed' => '2026-12-28 11:00:00', 'reviewhash' => str_repeat('1', 64), 'ordering' => 1, 'clientid' => $tenant]);
 $vmValues[] = (int)$adapter->lastInsertId();
-$vmBefore = $vmStored();
+$vmBefore = $adapter->fetchAll('SELECT id, value, conditionid, origin, reviewed, reviewhash, deleted FROM itematr WHERE '.$adapter->quoteInto('id IN (?)', $vmValues).' ORDER BY id');
+$state = roundtripState($tenant);
 foreach(['replace', 'clear'] as $mode) {
 	$summary = exportImport($tenant, exportFile($tenant, 'ai', 'xlsx')[1], true, ['attributes' => $mode]);
-	checkImport($vmStored() === $vmBefore && $summary['removedAttributes'] === 0, 'VM-114 '.$mode.' from the AI file removed a value it leaves out: '.json_encode([$summary, $vmStored()]));
+	$vmAfter = $adapter->fetchAll('SELECT id, value, conditionid, origin, reviewed, reviewhash, deleted FROM itematr WHERE '.$adapter->quoteInto('id IN (?)', $vmValues).' ORDER BY id');
+	// Nothing else changes either; only the position of the values the file lists follows the file (reported to KO as a
+	// defect of its own: the values left out keep theirs).
+	$unordered = static fn(array $state): array => ['itematr' => array_map(static fn($row) => array_diff_key($row, ['ordering' => 0, 'modified' => 0, 'modifiedby' => 0]), $state['itematr'])] + $state;
+	$changed = array_keys(array_filter($unordered(roundtripState($tenant)), static fn($rows, $table) => $rows !== $unordered($state)[$table], ARRAY_FILTER_USE_BOTH));
+	checkImport(count($vmBefore) === count($vmValues) && $vmAfter === $vmBefore && $summary['removedAttributes'] === 0 && $changed === [], 'VM-114 '.$mode.' from the AI file removed a value it leaves out: '.json_encode([$summary['removedAttributes'], $changed, $vmAfter]));
 }
 $adapter->delete('itematr', ['id IN (?)' => $vmValues]);
 $adapter->delete('itematrcondition', ['id IN (?)' => array_values($vmConditions)]);
@@ -1065,6 +1074,13 @@ try {
 		// The label of a public choice stays out until PIM-132 P3b; the gaps name only its code.
 		checkImport(!array_filter([...$markers, ...$absent, 'LEAKPUBLICLABEL', ...$conditionMarkers, ...($profile === 'ai' ? ['LEAKCONDITION', 'LEAKCONDVALUE'] : [])], static fn($marker) => str_contains($text, $marker)) && str_contains($text, 'DEMO-1000') && str_contains($text, 'leakpublic') === ($profile === 'ai') && str_contains($text, 'leakpubliccode') === ($profile === 'ai'), $profile.' '.$format.' export holds internal data: '.json_encode(array_values(array_filter([...$markers, ...$absent, 'LEAKPUBLICLABEL', ...$conditionMarkers, ...($profile === 'ai' ? ['LEAKCONDITION', 'LEAKCONDVALUE'] : [])], static fn($marker) => str_contains($text, $marker)))));
 	}
+	// The other exchange files keep the value at its internal point like the technical one (PIM-132 E-5, channel exchange)
+	// and never name the condition itself.
+	foreach(['general', 'prices'] as $profile) foreach(Items_Service_ProductExport::FORMATS as $format) {
+		$text = $leakText(exportFile($tenant, $profile, $format)[1]);
+		checkImport(!array_filter($conditionMarkers, static fn($marker) => str_contains($text, $marker)), $profile.' '.$format.' export names a reference condition');
+	}
+	checkImport(str_contains($leakText(exportFile($tenant, 'general', 'csv')[1]), 'LEAKCONDVALUE'), 'General export lost a value at an internal point');
 } finally { Zend_Registry::set('Client', ['id' => 7]); }
 $adapter->update('permission', ['contacts' => $permissionBefore, 'items' => $leakPermission], 'userid = 11');
 $adapter->delete('itematr', ['id IN (?)' => $leakAttributes]);

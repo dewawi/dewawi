@@ -117,7 +117,8 @@ class Items_Service_AttributeConditionKinds
 	}
 
 	// The short technical notation of the parameters (language independent); $points gives the label of referenced
-	// conditions by id, an unknown reference is left out.
+	// conditions by id, an unknown reference is left out. A kind the code does not know (stored by another path) has no
+	// notation; the page then shows the title and the kind as unknown instead of failing.
 	public static function label(string $kind, array $p, array $points = []): string
 	{
 		$n = static fn(string $name): string => (string)($p[$name] ?? '');
@@ -147,7 +148,7 @@ class Items_Service_AttributeConditionKinds
 			case 'electrical_supply':
 				return $n('phases') . '~ ' . $n('voltage') . ' V ' . $n('frequency') . ' Hz';
 		}
-		throw new DomainException('ITEMS_CONDITION_INVALID_KIND');
+		return '';
 	}
 
 	private static function parameter(array $definition, string $value): string

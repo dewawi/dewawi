@@ -12,6 +12,11 @@ class Items_Service_ProductExport
 
 	private const CHUNK = 500;
 
+	// The attribute channel of each profile (Items_Service_AttributeVisibility) apart from full, which checks none: the
+	// AI export is public; the exchange files general, technical and prices keep values at reference conditions that are
+	// not released (PIM-132 E-5). Any other profile reads the AI channel.
+	private const ATTRIBUTE_CHANNELS = ['ai' => 'ai', 'general' => 'exchange', 'technical' => 'exchange', 'prices' => 'exchange'];
+
 	// The editing rules at the top of the hints sheet, as text keys of a label and its _NOTE.
 	private const HINT_RULES = ['ITEMS_EXPORT_HINT_PURPOSE', 'ITEMS_EXPORT_HINT_SKU', 'ITEMS_EXPORT_HINT_EMPTY', 'ITEMS_EXPORT_HINT_ATTRIBUTES', 'ITEMS_EXPORT_HINT_READONLY'];
 
@@ -489,9 +494,9 @@ class Items_Service_ProductExport
 		$omitted = $sheet === 'attributes' && $plan['profile'] === 'ai' ? Items_Service_ProductProfiles::aiOmitted(array_merge([], ...array_values($entries))) : [];
 		foreach($ids as $id) foreach(isset($items[$id]) ? $entries[$id] ?? [] : [] as $entry) {
 			// The one place where attributes are read: only the full export contains every attribute, the other profiles only
-			// public ones (Items_Service_AttributeVisibility, channel ai).
+			// public ones (Items_Service_AttributeVisibility, channel of ATTRIBUTE_CHANNELS).
 			if($sheet === 'attributes' && $plan['profile'] !== 'full'
-				&& !Items_Service_AttributeVisibility::visible('ai', $entry, $entry['_setid'] === null ? null : ['visibility' => $entry['_setvisibility']])) continue;
+				&& !Items_Service_AttributeVisibility::visible(self::ATTRIBUTE_CHANNELS[$plan['profile']] ?? 'ai', $entry, $entry['_setid'] === null ? null : ['visibility' => $entry['_setvisibility']])) continue;
 			if(isset($omitted[(int)$entry['id']])) continue;
 			$row = [];
 			foreach($columns as $column) {

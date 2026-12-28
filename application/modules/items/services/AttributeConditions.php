@@ -4,12 +4,13 @@
 // that a technical value refers to. A revision a value or another condition refers to never changes: a change becomes a
 // new revision, and the values move to it only by an explicit switch with preview. Unused revisions may be edited, and
 // removed (deleted = 1) while no active value refers to them. Kinds and parameters come from
-// Items_Service_AttributeConditionKinds only.
+// Items_Service_AttributeConditionKinds only. A condition is internal until someone marks it public (PIM-132 E-5); a new
+// condition or revision starts internal.
 class Items_Service_AttributeConditions
 {
 	public const LIMIT = 500;
 	public const SHOWN = 50;
-	private const COLUMNS = 'id, conditionkey, revision, supersedesid, kind, title, basis, parameters_json, deleted';
+	private const COLUMNS = 'id, conditionkey, revision, supersedesid, kind, title, basis, parameters_json, deleted, published';
 
 	private Items_Model_DbTable_Item $itemDb;
 	private Zend_Db_Adapter_Abstract $db;
@@ -105,6 +106,19 @@ class Items_Service_AttributeConditions
 		});
 	}
 
+	// Marks a revision public or internal (PIM-132 E-5): only a public one shows its title and basis on site pages, beside
+	// values the visibility check releases. Each revision is marked on its own, so a revised wording is never public by
+	// itself.
+	public function publish(int $id, bool $public): array
+	{
+		$this->requirePermission('edit');
+		return $this->transaction(function() use ($id, $public) {
+			$this->locked($id);
+			$this->db->update('itematrcondition', ['published' => (int)$public], ['id = ?' => $id, 'clientid = ?' => $this->clientId()]);
+			return $this->get($id);
+		});
+	}
+
 	// Removes a condition no active value and no other condition refers to.
 	public function remove(int $id): void
 	{
@@ -191,7 +205,7 @@ class Items_Service_AttributeConditions
 	}
 
 	// The public part of the conditions of the given ids for a site page: kind, title and basis of conditions of the site's
-	// owner that are not removed, and the opaque point of the measurement conditions, id => values. The owner comes from
+	// owner that are marked public and not removed, and the opaque point of the measurement conditions, id => values. The owner comes from
 	// the site context, never from the caller; key, revision and parameters stay internal. A site compares values under
 	// one wording only where all its conditions have the same point. The caller shows only values the visibility check
 	// releases.
@@ -202,7 +216,7 @@ class Items_Service_AttributeConditions
 		$ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
 		if(!$ids) return [];
 		$db = Zend_Db_Table::getDefaultAdapter();
-		$rows = $db->fetchAll('SELECT id, kind, title, basis, parameters_json FROM itematrcondition WHERE clientid = ? AND deleted = 0 AND ' . $db->quoteInto('id IN (?)', $ids),
+		$rows = $db->fetchAll('SELECT id, kind, title, basis, parameters_json FROM itematrcondition WHERE clientid = ? AND deleted = 0 AND published = 1 AND ' . $db->quoteInto('id IN (?)', $ids),
 			[(int)Zend_Registry::get('SiteContext')->getClientId()]);
 		$result = [];
 		foreach($rows as $row) $result[(int)$row['id']] = ['kind' => $row['kind'], 'title' => (string)$row['title'], 'basis' => $row['basis'], 'point' => self::point($row)];
@@ -370,8 +384,9 @@ class Items_Service_AttributeConditions
 	private function describe(array $row, array $labels): array
 	{
 		return ['id' => (int)$row['id'], 'conditionkey' => $row['conditionkey'], 'revision' => (int)$row['revision'], 'supersedesid' => $row['supersedesid'] === null ? null : (int)$row['supersedesid'],
-			'kind' => $row['kind'], 'kindTitle' => $this->text('ITEMS_CONDITION_KIND_' . strtoupper($row['kind'])), 'title' => (string)$row['title'], 'basis' => $row['basis'],
-			'parameters' => $this->parameters($row), 'label' => $labels[(int)$row['id']] ?? '', 'reference' => $row['conditionkey'] . '@' . (int)$row['revision'], 'deleted' => (bool)$row['deleted']];
+			'kind' => $row['kind'], 'kindTitle' => $this->text(Items_Service_AttributeConditionKinds::known($row['kind']) ? 'ITEMS_CONDITION_KIND_' . strtoupper($row['kind']) : 'ITEMS_CONDITION_KIND_UNKNOWN'), 'title' => (string)$row['title'], 'basis' => $row['basis'],
+			'parameters' => $this->parameters($row), 'label' => $labels[(int)$row['id']] ?? '', 'reference' => $row['conditionkey'] . '@' . (int)$row['revision'], 'deleted' => (bool)$row['deleted'],
+			'published' => (bool)$row['published']];
 	}
 
 	private function choice(string $choice): string

@@ -31,7 +31,8 @@ class Items_Service_AttributeSettings
 		foreach($this->db->fetchAll('SELECT id, title, visibility FROM itematrset WHERE clientid = ? AND parentid = ? AND deleted = 0 ORDER BY ordering, id', [$this->clientId(), $itemId]) as $set) {
 			$groups[(int)$set['id']] = ['id' => (int)$set['id'], 'title' => (string)$set['title'], 'visibility' => $set['visibility'], 'attributes' => []];
 		}
-		$rows = $this->db->fetchAll('SELECT id, atrsetid, title, value, description, uom, attrkey, instancekey, datatype, unitcode, conditionid, sourcedatasetid, visibility, origin, sourceclientid, sourceversionid, sourcepage, reviewed, reviewedby, reviewhash'
+		$rows = $this->db->fetchAll('SELECT id, atrsetid, title, value, description, uom, attrkey, instancekey, datatype, unitcode, conditionid, sourcedatasetid, visibility, origin, sourceclientid, sourceversionid, sourcepage, reviewed, reviewedby, reviewhash, '
+			. Items_Service_AttributeVisibility::conditionPublic('itematr') . ' AS ' . Items_Service_AttributeVisibility::CONDITION_FIELD
 			. ' FROM itematr WHERE clientid = ? AND parentid = ? AND deleted = 0 ORDER BY ordering, id', [$this->clientId(), $itemId]);
 		$suggestions = $this->suggestions(array_column($rows, 'title'));
 		$conditions = (new Items_Service_AttributeConditions())->byIds(array_column($rows, 'conditionid'));
@@ -308,14 +309,17 @@ class Items_Service_AttributeSettings
 	private function attribute(array $row, array $group, array $suggestions, array $conditions = [], ?array $sources = null, array $review = []): array
 	{
 		$title = (string)$row['title'];
-		$channels = [];
+		$channels = $decisions = [];
 		foreach(self::CHANNELS as $channel) {
-			$decision = Items_Service_AttributeVisibility::decision($channel, $row, $group['id'] ? $group : null);
+			$decision = $decisions[$channel] = Items_Service_AttributeVisibility::decision($channel, $row, $group['id'] ? $group : null);
 			$channels[] = ['key' => $channel, 'label' => $this->text('ITEMS_ATTRIBUTE_CHANNEL_' . strtoupper($channel)), 'visible' => $decision['visible'],
 				'reason' => $this->reason($decision)];
 		}
 		$reasons = array_unique(array_column($channels, 'reason'));
 		$website = $channels[0];
+		// PIM-132 E-5: the condition whose release alone keeps the value off website and shop, for the hint at the value.
+		$condition = $this->conditionOf($row, $conditions);
+		$hidden = $decisions['website']['source'] === 'condition' && $condition && !$condition['removed'];
 		$type = $row['datatype'] ?? null;
 		$unit = $row['unitcode'] ?? null;
 		$suggestion = Items_Service_AttributeUnitSuggestions::forRow($row);
@@ -325,7 +329,8 @@ class Items_Service_AttributeSettings
 			// PIM-132 K3a: the unit the display text names without doubt, offered for confirmation, never set by itself; for a
 			// value without type that reads as a number, confirming also makes it a number (unitSuggestionNumber).
 			'unitSuggestion' => $suggestion['unitcode'] ?? null, 'unitSuggestionNumber' => isset($suggestion['datatype']),
-			'condition' => $this->conditionOf($row, $conditions), 'source' => $this->sourceOf($row, $sources),
+			'condition' => $condition, 'source' => $this->sourceOf($row, $sources),
+			'conditionInternal' => $hidden ? ['id' => $condition['id'], 'title' => $condition['title'], 'revision' => $condition['revision']] : null,
 			// PE-7a: check state, when and by whom, origin and the short line of the document or data set the value comes from.
 			'reviewState' => Items_Service_AttributeReview::state($row), 'reviewedAt' => ($row['reviewed'] ?? null) === null ? null : date('Y-m-d H:i', strtotime($row['reviewed'])),
 			'reviewedAtText' => ($row['reviewed'] ?? null) === null ? null : $this->dateTime((string)$row['reviewed']),
@@ -351,7 +356,8 @@ class Items_Service_AttributeSettings
 	{
 		$condition = $row['conditionid'] === null ? null : ($conditions[(int)$row['conditionid']] ?? null);
 		if(!$condition) return null;
-		return ['id' => $condition['id'], 'title' => $condition['title'], 'basis' => $condition['basis'], 'label' => $condition['label'], 'reference' => $condition['reference'], 'removed' => $condition['deleted']];
+		return ['id' => $condition['id'], 'title' => $condition['title'], 'basis' => $condition['basis'], 'label' => $condition['label'], 'reference' => $condition['reference'], 'revision' => $condition['revision'],
+			'removed' => $condition['deleted']];
 	}
 
 	// Internal only: the source of a value as reference and state; without the right to see technical data only that
@@ -369,6 +375,7 @@ class Items_Service_AttributeSettings
 	{
 		if($decision['source'] === 'legacy') return $this->text('ITEMS_ATTRIBUTE_REASON_LEGACY');
 		if($decision['source'] === 'title') return $this->text('ITEMS_ATTRIBUTE_REASON_TITLE');
+		if($decision['source'] === 'condition') return $this->text('ITEMS_ATTRIBUTE_REASON_CONDITION');
 		return $this->text('ITEMS_ATTRIBUTE_REASON_' . strtoupper($decision['source']), [$this->levels()[$decision['level']]]);
 	}
 

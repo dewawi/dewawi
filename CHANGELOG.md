@@ -92,6 +92,14 @@
   sichtbar, nimmt aber keine neuen Werte mehr an. Der Import ordnet Werte über die Spalte `condition` dem Betriebspunkt
   zu und ändert nur diesen; ohne Bezugsbedingung bei mehreren Betriebspunkten oder mit einer anderen Revision derselben
   Bezugsbedingung lehnt er die Zeile mit Grund ab. Bestehende Werte bleiben unverändert.
+- Artikel › Bezugsbedingungen: Ein Wert an einem Betriebspunkt erscheint auf der Website, in Shop-Suche, Filtern und
+  Vergleich, in Anfragen, auf Marktplätzen und im KI-Export nur, wenn die Revision seiner Bezugsbedingung öffentlich
+  ist. Jede Bezugsbedingung und jede neue Revision ist zunächst intern; auf der Seite der Bezugsbedingungen wird sie je
+  Revision öffentlich oder wieder intern gestellt, mit sofortiger Wirkung, und vor dem Umstellen auf eine interne
+  Revision weist die Vorschau darauf hin. Auf der Artikelseite nennt ein Hinweis unter dem Wert die noch interne
+  Bezugsbedingung, mit Bearbeitungsrecht mit einem Link zur Freigabe. Interne Seiten, Kundendokumente und die
+  Produktdaten-Exporte *Vollständig*, *Allgemein*, *Maße, Gewichte und Merkmale* und *Preise* enthalten die Werte
+  unverändert; Daten, Verlauf und Quellen bleiben, wie sie sind.
 - Artikel › Merkmale: Die Anzeigetexte „W/W“ und „kW/kW“, wie sie Hersteller bei COP und EER schreiben, gelten als
   Einheit *Verhältnis*; der Einheitenvorschlag bietet sie für solche Zahlen zur Bestätigung an.
 - Herstellerunterlagen: Grundlage, um technische Werte aus Tabellen mit Merkmal, Einheit, Betriebspunkt und Fundstelle
@@ -144,6 +152,9 @@
 - Artikel › Import: Eine Datei für externe KI entfernt beim Ersetzen oder Leeren der Merkmalslisten die Werte nicht,
   die sie auslässt. Nennt eine Zeile einen solchen Wert, etwa nachgetragen oder ohne Bezugsbedingung, lehnt der Import
   die Datei mit Grund an dieser Zeile ab, statt den Wert am Betriebspunkt zu überschreiben.
+- Artikel › Merkmale: Eine gespeicherte Bezugsbedingung einer Art, die DEWAWI nicht kennt (etwa aus einer direkten
+  Datenübernahme), brach die Artikelseite und die Seite der Bezugsbedingungen mit einem Fehler ab. Sie erscheint jetzt
+  mit ihrer Bezeichnung als „Unbekannte Art“; geändert wird nichts.
 - E-Mail: In der Nachrichtenliste neben der Ordnerspalte war der Betreff bei 1280 px Breite auf einen Buchstaben je
   Zeile zusammengedrückt, sobald die Spalten *Handlungsbedarf* und *Bearbeitung* erscheinen. Betreff und
   Handlungsbedarf teilen sich jetzt den freien Platz.

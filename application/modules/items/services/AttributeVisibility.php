@@ -4,25 +4,69 @@
 // a level: public, documents (customer documents only) or internal. The strictest level of attribute and group
 // applies; an attribute of the technical selection (Items_Service_BergcoldAttributes::INTERNAL_KEYS by key,
 // INTERNAL_TITLES by title) is always internal. Any other stored value counts as internal. When neither attribute nor
-// group has a level, the channel keeps its previous rule. visible() and where() decide alike; structural rules of a channel (such as the website showing
-// only groups with a title) stay with its reader.
+// group has a level, the channel keeps its previous rule. A value at a reference condition shows on a public channel
+// only when that revision of the condition is released (PIM-132 E-5): of the value's tenant, not removed and marked
+// public; a reader that does not read the release (CONDITION_FIELD) shows no such value. visible() and where() decide
+// alike; structural rules of a channel (such as the website showing only groups with a title) stay with its reader.
 class Items_Service_AttributeVisibility
 {
 	public const LEVELS = ['public', 'documents', 'internal'];
 
 	// The highest level each channel shows: website pages, shop search, feed and structured data, marketplaces (eBay),
-	// public inquiry, customer documents, the AI export, the full export and backups, and the internal views.
+	// public inquiry, customer documents, the AI export, the product data files of the other profiles that come back to
+	// maintain items (exchange), the full export and backups, and the internal views.
 	public const CHANNELS = ['website' => 'public', 'search' => 'public', 'feed' => 'public', 'marketplace' => 'public', 'inquiry' => 'public',
-		'documents' => 'documents', 'ai' => 'public', 'full' => 'internal', 'internal' => 'internal'];
+		'documents' => 'documents', 'ai' => 'public', 'exchange' => 'public', 'full' => 'internal', 'internal' => 'internal'];
 
 	// The previous rule of a channel for attributes without any level: shown, shown unless an internal title, or not shown.
 	private const LEGACY = ['website' => 'titled', 'search' => 'titled', 'feed' => 'none', 'marketplace' => 'titled', 'inquiry' => 'titled',
-		'documents' => 'all', 'ai' => 'titled', 'full' => 'all', 'internal' => 'all'];
+		'documents' => 'all', 'ai' => 'titled', 'exchange' => 'titled', 'full' => 'all', 'internal' => 'all'];
 
 	private const RANK = ['public' => 1, 'documents' => 2, 'internal' => 3];
 
-	// Whether $channel shows an attribute (title and visibility) of a group (visibility, or null without group).
+	// The channels of level public without the release rule of reference conditions, by name: the exchange files of the
+	// product data profiles general, technical and prices carry the internal key of a condition and come back to
+	// maintain items, so they keep every value at a point (PIM-132 E-5, KO 13dfa2f). Every other public channel, also a
+	// new one, hides values at conditions that are not released.
+	public const CONDITION_EXEMPT = ['exchange'];
+
+	// The field of an attribute row that holds conditionPublic(): 1 when its reference condition is released.
+	public const CONDITION_FIELD = 'conditionpublic';
+
+	// Whether $channel shows an attribute (title, visibility, conditionid and CONDITION_FIELD) of a group (visibility, or
+	// null without group).
 	public static function visible(string $channel, array $attribute, ?array $group = null): bool
+	{
+		return self::levelVisible($channel, $attribute, $group) && self::conditionShown($channel, $attribute);
+	}
+
+	// The SQL condition of the release over the attribute alias $attribute (from code only): no reference condition, or a
+	// released one of the same tenant.
+	public static function conditionWhere(string $attribute = 'a'): string
+	{
+		return '(' . $attribute . '.conditionid IS NULL OR ' . self::conditionPublic($attribute) . ')';
+	}
+
+	// The release of the reference condition of the attribute alias $attribute as 1 or 0, for the select list of a reader
+	// (as CONDITION_FIELD).
+	public static function conditionPublic(string $attribute = 'a'): string
+	{
+		return 'EXISTS (SELECT 1 FROM itematrcondition dw_released WHERE dw_released.id = ' . $attribute . '.conditionid AND dw_released.clientid = ' . $attribute . '.clientid'
+			. ' AND dw_released.deleted = 0 AND dw_released.published = 1)';
+	}
+
+	// A public channel shows a value at a reference condition only with the release read; other channels always.
+	private static function conditionShown(string $channel, array $attribute): bool
+	{
+		return !self::conditionRule($channel) || ($attribute['conditionid'] ?? null) === null || (int)($attribute[self::CONDITION_FIELD] ?? 0) === 1;
+	}
+
+	private static function conditionRule(string $channel): bool
+	{
+		return self::RANK[self::channel($channel)] === 1 && !in_array($channel, self::CONDITION_EXEMPT, true);
+	}
+
+	private static function levelVisible(string $channel, array $attribute, ?array $group): bool
 	{
 		$shown = self::RANK[self::channel($channel)];
 		$attributeLevel = $attribute['visibility'] ?? null;
@@ -37,10 +81,12 @@ class Items_Service_AttributeVisibility
 
 	// visible() with what decides it, for people: 'legacy' (no level, the channel's previous rule), 'title' (an internal
 	// title of the technical selection), 'attribute' or 'group' (the stricter level, the attribute's on a tie), with that
-	// level; an unknown stored value is reported as internal.
+	// level; an unknown stored value is reported as internal. 'condition' (without level) only when the release of the
+	// reference condition alone hides the value.
 	public static function decision(string $channel, array $attribute, ?array $group = null): array
 	{
-		$visible = self::visible($channel, $attribute, $group);
+		$visible = self::levelVisible($channel, $attribute, $group);
+		if($visible && !self::conditionShown($channel, $attribute)) return ['visible' => false, 'source' => 'condition', 'level' => null];
 		$attributeLevel = $attribute['visibility'] ?? null;
 		$groupLevel = $group['visibility'] ?? null;
 		$known = static fn($level) => $level === null || isset(self::RANK[$level]) ? $level : 'internal';
@@ -75,8 +121,9 @@ class Items_Service_AttributeVisibility
 		$groupLevel = $group === null ? 'NULL' : $group . '.visibility';
 		$legacy = ['all' => '1 = 1', 'titled' => 'NOT ' . $internalTitle, 'none' => '1 = 0'][self::LEGACY[$channel]];
 		$rank = static fn(string $level) => 'CASE WHEN ' . $level . ' IS NULL THEN 0 WHEN ' . $level . ' = \'public\' THEN 1 WHEN ' . $level . ' = \'documents\' THEN 2 ELSE 3 END';
-		return '((' . $attributeLevel . ' IS NULL AND ' . $groupLevel . ' IS NULL AND ' . $legacy . ') OR ((' . $attributeLevel . ' IS NOT NULL OR ' . $groupLevel . ' IS NOT NULL)'
+		$where = '((' . $attributeLevel . ' IS NULL AND ' . $groupLevel . ' IS NULL AND ' . $legacy . ') OR ((' . $attributeLevel . ' IS NOT NULL OR ' . $groupLevel . ' IS NOT NULL)'
 			. ' AND ' . $rank($attributeLevel) . ' <= ' . $shown . ' AND ' . $rank($groupLevel) . ' <= ' . $shown . ' AND ' . ($shown < 3 ? 'NOT ' . $internalTitle : '1 = 1') . '))';
+		return self::conditionRule($channel) ? '(' . $where . ' AND ' . self::conditionWhere($attribute) . ')' : $where;
 	}
 
 	// The titles that are internal whatever their level, trimmed and lower case.

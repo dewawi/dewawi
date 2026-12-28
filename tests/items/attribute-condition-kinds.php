@@ -43,6 +43,7 @@ foreach($k::ONE_OF as $kind => $names) {
 }
 foreach(['', 'formula', 'RATING_POINT_AIR_WATER', 'rating_point_air_water ', 'constructor'] as $kind) {
 	check(!$k::known($kind) && refused(fn() => $k::normalize($kind, []), 'ITEMS_CONDITION_INVALID_KIND'), "Unknown kind accepted: '$kind'");
+	check($k::label($kind, ['standard' => 'EN 14511']) === '', "Notation of an unknown kind: '$kind'");
 }
 
 // Canonical parameters in schema order; a comma is the decimal separator, optional ones are left out when empty.

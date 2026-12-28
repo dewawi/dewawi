@@ -436,6 +436,89 @@ try:
         verify(sql(f"SELECT deleted FROM itematrcondition WHERE id = {supply}") == "1", "unused condition not removed")
         open_conditions(390)
         shot("conditions-390")
+        # Public mark (E-5): every revision starts internal and is marked in its row, saved at once; the newest revision
+        # names an older one that is still public; a refused mark falls back and says why.
+        def publish_state():
+            return driver.execute("""var vw = window.innerWidth; return {hint: [...document.querySelectorAll('.dw-item-catalog > p.dw-field__description')].map(p => p.textContent.trim()),
+                rows: Object.fromEntries([...document.querySelectorAll('[data-condition]')].map(r => { var b = r.querySelector('[data-condition-publish]'), o = r.querySelector('[data-condition-public-older]'), s = r.querySelector('[data-condition-publish-status]');
+                    var c = b.closest('td').getBoundingClientRect(), k = document.getElementById(b.getAttribute('aria-describedby')), kr = k ? k.getBoundingClientRect() : null, hit = e => { var a = e.getBoundingClientRect(); return a.width > 0 && a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1; };
+                    return [r.getAttribute('data-condition'), {key: k && k.closest('td') === b.closest('td') ? k.textContent.trim() : null, keyFits: !!kr && kr.left >= c.left - 1 && kr.right <= c.right + 1, checked: b.checked, disabled: b.disabled, older: o.hidden ? null : o.textContent.trim(), status: s.textContent.trim(), failed: s.classList.contains('is-error'),
+                        height: Math.round(b.closest('.dw-checkbox').getBoundingClientRect().height), outside: c.right > vw + 1,
+                        overlap: [...r.querySelectorAll('[data-condition-op]')].some(hit)}]; }))}""")
+        def toggle(condition):
+            driver.execute(f"document.querySelector('[data-condition=\"{condition}\"] [data-condition-publish]').click()")
+            driver.wait(f"return !document.querySelector('[data-condition=\"{condition}\"]').hasAttribute('aria-busy') && (!window.jQuery || jQuery.active === 0)", 15)
+            return publish_state()["rows"][str(condition)]
+        published = lambda condition: sql(f"SELECT published FROM itematrcondition WHERE id = {condition}")
+        state = publish_state()
+        report.append({"publish390": state})
+        keys = {str(c): sql(f"SELECT CONCAT(conditionkey, '@', revision) FROM itematrcondition WHERE id = {c}") for c in (point, revised)}
+        verify(any(h.startswith("Werte an einer Bezugsbedingung erscheinen auf Website und Shop") and "Intern und in Kundenbelegen bleiben sie sichtbar." in h for h in state["hint"]) and all(state["rows"][c]["key"] == k for c, k in keys.items())
+               and all(r["key"] and r["keyFits"] for r in state["rows"].values()) and all(not r["checked"] and not r["disabled"] and r["older"] is None and r["height"] >= 44 and not r["outside"] and not r["overlap"] for r in state["rows"].values()),
+               f"public marks at 390 px: {state}")
+        # A value at an internal reference condition (E-5 A) says so below the value, without opening its settings, and
+        # leads to the row of the condition, in view at 390 px; once that revision is released the hint is gone. A value
+        # that is internal anyway gets no hint: releasing the condition would show nothing.
+        def internal_hint(width):
+            driver.emulate_viewport(width)
+            open_tab(width, f"condition-internal-{width}")
+            return driver.execute(f"""var p = document.querySelector('[data-attribute="{first}"] [data-attribute-condition-internal]'); if (!p) return null;
+                var r = p.getBoundingClientRect(), a = p.querySelector('a');
+                return {{text: p.textContent.replace(/\\s+/g, ' ').trim(), href: a ? a.getAttribute('href') : null, shown: r.height > 0 && r.right <= innerWidth + 1 && !p.closest('details')}};""")
+        verify(internal_hint(1280) is None, "hint at a value that is internal anyway")
+        sql(f"UPDATE itematr SET visibility = 'public' WHERE id = {first}")
+        title = sql(f"SELECT title FROM itematrcondition WHERE id = {revised}")
+        for width in (1280, 390):
+            hint = internal_hint(width)
+            report.append({"conditionInternal": hint, "width": width})
+            verify(hint and hint["shown"] and hint["text"] == f"Erscheint nicht auf Website und Shop: Die Bezugsbedingung „{title}“ (Revision 2) ist noch intern. Bezugsbedingung freigeben"
+                   and hint["href"].endswith(f"/items/item/condition#condition-{revised}"), f"hint at a value of an internal condition at {width}: {hint}")
+            shot(f"attributes-condition-internal-{width}")
+        driver.execute(f"document.querySelector('[data-attribute=\"{first}\"] [data-attribute-condition-internal] a').click()")
+        driver.wait("return document.readyState === 'complete' && location.pathname.endsWith('/condition') && (!window.jQuery || jQuery.active === 0)", 15)
+        target = driver.execute("var r = document.querySelector('tr:target'), b = r && r.getBoundingClientRect(); return {hash: location.hash, row: r && r.getAttribute('data-condition'), inView: !!b && b.top >= 0 && b.top < innerHeight, marked: !!r && getComputedStyle(r.querySelector('td')).backgroundColor !== 'rgba(0, 0, 0, 0)'};")
+        report.append({"conditionLink": target})
+        verify(target["row"] == str(revised) and target["inView"] and target["marked"], f"link to the internal condition: {target}")
+        shot("conditions-linked-390")
+        open_conditions(390)
+        row = toggle(point)
+        verify(row["checked"] and row["status"] == "Änderungen gespeichert." and published(point) == "1" and publish_state()["rows"][str(revised)]["older"] == "Öffentlich ist noch Revision 1", f"older revision not marked public: {row}")
+        shot("conditions-public-390")
+        open_conditions(1280)
+        state = publish_state()["rows"]
+        verify(not any(r["overlap"] for r in state.values()) and all(r["key"] and r["keyFits"] for r in state.values()) and state[str(point)]["checked"] and not state[str(revised)]["checked"] and state[str(revised)]["older"] == "Öffentlich ist noch Revision 1" and state[str(point)]["older"] is None, f"public mark after reload: {state}")
+        shot("conditions-public-1280")
+        row = toggle(revised)
+        verify(row["checked"] and row["older"] is None and published(revised) == "1", f"newest revision not marked public: {row}")
+        verify(internal_hint(1280) is None, "hint stays after the condition was released")
+        sql(f"UPDATE itematr SET visibility = 'internal' WHERE id = {first}")
+        open_conditions(1280)
+        row = toggle(point)
+        verify(not row["checked"] and published(point) == "0" and published(revised) == "1", f"older revision not marked internal: {row}")
+        # Switching values from a public revision to one that is still internal says that they leave website and shop; from
+        # an internal revision it says nothing more.
+        def switch_preview(public):
+            sql(f"UPDATE itematr SET conditionid = {point} WHERE id = {first}")
+            sql(f"UPDATE itematrcondition SET published = (id = {point} AND {int(public)}) WHERE id IN ({point}, {revised})")
+            open_conditions(1280)
+            driver.execute(f"document.querySelector('[data-condition=\"{point}\"] [data-condition-op=\"preview\"]').click()")
+            driver.wait("return !document.querySelector('[data-condition-switch]').hidden && (!window.jQuery || jQuery.active === 0)", 15)
+            return driver.execute("var p = document.querySelector('[data-condition-switch-public]'); return {shown: !p.hidden && p.getBoundingClientRect().height > 0, text: p.textContent.trim(), confirm: !document.querySelector('[data-condition-switch-confirm]').hidden};")
+        preview = switch_preview(True)
+        report.append({"switchPublic": preview})
+        verify(preview["confirm"] and preview["shown"] and preview["text"] == "Revision 2 ist noch intern: Die umgestellten Werte erscheinen erst wieder auf Website und Shop, wenn diese Revision öffentlich ist.", f"switch from a public revision: {preview}")
+        shot("conditions-switch-public-1280")
+        preview = switch_preview(False)
+        verify(preview["confirm"] and not preview["shown"], f"switch from an internal revision warns: {preview}")
+        sql(f"UPDATE itematr SET conditionid = {revised} WHERE id = {first}")
+        sql(f"UPDATE itematrcondition SET published = (id = {revised}) WHERE id IN ({point}, {revised})")
+        open_conditions(1280)
+        netz = sql("SELECT id FROM itematrcondition WHERE title = 'Netz 230 V'")
+        driver.execute(f"var r = document.querySelector('[data-condition=\"{netz}\"]'), v = JSON.parse(r.getAttribute('data-values')); v.id = 999999; r.setAttribute('data-values', JSON.stringify(v));")
+        row = toggle(netz)
+        verify(not row["checked"] and row["failed"] and row["status"] and not row["disabled"] and not row["overlap"] and published(netz) == "0", f"refused public mark not shown: {row}")
+        shot("conditions-public-error-1280")
+        open_conditions(390)
         # Kinds of real data sheets at 390 px: a part load point at the bivalent temperature through the form, and the
         # air/water point with wet bulb and glycol fits the narrow form; a part load point without Tj is refused.
         driver.execute("document.querySelector('[data-condition-new]').click()")
@@ -796,6 +879,11 @@ try:
             verify('data-attribute-field="sourcedatasetid"' not in page and "nur mit Recht für technische Daten sichtbar" in page, "a source is offered without the right to see technical data")
         finally:
             sql("UPDATE permission p JOIN permission_technical b ON b.id = p.id SET p.items = b.items")
+        # A public mark is exactly 1 or 0; anything else is refused and changes nothing (PIM-132 E-5).
+        before = published(point)
+        for value in ["yes", "", "01", "true", "1 "]:
+            answer = request("/items/item/condition", {"op": "publish", "id": str(point), "published": value}, ajax=True, expected=None)
+            verify('"ok":false' in answer.replace(" ", "") and published(point) == before, f"public mark {value!r} accepted: {answer[:160]}")
         # Readers have no edit page and no attributes; a save from them is refused and changes nothing.
         sql("CREATE TABLE permission_backup AS SELECT * FROM permission")
         sql("""UPDATE permission SET items = '{"item":["view"]}'""")
@@ -807,6 +895,10 @@ try:
             units = request("/items/item/units", expected=None)
             unitsPost = request("/items/item/units", {"op": "confirm", "uom": "U/min"}, ajax=True, expected=None)
             verify("data-units" not in units and '"ok":true' not in unitsPost.replace(" ", ""), "a reader opens the units page")
+            conditionPage = request("/items/item/condition", expected=None)
+            conditionPost = request("/items/item/condition", {"op": "publish", "id": str(point), "published": "1"}, ajax=True, expected=None)
+            report.append({"readerConditionPost": re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", conditionPost))[:160]})
+            verify("data-condition-publish" not in conditionPage and '"ok":true' not in conditionPost.replace(" ", "") and published(point) == "0", "a reader marks a reference condition public")
             report.append({"readerEdit": "data-attribute-settings" in page, "readerView": "data-attribute-settings" in view, "readerPost": re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", refused))[:160]})
             verify("data-attribute-settings" not in page and "data-attribute-settings" not in view, "a reader gets the attribute settings")
             verify(sql(f"SELECT COALESCE(visibility, '') FROM itematr WHERE id = {noise}") == "" and sql(f"SELECT COALESCE(reviewed, '') FROM itematr WHERE id = {refrigerant}") == "", "a reader's POST changed the attribute")
@@ -829,4 +921,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, same point, check status, tab link, link targets, template, template points, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")
+print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, same point, public mark, switch off public, internal condition hint, check status, tab link, link targets, template, template points, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")

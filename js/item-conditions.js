@@ -1,6 +1,6 @@
 // Reference conditions (item/condition.phtml): one form creates a condition, changes an unused one or starts a new
 // revision; a used revision moves its values to the newest revision only after a preview of what moves. Every answer
-// of the server is JSON; a saved change reloads the list.
+// of the server is JSON; a saved change reloads the list. Marking a revision public or internal saves at once in its row.
 (function ($) {
 	function showKind($form, kind) {
 		$form.find('[data-condition-parameters]').each(function () {
@@ -50,6 +50,16 @@
 		$form.find('[name="title"]').trigger('focus');
 	}
 
+	// The newest revision of a key names the older revision that is still public while it is internal itself.
+	function showPublicOlder($root, key) {
+		var $rows = $root.find('[data-condition]').filter(function () { return this.getAttribute('data-condition-key') === key; }), revision = 0;
+		$rows.each(function () { if ($(this).find('[data-condition-publish]').prop('checked')) revision = Math.max(revision, +this.getAttribute('data-revision')); });
+		$rows.not('.dw-item-catalog__older').each(function () {
+			var $hint = $(this).find('[data-condition-public-older]'), show = revision > 0 && !$(this).find('[data-condition-publish]').prop('checked');
+			$hint.text(show ? $hint.attr('data-template').replace('%revision%', revision) : '').prop('hidden', !show);
+		});
+	}
+
 	$(function () {
 		var $root = $('[data-conditions]');
 		if (!$root.length) return;
@@ -88,7 +98,7 @@
 			if (op === 'remove') {
 				post($root, {op: 'remove', id: values.id})
 					.done(function (response) { if (response && response.ok) window.location.reload(); })
-					.fail(function (response) { $switch.prop('hidden', false).find('ul').empty(); $switch.find('[data-condition-switch-confirm]').prop('hidden', true); fail($message, response); });
+					.fail(function (response) { $switch.prop('hidden', false).find('ul').empty(); $switch.find('[data-condition-switch-confirm], [data-condition-switch-public]').prop('hidden', true); fail($message, response); });
 				return;
 			}
 			// Preview first: how many values in which items move; the switch sends that count back.
@@ -98,10 +108,13 @@
 					$message.text($message.attr('data-template').replace('%count%', preview.count).replace('%items%', preview.items.length).replace('%revision%', preview.to.revision));
 					$.each(preview.items, function (_, item) { $('<li>').text(item.sku + ' ' + item.title + ' (' + item.attributes + ')').appendTo($items); });
 					$switch.find('[data-condition-switch-confirm]').prop('hidden', false).data('switch', {op: 'switch', id: values.id, to: preview.to.id, expected: preview.count});
+					// Moving values from a public revision to one that is still internal takes them off website and shop: say so.
+					var $public = $switch.find('[data-condition-switch-public]'), toPublic = $root.find('[data-condition="' + preview.to.id + '"] [data-condition-publish]').prop('checked');
+					$public.text($public.attr('data-template').replace('%revision%', preview.to.revision)).prop('hidden', !($row.find('[data-condition-publish]').prop('checked') && !toPublic));
 					$switch.prop('hidden', false);
 					$switch.find('[data-condition-switch-confirm]').trigger('focus');
 				})
-				.fail(function (response) { $switch.prop('hidden', false).find('ul').empty(); $switch.find('[data-condition-switch-confirm]').prop('hidden', true); fail($message, response); });
+				.fail(function (response) { $switch.prop('hidden', false).find('ul').empty(); $switch.find('[data-condition-switch-confirm], [data-condition-switch-public]').prop('hidden', true); fail($message, response); });
 		});
 		$switch.on('click', '[data-condition-switch-confirm]', function () {
 			var $button = $(this).prop('disabled', true);
@@ -111,5 +124,22 @@
 				.always(function () { $button.prop('disabled', false); });
 		});
 		$switch.on('click', '[data-condition-switch-cancel]', function () { $switch.prop('hidden', true); });
+		$root.on('change', '[data-condition-publish]', function () {
+			var box = this, $row = $(box).closest('[data-condition]'), $status = $row.find('[data-condition-publish-status]').removeClass('is-error').text(''), wanted = box.checked;
+			box.disabled = true;
+			$row.attr('aria-busy', 'true');
+			post($root, {op: 'publish', id: JSON.parse($row.attr('data-values')).id, published: wanted ? 1 : 0})
+				.done(function (response) {
+					if (!response || !response.ok) { box.checked = !wanted; fail($status.addClass('is-error'), response); return; }
+					box.checked = !!response.condition.published;
+					$status.text(Dewawi.message('MESSAGES_SAVED'));
+				})
+				.fail(function (response) { box.checked = !wanted; fail($status.addClass('is-error'), response); })
+				.always(function () {
+					box.disabled = false;
+					$row.removeAttr('aria-busy');
+					showPublicOlder($root, $row.attr('data-condition-key'));
+				});
+		});
 	});
 })(jQuery);
