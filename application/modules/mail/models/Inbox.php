@@ -56,14 +56,17 @@ class Mail_Model_Inbox
 	// urgency: a person decided it is no mass mail), tidy (a person decided it is: suggested for tidying, nothing open) and
 	// done (personal mailboxes; shared ones use their processing state).
 	public const MARKS = ['important', 'keep', 'tidy', 'done', 'clear'];
+	// Marks for a whole tidy group (keepGroup()): keep, or release the messages of a series not checked yet (business()).
+	public const GROUP_MARKS = ['keep', 'release'];
 	// Why a message that looks like mass mail is not suggested for tidying (tidyHold()), and the reasons that a tidy mark
 	// does not override: what people do with the message.
 	public const TIDY_HOLDS = ['keep', 'important', 'work', 'link', 'matter', 'pending', 'business', 'urgent', 'reply', 'deadline', 'unsub'];
 	public const TIDY_BOUND = ['work', 'link', 'matter'];
 	// Why a message to tidy up is to be checked before it is moved (tidyDoubt()): a document or a file of unknown kind
-	// attached, a deadline of advertising (end of an offer?), a deadline left out, an unclear result, a known contact
-	// (unchecked: named so to users who may not see contacts).
-	public const TIDY_DOUBTS = ['document', 'filetype', 'deadline', 'omitted', 'unclear', 'contact', 'unchecked'];
+	// attached, a deadline of advertising (end of an offer?), a deadline left out, an unclear result, and the signs of
+	// business (business()): a reply to an own message, a sender answered before, a known contact (unchecked: named so to
+	// users who may not see contacts), a series with an earlier action, an AI result that found no advertising.
+	public const TIDY_DOUBTS = ['document', 'filetype', 'deadline', 'omitted', 'unclear', 'answer', 'correspondence', 'contact', 'unchecked', 'series', 'notadvert'];
 	// Attached images that need no check: these types, with a file name extension of the same type or none.
 	private const IMAGE_TYPES = ['image/png' => ['png'], 'image/jpeg' => ['jpg', 'jpeg', 'jpe', 'jfif'], 'image/gif' => ['gif'], 'image/webp' => ['webp']];
 	// Attached documents (MAIL_TIDY_DOUBT_DOCUMENT); any other part that is no such image is a file of unknown kind.
@@ -606,7 +609,9 @@ class Mail_Model_Inbox
 	 * to check: a check that failed or needs a person (attachment only, unreadable) without an earlier result, an unclear
 	 * result, an unread message without a result: also an automatic notification or a mailing list without attachments
 	 * (headers never prove that nothing is to be done), except suspected spam, a routine series and earlier unread ones of a
-	 * series (representatives()). Mass mail is never ranked lower only because no check exists.
+	 * series (representatives()); and an unread notification or list message that answers an own message, comes from a
+	 * sender the mailbox answered or from a known contact (business()), also after a result that found nothing to do; the
+	 * other signs only keep it out of "all" when tidying up. Mass mail is never ranked lower only because no check exists.
 	 */
 	private function rank(DateTimeZone $zone): string
 	{
@@ -630,8 +635,8 @@ class Mail_Model_Inbox
 			. ' WHEN ' . $this->response($zone) . ' THEN 6'
 			. ' WHEN ' . $this->aiExpected() . " AND ait.state IN ('failed', 'manual') AND ait.checked IS NULL THEN 7"
 			. " WHEN $ai AND (ait.category = 'Unklar' OR ait.priority = 'unklar' OR ait.reply = 'unklar') THEN 7"
-			. " WHEN $unread AND NOT $ai AND NOT (m.bulkkind <=> 'spam' AND $files = 0)"
-			. " AND NOT (COALESCE(m.bulkkind, '') IN ('auto', 'list') AND $files = 0 AND NOT $standing AND NOT " . $this->known() . ') THEN 7 ELSE 0 END)';
+			. " WHEN $unread AND NOT (m.bulkkind <=> 'spam' AND $files = 0) AND (" . $this->business() . " IN ('answer', 'correspondence', 'contact')"
+			. " OR NOT $ai AND NOT (COALESCE(m.bulkkind, '') IN ('auto', 'list') AND $files = 0 AND NOT $standing)) THEN 7 ELSE 0 END)";
 	}
 
 	/**
@@ -723,9 +728,9 @@ class Mail_Model_Inbox
 	 * Why a candidate (tidyKind() not NULL) is to be checked before it is moved (TIDY_DOUBTS), in order; NULL when it is
 	 * clear and goes with "all" of its list. A person's tidy mark has no doubt. Files: images of IMAGE_TYPES only are clear,
 	 * a document or any other part (no or another type, an extension of another type, a part not stored) is a doubt. Then
-	 * the deadline of advertising (advert()) or a deadline left out that no person confirmed, an unclear result, and a
-	 * notification or list of a known contact before a check (known()). Only fields the rule of the kind reads count: a
-	 * newsletter recognized by its header needs no AI result.
+	 * the deadline of advertising (advert()) or a deadline left out that no person confirmed, an unclear result, and a sign
+	 * of business of a notification or list message (business()): its headers alone never make it part of "all". Only fields
+	 * the rule of the kind reads count: a newsletter recognized by its header and nothing else needs no AI result.
 	 */
 	private function tidyDoubt(): string
 	{
@@ -740,7 +745,88 @@ class Mail_Model_Inbox
 			. ' FROM mailattachment a WHERE a.clientid = m.clientid AND a.mailmessageid = m.id)';
 		return '(CASE WHEN ' . $this->tidied() . ' THEN NULL ELSE COALESCE(IF(' . self::files() . " > 0, $files, NULL), CASE"
 			. " WHEN $ai AND ait.deadline <> '' AND NOT (mf.deadlineset <=> 1) THEN 'deadline' WHEN $ai AND FIND_IN_SET('deadline', ait.omitted) > 0 AND NOT (mf.deadlineset <=> 1) THEN 'omitted'"
-			. " WHEN $ai AND (ait.category = 'Unklar' OR ait.priority <> 'normal' OR ait.reply <> 'nein') THEN 'unclear' WHEN " . $this->known() . " THEN 'contact' END) END)";
+			. " WHEN $ai AND (ait.category = 'Unklar' OR ait.priority <> 'normal' OR ait.reply <> 'nein') THEN 'unclear' END, " . $this->business() . ') END)';
+	}
+
+	/**
+	 * The first stored sign that an automatic notification or list message m may be business, which its headers never
+	 * outweigh (TIDY_DOUBTS, in order); NULL for none, for other messages and suspected spam (its senders are forged as a
+	 * rule), and when the AI found advertising or more than "nothing to do" (holds() and the other doubts name that): a reply
+	 * to an own message (answers()), a sender the mailbox answered before (answeredSenders()), a known contact before a
+	 * check (known()), a series of which a message led to something (ledSeries()), an AI result Sonstiges without reply,
+	 * urgency or deadline asked, or no AI result and a series that is not routine for this user (routineSeries()): what only
+	 * its headers name goes with "all" only when the user read such messages before or a person released these very messages
+	 * of the series (mark release, keepGroup()); later ones of the series are to check again. The lists are subqueries of their own,
+	 * read once for each query and looked up by key.
+	 */
+	private function business(): string
+	{
+		$ai = $this->aiResult();
+		[$sent, $own] = $this->answeredSenders();
+		$sender = 'CONVERT(' . self::sender() . ' USING utf8mb4)';
+		$series = 'CONVERT(' . self::series() . ' USING utf8mb4)';
+		return "(CASE WHEN COALESCE(m.bulkkind, '') NOT IN ('auto', 'list') OR $ai AND NOT (ait.category = 'Sonstiges' AND ait.priority = 'normal' AND ait.reply = 'nein') THEN NULL"
+			. ' WHEN ' . $this->answers() . " THEN 'answer' WHEN $sender IN ($sent) OR $sender IN ($own) THEN 'correspondence' WHEN NOT $ai AND " . $this->knownSender() . " THEN 'contact'"
+			. " WHEN $series IN (" . $this->ledSeries() . ") THEN 'series' WHEN $ai THEN 'notadvert' WHEN $series NOT IN (" . $this->routineSeries() . ") AND NOT (m.mark <=> 'release') THEN 'unchecked' END)";
+	}
+
+	// m refers to a message of its mailbox from the mailbox's own address, or to one sent from it through DEWAWI: by its
+	// In-Reply-To, or the first (where the conversation began) or last of its References. Index lookups of these only.
+	private function answers(): string
+	{
+		$ids = "(m.inreplyto, SUBSTRING_INDEX(m.threadreferences, ' ', 1), SUBSTRING_INDEX(m.threadreferences, ' ', -1))";
+		return "(COALESCE(m.inreplyto, m.threadreferences) IS NOT NULL AND (EXISTS (SELECT 1 FROM mailmessage am WHERE am.clientid = m.clientid AND am.mailboxid = m.mailboxid"
+			. " AND am.messageid IN $ids AND am.fromaddress <=> b.address) OR EXISTS (SELECT 1 FROM mailsend sa WHERE sa.clientid = m.clientid AND sa.mailboxid = m.mailboxid"
+			. " AND sa.messageid IN $ids AND sa.state IN ('accepted', 'partial'))))";
+	}
+
+	// The series of a notification or list message $alias in its mailbox, as representatives() groups them, and its sender.
+	private static function series(string $alias = 'm'): string
+	{
+		return "CONCAT($alias.mailboxid, ' ', $alias.bulkkind, ' ', COALESCE($alias.bulkkey, CONCAT('from:', LOWER(COALESCE($alias.fromaddress, '')))))";
+	}
+
+	private static function sender(string $alias = 'm'): string
+	{
+		return "CONCAT($alias.mailboxid, ' ', LOWER(COALESCE($alias.fromaddress, '')))";
+	}
+
+	// The messages of this user's mailboxes, as $alias with its mailbox b, joined to $join.
+	private function mine(string $alias, string $join = ''): string
+	{
+		return "mailmessage $alias JOIN mailbox b ON b.clientid = $alias.clientid AND b.id = $alias.mailboxid AND b.deleted = 0"
+			. " JOIN mailboxuser mu ON mu.clientid = $alias.clientid AND mu.mailboxid = $alias.mailboxid AND mu.userid = " . (int)$this->userId . " $join WHERE $alias.clientid = " . (int)$this->clientId;
+	}
+
+	// The series (series()) of notifications and list messages of which a message this user sees led to something: kept
+	// or marked important, taken, assigned, a matter or reminder, an AI result of business, urgency or a reply, answered.
+	private function ledSeries(): string
+	{
+		$keep = $this->db->quoteInto('a.category IN (?)', array_values(array_diff(self::KEEP_CATEGORIES, ['Unklar'])));
+		return 'SELECT CONVERT(' . self::series() . ' USING utf8mb4) FROM ' . $this->mine('m') . " AND m.bulkkind IN ('auto', 'list') AND " . $this->visible()
+			. " AND (COALESCE(m.mark, '') IN ('important', 'keep') OR m.workby IS NOT NULL OR EXISTS (SELECT 1 FROM mailfollow f WHERE f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid IN (0, " . (int)$this->userId . '))'
+			. ' OR EXISTS (SELECT 1 FROM mailmessagelink l WHERE l.clientid = m.clientid AND l.mailmessageid = m.id)'
+			. " OR EXISTS (SELECT 1 FROM mailai a WHERE a.clientid = m.clientid AND a.mailmessageid = m.id AND a.checked IS NOT NULL AND (a.priority = 'dringend' OR a.reply = 'ja' OR $keep))"
+			. ' OR ' . self::replied() . " > '')";
+	}
+
+	// The series (series()) that are routine for this user, as representatives() counts them: at least ROUTINE_SEEN of
+	// their messages of the last ROUTINE_DAYS read. One that led to something is named before (ledSeries()).
+	private function routineSeries(): string
+	{
+		$since = $this->db->quote(gmdate('Y-m-d H:i:s', time() - self::ROUTINE_DAYS * 86400));
+		return 'SELECT CONVERT(' . self::series() . ' USING utf8mb4) FROM ' . $this->mine('m', 'LEFT JOIN mailmessageuser r ON r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ' . (int)$this->userId)
+			. " AND m.bulkkind IN ('auto', 'list') AND m.receivedutc >= $since AND COALESCE(r.seen, m.seenatimport) = 1 AND " . $this->visible()
+			. ' GROUP BY ' . self::series() . ' HAVING COUNT(*) >= ' . self::ROUTINE_SEEN;
+	}
+
+	// The senders (sender()) the mailbox answered: through DEWAWI, and from its own address referring to their message.
+	/** @return array{0: string, 1: string} */
+	private function answeredSenders(): array
+	{
+		$sender = 'SELECT CONVERT(' . self::sender('p') . ' USING utf8mb4) FROM ';
+		return [$sender . $this->mine('p', "JOIN mailsend s ON s.clientid = p.clientid AND s.sourceid = p.id AND s.kind IN ('reply', 'replyall') AND s.state IN ('accepted', 'partial')"),
+			$sender . $this->mine('o', 'JOIN mailmessage p ON p.clientid = o.clientid AND p.mailboxid = o.mailboxid AND p.messageid = o.inreplyto') . ' AND o.fromaddress = b.address'];
 	}
 
 	// What made message m a tidy-up suggestion (tidyKind() not NULL): a person's mark, the spam flag, the notification or
@@ -992,6 +1078,7 @@ class Mail_Model_Inbox
 			'aiexpected' => new Zend_Db_Expr($this->aiExpected()), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon', 'duedate' => new Zend_Db_Expr($this->deadline()),
 			'deadlineset' => 'mf.deadlineset', 'followup' => new Zend_Db_Expr(self::followup()), 'teamfollowup' => 'mf.followup', 'privatefollowup' => 'mp.followup',
 			'answered' => new Zend_Db_Expr("IF(mf.need = 'waiting', " . $this->answered() . ', 0)'), 'knowncontact' => new Zend_Db_Expr($this->known()),
+			'businesssign' => new Zend_Db_Expr($this->business()),
 			'answerid' => new Zend_Db_Expr("IF(mf.need = 'waiting' AND m.messageid IS NOT NULL AND m.messageid <> '', " . $this->answer(true) . ', NULL)'),
 			// The tidy group of an automatic notification or list, where the rest of its series is (tidy()).
 			'seriesgroup' => new Zend_Db_Expr("IF(m.bulkkind IN ('auto', 'list') AND " . self::files() . " = 0 AND NOT " . $this->known() . ", CONCAT(m.mailboxid, '.', IF(m.bulkkind = 'auto', 'auto', 'news'), '.', " . $this->tidyKey() . '), NULL)'),
@@ -1009,6 +1096,8 @@ class Mail_Model_Inbox
 			$row['recipients'] = $row['recipients'] !== null ? (array)json_decode($row['recipients'], true) : [];
 			// That the sender is a contact is named only to users who may see contacts.
 			if (isset($row['knowncontact'])) $row['knowncontact'] = (int)$row['knowncontact'] ? ($this->links()->allowed('contact') ? 'contact' : 'hidden') : null;
+			// A known contact is named by knowncontact.
+			if (($row['businesssign'] ?? null) === 'contact') $row['businesssign'] = null;
 			if (isset($row['tidydoubt'])) $row['tidydoubt'] = $this->doubtFor($row['tidydoubt']);
 			if (array_key_exists('tidyunclear', $row)) $row['tidyunclear'] = isset($row['tidydoubt']) ? self::unclearFields($row['tidyunclear']) : [];
 		}
@@ -2031,15 +2120,17 @@ class Mail_Model_Inbox
 	/**
 	 * "Behalten" for each tidy group shown (start view and overview) in whose mailbox this user may mark (flag()): its
 	 * messages without a mark up to the newest one now, bound by a digest like groupMoves(), so a click keeps exactly what
-	 * the page counted; messages a person marked keep their mark. @return array<string, array{count: int, upto: int, digest: string}>
+	 * the page counted; messages a person marked keep their mark. With $mark release: "Freigeben" of the messages of the
+	 * group that are to check only because their series is not checked yet (keepSelection()).
+	 * @return array<string, array{count: int, upto: int, digest: string}>
 	 */
-	public function groupKeeps(array $groups, array $filter, DateTimeZone $zone): array
+	public function groupKeeps(array $groups, array $filter, DateTimeZone $zone, string $mark = 'keep'): array
 	{
 		$keeps = $may = [];
 		foreach ($groups as $group) {
 			$mailbox = (int)$group['mailboxid'];
 			if (!($may[$mailbox] ??= $this->marker($mailbox, false))) continue;
-			$selection = $this->keepSelection(['view' => 'tidy', 'group' => $group['id'], 'rank' => ''] + $filter, $zone, null);
+			$selection = $this->keepSelection(['view' => 'tidy', 'group' => $group['id'], 'rank' => ''] + $filter, $zone, null, $mark);
 			if ($selection['count'] > 0 && $selection['count'] <= Mail_Service_Move::MAX) $keeps[$group['id']] = array_diff_key($selection, ['ids' => 1]);
 		}
 		return $keeps;
@@ -2047,23 +2138,25 @@ class Mail_Model_Inbox
 
 	/**
 	 * Keeps the messages of a tidy group as groupKeeps() offered them (filter with view tidy and its group, $upto, $digest):
-	 * each gets the mark keep and its log entry, in one transaction with the membership read again under a lock. A group
-	 * that changed meanwhile keeps nothing. @return list<int> the messages kept
-	 * @throws DomainException MAIL_KEEP_CHANGED; RuntimeException 404 (no such group, no member), 403 (no permission)
+	 * each gets the mark ($mark: keep, or release) and its log entry, in one transaction with the membership read again
+	 * under a lock. A group that changed meanwhile marks nothing. Released messages are then part of "all" and of moving
+	 * the group; every other doubt, hold and the checks before each command still apply (Mail_Service_Move::protected()).
+	 * @return list<int> the messages marked
+	 * @throws DomainException MAIL_KEEP_CHANGED; RuntimeException 404 (no such group or mark, no member), 403 (no permission)
 	 */
-	public function keepGroup(array $filter, DateTimeZone $zone, int $upto, string $digest): array
+	public function keepGroup(array $filter, DateTimeZone $zone, int $upto, string $digest, string $mark = 'keep'): array
 	{
 		$filter += self::filter([]);
-		if ($filter['view'] !== 'tidy' || $filter['group'] === '') throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		if ($filter['view'] !== 'tidy' || $filter['group'] === '' || !in_array($mark, self::GROUP_MARKS, true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$this->db->beginTransaction();
 		try {
 			$this->marker((int)strtok($filter['group'], '.'), true);
-			$selection = $this->keepSelection($filter, $zone, $upto);
+			$selection = $this->keepSelection($filter, $zone, $upto, $mark);
 			if (!$selection['ids'] || $selection['count'] > Mail_Service_Move::MAX || !hash_equals($selection['digest'], $digest)) throw new DomainException('MAIL_KEEP_CHANGED');
-			// A message marked meanwhile by someone else: nothing is kept.
-			if ($this->db->update('mailmessage', ['mark' => 'keep', 'markby' => $this->userId, 'marked' => gmdate('Y-m-d H:i:s')], ['clientid = ?' => $this->clientId, 'id IN (?)' => $selection['ids'], 'mark IS NULL']) !== count($selection['ids']))
+			// A message marked meanwhile by someone else: nothing is marked.
+			if ($this->db->update('mailmessage', ['mark' => $mark, 'markby' => $this->userId, 'marked' => gmdate('Y-m-d H:i:s')], ['clientid = ?' => $this->clientId, 'id IN (?)' => $selection['ids'], self::unmarked($mark)]) !== count($selection['ids']))
 				throw new DomainException('MAIL_KEEP_CHANGED');
-			foreach ($selection['ids'] as $id) $this->logChange($id, 'mark', 'keep');
+			foreach ($selection['ids'] as $id) $this->logChange($id, 'mark', $mark);
 			$this->db->commit();
 		} catch (Throwable $exception) {
 			$this->db->rollBack();
@@ -2073,11 +2166,12 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * Undoes keepGroup() for the messages it kept ($ids from this user's session): only those still marked keep by this
-	 * user, in mailboxes where the user may still mark; each mark removed is logged. @return int messages no longer kept
+	 * Undoes keepGroup() for the messages it marked ($ids from this user's session): only those still marked $mark by this
+	 * user, in mailboxes where the user may still mark; each mark removed is logged. @return int messages no longer marked
 	 */
-	public function unkeep(array $ids): int
+	public function unkeep(array $ids, string $mark = 'keep'): int
 	{
+		if (!in_array($mark, self::GROUP_MARKS, true)) return 0;
 		$ids = array_values(array_filter(array_map('intval', $ids), static fn(int $id) => $id > 0));
 		if (!$ids) return 0;
 		$this->db->beginTransaction();
@@ -2086,7 +2180,7 @@ class Mail_Model_Inbox
 			$cleared = $may = [];
 			// Only a mark the user set and nobody changed since: the update itself checks it.
 			foreach ($rows as $id => $mailbox) if (($may[(int)$mailbox] ??= $this->marker((int)$mailbox, true, false))
-				&& $this->db->update('mailmessage', ['mark' => null, 'markby' => $this->userId, 'marked' => gmdate('Y-m-d H:i:s')], ['clientid = ?' => $this->clientId, 'id = ?' => (int)$id, "mark = 'keep'", 'markby = ?' => $this->userId]) === 1) {
+				&& $this->db->update('mailmessage', ['mark' => null, 'markby' => $this->userId, 'marked' => gmdate('Y-m-d H:i:s')], ['clientid = ?' => $this->clientId, 'id = ?' => (int)$id, 'mark = ?' => $mark, 'markby = ?' => $this->userId]) === 1) {
 				$this->logChange((int)$id, 'mark', 'clear');
 				$cleared[] = (int)$id;
 			}
@@ -2114,21 +2208,30 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * Messages of a tidy group without a mark (filter with its group), up to the newest id $upto (null: now), newest first,
-	 * with a digest over tenant, user, filter, zone, $upto and the ordered ids, like moveSelection().
+	 * Messages of a tidy group a mark of GROUP_MARKS takes (filter with its group), up to the newest id $upto (null: now),
+	 * newest first, with a digest over tenant, user, mark, filter, zone, $upto and the ordered ids, like moveSelection():
+	 * to keep, those without a mark or released; to release, those without a mark whose only doubt is a series not checked
+	 * yet (tidyDoubt() unchecked), never one with files, a deadline, an unclear result or a sign of business.
 	 * @return array{count: int, upto: int, digest: string, ids: list<int>}
 	 */
-	private function keepSelection(array $filter, DateTimeZone $zone, ?int $upto): array
+	private function keepSelection(array $filter, DateTimeZone $zone, ?int $upto, string $mark = 'keep'): array
 	{
 		$filter += self::filter([]);
-		$select = $this->scoped((int)strtok($filter['group'], '.'), null, $filter, $zone)->where('m.mark IS NULL');
+		$select = $this->scoped((int)strtok($filter['group'], '.'), null, $filter, $zone)->where(self::unmarked($mark, 'm.'));
+		if ($mark === 'release') $select->where($this->tidyDoubt() . " = 'unchecked'");
 		if ($upto !== null) $select->where('m.id <= ?', $upto);
 		$ids = array_map('intval', $this->db->fetchCol((clone $select)->columns('m.id')->order('m.id DESC')->limit(Mail_Service_Move::MAX + 1)));
 		$count = count($ids) > Mail_Service_Move::MAX ? (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')])) : count($ids);
 		$upto ??= $ids[0] ?? 0;
 		ksort($filter);
-		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, 'keep', $filter, $zone->getName(), $upto, $count, implode(',', $ids)], JSON_THROW_ON_ERROR));
+		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, $mark, $filter, $zone->getName(), $upto, $count, implode(',', $ids)], JSON_THROW_ON_ERROR));
 		return ['count' => $count, 'upto' => $upto, 'digest' => $digest, 'ids' => $ids];
+	}
+
+	// The marks a group mark replaces: keep also a release, release none.
+	private static function unmarked(string $mark, string $alias = ''): string
+	{
+		return $mark === 'keep' ? "({$alias}mark IS NULL OR {$alias}mark = 'release')" : "{$alias}mark IS NULL";
 	}
 
 	/** @return array{filename: string, contenttype: string, content: string, message: int} */

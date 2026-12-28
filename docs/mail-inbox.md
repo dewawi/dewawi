@@ -2257,6 +2257,14 @@ filtering and paging request no AI check and change nothing on the mail server.
      stays out; with attachments, every message is listed. Routine and earlier messages stay in the
      list, among the unread and in the tidy group of their series; nothing is checked by the AI, moved or deleted for this.
      The series are read once per view, grouped (Mail_Model_Inbox::representatives()).
+     An unread notification or list message that answers an own message or comes from a sender the
+     mailbox answered before (`Mail_Model_Inbox::business()`, below under *Aufräumen › Zu prüfen*) is
+     listed on its own as well, also after an AI result *Sonstiges* without reply, urgency or deadline:
+     *Antwort auf eine eigene Nachricht …* or *Von einem Absender, dem dieses Postfach schon geantwortet
+     hat …*; the newest message of a series that was worked on says *Aus einer Reihe, mit der schon
+     gearbeitet wurde …*, each ending in *– kurz prüfen, ob etwas zu tun ist*. Once read it leaves *Was
+     ist offen?* and stays to check under *Aufräumen*. An AI result that found no advertising is a
+     reason to check before tidying up only, not an open matter.
   What people decided at the message (*Vorgang*, below) wins over the AI hint: a later AI check never
   changes it, and the AI's reply note gives way to it.
   Done requests (shared: the processing state; personal: *Erledigt*) leave the view. Each row shows
@@ -2334,8 +2342,30 @@ filtering and paging request no AI check and change nothing on the mail server.
 - **Zu prüfen.** A suggested message the server is not sure about stays in its group, unticked and
   with its reason (`Mail_Model_Inbox::tidyDoubt()`): a document or a file of unknown kind attached,
   a deadline of advertising (*Frist genannt – Aktionsende?*), a deadline left out, an unclear AI
-  result, a known contact before a check. It never goes with *Alle auswählen* or its whole group,
-  only ticked one by one, and the hard holds are checked again under the lock when it is moved.
+  result, and a sign that a notification or list message may be business, since its headers alone
+  never justify moving it with others (`Mail_Model_Inbox::business()`): a reply to an own
+  message (*Antwort auf eigene Nachricht*: its In-Reply-To or the first or last of its References names
+  a message of the mailbox from its own address or one sent from it through DEWAWI), a sender the
+  mailbox answered before (*Absender schon beantwortet*: through DEWAWI, or from its own address
+  referring to their message), a known contact before a check, a series of which a message led to
+  something (*Reihe mit Vorgang*: in any folder the user sees kept or marked *Wichtig*, taken,
+  assigned, given a matter or reminder, answered, or checked as business, urgent or asking a reply),
+  and an AI result *Sonstiges* without reply, urgency or deadline (*KI: keine Werbung*). Only the
+  user's own mailbox counts; advertising the AI found and suspected spam (its senders are forged as a
+  rule) have none of these doubts. A notification or list message without any sign and without an AI
+  result is clear only when its series is routine for the user, as under *Was ist offen?* (at least
+  three of its messages of the last 30 days read); otherwise its headers alone decide nothing and it
+  is to check, *noch nicht mit KI geprüft* (`Mail_Model_Inbox::routineSeries()`). In the view of such a
+  group, *Diese N zum Aufräumen freigeben* releases exactly the messages the group has now that are to
+  check for this reason alone (the owner or an editor; mark *release*, logged, bound by number and
+  digest like *Alle behalten*, `Mail_Model_Inbox::keepGroup()`): they then go with *Alle* and with their
+  group. A later message of the series is to check again; every other doubt and hold applies as before,
+  also an AI result that arrives later, and the checks before every command stay
+  (`Mail_Service_Move::protected()`). *Rückgängig machen* within 15 minutes takes back only the own
+  release; *Alle behalten* takes released messages too. The series and
+  senders are subqueries of the view's own query, read once and looked up by key
+  (`Mail_Model_Inbox::ledSeries()`, `answeredSenders()`, `routineSeries()`): no query is added. It never
+  goes with *Alle auswählen* or its whole group, only ticked one by one, and the hard holds are checked again under the lock when it is moved.
   Advertising (AI category Werbung) that asks for no reply and is not urgent, also where the AI left
   reply or urgency unclear, is suggested this way with its unconfirmed deadline (1.3.1); the reason
   names what is unclear (*Frist genannt – Aktionsende? · Dringlichkeit unklar*, *Rückmeldung

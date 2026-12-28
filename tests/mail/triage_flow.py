@@ -215,13 +215,17 @@ row = lambda body, id: re.search(r'<tr class="[^"]*" data-mail-row="%d">(.*?)</t
 # Advertising with a deadline the AI named and urgency it left unclear (1.3.1): to check with both reasons, no hold.
 check('Zu prüfen: Frist genannt – Aktionsende? · Dringlichkeit unklar' in row(tidy, ADVERT) and 'value="keep"' in row(tidy, ADVERT), 'Advertising with a named deadline and unclear urgency: a doubt with its reasons')
 single, home = owner.get('/mail/index?view=single')[1], owner.get('/mail/index')[1]
-check('data-mail-tidy-switch' in tidy and 'aria-current="page" data-mail-switch="tidy">Alle <strong>46</strong></a>' in tidy and 'data-mail-switch="single">Zu prüfen <strong>2</strong></a>' in tidy
-      and 'Zu prüfen: Datei unbekannter Art' in row(tidy, OFFER) and tidy.count('Zu prüfen: ') == 2 and 'data-mail-view="single"' not in tidy
+# The series never read before (22 newsletters, 12 notices, 6 shared newsletters) are not checked with AI yet: their
+# headers alone decide nothing, so they are to check as well, one by one (VM-63).
+UNCHECKED = 22 + 12 + 6
+check('data-mail-tidy-switch' in tidy and 'aria-current="page" data-mail-switch="tidy">Alle <strong>46</strong></a>' in tidy and f'data-mail-switch="single">Zu prüfen <strong>{2 + UNCHECKED}</strong></a>' in tidy
+      and 'Zu prüfen: Datei unbekannter Art' in row(tidy, OFFER) and tidy.count('Zu prüfen: ') == 2 + UNCHECKED and tidy.count('Zu prüfen: noch nicht mit KI geprüft') == UNCHECKED
+      and 'Zu prüfen: noch nicht mit KI geprüft' in row(tidy, NEWS[0]) and 'data-mail-view="single"' not in tidy
       and home.count(f'data-mail-row="{OFFER}"') == 1 and 'Zu prüfen: Datei unbekannter Art' in row(home, OFFER),
       'Advertising only the AI recognized: in the group of its sender, its file to check with the reason, once on the start view')
-check(single.count('data-mail-row="') == 2 and 'Sonderangebot Kältemittel' in single and 'aria-current="page" data-mail-switch="single">Zu prüfen <strong>2</strong></a>' in single
-      and 'value="keep"' in row(single, OFFER) and 'Kälte-News' not in single, 'Its part to check: only the one to check, with "Behalten"')
-check(owner.get('/mail/index?view=single&group=' + urllib.parse.quote(GROUP))[0] == 200 and 'Kälte-News' not in owner.get('/mail/index?view=single&group=' + urllib.parse.quote(GROUP))[1], 'No group in the part to check')
+check(single.count('data-mail-row="') == 2 + UNCHECKED and 'Sonderangebot Kältemittel' in single and f'aria-current="page" data-mail-switch="single">Zu prüfen <strong>{2 + UNCHECKED}</strong></a>' in single
+      and 'value="keep"' in row(single, OFFER) and 'value="keep"' in row(single, NEWS[0]) and 'Spam-Verdacht' not in single, 'Its part to check: only those to check, with "Behalten"')
+check(owner.get('/mail/index?view=single&group=' + urllib.parse.quote(GROUP))[0] == 200 and owner.get('/mail/index?view=single&group=' + urllib.parse.quote(GROUP))[1].count('data-mail-row="') == 2 + UNCHECKED, 'No group in the part to check')
 check(owner.get('/mail/index?view=tidy&group=1.news.' + 'a' * 64)[0] == 200 and 'Zurück zu allen Vorschlägen' not in owner.get('/mail/index?view=tidy&group=x')[1]
       and 'Kälte-News' not in reader.get(f'/mail/index?view=tidy&group={urllib.parse.quote(GROUP)}')[1], 'A foreign group shows nothing, an invalid one the overview')
 
@@ -245,7 +249,7 @@ check(owner.get(f'/mail/index?view=tidy&group={urllib.parse.quote(GROUP)}')[1].c
 # numbers and the move offers of the list it names; its undo removes the mark again.
 status, undone = owner.script('/mail/index/mark', {'id': NEWS[3], 'mark': 'clear', 'view': 'tidy', 'all': '1'})
 again = owner.script('/mail/index/mark', {'id': NEWS[3], 'mark': 'keep', 'view': 'tidy', 'all': '1'})
-check(status == 200 and undone['ok'] is True and undone['mark'] == 'clear' and undone['counts']['tidy'] == 46 and undone['counts']['single'] == 2 and again[0] == 200 and again[1]['counts']['tidy'] == 45
+check(status == 200 and undone['ok'] is True and undone['mark'] == 'clear' and undone['counts']['tidy'] == 46 and undone['counts']['single'] == 2 + UNCHECKED and again[0] == 200 and again[1]['counts']['tidy'] == 45
       and again[1]['message'].startswith('Behalten.') and again[1]['offers'] == {'list': None, 'tidy': None} and marks() == {str(NEWS[3]): 'keep'}
       and owner.script('/mail/index/mark', {'id': NEWS[3], 'mark': 'clear', 'view': 'tidy'}, token=False)[0] == 403 and reader.script('/mail/index/mark', {'id': COMPLAINT, 'mark': 'keep'})[0] == 403
       and foreign.script('/mail/index/mark', {'id': NEWS[3], 'mark': 'clear'})[0] == 404 and marks() == {str(NEWS[3]): 'keep'}, f'Behalten and its undo without reloading: {undone} {again}')

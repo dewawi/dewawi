@@ -14,6 +14,16 @@
 - E-Mail › Aufräumen: Eine Nachricht, deren KI-Prüfung zwischen dem Klick und dem Verschieben fertig wird und sie als
   dringend, geschäftlich, mit Rückmeldung oder mit einer Frist außerhalb von Werbung einstuft, bleibt im Posteingang
   (*geschützt*); das gilt auch für Gruppen, alle Seiten, alle Posteingänge und zwischen den Befehlen einer großen Liste.
+- E-Mail › Aufräumen: Automatische Benachrichtigungen und Listen-Nachrichten gehen nicht mehr allein wegen ihrer
+  Kopfzeilen mit *Alle* oder ihrer ganzen Gruppe. Spricht etwas Gespeichertes für einen geschäftlichen Inhalt, bleiben
+  sie einzeln *zu prüfen* und nennen den Grund: eine Antwort auf eine eigene Nachricht, ein schon beantworteter
+  Absender, eine Reihe mit früherem Vorgang oder das KI-Ergebnis *Sonstiges* („KI: keine Werbung“). Ohne KI-Ergebnis
+  gehen sie nur mit *Alle*, wenn ihre Reihe zur Routine gehört (schon mehrfach gelesen), sonst sind sie „noch nicht mit
+  KI geprüft“. Eine solche Reihe lässt sich in ihrer Gruppenansicht mit *Diese N zum Aufräumen freigeben* gemeinsam
+  aufräumen: Das gilt genau für die angezeigten Nachrichten, neue der Reihe bleiben zu prüfen, und Nachrichten mit
+  Dateien, Frist oder geschäftlichem Bezug bleiben geschützt. Ungelesen stehen sie in *Was ist offen?* unter *Zu
+  prüfen*. Das gilt sofort auch für vorhandene Nachrichten, ohne neue KI-Prüfung. Details in
+  [docs/mail-inbox.md](docs/mail-inbox.md).
 
 ## 1.3.2 – 28.12.2026
 

@@ -356,16 +356,20 @@ $db->update('mailmessage', ['workstate' => null, 'workuserid' => null, 'workby' 
 $db->delete('mailfollow', ['mailmessageid IN (?)' => [$deadlineTeam, $colleagueTeam, $followOwn]]);
 $db->delete('mailmessagelink', ['mailmessageid IN (?)' => [$linkedOwn, $linkedOther]]);
 $db->delete('mailai', ['mailmessageid IN (?)' => $checkedOwn]);
-// A tidy group (VM-60): three list messages the AI found advertising; between the request and its execution a check of one
-// again finds a reply asked for: it stays protected, the two others move; the move back is never held.
+// A tidy group (VM-60): three list messages of a series a person released (VM-63: the list header alone never makes them
+// part of "all"); between the request and its execution a check of one again finds a reply asked for: it stays protected,
+// the two others move; the move back is never held.
 $groupIds = array_slice($inboxOf($own), 11, 3);
 $listKey = hash('sha256', 'list:vm60.test');
 $db->update('mailmessage', ['bulkkind' => 'list', 'bulkkey' => $listKey], ['id IN (?)' => $groupIds]);
 foreach ($groupIds as $id) $checked($id, gmdate('Y-m-d H:i:s', time() - 60), 'Werbung');
 $groupId = $own . '.news.' . $listKey;
 $ownGroups = array_column($inbox(2301)->tidy($own, null, [], $utc)['groups'], null, 'id');
+$groupRelease = isset($ownGroups[$groupId]) ? $inbox(2301)->groupKeeps([$ownGroups[$groupId]], [], $utc, 'release')[$groupId] ?? null : null;
+$groupReleased = $groupRelease ? $inbox(2301)->keepGroup(['view' => 'tidy', 'group' => $groupId] + Mail_Model_Inbox::filter([]), $utc, $groupRelease['upto'], $groupRelease['digest'], 'release') : [];
+sort($groupReleased);
 $groupMove = isset($ownGroups[$groupId]) ? $inbox(2301)->groupMoves($own, null, [$ownGroups[$groupId]], [], $utc)[$groupId] ?? null : null;
-check(($groupMove['count'] ?? 0) === 3, 'The list is a tidy group of three: ' . json_encode(array_keys($ownGroups)));
+check($groupReleased === $groupIds && ($groupMove['count'] ?? 0) === 3, 'The released list is a tidy group of three: ' . json_encode([array_keys($ownGroups), $groupReleased]));
 $groupJob = $start(2301, $own, ['target' => 'trash', 'all' => true, 'upto' => $groupMove['upto'], 'digest' => $groupMove['digest']], ['view' => 'tidy', 'group' => $groupId] + Mail_Model_Inbox::filter([]));
 $db->update('mailai', ['reply' => 'ja', 'checked' => gmdate('Y-m-d H:i:s', time() + 1)], ['mailmessageid = ?' => $groupIds[1]]);
 imapControl(['op' => 'reset']);
@@ -375,7 +379,7 @@ check($groupItems == [$groupIds[0] => 'moved', $groupIds[1] => 'remaining/protec
 $groupBack = $inbox(2301)->moveBack($groupJob['job'], $token());
 $inbox(2301)->moveNow($own);
 check($result(2301, $groupBack['job'])['moved'] === 2 && !array_diff($groupIds, $inboxOf($own)), 'The move back of the group is never held');
-$db->update('mailmessage', ['bulkkind' => null, 'bulkkey' => null], ['id IN (?)' => $groupIds]);
+$db->update('mailmessage', ['bulkkind' => null, 'bulkkey' => null, 'mark' => null, 'markby' => null, 'marked' => null], ['id IN (?)' => $groupIds]);
 $db->delete('mailai', ['mailmessageid IN (?)' => $groupIds]);
 // Another user with the same token: own jobs, never the other user's.
 $otherToken = $token();

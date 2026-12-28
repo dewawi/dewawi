@@ -9,6 +9,7 @@ of the group the page counted (also for an editor without the move permission) a
 without the move permission sees no action, and refused requests (GET, no token, member without the right, other
 tenant) request or mark nothing. No model is called."""
 from pathlib import Path
+import base64
 import http.cookiejar
 import json
 import os
@@ -80,6 +81,17 @@ $letter($ids[2], 'Messeforum', 'news@messeforum.test', 'messe', 'Neuheiten im De
 $letter($ids[3], 'Messeforum', 'news@messeforum.test', 'messe', 'Aussteller gesucht');
 $db->update('mailmessage', ['fromname' => 'Technik aktuell', 'fromaddress' => 'news@technik-aktuell.test', 'subject' => 'Anfrage Standfläche', 'bulkkind' => null], ['id = ?' => $ids[4]]);
 foreach ($teamids as $index => $id) $letter($id, 'Lieferant', 'info@lieferant.test', 'lieferant', 'Lieferant ' . $index);
+// Three earlier issues of each list read within 30 days (since deleted on the server): routine series, which go with "all"
+// (VM-63).
+$earlier = 0;
+foreach ([[$own, 'Technik aktuell', 'news@technik-aktuell.test', 'technik'], [$own, 'Messeforum', 'news@messeforum.test', 'messe'], [$team, 'Lieferant', 'info@lieferant.test', 'lieferant']] as [$box, $name, $address, $list])
+	for ($i = 1; $i <= 3; $i++) {
+		$earlier++;
+		$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $box, 'sourcekey' => hash('sha256', 'groupflow earlier ' . $earlier), 'source' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 1, 'uid' => 900000 + $earlier,
+			'messageid' => "groupflow-earlier-$earlier@mail.test", 'subject' => "$name früher $i", 'fromname' => $name, 'fromaddress' => $address, 'bulkkind' => 'list', 'bulkkey' => hash('sha256', 'list:' . $list),
+			'receivedutc' => gmdate('Y-m-d H:i:s', time() - (240 + $i) * 3600), 'seenatimport' => 1, 'serverremoved' => gmdate('Y-m-d H:i:s', time() - 200 * 3600), 'parsestatus' => 'complete',
+			'rawpath' => 'files/mail/groupflow/earlier' . $earlier, 'rawsize' => 1, 'rawsha256' => hash('sha256', 'groupflow earlier raw' . $earlier), 'created' => $now]);
+	}
 echo json_encode(['own' => $own, 'team' => $team, 'ids' => $ids, 'teamids' => $teamids]);
 ''')
 own, team, ids, teamids = seed['own'], seed['team'], seed['ids'], seed['teamids']
@@ -305,6 +317,44 @@ answer = member.post('/mail/index/keepgroup', teamkeep)
 check(answer[0] == 302 and query(location(answer)).get('kept') == ['1'] and len(marked()) == 2 and set(marked().values()) == {'keep:2502'}, 'The editor without the move permission keeps the shared group')
 member.post('/mail/index/keepback', {'mailbox': team})
 check(marked() == {} and jobs() == before, 'Undone; no move requested by keeping')
+
+# "Freigeben" of a series not checked yet (VM-63): the group view offers it for exactly its messages; refused without POST,
+# token or membership and with another mark; then the group view offers them for "all"; undone with one click.
+saved = php(f"echo json_encode($db->fetchAll('SELECT id, fromname, fromaddress, bulkkind, bulkkey, seenatimport FROM mailmessage WHERE id IN ({ids[5]}, {ids[6]})'));")
+php(f"$db->update('mailmessage', ['fromname' => 'Neu im Netz', 'fromaddress' => 'news@neu-im-netz.test', 'bulkkind' => 'list', 'bulkkey' => hash('sha256', 'list:neu'), 'seenatimport' => 0], ['id IN (?)' => [{ids[5]}, {ids[6]}]]); echo 'null';")
+neu = group('neu')
+page = owner.get(f'/mail/index?mailbox={own}&view=tidy&group={neu}')[1]
+offered = re.search(r'<div class="dw-alert dw-alert--info dw-mail-release" data-mail-release>.*?</div>', page, re.S)
+release = {k: v for k, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', offered.group(0)) if k != '_csrf'} if offered else {}
+check(offered and '2 Nachrichten dieser Reihe sind noch nicht mit KI geprüft' in offered.group(0) and 'Diese 2 zum Aufräumen freigeben' in offered.group(0) and 'Alle 2 Nachrichten dieser Liste auswählen' not in page
+      and {k: release.get(k) for k in ('mailbox', 'view', 'group', 'upto', 'mark', 'listview')} == {'mailbox': str(own), 'view': 'tidy', 'group': neu, 'upto': str(ids[6]), 'mark': 'release', 'listview': 'tidy'}
+      and 'Release these 2 for tidying up' in Session(2501, locale='en_US').get(f'/mail/index?mailbox={own}&view=tidy&group={neu}')[1] and 'data-mail-release>' not in owner.get(f'/mail/index?mailbox={own}&view=tidy&group={technik}')[1],
+      f'The group view offers the release of the two, a routine one none: {release}')
+(work/'screenshots').mkdir(exist_ok=True)
+for width in [1280, 390]:
+    target = work/'screenshots'/f'groups-release-de-{width}.png'
+    subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--hide-scrollbars', '--virtual-time-budget=8000',
+                    f'--window-size={width},{900 if width > 500 else 1600}', '--screenshot='+str(target), '--user-data-dir='+str(work/f'chromium-groups-release-{width}'),
+                    address + f'/mail/index?mailbox={own}&view=tidy&group={neu}&actor=2501&tenant=1&locale=de_DE'], capture_output=True, timeout=60)
+    check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+refused = {'GET': owner.get('/mail/index/keepgroup?' + urllib.parse.urlencode(release))[0], 'no token': owner.post('/mail/index/keepgroup', release, token=False)[0],
+           'other tenant': foreign.post('/mail/index/keepgroup', release)[0], 'reader of another mailbox': member.post('/mail/index/keepgroup', release)[0],
+           'other mark': owner.post('/mail/index/keepgroup', dict(release, mark='tidy'))[0]}
+check(refused == {'GET': 405, 'no token': 403, 'other tenant': 404, 'reader of another mailbox': 404, 'other mark': 404} and marked() == {}, f'Refused, nothing released: {refused}')
+answer = owner.post('/mail/index/keepgroup', dict(release, digest='0' * 64))
+check(query(location(answer)).get('notice') == ['release_changed'] and 'nichts wurde freigegeben' in owner.get(location(answer).replace(address, ''))[1] and marked() == {}, 'Another digest: nothing released, the notice')
+answer = owner.post('/mail/index/keepgroup', release)
+target = location(answer)
+page = owner.get(target.replace(address, ''))[1]
+check(answer[0] == 302 and query(target).get('kept') == ['1'] and query(target).get('group') == [neu] and marked() == {str(ids[5]): 'release:2501', str(ids[6]): 'release:2501'}
+      and 'Freigegeben: 2 Nachrichten dieser Reihe' in page and 'data-mail-released' in page and 'data-mail-release>' not in page and 'Alle 2 Nachrichten dieser Liste auswählen' in page and located() == {'INBOX': 8},
+      f'Released with one click: exactly the two, now offered for "all", nothing moved: {target}')
+undo = re.search(r'<div class="dw-alert[^"]*"[^>]*data-mail-kept>.*?</div>', page, re.S).group(0)
+fields = {k: v for k, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', undo) if k != '_csrf'}
+answer = owner.post('/mail/index/keepback', fields)
+check(query(location(answer)).get('notice') == ['release_back'] and marked() == {} and 'wieder zu prüfen' in owner.get(location(answer).replace(address, ''))[1], 'Undone with one click: to check again')
+php("foreach (json_decode(base64_decode('" + base64.b64encode(json.dumps(saved).encode()).decode() + "'), true) as $row) $db->update('mailmessage', array_diff_key($row, ['id' => 1]), ['id = ?' => (int)$row['id']]); echo 'null';")
+check(jobs() == before, 'No move requested by releasing')
 
 # --- Chromium: the start view ticks into its own bar, "Behalten" and back; in the tidy view one click per group, its rows
 # and the group leave, a ticked other row stays; undo brings them back ----------------------------------------------------

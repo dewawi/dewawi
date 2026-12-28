@@ -155,6 +155,8 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 		in_array($row['aistate'], ['failed', 'manual'], true) => $row['aistate'],
 		// A deadline without a certain day, or one left out, that nobody confirmed (Mail_Model_Inbox::unclarified()).
 		$hint !== null && !(int)$row['deadlineset'] && $hint['duedate'] === null && ((string)$hint['deadline'] !== '' || in_array('deadline', explode(',', (string)$hint['omitted']), true)) => 'deadline',
+		// A sign of business of a notification or list message (Mail_Model_Inbox::business()): its headers never decide.
+		in_array($row['businesssign'] ?? null, ['answer', 'correspondence', 'series'], true) => $row['businesssign'],
 		$hint !== null => 'unclear',
 		// Sent automatically or to a list by a known contact: never left out before a check (Mail_Model_Inbox::known()); named
 		// only to users who may see contacts.
@@ -273,7 +275,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 	</div>
 	<?php endif; ?>
 </div>
-<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_share' => 'warning', 'ai_bulk_none' => 'info', 'move_changed' => 'warning', 'move_max' => 'warning', 'move_none' => 'info', 'move_deleted' => 'warning', 'move_gone' => 'info', 'move_mixed' => 'warning', 'review_narrowed' => 'warning', 'keep_changed' => 'warning', 'keep_gone' => 'info', 'ai_select_share' => 'warning', 'ai_select_none' => 'info', 'ai_select_all' => 'warning', 'reply_open' => 'warning', 'reply_changed' => 'warning', 'reply_refused' => 'warning'][$this->notice] ?? 'success'; ?>" role="status" data-mail-notice="<?php echo $e($this->notice); ?>"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_share' => 'warning', 'ai_bulk_none' => 'info', 'move_changed' => 'warning', 'move_max' => 'warning', 'move_none' => 'info', 'move_deleted' => 'warning', 'move_gone' => 'info', 'move_mixed' => 'warning', 'review_narrowed' => 'warning', 'keep_changed' => 'warning', 'keep_gone' => 'info', 'release_changed' => 'warning', 'ai_select_share' => 'warning', 'ai_select_none' => 'info', 'ai_select_all' => 'warning', 'reply_open' => 'warning', 'reply_changed' => 'warning', 'reply_refused' => 'warning'][$this->notice] ?? 'success'; ?>" role="status" data-mail-notice="<?php echo $e($this->notice); ?>"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?>
 	<?php // A move of all refused for a changed list: how many it offers now; the page keeps the rows unticked (js/mail.js). ?>
 	<?php if ($this->notice === 'move_changed' && $this->was !== null && $this->move): ?> <?php echo $e(sprintf($this->translate('MAIL_MOVE_CHANGED_COUNT'), (int)$this->move['count'], $this->was)); ?><?php endif; ?></p><?php endif; ?>
 <?php
@@ -285,9 +287,9 @@ if ($checked):
 ?>
 <p class="dw-alert dw-alert--<?php echo $checked['new'] + $checked['repeat'] > 0 ? 'success' : 'info'; ?>" role="status" data-mail-ai-checked><span><?php echo $e($this->translate('MAIL_AI_CHECKED')); ?> <?php echo implode(' · ', $parts); ?><?php if ($checked['new'] + $checked['repeat'] > 0): ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_CHECKED_NOTE')); ?></span><?php endif; ?></span></p>
 <?php endif; ?>
-<?php if ($this->kept !== null): // The user's "Behalten" of a group, with its undo. ?>
-<div class="dw-alert dw-alert--success dw-mail-moved" role="status" data-mail-kept>
-	<p><strong><?php echo $e(sprintf($this->translate('MAIL_KEPT'), $this->kept)); ?></strong></p>
+<?php if ($this->kept !== null): // The user's "Behalten" or "Freigeben" of a group, with its undo. ?>
+<div class="dw-alert dw-alert--success dw-mail-moved" role="status"<?php echo $this->kept['mark'] === 'release' ? ' data-mail-released' : ''; ?> data-mail-kept>
+	<p><strong><?php echo $e(sprintf($this->translate($this->kept['mark'] === 'release' ? 'MAIL_RELEASED' : 'MAIL_KEPT'), $this->kept['count'])); ?></strong></p>
 	<form class="dw-mail-inline" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'keepback'], 'default', true)); ?>" data-autosave="false">
 		<?php foreach (($placeParam ?: ['all' => '1']) + $state as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
 		<button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate('MAIL_MOVE_BACK')); ?></button>
@@ -539,6 +541,16 @@ if ($moved):
 <?php endif; ?>
 <?php if ($filter['group'] !== ''): ?>
 <p class="dw-mail-tidy__back"><a href="<?php echo $e($url($placeParam + array_diff_key($state, ['group' => 1]))); ?>"><?php echo $e($this->translate('MAIL_TIDY_BACK')); ?></a> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_TIDY_GROUP_NOTE')); ?></span></p>
+<?php if ($release = $this->groupRelease): // Messages of the series to check only because it is not checked yet: released by a person, exactly these (Mail_Model_Inbox::keepGroup()). ?>
+<div class="dw-alert dw-alert--info dw-mail-release" data-mail-release><div class="dw-mail-alert">
+	<p><?php echo $e(sprintf($this->translate('MAIL_RELEASE_NOTE'), $release['count'])); ?></p>
+	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_RELEASE_SCOPE')); ?></p>
+	<form class="dw-mail-inline" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'keepgroup'], 'default', true)); ?>" data-autosave="false">
+		<?php foreach (($placeParam ?: ['all' => '1']) + array_diff_key($state, ['view' => 1, 'rank' => 1, 'group' => 1]) + ['view' => 'tidy', 'group' => $filter['group'], 'upto' => $release['upto'], 'digest' => $release['digest'], 'listview' => 'tidy', 'mark' => 'release'] as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
+		<button class="dw-btn dw-btn--control" type="submit" data-mail-release-group><?php echo $e(sprintf($this->translate('MAIL_GROUP_RELEASE'), $release['count'])); ?></button>
+	</form>
+</div></div>
+<?php endif; ?>
 <?php endif; ?>
 <?php
 // The first matters of the start view (Mail_Model_Inbox::first()) above the list; on its page the list does not repeat them.

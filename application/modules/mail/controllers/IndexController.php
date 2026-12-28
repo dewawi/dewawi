@@ -58,6 +58,8 @@ class Mail_IndexController extends Zend_Controller_Action
 				'triage' => $inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null,
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
 				'groupKeeps' => $tidy ? $this->inbox()->groupKeeps($tidy['groups'], $filter, $this->zone()) : [], 'kept' => $this->kept(),
+				// A group shown by itself: its messages to check only because their series is not checked yet, to release.
+				'groupRelease' => $inbox && $filter['view'] === 'tidy' && $filter['group'] !== '' ? ($this->inbox()->groupKeeps([['id' => $filter['group'], 'mailboxid' => (int)strtok($filter['group'], '.')]], $filter, $this->zone(), 'release')[$filter['group']] ?? null) : null,
 				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
 				// The AI checks of the INBOX of the place in numbers (Mail_Model_Inbox::aiStatus()).
 				'aiStatus' => $inbox ? $this->inbox()->aiStatus($mailboxId, $folder) : null,
@@ -311,7 +313,8 @@ class Mail_IndexController extends Zend_Controller_Action
 
 	/**
 	 * "Behalten" for a whole tidy group (Mail_Model_Inbox::keepGroup()): its messages as the page counted them (view tidy,
-	 * group, upto, digest); the session remembers them for the undo. Back to the page the group was shown on.
+	 * group, upto, digest), or with mark release "Freigeben" of those not checked yet; the session remembers them for the
+	 * undo. Back to the page the group was shown on.
 	 */
 	public function keepgroupAction()
 	{
@@ -320,18 +323,22 @@ class Mail_IndexController extends Zend_Controller_Action
 			$post = $this->getRequest()->getPost();
 			$upto = filter_var($post['upto'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
 			$digest = $post['digest'] ?? null;
-			if ($upto === false || !is_string($digest) || !preg_match('/^[a-f0-9]{64}$/D', $digest) || Mail_Model_Inbox::invalidFilter($post)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$mark = $post['mark'] ?? 'keep';
+			if ($upto === false || !is_string($digest) || !preg_match('/^[a-f0-9]{64}$/D', $digest) || !in_array($mark, Mail_Model_Inbox::GROUP_MARKS, true) || Mail_Model_Inbox::invalidFilter($post))
+				throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			$context = $this->context($post);
 			try {
-				$this->recent()->kept = ['ids' => $this->inbox()->keepGroup(Mail_Model_Inbox::filter($post), $this->zone(), $upto, $digest), 'at' => time()];
+				$this->recent()->kept = ['ids' => $this->inbox()->keepGroup(Mail_Model_Inbox::filter($post), $this->zone(), $upto, $digest, $mark), 'at' => time(), 'mark' => $mark];
 				$outcome = ['kept' => '1'];
-			} catch (DomainException $exception) { $outcome = ['notice' => 'keep_changed']; }
+			} catch (DomainException $exception) { $outcome = ['notice' => $mark . '_changed']; }
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$view = is_string($post['listview'] ?? null) ? $post['listview'] : '';
-		$this->back(['action' => 'index'] + ['view' => $view === 'tidy' ? 'tidy' : null] + array_diff_key($context, ['view' => 1, 'group' => 1, 'page' => 1, 'after' => 1, 'before' => 1]) + $outcome);
+		// A released group stays shown: its messages can now be moved together.
+		$this->back(['action' => 'index'] + ['view' => $view === 'tidy' ? 'tidy' : null] + ($mark === 'release' && isset($outcome['kept']) ? ['group' => $context['group'] ?? null] : [])
+			+ array_diff_key($context, ['view' => 1, 'group' => 1, 'page' => 1, 'after' => 1, 'before' => 1]) + $outcome);
 	}
 
-	// Undoes the user's last "Behalten" of a group within KEEP_UNDO seconds; back to the list.
+	// Undoes the user's last "Behalten" or "Freigeben" of a group within KEEP_UNDO seconds; back to the list.
 	public function keepbackAction()
 	{
 		try {
@@ -339,16 +346,18 @@ class Mail_IndexController extends Zend_Controller_Action
 			$context = $this->context($this->getRequest()->getPost());
 			$kept = $this->recent()->kept;
 			unset($this->recent()->kept);
-			$notice = is_array($kept) && time() - (int)$kept['at'] <= self::KEEP_UNDO && $this->inbox()->unkeep((array)$kept['ids']) ? 'keep_back' : 'keep_gone';
+			$mark = is_array($kept) && ($kept['mark'] ?? 'keep') === 'release' ? 'release' : 'keep';
+			$notice = is_array($kept) && time() - (int)$kept['at'] <= self::KEEP_UNDO && $this->inbox()->unkeep((array)$kept['ids'], $mark) ? $mark . '_back' : 'keep_gone';
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$this->back(['action' => 'index'] + $context + ['notice' => $notice]);
 	}
 
-	// The user's last "Behalten" of a group, named in the list address (kept=1) and still to undo: the number of messages.
-	private function kept(): ?int
+	// The user's last "Behalten" or "Freigeben" of a group, named in the list address (kept=1) and still to undo: the mark and
+	// the number of messages.
+	private function kept(): ?array
 	{
 		$kept = $this->_getParam('kept') === '1' ? $this->recent()->kept : null;
-		return is_array($kept) && time() - (int)$kept['at'] <= self::KEEP_UNDO ? count((array)$kept['ids']) : null;
+		return is_array($kept) && time() - (int)$kept['at'] <= self::KEEP_UNDO ? ['mark' => ($kept['mark'] ?? 'keep') === 'release' ? 'release' : 'keep', 'count' => count((array)$kept['ids'])] : null;
 	}
 
 	// Stops the checks of existing messages of the list's mailbox, or of the list of all inboxes; back to the list.
@@ -1113,7 +1122,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'keep_changed', 'keep_back', 'keep_gone', 'move_none', 'move_back_part', 'move_deleted', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all', 'reply_done', 'reply_wait', 'reply_sent', 'reply_open', 'reply_changed', 'reply_refused'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'keep_changed', 'keep_back', 'keep_gone', 'release_changed', 'release_back', 'move_none', 'move_back_part', 'move_deleted', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all', 'reply_done', 'reply_wait', 'reply_sent', 'reply_open', 'reply_changed', 'reply_refused'], true) ? $notice : null;
 	}
 
 	public function messageAction()

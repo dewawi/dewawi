@@ -2,8 +2,8 @@
 the synthetic IMAP server and headless Chromium for screenshots in German and English at 1280/390 px: 400 new mails (250
 advertising mails of one list, 148 other requests, a conversation whose newest mail is an urgent customer request that was
 already read on the phone). The user finds the urgent request at the top of "Was ist offen?", reads the conversation at a
-glance with its sources, answers in a reply draft (nothing is sent), sets a follow-up, moves the 250 advertising mails
-from the tidy-up group in one request and takes them back, and loses the move permission between two requests. Every
+glance with its sources, answers in a reply draft (nothing is sent), sets a follow-up, releases the 250 advertising mails
+never checked, moves them from the tidy-up group in one request and takes them back, and loses the move permission between two requests. Every
 user step that loads a page or posts a form counts as a click; the path and its count are printed. No model is called."""
 from pathlib import Path
 import html
@@ -161,11 +161,20 @@ check(status == 200 and draft and draft['state'] == 'open' and 'bis 16 Uhr' in d
 # 4. Follow-up tomorrow for the team, back on the message.
 status, body, _ = user.click('Wiedervorlage morgen', '/mail/index/follow', {'id': urgent, 'op': 'followup', 'value': 'tomorrow', 'revision': 0, 'view': 'open', 'mailbox': box})
 check(status == 200 and php(f"echo json_encode($db->fetchOne('SELECT followup FROM mailfollow WHERE mailmessageid = {urgent} AND userid = 0'));") is not None, 'Team follow-up set')
-# 5. Tidy up: the advertising list as one group of 250, all of it to the archive in one request, then back.
+# 5. Tidy up: the advertising list as one group of 250, released, all of it to the archive in one request, then back.
 status, body, _ = user.click('Aufräumen', f'/mail/index?mailbox={box}&view=tidy')
 group = re.search(r'href="(/mail(?:/index)?\?[^"]*group=' + str(box) + r'\.news\.[0-9a-f]{64}[^"]*)"', body)
 check(status == 200 and group and '250' in body, 'Tidy view: one group of 250 advertising mails')
 status, body, _ = user.click('Gruppe öffnen', html.unescape(group.group(1)))
+# The series was never checked with AI and never read: "all" takes none of its mails until the user releases exactly these
+# 250 (VM-63); a later mail of the series is to check again (tests/mail/triage.php).
+release = re.search(r'<div class="dw-alert dw-alert--info dw-mail-release" data-mail-release>.*?</div>', body, re.S)
+check(release and '250 Nachrichten dieser Reihe sind noch nicht mit KI geprüft' in release.group(0) and 'Diese 250 zum Aufräumen freigeben' in release.group(0)
+      and 'neue bleiben zu prüfen' in release.group(0) and 'Alle 250 Nachrichten dieser Liste auswählen' not in body, 'Not checked yet: none of them in "all", the release of these 250 offered with its scope')
+fields = [(n, html.unescape(v)) for n, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', release.group(0))]
+status, body, location = user.click('Diese 250 freigeben', '/mail/index/keepgroup', fields)
+check(status == 200 and 'Freigegeben: 250 Nachrichten dieser Reihe gehen jetzt mit „Alle“.' in html.unescape(body) and 'data-mail-release>' not in body and 'group=' in (location or ''),
+      'Released: the group shown again with the notice and its undo')
 bar = re.search(r'<form class="dw-mail-move" id="mail-pick".*?</form>', body, re.S)
 hidden = {n: v for n, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', bar.group(0)) if n != '_csrf'}
 # "Alle auswählen" ticks every row of the page as well; a row left unticked would stay where it is.
@@ -188,8 +197,8 @@ after = user.open(html.unescape(group.group(1)))[1]
 check(answer[0] == 403 and server('Archive') == 0 and server() == 400 and 'action="/mail/index/move"' not in after and 'name="target"' not in after,
       f'Permission withdrawn between two requests: refused, nothing moved, no move actions left ({answer[0]})')
 check(usage() == calls, 'No AI call, check or suggestion along the way')
-path = user.clicks[:12]
-print(f'Trip: {len(path)} clicks for urgent request, conversation, answer, follow-up, 250 archived and back: ' + ' → '.join(path))
+path = user.clicks[:13]
+print(f'Trip: {len(path)} clicks for urgent request, conversation, answer, follow-up, 250 released, archived and back: ' + ' → '.join(path))
 # The same answer once more with an explicitly requested AI suggestion (one call of the daily limit, only on request): the
 # page names what goes to the provider, the worker writes from the conversation, the suggestion names what it was written
 # from, goes above the saved draft and is edited there; nothing is sent. The free path above stays as it was.

@@ -270,10 +270,10 @@ $result($longSummary, 'Werbung', 'normal', 'nein', '', null, 'done', 'summary');
 $listed = $tidy();
 $doubts = static fn() => array_filter(array_column($inbox(2901)->messages($own, 1, ['view' => 'tidy'], $berlin)['rows'], 'tidydoubt', 'id'));
 check(in_array($plainNews, $listed, true) && !in_array($delay, $listed, true) && !in_array($pending, $listed, true) && !in_array($decided, $listed, true) && $rank(2901, $delay) === 4
-	&& in_array($omitted, $listed, true) && $doubts() == [$omitted => 'omitted'] && in_array($longSummary, $listed, true) && $rank(2901, $omitted) === 7,
+	&& in_array($omitted, $listed, true) && $doubts() == [$plainNews => 'series', $omitted => 'omitted'] && in_array($longSummary, $listed, true) && $rank(2901, $omitted) === 7,
 	'A delivery delay with a deadline in newsletter layout, a message whose check is on its way and one with a follow-up are never tidied, a hint whose deadline was left out is to check; a long summary left out keeps nothing: ' . json_encode($listed));
 $change(2901, $omitted, 'deadline', 'none', 0);
-check($rank(2901, $omitted) === 0 && in_array($omitted, $tidy(), true) && $doubts() === [], 'Clarified by a person (no deadline): no longer to check, clear; a removed deadline keeps nothing');
+check($rank(2901, $omitted) === 0 && in_array($omitted, $tidy(), true) && $doubts() == [$plainNews => 'series'], 'Clarified by a person (no deadline): no longer to check, clear; a removed deadline keeps nothing');
 
 // --- A review only on an unfiltered list -------------------------------------------------------------------------------
 check(!Mail_Model_Inbox::narrowed([]) && !Mail_Model_Inbox::narrowed(['view' => 'open', 'since' => true]) && Mail_Model_Inbox::narrowed(['q' => 'Pumpe']) && Mail_Model_Inbox::narrowed(['unread' => true])
