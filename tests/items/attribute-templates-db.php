@@ -124,6 +124,29 @@ $first = $templates->forItem(1);
 check($first['group'] === ['id' => 1, 'title' => 'Kaltwassersätze'] && $first['gaps'] === 1 && array_column($first['lines'], 'missing', 'attrkey') === ['cooling_capacity' => false, 'betriebsart' => false, 'refrigerant' => true], 'Item 1 template: ' . json_encode($first));
 $hints = array_column($first['lines'], 'hints', 'attrkey');
 check($hints['cooling_capacity'] === [] && $hints['betriebsart'] === ['ITEMS_TEMPLATE_HINT_DATATYPE'], 'Item 1 hints: ' . json_encode($hints));
+// The SQL form for item lists (PIM-132 K2) finds exactly the items forItem() shows with a gap, or with a counted value
+// without the unit its line names; an item of another tenant never matches through this tenant's groups.
+$sqlMatches = static function(string $when) use ($adapter, $templates): void {
+	foreach([false, true] as $unit) {
+		$found = array_map('intval', $adapter->fetchCol('SELECT i.id FROM item i WHERE i.clientid = 7 AND i.deleted = 0 AND ' . Items_Service_AttributeTemplates::missingCondition('i', $unit) . ' ORDER BY i.id'));
+		$expected = [];
+		foreach($adapter->fetchCol('SELECT id FROM item WHERE clientid = 7 AND deleted = 0 ORDER BY id') as $id) {
+			$lines = $templates->forItem((int)$id)['lines'];
+			$hit = $unit ? array_filter($lines, static fn(array $l): bool => $l['unitcode'] !== null && $l['present'] && (int)$adapter->fetchOne('SELECT COUNT(*) FROM itematr WHERE unitcode IS NULL AND ' . $adapter->quoteInto('id IN (?)', $l['present'])) > 0)
+				: array_filter($lines, static fn(array $l): bool => $l['missing']);
+			if($hit) $expected[] = (int)$id;
+		}
+		check($found === $expected, "SQL form $when " . ($unit ? 'unit' : 'missing') . ': ' . json_encode([$found, $expected]));
+	}
+	// A value of another tenant under the item's id fills no gap of this tenant (the schema keeps items on their own groups).
+	$missing = static fn(): array => array_map('intval', $adapter->fetchCol('SELECT i.id FROM item i WHERE i.clientid = 7 AND ' . Items_Service_AttributeTemplates::missingCondition('i', false) . ' ORDER BY i.id'));
+	$before = $missing();
+	$adapter->insert('itematr', ['parentid' => 1, 'itemid' => 1, 'atrsetid' => 0, 'title' => 'Fremd', 'attrkey' => 'refrigerant', 'clientid' => 8]);
+	$foreign = (int)$adapter->lastInsertId();
+	check($missing() === $before, "SQL form $when counted a value of another tenant");
+	$adapter->delete('itematr', ['id = ?' => $foreign]);
+};
+$sqlMatches('at first');
 $second = array_column($templates->forItem(2)['lines'], 'hints', 'attrkey')['cooling_capacity'];
 check($second === ['ITEMS_TEMPLATE_HINT_UNIT', 'ITEMS_TEMPLATE_HINT_CONDITION', 'ITEMS_TEMPLATE_HINT_DATATYPE', 'ITEMS_TEMPLATE_HINT_UNIT_MISSING', 'ITEMS_TEMPLATE_HINT_MULTIVALUE'], 'Item 2 hints: ' . json_encode($second));
 check($templates->forItem(3)['lines'] === [] && $templates->forItem(3)['group']['id'] === 2, 'Group without template');
@@ -246,6 +269,7 @@ check(refused(fn() => $templates->saveLine(1, $atOther['id'], ['conditionkey' =>
 // The item: a value counts for the line of its condition key, at any revision; a line without condition takes every value.
 $byPoint = static fn(int $item): array => array_column(array_map(static fn(array $l): array => ['k' => $l['conditionkey'] ?: '-', 'missing' => $l['missing']], array_filter($templates->forItem($item)['lines'], static fn(array $l): bool => $l['attrkey'] === 'cooling_capacity')), 'missing', 'k');
 check($byPoint(1) === ['-' => false, 'a35w7' => false, 'a35w18' => true] && $byPoint(2) === ['-' => false, 'a35w7' => true, 'a35w18' => true], 'Values per point: ' . json_encode([$byPoint(1), $byPoint(2)]));
+$sqlMatches('with point lines');
 $point(35, 'a35w7', 2, 'rating_point_air_water', ['mode' => 'cooling', 'air_in' => '35', 'water_out' => '7', 'water_in' => '12']);
 $adapter->update('itematrcondition', ['supersedesid' => 30], 'id = 35');
 $revised = array_column($templates->forItem(1)['lines'], null, 'id')[$atPoint['id']];
@@ -270,6 +294,7 @@ check(refused(fn() => $settings->addFromTemplate(1, $atOther['id'], '7000'), 'IT
 // Removing and adding again revives the line of that key and point, not another one.
 $templates->removeLine(1, $atPoint['id']);
 check($templates->saveLine(1, 0, ['conditionkey' => 'a35w7'] + $line)['id'] === $atPoint['id'], 'The removed point line not revived');
+$sqlMatches('after removed conditions and lines');
 
 // Site pages: one definition per key over its point lines, labelled by the line without condition; filter or compare
 // only where every line allows it, and a key whose lines differ is left out.

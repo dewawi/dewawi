@@ -150,6 +150,19 @@ class Items_Service_AttributeTemplates
 		return $present;
 	}
 
+	// The same rule as SQL for item lists (PIM-132 K2): whether the item of the alias $item has a line of the template of its
+	// technical group without a counted value, or with $unit a counted value without unit where the line names one. Uses
+	// only the item's own columns, so the tenant is the item's.
+	public static function missingCondition(string $item, bool $unit): string
+	{
+		$counted = "SELECT 1 FROM itematr a LEFT JOIN itematrcondition c ON c.id = a.conditionid AND c.clientid = a.clientid WHERE a.clientid = $item.clientid"
+			. " AND a.parentid = $item.id AND a.deleted = 0 AND a.attrkey = l.attrkey AND (l.conditionkey = '' OR c.conditionkey = l.conditionkey)";
+		return "EXISTS (SELECT 1 FROM category g JOIN itematrtemplate t ON t.clientid = g.clientid AND t.categoryid = g.id AND t.deleted = 0"
+			. ' JOIN itematrtemplateline l ON l.clientid = t.clientid AND l.templateid = t.id AND l.deleted = 0'
+			. " WHERE g.id = $item.techgroupid AND g.clientid = $item.clientid AND g.type = 'technical' AND g.deleted = 0 AND "
+			. ($unit ? "l.unitcode IS NOT NULL AND EXISTS ($counted AND a.unitcode IS NULL))" : "NOT EXISTS ($counted))");
+	}
+
 	// What the template of the item's group expects and what the item has: per line the values of the key, missing or
 	// present, and hints where a value differs (type, unit, required condition, several values). Never a change. An item
 	// outside the tenant has no group, as it has no attributes for the caller.
