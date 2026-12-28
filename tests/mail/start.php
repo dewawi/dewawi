@@ -279,6 +279,9 @@ $reply = $preview("Hallo Frau Berg,\n\nkönnen Sie uns bis Freitag ein Angebot f
 check($reply === ['line' => 'können Sie uns bis Freitag ein Angebot für 3 Pumpen K40 schicken? Danke!', 'more' => '', 'attachment' => false, 'secret' => false], 'Preview without greeting, closing, signature and quote: ' . json_encode($reply, JSON_UNESCAPED_UNICODE));
 $forward = $preview("Bitte prüfen.\n\n-----Ursprüngliche Nachricht-----\nVon: Lieferant\nBetreff: Preise");
 check($forward['line'] === 'Bitte prüfen.', 'Preview without forwarded history');
+$turkish = $preview("Merhaba Ayşe Hanım,\n\nCumaya kadar 3 pompa için teklif gönderebilir misiniz?\n\nSaygılarımla\nÖrnek Ltd.\n\n"
+	. "2 Ara 2026 Pzt, 10:15 tarihinde Ayşe <ayse@ornek.test> şunu yazdı:\n> Belgeler bizde.");
+check($turkish['line'] === 'Cumaya kadar 3 pompa için teklif gönderebilir misiniz?', 'Turkish preview without greeting, closing, signature and quote: ' . json_encode($turkish, JSON_UNESCAPED_UNICODE));
 $html = $preview('', '<html><head><title>Newsletter</title><style>p{color:red}</style></head><body><p>Hello,</p><p>please send the <b>datasheet</b> &amp; price.</p>'
 	. '<img src="https://tracker.test/open.gif"><script>alert(1)</script><blockquote>old text</blockquote></body></html>');
 check($html['line'] === 'please send the datasheet & price.' && !preg_match('/tracker|alert|old text|Newsletter|color/', json_encode($html)), 'HTML only: visible plain text, no image, script, style or quote: ' . json_encode($html));

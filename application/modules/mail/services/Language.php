@@ -1,0 +1,98 @@
+<?php
+
+/**
+ * Words of the languages DEWAWI reads in mail text, by language (German, English, Turkish): the days a deadline names
+ * (Mail_Service_Deadline), the lines that end the sender's own text and the greetings a preview leaves out
+ * (Mail_Service_Ai::own(), Mail_Model_Inbox::preview()). A language is added by adding its entry to each table; each entry
+ * is a regular expression fragment, matched case-insensitively on whole words (Turkish words with their endings, as the
+ * language attaches them: "cumaya", "yarına kadar"; its dotless ı also as i, as text in capitals lowers it). Nothing here
+ * decides alone: the readers stay as strict as before.
+ */
+final class Mail_Service_Language
+{
+	public const LANGUAGES = ['de', 'en', 'tr'];
+	// Endings Turkish attaches to a word ("cuma" + "ya", "Ocak'a"), so its words match with them.
+	private const TR = "(?:'?\\p{L}{0,6})";
+	// The day of the message. "heute Morgen" is no tomorrow (TOMORROW).
+	public const TODAY = ['de' => 'heute', 'en' => 'today', 'tr' => 'bugün' . self::TR];
+	// The next day; "heute Morgen", "am Morgen" and "jeden Morgen" are times of a day.
+	public const TOMORROW = ['de' => '(?<!heute |am |jeden )morgen', 'en' => '(?<!day after )tomorrow', 'tr' => 'yar[ıi]n(?!dan sonra)' . self::TR];
+	public const AFTER_TOMORROW = ['de' => 'übermorgen', 'en' => 'day after tomorrow', 'tr' => '(?:öbür gün|yar[ıi]ndan sonra)' . self::TR];
+	/** Weekdays (ISO number) by their pattern; one that begins another excludes it ("cuma", "cumartesi"). */
+	public const WEEKDAYS = [
+		'de' => ['montag' => 1, 'dienstag' => 2, 'mittwoch' => 3, 'donnerstag' => 4, 'freitag' => 5, 'samstag' => 6, 'sonnabend' => 6, 'sonntag' => 7],
+		'en' => ['monday' => 1, 'tuesday' => 2, 'wednesday' => 3, 'thursday' => 4, 'friday' => 5, 'saturday' => 6, 'sunday' => 7],
+		'tr' => ['pazartesi' . self::TR => 1, 'sal[ıi]' . self::TR => 2, 'çarşamba' . self::TR => 3, 'perşembe' . self::TR => 4, 'cuma(?!rtesi)' . self::TR => 5,
+			'cumartesi' . self::TR => 6, 'pazar(?!tesi)' . self::TR => 7],
+	];
+	/** Months by their pattern; Turkish months with their softened stem ("ocağa", "aralığa"). */
+	public const MONTHS = [
+		'de' => ['januar' => 1, 'jänner' => 1, 'februar' => 2, 'märz' => 3, 'april' => 4, 'mai' => 5, 'juni' => 6, 'juli' => 7, 'august' => 8, 'september' => 9, 'oktober' => 10,
+			'november' => 11, 'dezember' => 12],
+		'en' => ['january' => 1, 'february' => 2, 'march' => 3, 'april' => 4, 'may' => 5, 'june' => 6, 'july' => 7, 'august' => 8, 'september' => 9, 'october' => 10,
+			'november' => 11, 'december' => 12],
+		'tr' => ['oca[kğ]' . self::TR => 1, 'şubat' . self::TR => 2, 'mart' . self::TR => 3, 'nisan' . self::TR => 4, 'may[ıi]s' . self::TR => 5, 'haziran' . self::TR => 6,
+			'temmuz' . self::TR => 7, 'ağustos' . self::TR => 8, 'eylül' . self::TR => 9, 'ekim' . self::TR => 10, 'kas[ıi]m' . self::TR => 11, 'aral[ıi][kğ]' . self::TR => 12],
+	];
+	// Words that name a start, a period or no day at all: the deadline then names no day.
+	public const VAGUE = [
+		'de' => 'nicht\s+vor|ab|nach|frühestens|vor|nächst\w*|übernächst\w*|kommend\w*|woche\w*|kw|kalenderwoche|monat\w*|ende|anfang|mitte|zeitnah|bald|möglichst|quartal|jahresende',
+		'en' => 'not\s+before|from|(?<!day )after|earliest|before|next|following|week\w*|month\w*|end|beginning|middle|asap|soon|quarter',
+		'tr' => '(?!yar[ıi]ndan)\p{L}*(?:dan|den|tan|ten)\s+(?:önce|sonra|itibaren)|önce|itibaren|en\s+erken|gelecek|önümüzdeki|haftaya|hafta' . self::TR . '|ay|ay[ıi]n'
+			. '|sonu' . self::TR . '|baş[ıi]' . self::TR . '|ortas[ıi]' . self::TR . '|yak[ıi]nda|en\s+k[ıi]sa\s+sürede|çeyrek' . self::TR,
+	];
+	// A closing formula on a line of its own (the signature follows it).
+	public const CLOSING = [
+		'de' => '(mit\s+)?(freundlichen|besten|herzlichen|lieben|viele|beste|schöne)\s+grü(ß|ss)(e|en)\b|(mfg|vg)\b',
+		'en' => '(best|kind|warm)\s+regards\b|(regards|cheers)\b',
+		'tr' => '(sayg[ıi]lar[ıi]mla|sayg[ıi]lar[ıi]m[ıi]zla|sayg[ıi]lar|selamlar|sevgilerimle|[iİ]yi\s+çal[ıi]şmalar)(?!\p{L})',
+	];
+	// A greeting on a line of its own: it says nothing about the matter.
+	public const GREETING = [
+		'de' => 'hallo|hi|hey|moin|servus|guten\s+(tag|morgen|abend)|sehr\s+geehrte[rs]?|liebe[rs]?',
+		'en' => 'dear|hello|good\s+(morning|afternoon|evening)',
+		'tr' => 'merhaba|selam|say[ıi]n|değerli|[iİ]yi\s+günler|günayd[ıi]n|[iİ]yi\s+akşamlar',
+	];
+	// The line that introduces quoted or forwarded history.
+	public const SEPARATOR = [
+		'de' => 'ursprüngliche nachricht|weitergeleitete nachricht|original-nachricht',
+		'en' => 'original message|forwarded message',
+		'tr' => '(orijinal|[iİ]letilen|yönlendirilen|özgün)\s+[iİ]leti',
+	];
+	// "Am … schrieb …:" and its likes: the line before a quote.
+	public const WROTE = [
+		'de' => '(am)\s.{4,200}(schrieb)\s*.{0,80}:',
+		'en' => '(on)\s.{4,200}(wrote)\s*.{0,80}:',
+		'tr' => '\S.{3,199}\btarihinde\b.{0,200}\byazd[ıi]\s*:',
+	];
+	// The header of a quoted message as mail programs write it: the sender, then on the next line the sending date.
+	public const QUOTE_FROM = ['de' => 'von', 'en' => 'from', 'tr' => 'kimden|gönderen'];
+	public const QUOTE_SENT = ['de' => 'gesendet|datum', 'en' => 'sent|date', 'tr' => 'gönderildi|gönderilme\s+tarihi|tarih'];
+
+	/** The fragments of a table (of a table of named words: their patterns) as one alternation over all languages. */
+	public static function any(array $table): string
+	{
+		$fragments = is_array(reset($table)) ? array_keys(self::named($table)) : array_values($table);
+		return implode('|', array_map(static fn(string $fragment) => "(?:$fragment)", $fragments));
+	}
+
+	/** A pattern for a line that begins with a word of the table, with what comes before and after it. */
+	public static function line(array $table, string $before = '', string $after = ''): string
+	{
+		static $patterns = [];
+		return $patterns[serialize([$table, $before, $after])] ??= '/^\s*' . $before . '(?:' . self::any($table) . ')' . $after . '/iu';
+	}
+
+	/** The number of the named word (WEEKDAYS, MONTHS) the word is, or null. */
+	public static function number(array $table, string $word): ?int
+	{
+		foreach (self::named($table) as $pattern => $number) if (preg_match('/^(?:' . $pattern . ')$/u', $word)) return $number;
+		return null;
+	}
+
+	/** The entries of a table of named words (WEEKDAYS, MONTHS) over all languages. @return array<string, int> */
+	public static function named(array $table): array
+	{
+		return array_merge(...array_values($table));
+	}
+}

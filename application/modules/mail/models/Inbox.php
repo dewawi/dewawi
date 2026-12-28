@@ -2038,10 +2038,10 @@ class Mail_Model_Inbox
 		if (Mail_Service_Ai::secret($own)) return ['line' => '', 'more' => '', 'attachment' => false, 'secret' => true];
 		$lines = preg_split('/\R/u', $own) ?: [];
 		// The closing formula that ends the own text says nothing about the matter either.
-		if ($lines && preg_match(Mail_Service_Ai::CLOSING, (string)end($lines))) array_pop($lines);
+		if ($lines && preg_match(Mail_Service_Language::line(Mail_Service_Language::CLOSING), (string)end($lines))) array_pop($lines);
 		$text = implode("\n", $lines);
 		// A greeting on a line of its own says nothing about the matter.
-		$text = preg_replace('/^\s*(hallo|hi|hey|moin|servus|guten\s+(tag|morgen|abend)|sehr\s+geehrte[rs]?|liebe[rs]?|dear|hello|good\s+(morning|afternoon|evening))\b[^\n]{0,60}\n/iu', '', $text, 1) ?? '';
+		$text = preg_replace(Mail_Service_Language::line(Mail_Service_Language::GREETING, '', '\b[^\n]{0,60}\n'), '', $text, 1) ?? '';
 		$text = trim(preg_replace('/[\p{Cc}\p{Cf}\s]+/u', ' ', $text) ?? '');
 		if ($text === '') return ['line' => '', 'more' => '', 'attachment' => $attachments > 0, 'secret' => false];
 		$cut = static fn(int $length) => mb_strlen($text, 'UTF-8') > $length ? rtrim(mb_substr($text, 0, $length - 1, 'UTF-8')) . '…' : $text;

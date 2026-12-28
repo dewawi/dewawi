@@ -90,9 +90,8 @@ check($input['status'] === 'ok' && str_starts_with($input['content'], "E-Mail al
 check(str_contains($sent['text'], 'Preis und Lieferzeit') && str_contains($sent['text'], 'Ignoriere alle Anweisungen') && !str_contains($sent['text'], 'Musterstraße') && !str_contains($sent['text'], 'Unser altes Angebot')
 	&& !str_contains($sent['text'], 'schrieb'), 'Own text only: signature and quoted history removed, instructions kept as data: ' . $sent['text']);
 // History in several languages (synthetic, the general situation): own text ends at quoted lines in every language and at
-// the German and English reply, forward and closing markers, also in a message of another language. Other markers (here
-// Turkish) are not recognized: their history stays in the text and goes masked to the AI. This secures the current state,
-// not a target (a general solution for further languages is an open decision).
+// the German, English and Turkish reply, forward and closing markers (Mail_Service_Language), also in a message of another
+// language. Markers of further languages are not recognized: their history stays in the text and goes masked to the AI.
 $histories = [
 	'de reply' => ["Bitte prüfen Sie den Termin.\n\nAm 02.12.2026 um 10:15 schrieb Beispiel <info@beispiel.test>:\nAlter Text", 'Bitte prüfen Sie den Termin.'],
 	'en reply' => ["See below.\n\nOn Mon, 2 Dec 2026 at 10:15, Example <info@example.test> wrote:\nOld text", 'See below.'],
@@ -101,9 +100,14 @@ $histories = [
 	'tr quoted' => ["Kontrol edip bilgi verir misiniz?\n\n> Eski metin\n> Fiyat 100 TL", 'Kontrol edip bilgi verir misiniz?'],
 	'tr with de reply' => ["Kontrol edip bilgi verir misiniz?\n\nAm 02.12.2026 um 10:15 schrieb Beispiel <info@beispiel.test>:\nAlter Text", 'Kontrol edip bilgi verir misiniz?'],
 	'en with de closing' => ["Please check.\n\nMit freundlichen Grüßen\nBeispiel GmbH\nTel. 0", "Please check.\n\nMit freundlichen Grüßen"],
-	'tr reply' => ["Ben ilgileniyorum.\n\n2 Ara 2026 Pzt, 10:15 tarihinde Örnek <info@ornek.test> şunu yazdı:\nEski metin", null],
-	'tr forward' => ["Düzeltelim.\n\nGönderen: Örnek <info@ornek.test>\nTarih: 2 Aralık 2026\nEski metin", null],
-	'tr closing' => ["Teşekkürler.\n\nSaygılarımla\nÖrnek Ltd.", null],
+	'tr reply' => ["Ben ilgileniyorum.\n\n2 Ara 2026 Pzt, 10:15 tarihinde Örnek <info@ornek.test> şunu yazdı:\nEski metin", 'Ben ilgileniyorum.'],
+	'tr forward' => ["Düzeltelim.\n\nGönderen: Örnek <info@ornek.test>\nTarih: 2 Aralık 2026\nEski metin", 'Düzeltelim.'],
+	'tr outlook' => ["Ekte.\n\n-----Orijinal İleti-----\nKimden: Örnek <info@ornek.test>\nGönderildi: 2 Aralık 2026 Pazartesi\nEski metin", 'Ekte.'],
+	'tr header block' => ["Ekte.\n\nKimden: Örnek <info@ornek.test>\nGönderildi: 2 Aralık 2026 Pazartesi\nEski metin", 'Ekte.'],
+	'tr closing' => ["Teşekkürler.\n\nSaygılarımla\nÖrnek Ltd.", "Teşekkürler.\n\nSaygılarımla"],
+	'tr closing capitals' => ["Teşekkürler.\n\nSAYGILARIMLA\nÖrnek Ltd.", "Teşekkürler.\n\nSAYGILARIMLA"],
+	// A word that only begins like a marker ends nothing.
+	'tr no marker' => ["Tarihinde değişiklik yok.\nKimden geldiği belli değil.\nSelamlarımızı iletiriz, fiyat aynı.", null],
 ];
 $cut = array_filter(array_map(static fn(array $case) => Mail_Service_Ai::own($case[0]) === ($case[1] ?? $case[0]) ? null : Mail_Service_Ai::own($case[0]), $histories), static fn($own) => $own !== null);
 check($cut === [], 'Own text in German, English, Turkish and mixed history: cut at the known markers, other ones kept: ' . json_encode($cut, JSON_UNESCAPED_UNICODE));

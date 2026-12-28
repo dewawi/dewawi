@@ -4,6 +4,15 @@
 
 ### Verbesserungen
 
+- E-Mail: Fristen, Antwort- und Weiterleitungszeilen, Grußformeln und Anreden werden neben Deutsch und Englisch auch auf
+  Türkisch erkannt (etwa *cumaya kadar*, *yarın*, *Saygılarımla*, *Kimden:*); unklare Angaben ergeben weiterhin keinen
+  Tag. Weitere Sprachen lassen sich an einer Stelle ergänzen. Gilt für neu geprüfte Nachrichten sofort.
+  [Details](docs/mail-inbox.md#vorgang-und-wiedervorlage)
+- E-Mail: Der neue Wartungsbefehl `application/cli/mail-maintenance.php --task=deadlines --client=<id>` liest die Tage
+  gespeicherter KI-Fristen je Mandant ohne KI-Aufruf neu aus ihren Worten; ohne `--apply` zählt er nur, mit `--apply`
+  ändert er genau das Gezählte und listet jede Änderung ohne Inhalte. Von Personen bestätigte oder entfernte Fristen
+  bleiben unverändert; der Befehl ist wiederholbar und läuft nie während eines Updates.
+  [Details](docs/mail-inbox.md#vorgang-und-wiedervorlage) <!-- betrieb -->
 - E-Mail › Was ist offen?: Bestätigte Fristen und Wiedervorlagen stehen vor Fristen, die nur die KI genannt hat. Unter
   *Zuerst bearbeiten* folgen auf sie die dringenden Nachrichten und erst danach die reinen KI-Fristen, sodass ältere
   KI-Fristen aktuelle Vorgänge nicht mehr verdrängen. Hat eine Person *Wir warten*, *Wir müssen antworten* oder *Interne

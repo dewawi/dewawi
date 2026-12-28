@@ -312,9 +312,6 @@ TEXT;
 
 	private static function line(string $value): string { return trim(preg_replace('/[\p{Cc}\p{Cf}\s]+/u', ' ', $value) ?? ''); }
 
-	// A closing formula on a line of its own (the signature follows it).
-	public const CLOSING = '/^\s*(mit\s+)?(freundlichen|besten|herzlichen|lieben|viele|beste|schöne)\s+grü(ß|ss)(e|en)\b|^\s*(best|kind|warm)\s+regards\b|^\s*(regards|cheers|mfg|vg)\b/iu';
-
 	// The sender's own text: up to quoted or forwarded history and without the signature after a closing formula.
 	public static function own(string $text): string
 	{
@@ -324,10 +321,12 @@ TEXT;
 		foreach ($lines as $index => $line) {
 			$line = rtrim(preg_replace('/[^\P{Cc}\t]|\p{Cf}/u', '', $line) ?? '');
 			if (preg_match('/^\s*>/u', $line)) continue;
-			if (preg_match('/^-- ?$/u', $line) || preg_match('/^\s*-{2,}\s*(original message|ursprüngliche nachricht|weitergeleitete nachricht|forwarded message|original-nachricht)/iu', $line)
-				|| preg_match('/^\s*(am|on)\s.{4,200}(schrieb|wrote)\s*.{0,80}:\s*$/iu', $line) || preg_match('/^\s*(von|from)\s*:\s*\S/iu', $line) && preg_match('/^\s*(gesendet|sent|datum|date)\s*:/iu', $lines[$index + 1] ?? '')) break;
+			if (preg_match('/^-- ?$/u', $line) || preg_match(Mail_Service_Language::line(Mail_Service_Language::SEPARATOR, '-{2,}\s*'), $line)
+				|| preg_match(Mail_Service_Language::line(Mail_Service_Language::WROTE, '', '\s*$'), $line)
+				|| preg_match(Mail_Service_Language::line(Mail_Service_Language::QUOTE_FROM, '', '\s*:\s*\S'), $line) && preg_match(Mail_Service_Language::line(Mail_Service_Language::QUOTE_SENT, '', '\s*:'), $lines[$index + 1] ?? '')) break;
 			$kept[] = $line;
-			if (preg_match(self::CLOSING, $line) && count($lines) - $index <= 16) break;
+			// A closing formula on a line of its own: the signature follows it.
+			if (preg_match(Mail_Service_Language::line(Mail_Service_Language::CLOSING), $line) && count($lines) - $index <= 16) break;
 		}
 		return trim(preg_replace("/\n{3,}/", "\n\n", implode("\n", $kept)) ?? '');
 	}

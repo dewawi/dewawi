@@ -42,6 +42,7 @@ try:
     shutil.copy(root/'application/cli/mail-sync.php', work/'application/cli/mail-sync.php')
     shutil.copy(root/'application/cli/smtp-credentials.php', work/'application/cli/smtp-credentials.php')
     shutil.copy(root/'application/cli/mail-ai.php', work/'application/cli/mail-ai.php')
+    shutil.copy(root/'application/cli/mail-maintenance.php', work/'application/cli/mail-maintenance.php')
     (work/'files').mkdir()
     (work/'configs').mkdir()
     (work/'tools').mkdir()

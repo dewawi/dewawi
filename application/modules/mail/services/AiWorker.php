@@ -240,7 +240,7 @@ final class Mail_Service_AiWorker
 				'category' => $hint['category'], 'priority' => $hint['priority'],
 				'reply' => $hint['reply'], 'summary' => $hint['summary'], 'nextstep' => $hint['nextstep'], 'deadline' => $hint['deadline'] !== '' ? $hint['deadline'] : null,
 				'omitted' => $hint['omitted'] ? implode(',', $hint['omitted']) : null,
-				'duedate' => $hint['deadline'] !== '' ? Mail_Service_Deadline::resolve($hint['deadline'], (string)$message['receivedutc'], $this->zone($client)) : null,
+				'duedate' => $hint['deadline'] !== '' ? Mail_Service_Deadline::resolve($hint['deadline'], (string)$message['receivedutc'], Mail_Service_Deadline::zone($this->db, $client)) : null,
 				'truncated' => $input['truncated'] ? 1 : 0, 'model' => $provider->model(), 'version' => Mail_Service_Ai::VERSION,
 				'inputtokens' => $usage['input'] ?? null, 'outputtokens' => $usage['output'] ?? null]);
 			if ($kept) return 'done';
@@ -453,12 +453,6 @@ final class Mail_Service_AiWorker
 	}
 
 	// Time zone of a tenant (its configuration), for the day a deadline names; UTC when none is set.
-	private function zone(int $client): DateTimeZone
-	{
-		$name = (string)$this->db->fetchOne('SELECT timezone FROM config WHERE clientid = ? LIMIT 1', [$client]);
-		return new DateTimeZone(in_array($name, timezone_identifiers_list(), true) ? $name : 'UTC');
-	}
-
 	// Ends or returns the item only while it is still in this state and generation. @return int 1 when changed
 	private function finish(array $job, string $state, array $values): int
 	{
