@@ -121,18 +121,26 @@ class Items_Model_List_Items extends DEEC_List
 		return $link . $this->renderCheckReasons($item);
 	}
 
-	// With the check filter set, the first reason of a row follows the title; further reasons are counted and named in the
-	// tooltip and for screen readers.
+	// With the check filter set, the first reason of a row follows the title, the reason of the chosen rule first; further
+	// reasons are counted and named in the tooltip and for screen readers. A reason on attribute values leads to the part
+	// of the attributes tab that shows it.
 	public function renderCheckReasons($item): string
 	{
 		$flags = (array)$this->getOption('checkFlags', []);
 		$id = (int)$this->getFieldValue($item, 'id');
 		if (empty($flags[$id])) return '';
-		$reasons = [];
-		foreach (array_intersect(array_keys(Items_Service_ProductChecks::RULES), $flags[$id]) as $rule) $reasons[] = $this->checkReason($item, $rule, $flags[$id]);
-		if (!$reasons) return '';
+		$rules = array_values(array_intersect(array_keys(Items_Service_ProductChecks::RULES), $flags[$id]));
+		$active = (string)$this->getOption('checkActive', '');
+		if (in_array($active, $rules, true)) $rules = array_values(array_unique(array_merge([$active], $rules)));
+		if (!$rules) return '';
+		$reasons = array_map(fn(string $rule): string => $this->checkReason($item, $rule, $flags[$id]), $rules);
 		$more = array_slice($reasons, 1);
-		$html = '<span class="dw-item-check">' . $this->escape($reasons[0]);
+		$first = $this->escape($reasons[0]);
+		$target = Items_Service_ProductChecks::ATTRIBUTE_TARGETS[$rules[0]] ?? null;
+		if ($target !== null && $this->getContext('action') !== 'select') {
+			$first = '<a href="' . $this->escapeAttr($this->buildUrl($item, ['action' => 'edit']) . '?attributes=' . $target . '#tabattributes') . '">' . $first . '</a>';
+		}
+		$html = '<span class="dw-item-check">' . $first;
 		if ($more) $html .= ' <span class="dw-item-check__more" title="' . $this->escapeAttr(implode(' · ', $more)) . '">+' . count($more)
 			. '<span class="dw-item-check__rest">: ' . $this->escape(implode(' · ', $more)) . '</span></span>';
 		return $html . '</span>';

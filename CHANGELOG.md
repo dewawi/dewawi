@@ -104,6 +104,11 @@
 - Artikel › Import › Produktdaten exportieren: Das Blatt „Merkmalsvorlagen“ des Exports *Vollständig* nennt den
   Schlüssel der Bezugsbedingung einer Vorlagenzeile (`conditionkey`). Im KI-Export bleiben Vorlagenzeilen mit
   Bezugsbedingung vorerst aus „Lücken“ heraus; ein Wert unter einer Bezugsbedingung schließt die Lücke einer Zeile ohne.
+- Artikel › Liste: Der Filter *Prüfung* findet auch Artikel, denen laut Merkmalsvorlage ihrer technischen Gruppe ein
+  Merkmal oder bei einem Wert die Einheit fehlt, Merkmalswerte aus Import, KI oder Unterlage, die noch niemand geprüft
+  hat, und widersprüchliche Werte eines Merkmals am selben Betriebspunkt (zwei Revisionen einer Bezugsbedingung oder
+  gleiche Bedingungen unter zwei Namen). Der Grund in der Zeile führt in den Reiter *Eigenschaften* des Artikels; mit
+  gewähltem Filter steht dessen Grund zuerst. Geändert wird dabei nichts.
 
 ### Fehlerbehebungen
 

@@ -28,6 +28,7 @@ class Items_ItemController extends DEEC_Controller_Action
 			if ((string)$filter['check'] !== '0') {
 				$options['checkFlags'] = $checks->flags($ids);
 				$options['checkAmounts'] = !empty($this->view->permissions['edit']);
+				$options['checkActive'] = (string)$filter['check'];
 			}
 		}
 

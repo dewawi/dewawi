@@ -9,14 +9,16 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 	// Rule => severity, in the order of the filter and the counts.
 	public const RULES = [
 		'S3' => 'high', 'R1' => 'high', 'R4' => 'high', 'T2' => 'high', 'M1' => 'high',
-		'S1' => 'medium', 'S2' => 'medium', 'S4' => 'medium', 'S6' => 'medium', 'P1' => 'medium', 'P2' => 'medium', 'P3' => 'medium', 'R2' => 'medium', 'R5' => 'medium', 'T1' => 'medium', 'M4' => 'medium', 'K2' => 'medium',
-		'S5' => 'low', 'P4' => 'low', 'R3' => 'low', 'T3' => 'low', 'M2' => 'low', 'M3' => 'low',
+		'S1' => 'medium', 'S2' => 'medium', 'S4' => 'medium', 'S6' => 'medium', 'P1' => 'medium', 'P2' => 'medium', 'P3' => 'medium', 'R2' => 'medium', 'R5' => 'medium', 'T1' => 'medium', 'M4' => 'medium', 'K2' => 'medium', 'K4' => 'medium', 'K1' => 'medium', 'K6' => 'medium',
+		'S5' => 'low', 'P4' => 'low', 'R3' => 'low', 'T3' => 'low', 'M2' => 'low', 'M3' => 'low', 'K5' => 'low',
 	];
 	public const SEVERITIES = ['high' => 'danger', 'medium' => 'warning', 'low' => 'info'];
 	// Filter value of the items with any hint.
 	public const ANY = 'any';
 	// Rules that compare purchase prices, shown only to users who may view them.
 	private const PURCHASE_RULES = ['R2'];
+	// Rules on the attribute values of an item and the part of its attributes tab a reason leads to (PIM-132 K2).
+	public const ATTRIBUTE_TARGETS = ['K4' => 'template', 'K1' => 'unit', 'K5' => 'review', 'K6' => 'conflict'];
 
 	// The rules of the signed-in user, in the order of RULES.
 	public static function rules(): array
@@ -133,7 +135,65 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 			// The same value twice under one title and group; several values of one attribute are right. One read for all
 			// items: itematr has no index on parentid.
 			'K2' => "$a.id IN (SELECT t.parentid FROM itematr t WHERE t.clientid = $clientId AND t.parentid > 0 AND t.deleted = 0 GROUP BY t.parentid, t.atrsetid, t.title, t.value HAVING COUNT(*) > 1)",
+			// The template of the item's technical group expects an attribute the item lacks, or a unit a value lacks.
+			'K4' => Items_Service_AttributeTemplates::missingCondition($a, false),
+			'K1' => Items_Service_AttributeTemplates::missingCondition($a, true),
+			// A value from an import, AI, a document or a data set that nobody has checked yet.
+			'K5' => "$a.id IN (SELECT t.parentid FROM itematr t WHERE t.clientid = $clientId AND t.parentid > 0 AND t.deleted = 0 AND t.reviewed IS NULL AND t.origin IN ('"
+				. implode("', '", Items_Service_AttributeReview::UNCHECKED) . "'))",
+			'K6' => self::contradictions($a, $clientId),
 		};
+	}
+
+	// Values of one attribute and instance at the same measurement point that differ in value or unit, compared literally.
+	// The database keeps one active value per attribute, instance and condition, so a contradiction lies between two
+	// conditions of one point: the same measurement conditions under two keys, or two revisions of one key not yet
+	// switched over. Values of different points are the operating points of an attribute, never a contradiction.
+	private static function contradictions(string $a, int $clientId): string
+	{
+		$points = self::pointClasses($clientId);
+		if(!$points) return '1 = 0';
+		$point = 'CASE t.conditionid';
+		foreach($points as $id => $class) $point .= " WHEN $id THEN $class";
+		return "$a.id IN (SELECT t.parentid FROM itematr t WHERE t.clientid = $clientId AND t.parentid > 0 AND t.deleted = 0 AND t.attrkey IS NOT NULL"
+			. ' AND t.conditionid IN (' . implode(', ', array_keys($points)) . ") GROUP BY t.parentid, t.attrkey, COALESCE(t.instancekey, ''), $point END"
+			. " HAVING COUNT(DISTINCT BINARY COALESCE(t.value, ''), BINARY COALESCE(t.unitcode, '')) > 1)";
+	}
+
+	// The ids of the attribute rows of one item (id, attrkey, instancekey, conditionid, value, unitcode; active ones) that
+	// take part in a contradiction of K6, for the attributes tab.
+	public static function contradicting(array $rows, int $clientId): array
+	{
+		$points = array_filter(array_column($rows, 'conditionid')) ? self::pointClasses($clientId) : [];
+		$groups = [];
+		foreach($rows as $row) {
+			$point = $points[(int)$row['conditionid']] ?? null;
+			if($point !== null && $row['attrkey'] !== null) $groups[$row['attrkey'] . "\0" . $row['instancekey'] . "\0" . $point][$row['value'] . "\0" . $row['unitcode']][] = (int)$row['id'];
+		}
+		$ids = [];
+		foreach($groups as $values) if(count($values) > 1) foreach($values as $same) array_push($ids, ...$same);
+		return $ids;
+	}
+
+	// The conditions of the tenant that share their point with another one, by the same key or the same kind and
+	// parameters (Items_Service_AttributeConditions::point()), also through a third: [condition id => id of its class].
+	private static function pointClasses(int $clientId): array
+	{
+		$rows = (new Items_Model_DbTable_Item())->getAdapter()->fetchAll('SELECT id, conditionkey, kind, parameters_json FROM itematrcondition WHERE clientid = ?', [$clientId]);
+		$parent = $first = [];
+		$find = static function(int $id) use (&$parent, &$find): int { return $parent[$id] === $id ? $id : $parent[$id] = $find($parent[$id]); };
+		foreach($rows as $row) {
+			$id = $parent[(int)$row['id']] = (int)$row['id'];
+			foreach(['key:' . $row['conditionkey'], 'point:' . Items_Service_AttributeConditions::point($row)] as $link) {
+				if(isset($first[$link])) $parent[$find($id)] = $find($first[$link]);
+				else $first[$link] = $id;
+			}
+		}
+		$classes = [];
+		foreach(array_keys($parent) as $id) $classes[$find($id)][] = $id;
+		$points = [];
+		foreach($classes as $class => $ids) if(count($ids) > 1) foreach($ids as $id) $points[$id] = $class;
+		return $points;
 	}
 
 	// A filled GTIN that Items_Service_ProductCodes::gtinValid() refuses: not 8, 12, 13 or 14 digits, or a wrong check digit.

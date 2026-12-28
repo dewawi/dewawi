@@ -660,6 +660,38 @@ try:
             verify(linked["tab"] == "#tabattributes" and linked["hash"] == "" and linked["first"] and linked["open"] and linked["focus"] == "mark"
                    and linked["at"] == linked["first"] and linked["visible"] and not linked["errors"], f"tab link {width}: {linked}")
             shot(f"attributes-linked-{width}")
+        # A link may name its target (?attributes=..., from the check of the item list): the template opens at its first gap;
+        # an unknown target behaves like none; the address drops the parameter with the hash.
+        LINKED = """var f = document.activeElement, r = f.getBoundingClientRect(), d = document.querySelector('[data-attribute-template]'), at = f.closest('[data-attribute]');
+            return {search: location.search, hash: location.hash, templateOpen: !!(d && d.open), line: (f.closest('[data-template-line]') || {getAttribute: () => null}).getAttribute('data-template-line'),
+                field: f.getAttribute('data-attribute-field') || f.getAttribute('data-review') || f.tagName.toLowerCase(), at: at ? at.getAttribute('data-attribute') : null,
+                open: !!(at && at.querySelector('details').open), visible: r.top >= 0 && r.bottom <= innerHeight, errors: window.__errors || []};"""
+        def follow(query):
+            driver.navigate(f"http://127.0.0.1:{port}/items/item")
+            driver.navigate(f"http://127.0.0.1:{port}/items/item/edit/id/{item}{query}#tabattributes")
+            driver.wait("return document.readyState === 'complete' && (!window.jQuery || jQuery.active === 0)", 15)
+            time.sleep(0.3)
+            return driver.execute(LINKED)
+        gap = driver.execute("var l = document.querySelector('[data-attribute-template] [data-template-line]'); return l && l.getAttribute('data-template-line')")
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            linked = follow("?attributes=template")
+            report.append({"tabLinkedTemplate": linked, "width": width})
+            verify(linked["search"] == "" and linked["hash"] == "" and linked["templateOpen"] and gap and linked["line"] == gap and linked["visible"] and not linked["errors"], f"template link {width}: {linked}")
+            shot(f"attributes-linked-template-{width}")
+        linked = follow("?attributes=elsewhere")
+        verify(linked["search"] == "" and linked["field"] == "mark" and not linked["templateOpen"] and not linked["errors"], f"unknown link target: {linked}")
+        # Values without their unit or in a contradiction carry data-attribute-check (set by the check of the item list): the
+        # link opens the first of them, at its unit or at its settings.
+        for target, attribute, field in [("unit", current, "unitcode"), ("unit", refrigerant, "datatype"), ("conflict", noise, "summary")]:
+            driver.execute(f"""document.querySelectorAll('#tabattributes [data-attribute-check]').forEach(li => li.removeAttribute('data-attribute-check'));
+                document.querySelector('[data-attribute="{attribute}"]').setAttribute('data-attribute-check', 'other {target}');
+                document.querySelectorAll('#tabattributes details').forEach(d => d.open = false); history.replaceState(null, '', location.pathname + '?attributes={target}');
+                jQuery('#tabattributes').trigger('dewawi:tab-linked');""")
+            linked = driver.execute(LINKED)
+            report.append({"tabLinkedCheck": linked, "target": target})
+            verify(linked["search"] == "" and linked["at"] == str(attribute) and linked["open"] and linked["field"] == field and linked["visible"] and not linked["errors"], f"{target} link: {linked}")
+            shot(f"attributes-linked-{target}-{field}-390")
         driver.emulate_viewport(390)
         open_tab(390, "review-390")
         driver.execute(f"document.querySelector('[data-attribute=\"{refrigerant}\"] details').open = true;")
@@ -797,4 +829,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, same point, check status, tab link, template, template points, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")
+print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, same point, check status, tab link, link targets, template, template points, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")

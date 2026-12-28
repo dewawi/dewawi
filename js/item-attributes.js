@@ -148,11 +148,34 @@
 	});
 
 	// A link to the attributes (#tabattributes, for example from an import result) leads to the first value still to check.
+	// A link may name where it leads (?attributes=template|unit|conflict, from the check of the item list): the gaps of the
+	// template, the first value without its unit or the first value in a contradiction; otherwise the first value to check.
 	$(document).on('dewawi:tab-linked', '#tabattributes', function () {
-		var $item = $(this).find('[data-review-badge]:not([hidden])').first().closest('[data-attribute]'), $mark = $item.find('[data-review="mark"]:not([hidden])');
+		var url = new URL(location.href), target = url.searchParams.get('attributes'), $tab = $(this), $item, $focus;
+		if (target !== null) {
+			url.searchParams.delete('attributes');
+			history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+		}
+		var shown = function () { return this.getClientRects().length > 0; };
+		if (target === 'template') {
+			$item = $tab.find('[data-attribute-template]').first().prop('open', true);
+			$focus = $item.find('[data-template-line] [data-template-value]').filter(shown);
+		} else if (target === 'unit' || target === 'conflict') {
+			$item = $tab.find('[data-attribute-check~="' + target + '"]').first();
+			$item.find('details').first().prop('open', true);
+			// A value that is no number yet has no unit field: then its unit suggestion or else its data type comes first.
+			$focus = $();
+			if (target === 'unit') $.each(['[data-attribute-field="unitcode"]', '[data-attribute-unit-apply]', '[data-attribute-field="datatype"]'], function (_, selector) {
+				$focus = $item.find(selector).filter(shown);
+				return !$focus.length;
+			});
+		} else {
+			$item = $tab.find('[data-review-badge]:not([hidden])').first().closest('[data-attribute]');
+			$item.find('details').first().prop('open', true);
+			$focus = $item.find('[data-review="mark"]:not([hidden])');
+		}
 		if (!$item.length) return;
-		$item.find('details').first().prop('open', true);
-		($mark.length ? $mark : $item.find('summary')).first().trigger('focus');
+		($focus.length ? $focus : $item.find('summary')).first().trigger('focus');
 	});
 
 	// Marking a value as checked stores who checked which state; taking the check back is offered at once in its place.

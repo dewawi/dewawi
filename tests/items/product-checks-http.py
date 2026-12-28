@@ -258,6 +258,20 @@ try:
     verify(listed(page) == [ids["CHK-3"]] and reasons(page) == ["Verkaufspreis 10,00 € unter Einkaufspreis 12,00 €"], f"Purchase price reason with the edit permission: {reasons(page)}")
     checks += 1
 
+    # Attribute values (PIM-132 K2): an unchecked imported value; the chosen rule names its reason first, and a reason on
+    # attribute values leads to the part of the attributes tab that shows it. A checked value is no hint.
+    for sku, origin, reviewed in [("CHK-1", "import", "NULL"), ("CHK-2", "document", "NULL"), ("CHK-3", "import", "NOW()")]:
+        sql(f"INSERT INTO itematr (parentid, itemid, atrsetid, title, value, attrkey, origin, reviewed, ordering, clientid) VALUES ({ids[sku]}, {ids[sku]}, 0, 'Leistung', '5', 'power', '{origin}', {reviewed}, 1, {client_id})")
+    page = request("/items/item/index?check=K5")
+    links = re.findall(r'<span class="dw-item-check"><a href="([^"]+)">Merkmalswert ungeprüft</a>', page)
+    verify(listed(page) == [ids["CHK-1"], ids["CHK-2"]] and reasons(page) == ["Merkmalswert ungeprüft", "Merkmalswert ungeprüft +1: Gewicht fehlt"]
+           and sorted(links) == sorted(f"/items/item/edit/id/{ids[sku]}?attributes=review#tabattributes" for sku in ["CHK-1", "CHK-2"]), f"The attribute check lists {listed(page)} with {reasons(page)} and {links}")
+    page = request("/items/item/index?check=P1")
+    verify(reasons(page) == ["Gewicht fehlt +1: Merkmalswert ungeprüft"] and "?attributes=" not in page, f"The weight reason with an attribute hint: {reasons(page)}")
+    sql(f"UPDATE itematr SET deleted = 1 WHERE clientid = {client_id} AND attrkey = 'power'")
+    verify(listed(request("/items/item/index?check=K5")) == [], "A removed value remains a hint")
+    checks += 1
+
     # The refresh of the list (AJAX search) renders counts and reasons for the posted filter.
     refreshed = json.loads(request("/items/item/search", {"check": "P1", "keyword": "", "lifecycle": "current"}, ajax=True))
     verify(listed(refreshed["content"]) == [ids["CHK-2"]] and reasons(refreshed["content"]) == ["Gewicht fehlt"] and "dw-item-checks" in refreshed["content"]
@@ -318,6 +332,45 @@ try:
             driver.execute("document.querySelector('.dw-item-checks__reset[data-item-check=\"0\"]').click();")
             driver.wait("return document.querySelector('[name=check]').value === '0' && !document.querySelector('.dw-item-check') && !document.querySelector('[data-list-loading]')", 15)
             checks += 1
+        # PIM-132 K2: the reason of each attribute rule leads by its link to its place in the attributes tab: the gaps of the
+        # template, the value without its unit, the value to check and a value of the contradiction.
+        sql(f"INSERT INTO category (parentid, shopid, type, title, activated, clientid) VALUES (0, 0, 'technical', 'Verdichter', 1, {client_id})")
+        group = int(sql("SELECT MAX(id) FROM category WHERE type = 'technical'"))
+        sql(f"INSERT INTO itematrtemplate (clientid, categoryid, title, created, createdby) VALUES ({client_id}, {group}, 'Verdichter', NOW(), 1)")
+        template = int(sql("SELECT MAX(id) FROM itematrtemplate"))
+        sql(f"""INSERT INTO itematrtemplateline (clientid, templateid, attrkey, settitle, title, datatype, unitcode, created, createdby) VALUES
+            ({client_id}, {template}, 'power', 'Technik', 'Leistung', 'number', 'kW', NOW(), 1), ({client_id}, {template}, 'refrigerant', 'Technik', 'Kältemittel', 'text', NULL, NOW(), 1)""")
+        sql(f"""INSERT INTO itematrcondition (clientid, conditionkey, revision, kind, title, basis, parameters_json, created, createdby) VALUES
+            ({client_id}, 'k2_a35', 1, 'rating_point_air_water', 'Kühlen A35/W7', NULL, '{{"mode":"cooling","air_in":"35","water_out":"7"}}', NOW(), 1),
+            ({client_id}, 'k2_a35', 2, 'rating_point_air_water', 'Kühlen A35/W8', NULL, '{{"mode":"cooling","air_in":"35","water_out":"8"}}', NOW(), 1)""")
+        first, second = sql("SELECT GROUP_CONCAT(id ORDER BY revision) FROM itematrcondition WHERE conditionkey = 'k2_a35'").split(",")
+        sql(f"UPDATE item SET techgroupid = {group} WHERE id IN ({ids['CHK-1']}, {ids['CHK-3']})")
+        for sku, key, title, value, unit, condition, origin in [("CHK-1", "power", "Leistung", "5", "'kW'", "NULL", "NULL"), ("CHK-3", "power", "Leistung", "5", "NULL", "NULL", "NULL"),
+                                                                ("CHK-3", "refrigerant", "Kältemittel", "R290", "NULL", "NULL", "NULL"), ("CHK-2", "noise", "Schall", "50", "NULL", "NULL", "'import'"),
+                                                                ("CHK-5", "cooling", "Kälteleistung", "5", "'kW'", first, "NULL"), ("CHK-5", "cooling", "Kälteleistung", "6", "'kW'", second, "NULL")]:
+            sql(f"""INSERT INTO itematr (parentid, itemid, atrsetid, title, value, attrkey, datatype, unitcode, conditionid, origin, ordering, clientid)
+                VALUES ({ids[sku]}, {ids[sku]}, 0, '{title}', '{value}', '{key}', {"'number'" if value.isdigit() else 'NULL'}, {unit}, {condition}, {origin}, 1, {client_id})""")
+        landed = """var f = document.activeElement, li = f.closest('[data-attribute]'), r = f.getBoundingClientRect(), tab = document.querySelector('.dw-tabs__item.is-active > .dw-tabs__link');
+            return {tab: tab && tab.getAttribute('href'), address: location.search + location.hash, template: f.matches('[data-attribute-template] [data-template-line] [data-template-value]'),
+                check: li ? li.getAttribute('data-attribute-check') : null, field: f.getAttribute('data-attribute-field'), review: f.getAttribute('data-review'), tag: f.tagName,
+                visible: r.top >= 0 && r.bottom <= innerHeight && r.height > 0, errors: window.dwTestErrors};"""
+        expected = {"template": lambda x: x["template"], "unit": lambda x: "unit" in (x["check"] or "").split() and x["field"] == "unitcode",
+                    "review": lambda x: x["review"] == "mark", "conflict": lambda x: "conflict" in (x["check"] or "").split() and x["tag"] == "SUMMARY"}
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            for rule, sku, target in [("K4", "CHK-1", "template"), ("K1", "CHK-3", "unit"), ("K5", "CHK-2", "review"), ("K6", "CHK-5", "conflict")]:
+                driver.navigate(f"http://127.0.0.1:{port}/items/item/index?check={rule}&keyword={sku}")
+                driver.wait("return document.readyState === 'complete' && !!document.querySelector('.dw-item-check > a')", 10)
+                href = driver.execute("return document.querySelector('.dw-item-check > a').getAttribute('href');")
+                verify(href == f"/items/item/edit/id/{ids[sku]}?attributes={target}#tabattributes", f"The {rule} reason links to {href}")
+                driver.execute("document.querySelector('.dw-item-check > a').click();")
+                driver.wait("return location.pathname.indexOf('/edit/') > 0 && document.readyState === 'complete' && (!window.jQuery || jQuery.active === 0) && !location.hash", 15)
+                time.sleep(0.3)
+                state = driver.execute(landed)
+                verify(state["tab"] == "#tabattributes" and state["address"] == "" and expected[target](state) and state["visible"] and not state["errors"], f"The {rule} link at {width}px lands at {state}")
+                if shots and width == 390:
+                    (shots / f"checks-link-{target}-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            checks += 1
     finally:
         driver.close()
 finally:
@@ -332,4 +385,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP and Chromium data quality hint checks (check filter, counts, reasons, escaping, purchase price right, refresh, picker, 1280/390px)")
+print(f"PASS: {checks} real HTTP and Chromium data quality hint checks (check filter, counts, reasons, escaping, purchase price right, refresh, picker, attribute links, 1280/390px)")

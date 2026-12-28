@@ -51,7 +51,7 @@ $bootstrap = null;
 $adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '',
 	'dbname' => 'dewawi_product_checks_test', 'charset' => 'utf8mb4']);
 $schema = file_get_contents($root . '/install/config/structure.sql');
-foreach(['item', 'itemstock', 'category', 'shop', 'tag', 'tagentity', 'permission', 'itemalias', 'media', 'itematr'] as $table) {
+foreach(['item', 'itemstock', 'category', 'shop', 'tag', 'tagentity', 'permission', 'itemalias', 'media', 'itematr', 'itematrcondition', 'itematrtemplate', 'itematrtemplateline'] as $table) {
 	if(!preg_match('/CREATE TABLE (?:IF NOT EXISTS )?`' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
 	$adapter->query($match[0]);
 }
@@ -125,6 +125,19 @@ $cases = [
 	// Attributes: the same value twice under one title and group; several values, or one value in two groups, are right.
 	44 => [[], ['K2']],
 	45 => [[], []],
+	// PIM-132 K2: the template of technical group 60 expects a power in kW and a refrigerant; a removed line expects nothing.
+	46 => [['techgroupid' => 60], ['K4']],
+	47 => [['techgroupid' => 60], ['K1']],
+	48 => [['techgroupid' => 60], []],
+	// A value from an import, AI, a document or a data set until someone checks it; checked, hand-entered, older or removed values are right.
+	49 => [[], ['K5']],
+	50 => [[], []],
+	// Values of one attribute at one point: two revisions of a key, the same parameters under two keys, also through a
+	// third condition; different points, equal values and other instances are right.
+	51 => [[], ['K6']],
+	52 => [[], ['K6']],
+	53 => [[], []],
+	54 => [[], ['K6']],
 ];
 foreach($cases as $id => [$values]) $adapter->insert('item', ['id' => $id, 'sku' => 'CHK-' . $id, 'title' => 'Item ' . $id] + $values + $base);
 $file = static fn(int $item, string $type, string $url, ?string $title, array $values = []) => $adapter->insert('media', $values + ['parentid' => $item, 'module' => 'items', 'controller' => 'item', 'type' => $type, 'url' => $url, 'title' => $title, 'clientid' => 7]);
@@ -145,6 +158,47 @@ $file(45, 'image', 'twice.jpg', 'Front', ['deleted' => 1]);
 foreach([[44, 0, 'Farbe', 'rot'], [44, 0, 'Farbe', 'rot'], [45, 0, 'Farbe', 'rot'], [45, 0, 'Farbe', 'blau'], [45, 5, 'Farbe', 'rot'], [45, 0, 'Länge', '2'], [45, 0, 'Länge', '2', 1], [0, 0, 'faktor', '1'], [0, 0, 'faktor', '1']] as $row) {
 	$adapter->insert('itematr', ['parentid' => $row[0], 'itemid' => $row[0], 'atrsetid' => $row[1], 'title' => $row[2], 'value' => $row[3], 'deleted' => $row[4] ?? 0, 'sku' => $row[0] ? 'CHK-' . $row[0] : 'FORM_CALC', 'ordering' => 1, 'clientid' => 7]);
 }
+$adapter->insert('category', ['id' => 60, 'parentid' => 0, 'type' => 'technical', 'title' => 'Compressors', 'activated' => 1, 'ordering' => 1, 'shopid' => 0, 'clientid' => 7]);
+$adapter->insert('itematrtemplate', ['id' => 1, 'categoryid' => 60, 'title' => 'Compressors', 'created' => '2026-12-28', 'createdby' => 42, 'clientid' => 7]);
+foreach([['power', 'kW', 0], ['refrigerant', null, 0], ['old', null, 1]] as [$key, $unit, $deleted]) {
+	$adapter->insert('itematrtemplateline', ['templateid' => 1, 'attrkey' => $key, 'settitle' => 'Data', 'title' => $key, 'datatype' => $unit ? 'number' : 'text', 'unitcode' => $unit,
+		'deleted' => $deleted, 'created' => '2026-12-28', 'createdby' => 42, 'clientid' => 7]);
+}
+// Conditions: A@1 and A@2 are revisions of one key, B@1 has the parameters of A@2; F and G share their parameters in
+// another order; D, E and the foreign H have points of their own.
+foreach([1 => ['A', 1, ['t' => 1]], 2 => ['A', 2, ['t' => 2]], 3 => ['B', 1, ['t' => 2]], 4 => ['D', 1, ['t' => 3]], 5 => ['E', 1, ['t' => 4]],
+	6 => ['F', 1, ['a' => 1, 'b' => 2]], 7 => ['G', 1, ['b' => 2, 'a' => 1]], 8 => ['D', 1, ['t' => 4]]] as $id => [$key, $revision, $parameters]) {
+	$adapter->insert('itematrcondition', ['id' => $id, 'conditionkey' => $key, 'revision' => $revision, 'kind' => 'temperature', 'title' => $key . $revision,
+		'parameters_json' => json_encode($parameters), 'created' => '2026-12-28', 'createdby' => 42, 'clientid' => $id === 8 ? 8 : 7]);
+}
+$value = static fn(int $item, string $key, ?string $value, array $values = []) => $adapter->insert('itematr', $values + ['parentid' => $item, 'itemid' => $item, 'atrsetid' => 0,
+	'title' => $key . '-' . ($values['conditionid'] ?? 0) . '-' . ($values['instancekey'] ?? ''), 'value' => $value, 'attrkey' => $key, 'sku' => 'CHK-' . $item, 'ordering' => 1, 'clientid' => 7]);
+$value(46, 'power', '5', ['unitcode' => 'kW']);
+$value(47, 'power', '5');
+$value(47, 'refrigerant', 'R290');
+$value(48, 'power', '5', ['unitcode' => 'kW']);
+$value(48, 'refrigerant', 'R290');
+$value(49, 'power', '5', ['origin' => 'document']);
+$value(50, 'power', '5', ['origin' => 'import', 'reviewed' => '2026-12-28 10:00:00', 'reviewedby' => 42]);
+$value(50, 'speed', '5', ['origin' => 'manual']);
+$value(50, 'noise', '5');
+$value(50, 'mass', '5', ['origin' => 'ai', 'deleted' => 1]);
+// Values of the other tenant under the ids of this tenant's items count for nothing.
+$value(48, 'cooling', '5', ['origin' => 'import', 'clientid' => 8]);
+$value(51, 'cooling', '5', ['conditionid' => 1]);
+$value(51, 'cooling', '6', ['conditionid' => 2]);
+$value(52, 'cooling', '5', ['conditionid' => 6, 'unitcode' => 'kW']);
+$value(52, 'cooling', '5', ['conditionid' => 7, 'unitcode' => 'W']);
+$value(53, 'cooling', '5', ['conditionid' => 4]);
+$value(53, 'cooling', '6', ['conditionid' => 5]);
+$value(53, 'heating', '5', ['conditionid' => 6, 'unitcode' => 'kW']);
+$value(53, 'heating', '5', ['conditionid' => 7, 'unitcode' => 'kW']);
+$value(53, 'power', '5', ['conditionid' => 1, 'instancekey' => 'x']);
+$value(53, 'power', '6', ['conditionid' => 2, 'instancekey' => 'y']);
+$value(53, 'flow', '5', ['conditionid' => 1]);
+$value(53, 'flow', '6', ['conditionid' => 2, 'deleted' => 1]);
+$value(54, 'cooling', '5', ['conditionid' => 1]);
+$value(54, 'cooling', '7', ['conditionid' => 3]);
 $expected = array_filter(array_map(static fn(array $case) => $case[1], $cases), static fn($flags) => $flags !== null);
 $hinted = array_keys(array_filter($expected));
 
@@ -159,6 +213,16 @@ $flags = $service->flags(array_merge(array_keys($cases), [0, -1]));
 checkHints(array_keys($flags) === array_keys($expected), 'Hints of foreign or deleted items: ' . json_encode(array_keys($flags)));
 foreach($expected as $id => $rules) checkHints($flags[$id] === $rules, "Item $id has the hints " . json_encode($flags[$id]) . ' instead of ' . json_encode($rules));
 checkHints($service->flags([]) === [] && $service->flags([28]) === [], 'Hints for no or for foreign items');
+// The attributes tab marks the values of a contradiction, from the item's active rows as Items_Service_AttributeSettings reads them.
+$contradicting = static function(int $item) use ($adapter): array {
+	$rows = $adapter->fetchAll('SELECT id, attrkey, instancekey, conditionid, value, unitcode FROM itematr WHERE clientid = 7 AND parentid = ? AND deleted = 0 ORDER BY id', [$item]);
+	return [Items_Service_ProductChecks::contradicting($rows, 7), array_map('intval', array_column($rows, 'id'))];
+};
+foreach([51, 52, 54] as $item) {
+	[$marked, $all] = $contradicting($item);
+	checkHints($marked === $all, "The contradicting values of item $item: " . json_encode($marked));
+}
+checkHints($contradicting(53)[0] === [] && $contradicting(48)[0] === [], 'Values without contradiction are marked');
 
 // One count per rule over all matches, without the check filter itself.
 $counts = $service->counts(['check' => 'P1']);
@@ -176,7 +240,7 @@ $listIds = static function(array $params): array {
 	sort($ids);
 	return $ids;
 };
-$filterCases = [['M1', [40]], ['K2', [44]], ['P1', [14, 15, 26]], ['S2', [30, 31, 32]], ['S3', [3, 4, 5, 9, 10]], ['R1', [22, 35]], [Items_Service_ProductChecks::ANY, $hinted], ['unknown', []], ['0', array_keys($expected)]];
+$filterCases = [['M1', [40]], ['K2', [44]], ['K4', [46]], ['K1', [47]], ['K5', [49]], ['K6', [51, 52, 54]], ['P1', [14, 15, 26]], ['S2', [30, 31, 32]], ['S3', [3, 4, 5, 9, 10]], ['R1', [22, 35]], [Items_Service_ProductChecks::ANY, $hinted], ['unknown', []], ['0', array_keys($expected)]];
 foreach($filterCases as [$value, $ids]) {
 	checkHints($selection->resolve(['filter' => ['check' => $value]], 100)['ids'] === $ids, "The selection of the check $value: " . json_encode($selection->resolve(['filter' => ['check' => $value]], 100)));
 	checkHints($listIds(['check' => $value]) === $ids, "The item list of the check $value: " . json_encode($listIds(['check' => $value])));

@@ -89,7 +89,7 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 				<ul class="dw-item-attributes__list">
 					<?php foreach($group['attributes'] as $attribute): $id = (int)$attribute['id']; $keys = $attribute['keySuggestions'];
 						if($attribute['keyPreview'] !== null && !in_array($attribute['keyPreview'], $keys, true)) $keys[] = $attribute['keyPreview']; ?>
-						<li class="dw-item-attribute" data-attribute="<?php echo $id; ?>">
+						<li class="dw-item-attribute" data-attribute="<?php echo $id; ?>"<?php if(isset($settings['checks'][$id])) echo ' data-attribute-check="' . $this->escape($settings['checks'][$id]) . '"'; ?>>
 							<div class="dw-item-attribute__title"><?php echo $this->escape($attribute['title']); ?>
 								<span class="dw-item-attribute__review" data-attribute-review-badges>
 									<span class="dw-badge dw-badge--warning" data-review-badge="changed"<?php if($attribute['reviewState'] !== 'changed') echo ' hidden'; ?>><?php echo $this->escape($this->translate('ITEMS_REVIEW_CHANGED')); ?></span>

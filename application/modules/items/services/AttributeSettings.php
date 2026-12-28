@@ -44,8 +44,15 @@ class Items_Service_AttributeSettings
 		$ungrouped = $groups[0];
 		unset($groups[0]);
 		if($ungrouped['attributes']) $groups[] = $ungrouped;
+		// The values a check of the item list leads to (PIM-132 K2): a counted value of a template line with unit that has
+		// none, and the values of a contradiction.
+		$template = (new Items_Service_AttributeTemplates())->forItem($itemId);
+		$units = array_column($rows, 'unitcode', 'id');
+		$checks = [];
+		foreach($template['lines'] as $line) if($line['unitcode'] !== null) foreach($line['present'] as $id) if(($units[$id] ?? null) === null) $checks[$id][] = 'unit';
+		foreach(Items_Service_ProductChecks::contradicting($rows, $this->clientId()) as $id) $checks[$id][] = 'conflict';
 		return ['groups' => array_values($groups), 'levels' => $this->levels(), 'datatypes' => $this->datatypes(), 'units' => $this->units(),
-			'template' => (new Items_Service_AttributeTemplates())->forItem($itemId), 'conditions' => $this->conditions(), 'sources' => $sources === null ? null : array_values(array_filter($sources, static fn(array $source): bool => $source['usable']))];
+			'template' => $template, 'conditions' => $this->conditions(), 'checks' => array_map(static fn(array $list): string => implode(' ', array_unique($list)), $checks), 'sources' => $sources === null ? null : array_values(array_filter($sources, static fn(array $source): bool => $source['usable']))];
 	}
 
 	// Saves one field of an attribute of the item and returns the attribute as forItem() describes it.
