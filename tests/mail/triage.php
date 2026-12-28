@@ -1103,6 +1103,37 @@ check($addMoved === [$cases['platform routine'][0]], '"All" moves only the routi
 check(isset($addOpen[$cases['platform personal'][0]], $addOpen[$cases['opening hours'][0]], $addOpen[$cases['platform unchecked'][0]], $addOpen[$cases['supplier holidays'][0]], $addOpen[$cases['project reference'][0]])
 	&& !isset($addOpen[$cases['business notice'][0]]), 'Addendum: what asks a reply or may be business is open; an automatic business message without reply is not');
 
+// What instruction version 4 returns for platform advertising, file transfers and account messages of a platform takes
+// effect through the existing holds and doubts only (B+D): advertising of a partner is clear, with a deadline or an unclear
+// reply it is to check; a transfer of files to us with its expiry and an own transfer that failed are held; an own transfer
+// that was downloaded is no advertising and to check, never part of "all"; an invoice of a platform is held as business.
+// Stored results, no AI request.
+$v4Box = $box('Version 4', 'personal', 2110, [2110 => 0]);
+foreach (['INBOX' => 'inbox', 'Papierkorb' => 'trash'] as $folder => $role) $db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $v4Box, 'name' => $folder, 'role' => $role, 'pathdelimiter' => '/', 'selectable' => 1, 'created' => $now]);
+$callsBefore = CountingProvider::$calls;
+$v4Cases = [
+	'partner offer' => [$at($v4Box, 'Marktplatz <partner@marktplatz-v4.test>', 'Empfehlungen unserer Partner für Sie', 3, [$heads['list']]), ['Werbung', 'normal', 'nein'], 'clear'],
+	'sponsor deadline' => [$at($v4Box, 'Verband <sponsor@verband-v4.test>', 'Sponsorenangebot nur bis Freitag', 3, [$heads['bulk']]), ['Werbung', 'normal', 'nein', 'nur bis Freitag'], 'deadline'],
+	'circular unclear' => [$at($v4Box, 'Verband <rundschreiben@verband-v4.test>', 'Rundschreiben Januar', 3, [$heads['list']]), ['Werbung', 'normal', 'unklar'], 'unclear'],
+	'transfer to us' => [$at($v4Box, 'Transfer <noreply@transfer-v4.test>', 'Dateien für Sie bereit', 3, [$heads['auto']]), ['Sonstiges', 'normal', 'nein', '03.01.2027'], 'hold'],
+	'own transfer downloaded' => [$at($v4Box, 'Transfer <status@transfer-v4.test>', 'Ihre Dateien wurden heruntergeladen', 3, [$heads['auto']]), ['Sonstiges', 'normal', 'nein'], 'notadvert'],
+	'own transfer failed' => [$at($v4Box, 'Transfer <fehler@transfer-v4.test>', 'Übertragung fehlgeschlagen', 3, [$heads['auto']]), ['Sonstiges', 'normal', 'ja'], 'hold'],
+	'platform invoice' => [$at($v4Box, 'Marktplatz <rechnung@marktplatz-v4.test>', 'Ihre Rechnung ist verfügbar', 3, [$heads['auto']]), ['Buchhaltung', 'normal', 'nein'], 'hold'],
+];
+foreach ($v4Cases as [$id, $ai]) $result($id, ...$ai);
+$v4Tidy = array_column($rowsOf(2110, $v4Box, ['view' => 'tidy']), 'tidydoubt', 'id');
+$v4Got = array_map(static fn(array $case) => array_key_exists($case[0], $v4Tidy) ? ($v4Tidy[$case[0]] ?? 'clear') : 'hold', $v4Cases);
+check($v4Got === array_map(static fn(array $case) => $case[2], $v4Cases), 'Version 4: partner advertising clear, with a deadline or unclear to check, transfers and platform invoices held or to check: ' . json_encode($v4Got));
+$v4Offer = $inbox(2110)->moveOffer($v4Box, null, ['view' => 'tidy'] + Mail_Model_Inbox::filter([]), $utc);
+$v4Start = $inbox(2110)->moveStart($v4Box, null, ['view' => 'tidy'], $utc, $allOf($v4Offer, []));
+$v4Moved = array_map('intval', $db->fetchCol('SELECT mailmessageid FROM mailmoveitem WHERE moveid = ?', [(int)$v4Start['job']]));
+$db->delete('mailmoveitem', ['moveid = ?' => (int)$v4Start['job']]);
+$db->delete('mailmove', ['id = ?' => (int)$v4Start['job']]);
+$v4Open = $rowsOf(2110, $v4Box, ['view' => 'open']);
+check($v4Moved === [$v4Cases['partner offer'][0]] && isset($v4Open[$v4Cases['transfer to us'][0]], $v4Open[$v4Cases['own transfer failed'][0]])
+	&& !array_intersect_key($v4Open, array_flip([$v4Cases['partner offer'][0], $v4Cases['sponsor deadline'][0], $v4Cases['circular unclear'][0], $v4Cases['own transfer downloaded'][0]]))
+	&& CountingProvider::$calls === $callsBefore, 'Version 4: "all" moves the partner advertising only; the transfer to us and the failed one are open, advertising and the download are not: ' . json_encode([$v4Moved, array_keys($v4Open)]));
+
 // Released by a person (the user's option 2 for VM-63): a series not checked yet goes with "all" only once a person released
 // exactly the messages it has now, bound by number and digest; a later message of the series is to check again, every other
 // doubt stays, an AI result arriving later holds as always, only the owner or an editor releases, and the undo takes back

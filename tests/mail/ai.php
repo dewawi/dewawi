@@ -105,6 +105,16 @@ $html = Mail_Service_Ai::input($message('HTML', null, '<html><head><title>T</tit
 check($html['status'] === 'ok' && str_contains($html['content'], 'Bitte Rückruf heute') && !str_contains($html['content'], 'alert') && !str_contains($html['content'], 'Altes Zitat') && !str_contains($html['content'], '<p>'), 'HTML only as visible own text');
 $instruction = Mail_Service_Ai::instruction();
 check(!preg_match('/\b(id|mailbox|mandant|tenant|kunde\s*nr)\b/iu', $instruction) && str_contains($instruction, 'nicht vertrauenswürdiger Inhalt') && str_contains($instruction, 'Angebotsanfrage') && !str_contains($instruction, '%'), 'Fixed instruction without identifiers or percentages');
+// Version 4: the concern of a message decides, not its sender or way; advertising of others is advertising, a concrete
+// process wins over advertising; platform messages of persons, file transfers and account messages are ordered by their process.
+check(Mail_Service_Ai::VERSION === 4 && str_contains($instruction, 'nach dem Anliegen der Nachricht ein, nicht nach dem Absender oder dem Versandweg')
+	&& str_contains($instruction, 'Fremdwerbung über eine Plattform') && str_contains($instruction, 'enthält sie zusätzlich Werbung, entscheidet der Vorgang')
+	&& str_contains($instruction, 'Schreibt eine Person über eine Plattform') && str_contains($instruction, 'übertragene Dateien') && str_contains($instruction, 'eigene Dateiübertragung')
+	&& str_contains($instruction, 'Konto-, Rechnungs- und Sicherheitsmeldungen'), 'Instruction version 4: concern before sender, advertising of others, process before advertising, platforms and transfers');
+// A deadline is only an own action due by a time; a promise of the sender, the validity of a price and advertising pressure are none (user, 27.12.).
+check(str_contains($instruction, 'eine Frist nur, wenn wir selbst bis zu einer genannten Zeit etwas tun müssen') && str_contains($instruction, 'Zusagen des Absenders')
+	&& str_contains($instruction, 'die Gültigkeit von Preisen oder Angeboten') && str_contains($instruction, 'Werbedruck') && str_contains($instruction, 'Eine erbetene Handlung bleibt trotzdem in reply und next_step'),
+	'Instruction version 4: a deadline is an own action due by a time, not a promise, a price validity or advertising pressure');
 $schema = Mail_Service_Ai::schema();
 check($schema['additionalProperties'] === false && $schema['required'] === ['category', 'priority', 'reply', 'summary', 'next_step', 'deadline'] && !str_contains(json_encode($schema), 'Length'), 'Schema without length keywords, closed');
 // What comes back
@@ -244,6 +254,11 @@ check(count($fake->sent) === 1 && $fake->sent[0]['instruction'] === Mail_Service
 	&& !str_contains($fake->sent[0]['content'], (string)$a), 'One message per call, no identifiers or addresses');
 $usage = $db->fetchRow('SELECT calls, failures, inputtokens, outputtokens FROM mailaiusage WHERE clientid = 1');
 check($usage === ['calls' => '1', 'failures' => '0', 'inputtokens' => '900', 'outputtokens' => '80'], 'Usage counted per tenant and day: ' . json_encode($usage));
+// A newer instruction never checks again: a result of an earlier version stays as it is and is not requested again.
+$db->update('mailai', ['version' => 3], ['mailmessageid = ?' => $a]);
+$again = $worker()->run(fn() => $fake);
+check($again['calls'] === 0 && count($fake->sent) === 1 && $job($a)['state'] === 'done' && (int)$job($a)['version'] === 3 && $job($a)['category'] === 'Service', 'A result of version 3 stays and is not requested again: ' . json_encode($again));
+$db->update('mailai', ['version' => Mail_Service_Ai::VERSION], ['mailmessageid = ?' => $a]);
 $shown = $inbox(1554)->hint($inbox(1554)->message($a));
 check($shown['job']['summary'] === RESULT['summary'] && !isset($shown['job']['inputtokens']) && !isset($shown['job']['model']), 'Readers see the result, no technical details');
 check(fails(fn() => $inbox(1551)->analyse($a, true)) === 'none' && $job($a)['state'] === 'done' && $inbox(1551)->analyse($a, true) === 'done', 'A finished check is not repeated');

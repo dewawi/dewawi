@@ -28,6 +28,14 @@
   zusätzlich unter *Was ist offen?*, auch nicht mit einer Aktionsfrist oder einem unklaren Hinweis; sie wird nur unter
   *Aufräumen › Zu prüfen* geprüft. Behalten, als wichtig markiert, übernommen, zugeordnet oder mit einem Vorgang bleibt
   sie offen. Gilt sofort für vorhandene Nachrichten, ohne neue KI-Prüfung.
+- E-Mail › KI-Hinweise: Die KI ordnet neue Nachrichten nach ihrem Anliegen ein, nicht nach Absender oder Versandweg.
+  Werbung über Plattformen, Verbände oder Partner gilt als Werbung. Eine Nachricht zu einem konkreten Vorgang ist keine
+  Werbung, auch wenn sie automatisch kommt oder Werbung enthält: Anfragen und Nachrichten von Personen über eine
+  Plattform, Buchungen, Dateiübertragungen (bereitliegende Dateien mit Ablaufdatum als Frist, fehlgeschlagene eigene
+  Übertragungen mit Rückmeldung) sowie Konto-, Rechnungs- und Sicherheitsmeldungen. Solche Nachrichten bleiben damit
+  über die bestehenden Sperren im Posteingang. Als Frist gilt nur, was wir selbst bis zu einer Zeit tun müssen;
+  Zusagen des Absenders, Preisgültigkeiten und Werbedruck („nur bis Sonntag“) sind keine Frist. Vorhandene
+  KI-Ergebnisse und bestätigte Fristen bleiben unverändert; es wird nichts automatisch neu geprüft.
 
 ### Fehlerbehebungen
 

@@ -14,7 +14,7 @@ final class Mail_Service_Ai
 {
 	public const MODEL = 'claude-haiku-5-5';
 	// Version of instruction, schema and content preparation stored with each result; a change never reprocesses old results.
-	public const VERSION = 3;
+	public const VERSION = 4;
 	public const MODES = ['off', 'manual', 'auto'];
 	public const CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation', 'Lieferung', 'Buchhaltung', 'Werbung', 'Sonstiges', 'Unklar'];
 	public const PRIORITIES = ['normal', 'dringend', 'unklar'];
@@ -223,11 +223,19 @@ Felder:
 - reply: ja, wenn der Absender eine Antwort, einen Rückruf oder eine Handlung erbittet; nein, wenn erkennbar keine Rückmeldung nötig ist; bei Unsicherheit unklar, nie eine ungesicherte Verneinung.
 - summary: sachliche Zusammenfassung auf Deutsch in ein bis zwei Sätzen, nie leer, ohne Kontaktdaten. Ziel höchstens 200 Zeichen; mehr als 300 Zeichen machen das Ergebnis unbrauchbar.
 - next_step: ein interner nächster Schritt auf Deutsch, Ziel höchstens 100 Zeichen (nie mehr als 160), oder leer. Keine Zusagen, Termine, Preise oder Antworttexte erfinden.
-- deadline: eine ausdrücklich genannte Frist als kurzes wörtliches Fragment aus der E-Mail (z. B. "heute bis 14 Uhr"), höchstens 60 Zeichen, sonst leer. Relative Angaben nicht in Kalenderdaten umrechnen.
+- deadline: eine Frist nur, wenn wir selbst bis zu einer genannten Zeit etwas tun müssen, als kurzes wörtliches Fragment aus der E-Mail (z. B. "heute bis 14 Uhr"), höchstens 60 Zeichen, sonst leer. Keine Frist sind Zusagen des Absenders ("wir liefern bis Freitag"), die Gültigkeit von Preisen oder Angeboten ("Preis gilt nur heute") und Werbedruck ("nur bis Sonntag"); sie gehören höchstens in die Zusammenfassung. Eine erbetene Handlung bleibt trotzdem in reply und next_step. Relative Angaben nicht in Kalenderdaten umrechnen.
 
 Kürze durch Weglassen von Nebensächlichem, nie durch Abschneiden: Zahlen, Beträge, Einheiten, Verneinungen, Fristen und sicherheitsrelevante Aussagen unverändert übernehmen oder ganz weglassen.
 
-Leitlinien: Eine Anfrage nach Preis und Lieferzeit ist eine Angebotsanfrage. Ein maschineller Versandhinweis ohne Bitte erfordert gewöhnlich keine Rückmeldung. Eine Mahnung mit konkreter Frist kann wichtig sein, auch wenn keine Antwort verlangt wird. Werbung und Newsletter sind Werbung; daraus folgt keine Änderung an Werbesperren oder Abmeldungen. Fehlen Angaben, wähle unklar. Ein gekürzter Text ist mit text_truncated markiert.
+Leitlinien: Eine Anfrage nach Preis und Lieferzeit ist eine Angebotsanfrage. Ein maschineller Versandhinweis ohne Bitte erfordert gewöhnlich keine Rückmeldung. Eine Mahnung mit konkreter Frist kann wichtig sein, auch wenn keine Antwort verlangt wird. Fehlen Angaben, wähle unklar. Ein gekürzter Text ist mit text_truncated markiert.
+
+Ordne nach dem Anliegen der Nachricht ein, nicht nach dem Absender oder dem Versandweg:
+- Werbung ist jede Nachricht, deren Anliegen Absatz, Vermarktung oder Information über Angebote ist: Werbung und Newsletter des Absenders selbst, Fremdwerbung über eine Plattform, einen Versanddienst, einen Verband oder Partner (Partner- und Sponsorenangebote, Empfehlungen) und Werbung einer Plattform wie Premiumangebote, Profilaufrufe, Rundschreiben und Veranstaltungshinweise. Daraus folgt keine Änderung an Werbesperren oder Abmeldungen.
+- Keine Werbung ist eine Nachricht über einen konkreten Vorgang, der das Unternehmen betrifft, auch wenn sie automatisch versandt wird: die Nachricht, Frage, Anfrage oder Bewertung einer Person, eine Buchung oder Bestellung, eine Dateiübertragung, eine Konto-, Rechnungs- oder Sicherheitsmeldung. Ordne sie nach diesem Vorgang ein; enthält sie zusätzlich Werbung, entscheidet der Vorgang.
+- Schreibt eine Person über eine Plattform (persönliche Nachricht, Frage etwa zu Öffnungszeiten, Anfrage, Bewertung), ordne nach ihrem Anliegen ein, etwa Angebotsanfrage oder Service; bittet sie um Antwort, ist reply ja.
+- Stehen an uns übertragene Dateien zum Herunterladen bereit, ist das keine Werbung; eine Ablaufangabe ist die deadline, wörtlich; reply nein, außer es wird um etwas gebeten.
+- Wurde eine eigene Dateiübertragung heruntergeladen, ist das eine Information (Sonstiges, reply nein); läuft sie ab, ist die Ablaufangabe die deadline; ist sie fehlgeschlagen oder abgelehnt, muss sie erneut gesendet werden, also reply ja.
+- Konto-, Rechnungs- und Sicherheitsmeldungen einer Plattform sind Buchhaltung oder Sonstiges, mit Frist oder Handlung wie oben.
 TEXT;
 	}
 
@@ -237,7 +245,7 @@ TEXT;
 		return ['type' => 'object', 'additionalProperties' => false, 'required' => ['category', 'priority', 'reply', 'summary', 'next_step', 'deadline'], 'properties' => [
 			'category' => ['type' => 'string', 'enum' => self::CATEGORIES], 'priority' => ['type' => 'string', 'enum' => self::PRIORITIES], 'reply' => ['type' => 'string', 'enum' => self::REPLIES],
 			'summary' => $text('Ein bis zwei Sätze, Ziel höchstens 200 Zeichen, nie mehr als 300, nie leer'), 'next_step' => $text('Ziel höchstens 100 Zeichen, nie mehr als 160, oder leer'),
-			'deadline' => $text('Wörtliches Fristfragment aus der E-Mail, höchstens 60 Zeichen, oder leer')]];
+			'deadline' => $text('Wörtliches Fragment einer Frist für eine eigene Handlung aus der E-Mail, höchstens 60 Zeichen, oder leer')]];
 	}
 
 	/**

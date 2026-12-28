@@ -1609,6 +1609,26 @@ and is listed *Zu prüfen* until a person confirms or removes it; a long summary
 keeps nothing from tidying up. Nothing is ever shortened. A message for a manual check links to its attachments (when the
 content is only there) or to its text. Results since this change carry version 3.
 
+**Concern before sender (instruction version 4).** The instruction orders a message by its concern, not by its
+sender or the way it was sent. Advertising is every message whose concern is selling, marketing or news of offers:
+the sender's own advertising and newsletters, advertising of others through a platform, a mailing service, an
+association or a partner (partner and sponsor offers, recommendations), and a platform's own advertising (premium
+offers, profile views, circulars, event notices). A message about a concrete process of the company is no
+advertising, also when it is sent automatically or contains advertising: the message, question, request or review of
+a person, a booking or order, a file transfer, an account, invoice or security message; the process decides its
+category. A person writing through a platform is ordered by the concern (for example *Angebotsanfrage* or
+*Service*), with a reply when asked for. Files sent to us are no advertising, their expiry is the deadline, word for
+word; an own transfer that was downloaded is information (*Sonstiges*, no reply), one that expires has its deadline,
+one that failed or was refused needs to be sent again (reply *ja*). Account, invoice and security messages of a
+platform are *Buchhaltung* or *Sonstiges*. A deadline is only an action of ours due by a named time (user decision of
+27.12.2026): a promise of the sender ("wir liefern bis Freitag"), the validity of a price or offer and advertising
+pressure ("nur bis Sonntag") are none and belong at most in the summary; an action asked for still sets the reply and
+the next step, and deadlines confirmed by a person stay. The effect comes only through the existing holds and doubts (a reply, a
+deadline outside advertising, a business category hold; *Sonstiges* of a notification or list message is to check;
+advertising with a deadline or an unclear field is to check); there is no new category. Results of earlier versions
+stay as they are and are never requested again on their own; only a check a person starts gives a new result.
+Results since this change carry version 4.
+
 **What is stored.** `mailai` holds one row per message: state, the result fields, the time of
 the valid result (`checked`; a message has a result exactly when it is set, also while it is
 checked again), the
