@@ -142,9 +142,10 @@ class Items_Service_AttributeSettings
 			return $level === $row['visibility'] ? [] : ['visibility' => $level];
 		}
 		if($field === 'unitcode') {
-			// The unit of the stored number; the display text (uom) stays as entered.
+			// The unit of the stored number; the display text (uom) stays as entered. A unit set by a person makes the value a
+			// hand entry, its source stays as what it was derived from (PIM-132).
 			$code = $this->checked(['unitcode' => $value])['unitcode'];
-			return $code === $row['unitcode'] ? [] : ['unitcode' => $code];
+			return $code === $row['unitcode'] ? [] : ['unitcode' => $code, 'origin' => 'manual'];
 		}
 		if($field === 'unitsuggestion') {
 			// The unit the display text names, confirmed (PIM-132 K3a): worked out again here, the request names only the unit
@@ -326,11 +327,13 @@ class Items_Service_AttributeSettings
 			'summary' => $this->text('ITEMS_ATTRIBUTE_SUMMARY', [$website['label'], $this->text($website['visible'] ? 'ITEMS_ATTRIBUTE_SHOWN' : 'ITEMS_ATTRIBUTE_HIDDEN'), $website['reason']])];
 	}
 
+	// The short line of the document or data set a value comes from; a hand entry names it as what it was derived from.
 	private function originLine(array $row, ?array $sources, array $documents): string
 	{
-		if(($row['sourceversionid'] ?? null) !== null) return $documents[$row['sourceversionid'] . ':' . $row['sourcepage']] ?? '';
-		if(($row['sourcedatasetid'] ?? null) !== null) return (string)($sources[(int)$row['sourcedatasetid']]['label'] ?? '');
-		return '';
+		$line = '';
+		if(($row['sourceversionid'] ?? null) !== null) $line = $documents[$row['sourceversionid'] . ':' . $row['sourcepage']] ?? '';
+		elseif(($row['sourcedatasetid'] ?? null) !== null) $line = (string)($sources[(int)$row['sourcedatasetid']]['label'] ?? '');
+		return $line !== '' && ($row['origin'] ?? null) === 'manual' ? $this->text('ITEMS_ORIGIN_DERIVED', [$line]) : $line;
 	}
 
 	private function conditionOf(array $row, array $conditions): ?array

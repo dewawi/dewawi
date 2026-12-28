@@ -108,7 +108,7 @@ check(refused(fn() => $settings->setAttribute(1, 1, 'reviewed', '2026-01-01 00:0
 
 // Every change of the value shows it as changed since the check: the item page fields and the position form alike.
 $settings->setAttribute(1, 1, 'unitcode', 'W');
-check($find(1)['reviewState'] === 'changed' && $find(1)['reviewedBy'] === 'Prüferin', 'A unit change kept the value checked');
+check($find(1)['reviewState'] === 'changed' && $find(1)['reviewedBy'] === 'Prüferin' && $check(1)['origin'] === 'manual', 'A unit change kept the value checked or its origin');
 $settings->setAttribute(1, 1, 'unitcode', 'kW');
 check($find(1)['reviewState'] === 'checked', 'The value is not checked again when its state is back');
 (new Items_Model_DbTable_Itematr())->updatePosition(1, ['value' => '13']);
@@ -119,6 +119,7 @@ $settings->setAttribute(1, 1, 'visibility', 'internal');
 check($find(1)['reviewState'] === 'checked', 'A level change touched the check');
 
 // Unchecking removes time, person and hash; an imported value is unchecked again.
+$adapter->update('itematr', ['origin' => 'import'], 'id = 1');
 $unmarked = $settings->review(1, 1, false);
 check($unmarked['reviewState'] === 'unchecked' && $unmarked['reviewedAt'] === null && $unmarked['reviewedBy'] === null && $check(1) === ['reviewed' => null, 'reviewedby' => null, 'reviewhash' => null, 'origin' => 'import'], 'Unchecking left a check');
 
@@ -179,6 +180,44 @@ check($sourced['sourceKind'] === 'dataset' && $sourced['sourceLabel'] === 'Herst
 $settings->review(1, 1, true);
 $settings->setAttribute(1, 1, 'sourcedatasetid', '');
 check($find(1)['reviewState'] === 'changed' && $check(1)['origin'] === 'dataset', 'Removing the source kept the check or changed the origin');
+
+// PIM-132: a person changing the value, display text or display unit in the position form makes the value a hand entry;
+// its source stays as what it was derived from. A title change or an unchanged save keeps the origin, and the import
+// path of the model alone sets none.
+Zend_Layout::startMvc();
+Zend_Controller_Front::getInstance()->setParam('noViewRenderer', true);
+require_once $root . '/application/modules/items/controllers/PositionController.php';
+$editor = new class(new Zend_Controller_Request_Http(), new Zend_Controller_Response_Http()) extends Items_PositionController {
+	public function init() {}
+	public function save(int $id, array $values): void
+	{
+		$params = ['parent' => 'item', 'type' => 'atr', 'id' => $id];
+		$before = $this->getPositionSnapshot($params);
+		$this->getPositionDb()->updatePosition($id, $values);
+		$this->validatePositionChange($params, $before);
+	}
+};
+$editor->getRequest()->setModuleName('items')->setParams(['parent' => 'item', 'type' => 'atr']);
+$settings->setAttribute(1, 1, 'sourcedatasetid', '50');
+$editor->save(1, ['title' => 'Kälteleistung brutto']);
+$editor->save(1, ['value' => $row(1)['value'], 'description' => $row(1)['description'], 'uom' => $row(1)['uom']]);
+check($check(1)['origin'] === 'dataset', 'A title change or an unchanged save made the value a hand entry');
+(new Items_Model_DbTable_Itematr())->updatePosition(1, ['value' => '15']);
+check($check(1)['origin'] === 'dataset', 'The model alone set an origin');
+$editor->save(1, ['value' => '14']);
+$derived = $find(1);
+check($check(1)['origin'] === 'manual' && (int)$row(1)['sourcedatasetid'] === 50 && $derived['sourceKind'] === 'manual' && $derived['sourceLabel'] === 'ITEMS_ORIGIN_DERIVED' && $derived['reviewState'] === 'changed',
+	'A hand change is no hand entry or lost its source: ' . json_encode([$check(1), $derived]));
+foreach(['description' => '14 kW (Hand)', 'uom' => 'W'] as $field => $value) {
+	$adapter->update('itematr', ['origin' => 'document'], 'id = 3');
+	$editor->save(3, [$field => $value]);
+	check($check(3)['origin'] === 'manual', "A change of $field is no hand entry");
+}
+$adapter->update('itematr', ['origin' => 'ai'], 'id = 3');
+$editor->save(3, ['value' => $row(3)['value']]);
+check($check(3)['origin'] === 'ai' && $find(3)['sourceLabel'] === '', 'An unchanged value became a hand entry');
+$adapter->update('itematr', ['sourcedatasetid' => null, 'origin' => 'dataset'], 'id = 1');
+$adapter->update('itematr', ['origin' => null], 'id = 3');
 
 // A document source is only accepted through the documents of the item (tests/library/item-documents.php covers the
 // allowed versions); without them nothing is written, and an invalid reference is refused before any lookup.

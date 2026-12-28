@@ -31,6 +31,35 @@ class Items_PositionController extends DEEC_Controller_PositionAction
 		return $this->sendSaveResponse($params['id'], $values);
 	}
 
+	// A person who changes the value, display text or display unit of an item attribute here makes it a hand entry (PIM-132):
+	// its origin becomes manual, and a source reference stays as what the value was derived from. Imports and copies take
+	// other paths and keep their origins.
+	protected function getPositionSnapshot(array $params): ?array
+	{
+		return $this->isItemAttribute($params) ? $this->attributeText((int)$params['id']) : parent::getPositionSnapshot($params);
+	}
+
+	protected function validatePositionChange(array $params, ?array $before): void
+	{
+		parent::validatePositionChange($params, $before);
+		if(!$this->isItemAttribute($params) || $before === null) return;
+		$after = $this->attributeText((int)$params['id']);
+		if($after === null || $after['origin'] === 'manual' || array_diff_key($after, ['origin' => 0]) === array_diff_key($before, ['origin' => 0])) return;
+		$db = $this->getPositionDb();
+		$db->update(['origin' => 'manual'], [$db->getAdapter()->quoteInto('id = ?', (int)$params['id']), $db->getAdapter()->quoteInto('clientid = ?', (int)$db->getClientId())]);
+	}
+
+	private function isItemAttribute(array $params): bool
+	{
+		return ($params['parent'] ?? '') === 'item' && ($params['type'] ?? '') === 'atr';
+	}
+
+	private function attributeText(int $id): ?array
+	{
+		$db = $this->getPositionDb();
+		return $db->getAdapter()->fetchRow('SELECT value, description, uom, origin FROM itematr WHERE id = ? AND clientid = ?', [$id, (int)$db->getClientId()]) ?: null;
+	}
+
 	protected function buildPositionIndexContext(
 		array $params,
 		array $parent,

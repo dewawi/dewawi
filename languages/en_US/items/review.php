@@ -14,4 +14,5 @@ return [
 	'ITEMS_ORIGIN_AI' => 'AI suggestion',
 	'ITEMS_ORIGIN_DOCUMENT' => 'From document',
 	'ITEMS_ORIGIN_DATASET' => 'From technical data set',
+	'ITEMS_ORIGIN_DERIVED' => 'derived from %s',
 ];

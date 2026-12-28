@@ -14,4 +14,5 @@ return [
 	'ITEMS_ORIGIN_AI' => 'KI-Vorschlag',
 	'ITEMS_ORIGIN_DOCUMENT' => 'Aus Unterlage',
 	'ITEMS_ORIGIN_DATASET' => 'Aus technischem Datensatz',
+	'ITEMS_ORIGIN_DERIVED' => 'abgeleitet von %s',
 ];

@@ -58,6 +58,9 @@
 - Artikel › Import › Preisliste: Gehören Nummern aus Zeilen ohne Artikel zu Artikeln eines anderen Herstellers, nennt
   die Vorschau diesen Hersteller, damit sich die Wahl des Herstellers prüfen lässt; zugeordnet oder übernommen wird
   dadurch nichts.
+- Artikel › Merkmale: Ändert jemand auf der Artikelseite Wert, Anzeigetext oder Einheit eines Merkmals, gilt der Wert
+  als *Von Hand erfasst*; eine Unterlage oder ein Datensatz, aus dem er stammte, bleibt als „abgeleitet von“ sichtbar.
+  So ist eine Handkorrektur eines Herstellerwerts erkennbar, auch später beim Import.
 
 ### Fehlerbehebungen
 
