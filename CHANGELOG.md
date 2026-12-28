@@ -24,6 +24,10 @@
   Dateien, Frist oder geschäftlichem Bezug bleiben geschützt. Ungelesen stehen sie in *Was ist offen?* unter *Zu
   prüfen*. Das gilt sofort auch für vorhandene Nachrichten, ohne neue KI-Prüfung. Details in
   [docs/mail-inbox.md](docs/mail-inbox.md).
+- E-Mail › Was ist offen?: Werbung, zu der die KI weder eine Rückmeldung noch Dringlichkeit sieht, steht nicht mehr
+  zusätzlich unter *Was ist offen?*, auch nicht mit einer Aktionsfrist oder einem unklaren Hinweis; sie wird nur unter
+  *Aufräumen › Zu prüfen* geprüft. Behalten, als wichtig markiert, übernommen, zugeordnet oder mit einem Vorgang bleibt
+  sie offen. Gilt sofort für vorhandene Nachrichten, ohne neue KI-Prüfung.
 
 ### Fehlerbehebungen
 

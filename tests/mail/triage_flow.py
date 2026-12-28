@@ -183,14 +183,15 @@ check(set(re.findall(r'(?:Kälte-News KW|Backup erfolgreich|Verbandsnews) \d+', 
       and body.count('Automatisch versandt – kurz prüfen, ob etwas zu tun ist') == 3 and f'href="/mail?view=tidy&amp;group={GROUP}">Ganze Reihe anzeigen</a>' in body,
       'Mass mail: each new series once, with its whole series one click away')
 chip = lambda name, label, count, page=None: re.search(r'data-mail-view="%s">%s <strong class="dw-mail-views__count">%d</strong>' % (name, re.escape(label), count), body if page is None else page) is not None
-check(body.count('<tr class="dw-mail-list__section ') == 4 and chip('due', 'Fällig', 1) and chip('urgent', 'Dringend', 1) and chip('check', 'Zu prüfen', 6) and chip('tidy', 'Aufräumen', 46)
-      and 'aria-current="page" data-mail-view="open">Was ist offen?' in body, 'Sections, counts per rank and for tidying up, the active view')
+check(body.count('<tr class="dw-mail-list__section ') == 4 and chip('due', 'Fällig', 1) and chip('urgent', 'Dringend', 1) and chip('check', 'Zu prüfen', 5) and chip('tidy', 'Aufräumen', 46)
+      and 'aria-current="page" data-mail-view="open">Was ist offen?' in body and 'Aktion Kältemittel bis Freitag' not in body,
+      'Sections, counts per rank and for tidying up, the active view; advertising with a deadline only under "Aufräumen" (C)')
 check('>· Kundendienst<' in body and '>· Unterwegs<' in body and 'Seit meiner letzten Durchsicht' in body and 'Durchsicht abschließen' in body, 'Combined view names the mailbox of each row; review controls')
 check('Ungelesen und noch nicht mit KI geprüft in Unterwegs: 3' in body and f'mailbox={own}&amp;aistate=unchecked' in body, 'Unchecked messages point to the existing check')
 since = owner.get('/mail/index?view=open&since=1')[1]
 check('Anfrage Kühlzelle' not in since and 'Ältere offene Vorgänge ausgeblendet: 1.' in since and 'Störung Kühlraum' in since, 'Since the last review: the request read before is counted apart')
 one = owner.get(f'/mail/index?mailbox={own}&view=open')[1]
-check('Reklamation Verdampfer' not in one and 'Störung Kühlraum' in one and 'Nachrichten: 8' in one, 'One mailbox only')
+check('Reklamation Verdampfer' not in one and 'Störung Kühlraum' in one and 'Nachrichten: 7' in one, 'One mailbox only')
 check(reader.get('/mail/index?view=open')[0] == 200 and 'Reklamation Verdampfer' in reader.get('/mail/index?view=open')[1] and 'Störung Kühlraum' not in reader.get('/mail/index?view=open')[1]
       and 'name="mark"' not in reader.get('/mail/index?view=open')[1], 'A reader sees the shared open requests without actions')
 check('Störung' not in foreign.get('/mail/index?view=open')[1] and switched.get('/mail/index?view=open')[0] == 403, 'Other tenant and tenant switch see nothing')
@@ -303,7 +304,7 @@ script = r'''
   check(doc().querySelectorAll('[data-mail-groups] tr[data-mail-row]').length===10&&new Set(shown).size===shown.length,'Start view: the latest ten to tidy up, every message once');
   await load(()=>tab.click(),'open view');
   const rows=[...doc().querySelectorAll('.dw-mail-list tbody tr:not(.dw-mail-list__section)')];
-  check(rows.length===10&&rows[0].textContent.includes('Lieferbestätigung')&&doc().querySelector('.dw-mail-list__section th').textContent===T.due&&!overflow(),'Ranked rows');
+  check(rows.length===9&&rows[0].textContent.includes('Lieferbestätigung')&&doc().querySelector('.dw-mail-list__section th').textContent===T.due&&!overflow(),'Ranked rows');
   check(doc().body.textContent.includes(T.deadline),'Deadline in its own words');
   const link=rows[0].querySelector('a');
   await load(()=>link.click(),'message');
@@ -313,7 +314,7 @@ script = r'''
   const done=[...doc().querySelectorAll('.dw-mail-row-action button')].find(b=>b.textContent===T.done);
   check(done&&tall(done),'Done button');
   await load(()=>done.click(),'done');
-  check(doc().querySelector('.dw-alert--success')&&doc().querySelectorAll('.dw-mail-list tbody tr:not(.dw-mail-list__section)').length===9,'Done, one fewer, still the combined list');
+  check(doc().querySelector('.dw-alert--success')&&doc().querySelectorAll('.dw-mail-list tbody tr:not(.dw-mail-list__section)').length===8,'Done, one fewer, still the combined list');
   const tidy=[...doc().querySelectorAll('.dw-mail-views__item')].find(a=>a.textContent.startsWith(T.tidy));
   await load(()=>tidy.click(),'tidy');
   check(doc().querySelectorAll('tbody tr[data-mail-row]').length===46&&!doc().querySelector('[data-mail-tidy-groups]').open&&doc().querySelectorAll('[data-mail-group]').length===5&&!overflow(),'Tidy: every message, the groups on demand');

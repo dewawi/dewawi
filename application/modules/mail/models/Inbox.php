@@ -597,7 +597,9 @@ class Mail_Model_Inbox
 
 	/**
 	 * Open rank of message m (OPEN_RANKS), 0 when nothing is open: done ones (the shared processing state, the owner's mark
-	 * in a personal mailbox) never are. 1 due: its deadline or a follow-up is today (tenant time zone) or past. What people
+	 * in a personal mailbox) never are, nor advertising the AI asks nothing for (advert()) that no person kept, marked as
+	 * important, took up, assigned or gave a matter (bound()): its deadline or unclear field is a doubt under "Aufräumen"
+	 * only, never a second item here. 1 due: its deadline or a follow-up is today (tenant time zone) or past. What people
 	 * decided comes next and is never replaced by an AI result: waiting (3 once an answer arrived, else 5), a reply (3) or
 	 * internal work (4). Otherwise 2 urgent, 7 to check: a deadline the AI named without a certain day (vague, two days,
 	 * impossible) or had to leave out (unclarified(): until a person confirms or removes it), 3 a reply asked for and not
@@ -623,8 +625,10 @@ class Mail_Model_Inbox
 		$files = self::files();
 		$declared = "(COALESCE(m.bulkkind, '') IN ('list', 'auto', 'spam') AND $files = 0)";
 		// Mass mail is no request of a shared mailbox merely because it arrived there (open without anybody's action).
-		$mass = "($declared OR $ai AND ait.category = 'Werbung' AND ait.priority = 'normal' AND ait.reply = 'nein')";
+		$mass = "($declared OR " . $this->advert() . ')';
+		$people = "m.mark <=> 'keep' OR m.mark <=> 'important' OR " . implode(' OR ', $this->bound());
 		return "(CASE WHEN m.workstate = 'done' AND b.type = 'shared' OR m.mark = 'done' AND b.type = 'personal' OR " . $this->tidied() . ' THEN 0'
+			. ' WHEN ' . $this->advert() . " AND NOT ($people) THEN 0"
 			. ' WHEN ' . $this->deadline() . " <= $today OR " . self::followup() . " <= $today THEN 1"
 			. " WHEN mf.need = 'waiting' THEN IF(" . $this->answered() . ', 3, 5)'
 			. " WHEN mf.need = 'reply' THEN 3 WHEN mf.need = 'internal' THEN 4"

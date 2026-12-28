@@ -808,7 +808,7 @@ check(($tidyBasis[$messe['long']] ?? null) === 'ai' && ($tidyBasis[$messe['empti
 check(($tidyDoubts[$messe['lost']] ?? null) === 'omitted' && !isset($restHolds[$messe['lost']]) && $restHolds[$messe['need']] === 'matter' && $restHolds[$messe['day']] === 'matter' && $restHolds[$messe['followup']] === 'matter'
 	&& $restHolds[$messe['own']] === 'matter' && $restHolds[$messe['answer']] === 'reply', 'A deadline left out is to check, active matters still keep the message: ' . json_encode(array_intersect_key($restHolds, array_flip($messe))));
 $openRows = $rowsOf(2108, $tray, ['view' => 'open']);
-check((int)$openRows[$messe['lost']]['openrank'] === 7 && !isset($openRows[$messe['long']]), 'The deadline left out stays to check');
+check(!isset($openRows[$messe['lost']]) && !isset($openRows[$messe['long']]), 'The deadline left out of advertising is to check under "Aufräumen" only, never open as well (C)');
 // The person decides on the deadline: removed, the message is suggested; confirmed, it is a matter.
 $follow($messe['lost'], ['deadlineset' => 1, 'deadline' => null]);
 check(($basis(2108, $tray)[$messe['lost']] ?? null) === 'ai' && !isset($doubtsOf(2108, $tray)[$messe['lost']]), 'Deadline left out and removed by a person: suggested, nothing to check');
@@ -857,6 +857,39 @@ $state = $inbox(2108)->tidyState($inbox(2108)->message($matrix['unklar/unklar/op
 check($state == ['kind' => 'news', 'basis' => 'ai', 'doubt' => 'deadline', 'unclear' => ['reply', 'priority'], 'hold' => null, 'markable' => true]
 	&& $inbox(2108)->tidyState($inbox(2108)->message($matrix['nein/normal/none']))['unclear'] === [] && $inbox(2108)->tidyState($inbox(2108)->message($matrix['unklar/normal/confirmed']))['hold'] === 'matter',
 	'The message page names the same doubt and what is unclear: ' . json_encode($state));
+// No double handling (C): advertising the AI asks nothing for is open nowhere, also with its deadline or an unclear field,
+// which are a doubt under "Aufräumen" only. Urgency, a reply asked for and a deadline a person confirmed keep it open.
+$openOffers = array_map(static fn(array $row) => (int)$row['openrank'], $rowsOf(2108, $offers, ['view' => 'open']));
+$rankSeen = $rankExpected = [];
+foreach ($matrix as $key => $id) {
+	[$reply, $priority, $deadline] = explode('/', $key);
+	$rankSeen[$key] = $openOffers[$id] ?? 0;
+	$rankExpected[$key] = match (true) { $priority === 'dringend' => 2, $deadline === 'confirmed' => $reply === 'ja' ? 3 : 4, $reply === 'ja' => $deadline === 'open' ? 7 : 3, default => 0 };
+}
+check($rankSeen === $rankExpected && ($openOffers[$listAdvert] ?? 0) === 0 && ($openOffers[$listOther] ?? 0) === 7,
+	'Reply × urgency × deadline of advertising: open only for urgency, a reply or a confirmed deadline: ' . json_encode(array_diff_assoc($rankSeen, $rankExpected)));
+// The AI's day of an advertisement (the end of an offer) is never due, the same day of another message is; a person's
+// mark "important" keeps an advertisement open; in a shared mailbox it is open once somebody took it, not before. A user of
+// its own (2112), so the other lists of 2108 stay as they are.
+$db->insert('user', ['id' => 2112, 'name' => 'Triage 2112', 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$dated = $box('Werbetag', 'personal', 2112, [2112 => 0]);
+$adTeam = $box('Werbeteam', 'shared', null, [2112 => 1]);
+$todayAdvert = $import($dated, $raw('Aktion <info@tag.test>', 'Nur heute', $date(2)));
+$todayOther = $import($dated, $raw('Lieferant <lager@tag.test>', 'Abholung heute', $date(2)));
+$importantAdvert = $import($dated, $raw('Aktion <info@tag.test>', 'Aktion für uns', $date(2)));
+$teamAdvert = $import($adTeam, $raw('Aktion <info@tag.test>', 'Aktion Team', $date(2)));
+$takenAdvert = $import($adTeam, $raw('Aktion <info@tag.test>', 'Aktion übernommen', $date(2)));
+$result($todayAdvert, 'Werbung', 'normal', 'nein', 'nur heute');
+$result($todayOther, 'Sonstiges', 'normal', 'nein', 'heute');
+foreach ([$importantAdvert, $teamAdvert, $takenAdvert] as $id) $result($id, 'Werbung');
+$db->query('UPDATE mailai SET duedate = ? WHERE mailmessageid IN (?, ?)', [gmdate('Y-m-d'), $todayAdvert, $todayOther]);
+$db->update('mailmessage', ['mark' => 'important', 'markby' => 2112, 'marked' => $now], ['id = ?' => $importantAdvert]);
+$db->update('mailmessage', ['workstate' => 'open'], ['id IN (?)' => [$teamAdvert, $takenAdvert]]);
+$db->update('mailmessage', ['workby' => 2112, 'workuserid' => 2112, 'workchanged' => $now], ['id = ?' => $takenAdvert]);
+$datedRanks = array_map(static fn(array $row) => (int)$row['openrank'], $rowsOf(2112, $dated, ['view' => 'open']) + $rowsOf(2112, $adTeam, ['view' => 'open']));
+$datedSeen = array_map(static fn(int $id) => $datedRanks[$id] ?? 0, ['today advert' => $todayAdvert, 'today other' => $todayOther, 'important' => $importantAdvert, 'team' => $teamAdvert, 'taken' => $takenAdvert]);
+check($datedSeen === ['today advert' => 0, 'today other' => 1, 'important' => 4, 'team' => 0, 'taken' => 4],
+	'Advertising with the AI day today is not due, another message is; important and taken advertising stays open: ' . json_encode($datedSeen));
 // What the reason says, in both languages.
 $texts = static function (string $language, array $keys): string { $all = require BASE_PATH . "/languages/$language/mail/common.php"; return implode(' · ', array_map(static fn(string $key) => $all[$key], $keys)); };
 check(Mail_Model_Inbox::doubtKeys('deadline', ['priority']) === ['MAIL_TIDY_DOUBT_DEADLINE', 'MAIL_TIDY_DOUBT_PRIORITY'] && Mail_Model_Inbox::doubtKeys('unclear', ['reply']) === ['MAIL_TIDY_DOUBT_REPLY']
@@ -1095,12 +1128,12 @@ $releaseDoubts = static fn() => array_filter(array_column($rowsOf(2110, $release
 $releaseLogs = static fn() => (int)$db->fetchOne("SELECT COUNT(*) FROM mailfollowlog WHERE mailboxid = ? AND action = 'mark' AND value = 'release'", [$releaseBox]);
 $releaseOpen = array_keys($rowsOf(2110, $releaseBox, ['view' => 'open']));
 sort($releaseOpen);
-$releaseOpenExpected = [$releaseDeadline, ...array_keys($releaseKept)];
+$releaseOpenExpected = array_keys($releaseKept);
 sort($releaseOpenExpected);
 check(($releaseOffer['count'] ?? 0) === 4 && $releaseDoubts() == array_fill_keys($unchecked, 'unchecked') + [$releaseDeadline => 'deadline'] + $releaseKept
 	&& $inbox(2110)->groupMoves($releaseBox, null, [$releaseGroups[$releaseGroup]], [], $utc) === [] && $releaseOpen === $releaseOpenExpected,
-	'Before: four not checked yet, one with a deadline, a document and a reply to an own message to check, no move of the group; open the series by its newest'
-	. ' (the deadline), the document and the reply each on their own; release offered for the four only: '
+	'Before: four not checked yet, one with a deadline, a document and a reply to an own message to check, no move of the group; open the document and the reply each on their own, the deadline of'
+	. ' advertising is to check under "Aufräumen" only (C); release offered for the four only: '
 	. json_encode([$releaseOffer['count'] ?? null, $releaseDoubts(), $releaseOpen]));
 check(fails(fn() => $inbox(2110)->keepGroup($groupFilter($releaseGroup), $utc, $releaseOffer['upto'], str_repeat('0', 64), 'release')) === 'MAIL_KEEP_CHANGED/0'
 	&& fails(fn() => $inbox(2110)->keepGroup($groupFilter($releaseGroup), $utc, $releaseOffer['upto'], $releaseOffer['digest'])) === 'MAIL_KEEP_CHANGED/0'

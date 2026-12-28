@@ -2320,6 +2320,11 @@ filtering and paging request no AI check and change nothing on the mail server.
      reason to check before tidying up only, not an open matter.
   What people decided at the message (*Vorgang*, below) wins over the AI hint: a later AI check never
   changes it, and the AI's reply note gives way to it.
+  Advertising the AI asks nothing for (category Werbung without a reply asked for and not urgent,
+  also where it left either unclear) is never open, not even with its deadline or the day the AI
+  read: both are a doubt under *Aufräumen › Zu prüfen* only, so the same message is not handled
+  twice. It is open again as soon as a person keeps it, marks it *Wichtig*, takes it up in a shared
+  mailbox, assigns it to a record or gives it a matter.
   Done requests (shared: the processing state; personal: *Erledigt*) leave the view. Each row shows
   the reason, the AI hint, the next step and in shared mailboxes who works on it. Personal mailboxes
   have no team states; their owner marks a message *Erledigt* (and *Wieder öffnen*); editors of a
