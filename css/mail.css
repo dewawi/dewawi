@@ -163,8 +163,9 @@
 .dw-mail-work-user { font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
 .dw-mail-work-user .dw-mail-muted { display: inline; }
 .dw-mail-list__work { width: 9rem; }
-/* Column "Handlungsbedarf" of ranked lists: what people set first, then what the AI read, quieter. */
-.dw-mail-list__need { width: 30%; font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
+/* Column "Handlungsbedarf" of ranked lists: what people set first, then what the AI read, quieter. Without a width of its own it
+   shares the room left with the subject, which a fixed share would squeeze to a letter beside the folders. */
+.dw-mail-list__need { font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
 .dw-mail-list__need .dw-mail-reason { margin-top: 0; }
 .dw-mail-reason__ai { color: var(--dw-color-text-muted); }
 .dw-mail-list__work .dw-mail-work-user { display: block; }
@@ -305,7 +306,7 @@
 	.dw-mail-save-state { text-align: left; min-width: 0; }
 }
 /* AI hints: a quiet tag beside the subject, a framed section on the message page that is checked against the original. */
-.dw-mail-ai-tag { display: inline-block; margin-left: var(--dw-space-2); color: var(--dw-color-text-muted); font-size: var(--dw-font-size-sm); white-space: nowrap; }
+.dw-mail-ai-tag { display: inline-block; margin-left: var(--dw-space-2); color: var(--dw-color-text-muted); font-size: var(--dw-font-size-sm); }
 .dw-mail-ai-tag.is-urgent { color: var(--dw-color-danger-text); }
 .dw-mail-ai-tag--failed { color: var(--dw-color-warning-text); }
 .dw-mail-ai { display: flex; flex-direction: column; gap: var(--dw-space-2); padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-left: 3px solid var(--dw-color-primary); border-radius: var(--dw-radius-sm); }
@@ -337,7 +338,7 @@
 .dw-mail-bulk__body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--dw-space-2); padding: 0 var(--dw-space-3) var(--dw-space-3); }
 .dw-mail-ai-modes .dw-mail-muted { display: block; }
 @media (max-width: 767px) {
-	.dw-mail-ai-tag { display: block; margin-left: 0; white-space: normal; }
+	.dw-mail-ai-tag { display: block; margin-left: 0; }
 	.dw-mail-ai__facts { grid-template-columns: minmax(0, 1fr); }
 	.dw-mail-ai__facts dd { margin-bottom: var(--dw-space-2); }
 }
@@ -440,7 +441,6 @@
 	.dw-mail-views__item, .dw-mail-work-filter__item { flex: 0 0 auto; min-height: 44px; }
 	/* The list title that repeats the page title is left to screen readers. */
 	.dw-mail-title--page { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-	.dw-mail-list__need { width: auto; }
 	.dw-mail-row-action .dw-btn { min-height: 44px; }
 	.dw-mail-list__section th { display: block; }
 	.dw-mail-follow > summary { display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; }

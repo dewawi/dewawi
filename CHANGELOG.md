@@ -25,6 +25,12 @@
   prüfen*. Das gilt sofort auch für vorhandene Nachrichten, ohne neue KI-Prüfung. Details in
   [docs/mail-inbox.md](docs/mail-inbox.md).
 
+### Fehlerbehebungen
+
+- E-Mail: In der Nachrichtenliste neben der Ordnerspalte war der Betreff bei 1280 px Breite auf einen Buchstaben je
+  Zeile zusammengedrückt, sobald die Spalten *Handlungsbedarf* und *Bearbeitung* erscheinen. Betreff und
+  Handlungsbedarf teilen sich jetzt den freien Platz.
+
 ### Sicherheit
 
 - E-Mail › KI: Betreiber können für ein Unternehmen auswerten, welche Übertragungen an den KI-Anbieter vor 1.3.2

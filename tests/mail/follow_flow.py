@@ -307,7 +307,9 @@ script = r'''
   await load(()=>frame.src='/mail/index?view=open&actor=3401&tenant=1&locale=LOCALE','open view');
   const sections=[...doc().querySelectorAll('.dw-mail-list__section th')].map(th=>th.textContent);
   check(sections.join('|')===T.sections&&!overflow(),'Sections: '+sections.join('|'));
-  result.textContent='PASS: folded matter, need, follow-up and removal, history, open view sections';
+  const subject=doc().querySelector('td.dw-mail-list__subject').getBoundingClientRect().width;
+  check(small||subject>=120,'Subject readable beside the folders and the need column: '+Math.round(subject)+' px');
+  result.textContent='PASS: folded matter, need, follow-up and removal, history, open view sections and subject width';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
