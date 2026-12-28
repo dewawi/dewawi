@@ -522,6 +522,8 @@
 	'ITEMS_PRICELIST_LEVY_OF' => 'Entsorgungsbeitrag %s',
 	'ITEMS_PRICELIST_LEVY_RULE' => 'Die Liste nennt einen Entsorgungsbeitrag (etwa RAEE oder WEEE), Artikel mit Beitrag: %d. Er wird getrennt vom Listenpreis gespeichert und nie hinzugerechnet. Ob der Listenpreis ihn schon enthält, sagt die Datei nicht; das klärt nur der Hersteller.',
 	'ITEMS_PRICELIST_KNOWN' => 'Diese Datei wurde schon übernommen. Eine erneute Übernahme legt eine weitere Liste an.',
+	'ITEMS_PRICELIST_ELSEWHERE_TITLE' => 'Hersteller prüfen:',
+	'ITEMS_PRICELIST_ELSEWHERE' => 'Nummern aus Zeilen ohne Artikel gehören zu Artikeln von %s. Ist der gewählte Hersteller der richtige?',
 	'ITEMS_PRICELIST_CHANGES' => 'Neue und geänderte Listenpreise',
 	'ITEMS_PRICELIST_BOUNDED' => 'Die ersten %d Zeilen werden gezeigt; die Zahlen oben gelten für die ganze Liste.',
 	'ITEMS_PRICELIST_LINE' => 'Zeile',

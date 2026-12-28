@@ -353,6 +353,17 @@ check(array_map(static fn($p) => [$p['itemid'], $p['state'], $p['levy'], $p['pre
 $prices->save($rows, ['title' => 'Listino II', 'pricedate' => '2027-07-01'] + $header, str_repeat('e', 64), 'listino-2.csv', $next['fingerprint']);
 check(array_map(static fn($p) => [$p['amount'], $p['levy'], $p['current']], $prices->history(1)) === [['100.0000', '3.0000', true], ['120.0000', null, false], ['100.0000', '2.5000', false], ['100.0000', null, false]], 'History with fees ' . json_encode($prices->history(1)));
 
+// A row without an item whose number, current or former, belongs to items of another manufacturer of the tenant names that
+// manufacturer, so the chosen one can be checked; numbers of another tenant, of deleted items or of a list that matches name none.
+$item(13, ['manufacturerid' => 4, 'manufacturersku' => 'ELSE-13']);
+$item(14, ['manufacturerid' => 4, 'manufacturersku' => 'ELSE-14', 'deleted' => 1]);
+$adapter->insert('itemalias', ['clientid' => 7, 'itemid' => 3, 'type' => 'manufacturersku', 'value' => 'OLD-3', 'created' => '2026-12-01 08:00:00']);
+foreach([[['ELSE-13;5', 'M-2;5'], [4 => 'Andere GmbH']], [['OLD-3;5'], [4 => 'Andere GmbH']], [['M-8;5', 'ELSE-14;5', 'M-2;5'], []]] as [$lines, $expected]) {
+	[$rows, $errors] = $read($csv(array_merge(['manufacturersku;listprice'], $lines)));
+	$checked = $prices->preview($rows, $header, str_repeat('f', 64), $errors);
+	check($checked['elsewhere'] === $expected, 'Other manufacturers ' . json_encode([$lines, $checked['elsewhere']]));
+}
+
 // The next version of a list starts from its header: title, manufacturer, currency and unit of the tenant's own list, never
 // those of another tenant; a manufacturer the tenant no longer has is left for the user to choose.
 check($prices->next(1) === ['title' => 'Preisliste 2027', 'manufacturerid' => 3, 'currency' => 'EUR', 'priceunit' => 1], 'Next version ' . json_encode($prices->next(1)));

@@ -52,6 +52,8 @@ $counts = array_map(fn(string $key): string => $this->translate('ITEMS_PRICELIST
 </ul>
 <?php endif; ?>
 <?php if($summary['known']): ?><p role="note"><?php echo $this->translate('ITEMS_PRICELIST_KNOWN'); ?></p><?php endif; ?>
+<?php // Rows without an item whose numbers belong to other manufacturers' items: perhaps the list was given the wrong manufacturer. ?>
+<?php if($preview['elsewhere']): ?><p role="note"><strong><?php echo $this->translate('ITEMS_PRICELIST_ELSEWHERE_TITLE'); ?></strong> <?php echo $e($this->translate('ITEMS_PRICELIST_ELSEWHERE', [implode(', ', $preview['elsewhere'])])); ?></p><?php endif; ?>
 <?php // A recycling fee stays its own price: whether the list price already holds it, the file does not say. ?>
 <?php if($summary['levies']): ?><p role="note"><?php echo $this->translate('ITEMS_PRICELIST_LEVY_RULE', [(int)$summary['levies']]); ?></p><?php endif; ?>
 <?php if($preview['shown']): $title = $this->translate('ITEMS_PRICELIST_CHANGES');

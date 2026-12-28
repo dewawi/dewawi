@@ -55,6 +55,9 @@
   nennt das. Eine Spalte *Währung* wird gegen die Liste geprüft, Leerzeichen um eine Nummer werden entfernt und genannt.
   Nennt eine Liste einen Artikel mehrfach, zählen gleiche Zeilen einmal; bei verschiedenen Preisen werden nur diese
   Zeilen zurückgehalten, statt wie bisher die ganze Liste abzuweisen.
+- Artikel › Import › Preisliste: Gehören Nummern aus Zeilen ohne Artikel zu Artikeln eines anderen Herstellers, nennt
+  die Vorschau diesen Hersteller, damit sich die Wahl des Herstellers prüfen lässt; zugeordnet oder übernommen wird
+  dadurch nichts.
 
 ### Fehlerbehebungen
 

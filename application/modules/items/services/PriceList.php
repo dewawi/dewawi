@@ -194,29 +194,31 @@ class Items_Service_PriceList
 			$entries[] = $entry;
 		}
 		$validation->finish();
-		[$items, $bySku, $byNumber] = $this->candidates($entries, (int)$header['manufacturerid'], $lock);
+		$identity = new Items_Service_ItemIdentity($this->db, $this->clientId);
+		['results' => $matches, 'items' => $items, 'keys' => $keys] = $identity->resolve($entries, (int)$header['manufacturerid'], $lock);
 		$previous = $this->current(array_keys($items), $lock !== '');
 		$prices = []; $groups = []; $conflicts = []; $ambiguous = []; $missing = [];
 		$summary = ['rows' => count($entries) + $empty, 'new' => 0, 'changed' => 0, 'unchanged' => 0, 'missing' => 0, 'ambiguous' => 0, 'conflicts' => 0, 'empty' => $empty, 'deviations' => 0, 'zero' => 0, 'currency' => 0,
 			'levies' => 0, 'levychanges' => 0, 'duplicates' => 0, 'trimmed' => 0];
-		foreach($entries as $entry) {
-			$skuHits = $entry['sku'] === '' ? [] : ($bySku[mb_strtolower($entry['sku'])] ?? []);
-			$numberHits = $entry['manufacturersku'] === '' ? [] : ($byNumber[mb_strtolower($entry['manufacturersku'])] ?? []);
+		$numbers = [];
+		foreach($entries as $index => $entry) {
 			$identifier = $entry['sku'] !== '' ? $entry['sku'] : $entry['manufacturersku'];
-			$hits = $skuHits ?: $numberHits;
+			$match = $matches[$index];
 			// A row in another currency than the list is never taken in the list's currency.
-			$reason = $entry['currency'] !== '' && mb_strtoupper($entry['currency']) !== $header['currency'] ? 'listcurrency' : null;
+			$reason = $entry['currency'] !== '' && mb_strtoupper($entry['currency']) !== $header['currency'] ? 'listcurrency' : ($match['reason'] ?? null);
 			if($reason !== null) { $summary['conflicts']++; if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $entry['line'], 'identifier' => $identifier, 'reason' => $reason]; continue; }
-			if(!$hits) { $summary['missing']++; if(count($missing) < self::SHOWN) $missing[] = ['line' => $entry['line'], 'identifier' => $identifier]; continue; }
+			if($match['state'] === 'new') {
+				$summary['missing']++;
+				if(count($missing) < self::SHOWN) $missing[] = ['line' => $entry['line'], 'identifier' => $identifier];
+				if($entry['manufacturersku'] !== '') $numbers[] = $entry['manufacturersku'];
+				continue;
+			}
 			// Several items of the tenant fit: none is chosen; their item numbers help to clear the row.
-			if(count($hits) > 1) { $summary['ambiguous']++; if(count($ambiguous) < self::SHOWN) $ambiguous[] = ['line' => $entry['line'], 'identifier' => $identifier, 'items' => array_map(static fn($id) => ['id' => $id, 'sku' => (string)$items[$id]['sku']], $hits)]; continue; }
-			$item = $items[$hits[0]];
-			if($skuHits && $numberHits && !in_array($hits[0], $numberHits, true)) $reason = 'identity';
-			elseif((int)$item['manufacturerid'] > 0 && (int)$item['manufacturerid'] !== (int)$header['manufacturerid']) $reason = 'manufacturer';
-			elseif($entry['gtin'] !== '' && trim((string)$item['gtin']) !== '' && ltrim($entry['gtin'], '0') !== ltrim(trim((string)$item['gtin']), '0')) $reason = 'gtin';
-			if($reason !== null) { $summary['conflicts']++; if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $entry['line'], 'identifier' => $identifier, 'reason' => $reason]; continue; }
-			$groups[$hits[0]][] = $entry + ['identifier' => $identifier];
+			if($match['state'] === 'ambiguous') { $summary['ambiguous']++; if(count($ambiguous) < self::SHOWN) $ambiguous[] = ['line' => $entry['line'], 'identifier' => $identifier, 'items' => array_map(static fn($id) => ['id' => $id, 'sku' => (string)$items[$id]['sku']], $match['items'])]; continue; }
+			$groups[$match['itemid']][] = $entry + ['identifier' => $identifier];
 		}
+		// Rows without an item whose number belongs to items of other manufacturers: the chosen manufacturer is to be checked.
+		$elsewhere = $numbers ? $identity->elsewhere($numbers, (int)$header['manufacturerid']) : [];
 		// The rows of one item: rows with the same prices count once with a hint (their other columns are not taken); rows with
 		// other prices are all held back, none is chosen, and the rest of the list stays importable.
 		foreach($groups as $id => $group) {
@@ -249,39 +251,10 @@ class Items_Service_PriceList
 		$named = count(array_filter($prices, static fn($price) => (int)$items[$price['itemid']]['manufacturerid'] === (int)$header['manufacturerid']));
 		$summary['unlisted'] = max(0, (int)$this->db->fetchOne('SELECT COUNT(*) FROM item WHERE clientid = ? AND manufacturerid = ? AND deleted = 0', [$this->clientId, $header['manufacturerid']]) - $named);
 		$summary['known'] = (bool)$this->db->fetchOne("SELECT id FROM pricelist WHERE clientid = ? AND sha256 = ? AND state = 'active' AND deleted = 0 LIMIT 1", [$this->clientId, $sha256]);
-		ksort($items);
 		ksort($previous);
-		$fingerprint = hash('sha256', json_encode([$sha256, $header, $prices, $conflicts, $ambiguous, $summary, $items, $previous, $bySku, $byNumber], JSON_THROW_ON_ERROR));
+		$fingerprint = hash('sha256', json_encode([$sha256, $header, $prices, $conflicts, $ambiguous, $summary, $items, $previous, ...$keys], JSON_THROW_ON_ERROR));
 		$shown = array_slice(array_values(array_filter($prices, static fn($price) => $price['state'] !== 'unchanged' || $price['zero'] || $price['currency'] || $price['levychange'] || $price['duplicates'] || $price['trimmed'])), 0, self::SHOWN);
-		return ['summary' => $summary, 'prices' => $prices, 'shown' => $shown, 'conflicts' => $conflicts, 'ambiguous' => $ambiguous, 'missing' => $missing, 'fingerprint' => $fingerprint];
-	}
-
-	// Items of the tenant a row may name: by item number, or by the list manufacturer's current or former manufacturer number.
-	private function candidates(array $entries, int $manufacturer, string $lock): array
-	{
-		$items = []; $bySku = []; $byNumber = [];
-		$columns = 'i.id, i.sku, i.title, i.manufacturerid, i.manufacturersku, i.gtin, i.currency';
-		foreach(['sku', 'manufacturersku'] as $field) {
-			$values = array_values(array_unique(array_filter(array_column($entries, $field), 'strlen')));
-			foreach(array_chunk($values, self::CHUNK) as $chunk) {
-				$found = $field === 'sku'
-					? $this->db->fetchAll($this->db->quoteInto('SELECT '.$columns.', i.sku AS hit FROM item i WHERE i.clientid = '.$this->clientId.' AND i.deleted = 0 AND i.sku IN (?)', $chunk).$lock)
-					: array_merge($this->db->fetchAll($this->db->quoteInto('SELECT '.$columns.', i.manufacturersku AS hit FROM item i WHERE i.clientid = '.$this->clientId.' AND i.deleted = 0 AND i.manufacturerid = '.$manufacturer.' AND i.manufacturersku IN (?)', $chunk).$lock),
-						$this->db->fetchAll($this->db->quoteInto('SELECT '.$columns.', a.value AS hit FROM itemalias a JOIN item i ON i.clientid = a.clientid AND i.id = a.itemid AND i.deleted = 0 WHERE a.clientid = '.$this->clientId." AND a.deleted = 0 AND a.type = 'manufacturersku' AND i.manufacturerid = ".$manufacturer.' AND a.value IN (?)', $chunk).$lock));
-				foreach($found as $row) {
-					$key = mb_strtolower(trim($row['hit']));
-					unset($row['hit']);
-					$id = (int)$row['id'];
-					$items[$id] = $row;
-					if($field === 'sku') $bySku[$key][] = $id; else $byNumber[$key][] = $id;
-				}
-			}
-		}
-		foreach([&$bySku, &$byNumber] as &$map) foreach($map as &$ids) { $ids = array_values(array_unique($ids)); sort($ids); }
-		unset($map, $ids);
-		ksort($bySku);
-		ksort($byNumber);
-		return [$items, $bySku, $byNumber];
+		return ['summary' => $summary, 'prices' => $prices, 'shown' => $shown, 'conflicts' => $conflicts, 'ambiguous' => $ambiguous, 'missing' => $missing, 'elsewhere' => $elsewhere, 'fingerprint' => $fingerprint];
 	}
 
 	// The latest list price of each item from an active list (or without a list), whatever its date.

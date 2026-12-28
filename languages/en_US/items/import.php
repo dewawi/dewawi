@@ -521,6 +521,8 @@
 	'ITEMS_PRICELIST_LEVY_OF' => 'Recycling fee %s',
 	'ITEMS_PRICELIST_LEVY_RULE' => 'The list names a recycling fee (such as RAEE or WEEE), items with a fee: %d. It is stored separately from the list price and never added to it. The file does not say whether the list price already includes it; only the manufacturer can tell.',
 	'ITEMS_PRICELIST_KNOWN' => 'This file was already taken over. Taking it over again adds another list.',
+	'ITEMS_PRICELIST_ELSEWHERE_TITLE' => 'Check the manufacturer:',
+	'ITEMS_PRICELIST_ELSEWHERE' => 'Numbers of rows without an item belong to items of %s. Is the chosen manufacturer the right one?',
 	'ITEMS_PRICELIST_CHANGES' => 'New and changed list prices',
 	'ITEMS_PRICELIST_BOUNDED' => 'The first %d rows are shown; the counts above cover the whole list.',
 	'ITEMS_PRICELIST_LINE' => 'Row',

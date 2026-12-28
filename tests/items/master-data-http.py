@@ -1379,6 +1379,10 @@ try:
         for n in (1, 2):
             sql(f"INSERT INTO item (catid, shopid, sku, title, manufacturerid, manufacturersku, cost, price, currency, clientid, deleted) VALUES (0, 0, 'PL-D{n}', 'Doppelt {n}', {maker}, 'HN-D', 10, 20, 'EUR', {client_id}, 0)")
         ids = sql(f"SELECT id FROM item WHERE sku IN ('PL-D1', 'PL-D2') AND clientid = {client_id} ORDER BY sku").split()
+        # The number of the row without item belongs to an item of another manufacturer: the preview asks to check the manufacturer.
+        sql(f"INSERT INTO manufacturer (name, clientid) VALUES ('Hersteller Ost', {client_id})")
+        east = sql(f"SELECT id FROM manufacturer WHERE name = 'Hersteller Ost' AND clientid = {client_id}")
+        sql(f"INSERT INTO item (catid, shopid, sku, title, manufacturerid, manufacturersku, clientid, deleted) VALUES (0, 0, 'OST-7', 'Ostartikel', {east}, 'HN-7', {client_id}, 0)")
         for width in [1280, 390]:
             driver.emulate_viewport(width)
             driver.navigate(f"http://127.0.0.1:{port}{pricelist_url}")
@@ -1398,7 +1402,8 @@ try:
                     badges: [...document.querySelectorAll('.dw-badge')].map(b => b.innerText.trim()).join('|'), text: document.body.innerText};""")
             verify(shown["overflow"] <= 1 and not shown["errors"] and not shown["raw"] and shown["labelled"] and shown["rows"] == 2 and shown["button"] and all(text in shown["text"] for text in ["2 erster Listenpreis", "1 ungeklärt", "1 ohne Artikel",
                    "Zeilen, zu denen mehrere Artikel passen (werden nicht übernommen): 1", "PL-D1, PL-D2", "Zeilen ohne passenden Artikel (werden nicht übernommen): 1", "Abhilfe: In der Liste die eigene Artikelnummer",
-                   "Gelesene Spalten: „Bestellnummer“ = Herstellernummer, „Listenpreis“ = Listenpreis"])
+                   "Gelesene Spalten: „Bestellnummer“ = Herstellernummer, „Listenpreis“ = Listenpreis",
+                   "Hersteller prüfen: Nummern aus Zeilen ohne Artikel gehören zu Artikeln von Hersteller Ost. Ist der gewählte Hersteller der richtige?"])
                    and shown["badges"] == "2 erster Listenpreis|1 ungeklärt|1 ohne Artikel" and shown["columns"] == "Artikel|Neu|Bisher|Zeile" and "Arbeitsblatt" not in shown["text"]
                    and shown["candidates"] == ",".join(f"PL-D{n}={ids[n - 1]}" for n in (1, 2)),
                    f"Price list preview at {width}px: { {k: v for k, v in shown.items() if k != 'text'} } {shown['text'][-800:]}")
