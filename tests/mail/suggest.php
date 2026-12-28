@@ -658,6 +658,59 @@ $count = count($provider->sent);
 check($prepare()['calls'] === 0 && $row($secret)['state'] === 'discarded' && $row($secret)['error'] === 'manual' && count($provider->sent) === $count && $preparing(3201, $secret) === false,
 	'Credentials in the message: nothing sent, dropped');
 
+// People decided internal work or waiting (the matter): no reply is prepared, whatever the AI check read; before the
+// selection, between queueing and the call and during the call. Their decision for a reply, or back to the hints, prepares
+// it; one the user asks for is unaffected.
+$decide = static function (int $user, int $id, string $need, string $waitingon = '') use ($db, $message): void {
+	$revision = (int)$db->fetchOne('SELECT revision FROM mailfollow WHERE mailmessageid = ? AND userid = 0', [$id]);
+	$item = $message($user, $id);
+	(new Mail_Service_Follow(new DateTimeZone('Europe/Berlin')))->change($item, 'need', $need, $revision, $waitingon);
+};
+$count = count($provider->sent);
+$inside = $import($private, 'Rückfrage intern', 'Können Sie mir bitte ein Angebot schicken?');
+$checked($inside);
+$decide(3205, $inside, 'internal');
+$waits = $import($team, 'Anfrage Ventilator', 'Bitte ein Angebot für einen Ventilator.');
+$checked($waits);
+$work(3201, $waits, 'take');
+$decide(3201, $waits, 'waiting', 'supplier');
+check($prepare()['calls'] === 0 && $row($inside, 3205) === null && $row($waits) === null && $listed(3205, [$inside]) === [] && $listed(3201, [$waits]) === [] && $preparing(3201, $waits) === false
+	&& count($provider->sent) === $count, 'Internal work or waiting decided: nothing prepared, nothing shown as preparing, no call');
+$decide(3205, $inside, 'reply');
+$decide(3201, $waits, 'auto');
+$result = $prepare();
+check($result['calls'] === 2 && $row($inside, 3205)['state'] === 'done' && $row($waits)['state'] === 'done', 'A reply decided, or the hints again: prepared');
+$later = $import($team, 'Anfrage Kompressor', 'Bitte ein Angebot für einen Kompressor.');
+$checked($later);
+$work(3201, $later, 'take');
+$prepare(5, $noKey);
+$decide(3201, $later, 'internal');
+$count = count($provider->sent);
+check($row($later)['origin'] === 'review' && $prepare()['calls'] === 0 && $row($later)['state'] === 'discarded' && $row($later)['error'] === 'denied' && count($provider->sent) === $count
+	&& $preparing(3201, $later) === false, 'Decided between queueing and the call: dropped, no call');
+$during = $import($team, 'Anfrage Kondensator', 'Bitte ein Angebot für einen Kondensator.');
+$checked($during);
+$work(3201, $during, 'take');
+$provider->during = static function () use ($db, $during): void {
+	$db->insert('mailfollow', ['clientid' => 1, 'mailboxid' => (int)$db->fetchOne('SELECT mailboxid FROM mailmessage WHERE id = ?', [$during]), 'mailmessageid' => $during, 'userid' => 0,
+		'need' => 'waiting', 'waitingon' => 'customer', 'revision' => 1, 'changedby' => 3201, 'changed' => gmdate('Y-m-d H:i:s')]);
+};
+$result = $prepare();
+$provider->during = null;
+check($result['calls'] === 1 && $row($during)['state'] === 'discarded' && $row($during)['text'] === null, 'Decided during the call: the text is not kept');
+$asked = $import($team, 'Anfrage Drossel', 'Bitte ein Angebot für eine Drossel.');
+$checked($asked);
+$work(3201, $asked, 'take');
+$decide(3201, $asked, 'internal');
+check($service(3201)->request($message(3201, $asked), 'standard', 0, '', $service(3201)->state($message(3201, $asked))['shown'] ?? '') === 'suggest_requested'
+	&& $prepare()['calls'] === 0 && $row($asked)['origin'] === null && $row($asked)['state'] === 'queued', 'Asked for by the user: requested despite the decision, untouched by the preparation');
+foreach ([$inside, $waits, $later, $during, $asked] as $id) $db->query('DELETE FROM mailsuggest WHERE mailmessageid = ?', [$id]);
+$db->update('mailmessage', ['mark' => 'done'], ['id = ?' => $inside]);
+$work(3201, $waits, 'done');
+$work(3201, $later, 'done');
+$work(3201, $during, 'done');
+$work(3201, $asked, 'done');
+
 // The send right lost or the switch turned off during the call: the text is not kept.
 $during = $import($team, 'Anfrage Lüfter', 'Bitte ein Angebot für Lüfter.');
 $checked($during);

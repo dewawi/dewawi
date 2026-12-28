@@ -638,16 +638,21 @@ final class Mail_Service_Suggest
 	// The user clearly responsible for message m (candidates()): who took or was assigned it in a shared mailbox, the owner of a personal one.
 	private const RESPONSIBLE = "IF(b.type = 'shared', m.workuserid, b.owneruserid)";
 
+	// People decided that message m needs internal work or that we wait (its matter, Mail_Service_Follow): no reply is
+	// prepared without a request, whatever the AI check read; the list shows it by that decision (Mail_Model_Inbox::rank()).
+	private const DECIDED = "EXISTS (SELECT 1 FROM mailfollow f WHERE f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid = 0 AND f.need IN ('internal', 'waiting'))";
+
 	/**
 	 * Messages whose reply is prepared without a request (run() with $prepare), from stored fields only: the company and the mailbox
 	 * switched it on, the access is active and the mailbox's hints are on and released; the AI check of the unchanged
-	 * message read that it needs a reply and is no advertising; the message is in the INBOX, from somebody else, no mass
-	 * or automatic mail, not done and not answered. One user is clearly responsible (RESPONSIBLE): in a shared mailbox the
-	 * employee who took it or was assigned it, still an active editor with the send right (nobody for a request nobody
-	 * took), in a personal mailbox its active owner. The event (the check, or taking or assigning after it) came after
-	 * both switches were last turned on and is not older than EXPIRE (the first parameter: the earliest time). Nobody has
-	 * a suggestion of this version of the message (one dropped before its call does not count) and the responsible user
-	 * none at all: a reply is prepared once, never beside one asked for, and a new responsible user gets none.
+	 * message read that it needs a reply and is no advertising, and people did not decide otherwise (DECIDED); the message
+	 * is in the INBOX, from somebody else, no mass or automatic mail, not done and not answered. One user is clearly
+	 * responsible (RESPONSIBLE): in a shared mailbox the employee who took it or was assigned it, still an active editor
+	 * with the send right (nobody for a request nobody took), in a personal mailbox its active owner. The event (the
+	 * check, or taking or assigning after it) came after both switches were last turned on and is not older than EXPIRE
+	 * (the first parameter: the earliest time). Nobody has a suggestion of this version of the message (one dropped
+	 * before its call does not count) and the responsible user none at all: a reply is prepared once, never beside one
+	 * asked for, and a new responsible user gets none.
 	 * @return string SELECT of the message (id, clientid, mailboxid, rawsha256, workrevision), userid, origin and event, narrowed by $where
 	 */
 	private static function candidates(string $where): string
@@ -658,7 +663,7 @@ final class Mail_Service_Suggest
 			. ' FROM mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid JOIN mailaiaccess x ON x.clientid = m.clientid'
 			. ' JOIN mailai a ON a.clientid = m.clientid AND a.mailmessageid = m.id AND a.rawsha256 = m.rawsha256'
 			. " WHERE x.enabled = 1 AND x.autosuggest = 1 AND x.credential IS NOT NULL AND b.deleted = 0 AND b.autosuggest = 1 AND b.aimode IN ('manual', 'auto') AND " . Mail_Service_Ai::released('b')
-			. " AND a.checked IS NOT NULL AND a.reply = 'ja' AND a.category <> 'Werbung' AND (m.folder = 'INBOX' OR m.folder IS NULL AND b.type = 'shared')"
+			. " AND a.checked IS NOT NULL AND a.reply = 'ja' AND a.category <> 'Werbung' AND NOT " . self::DECIDED . " AND (m.folder = 'INBOX' OR m.folder IS NULL AND b.type = 'shared')"
 			. ' AND ' . Mail_Model_Inbox::answerable() . ' AND ' . Mail_Model_Inbox::replied() . " = ''"
 			. " AND (b.type = 'shared' AND m.workstate = 'progress' AND EXISTS (SELECT 1 FROM mailboxuser e JOIN user eu ON eu.id = e.userid AND eu.clientid = e.clientid AND eu.activated = 1 AND eu.deleted = 0"
 			. ' WHERE e.clientid = m.clientid AND e.mailboxid = m.mailboxid AND e.userid = m.workuserid AND e.canwork = 1 AND e.cansend = 1)'
@@ -1391,8 +1396,8 @@ TEXT;
 			. ' JOIN user u ON u.id = s.userid AND u.clientid = s.clientid AND u.activated = 1 AND u.deleted = 0'
 			. " WHERE s.id = ? AND s.state = ? AND s.generation = ? AND b.deleted = 0 AND b.aimode IN ('manual', 'auto') AND " . Mail_Service_Ai::released('b')
 			. " AND (m.folder = 'INBOX' OR m.folder IS NULL AND b.type = 'shared') AND (b.type = 'shared' AND e.canwork = 1 OR b.type = 'personal' AND b.owneruserid = s.userid)"
-			// A prepared one only while both switches are on and its user is still responsible (candidates()).
-			. " AND (s.origin IS NULL OR b.autosuggest = 1 AND EXISTS (SELECT 1 FROM mailaiaccess x WHERE x.clientid = s.clientid AND x.enabled = 1 AND x.autosuggest = 1)"
+			// A prepared one only while both switches are on, its user is still responsible and people decided nothing else (candidates()).
+			. " AND (s.origin IS NULL OR b.autosuggest = 1 AND NOT " . self::DECIDED . ' AND EXISTS (SELECT 1 FROM mailaiaccess x WHERE x.clientid = s.clientid AND x.enabled = 1 AND x.autosuggest = 1)'
 			. " AND (b.type = 'shared' AND m.workstate = 'progress' AND m.workuserid = s.userid AND e.cansend = 1 OR b.type = 'personal'))",
 			[(int)$job['id'], $state, (int)$job['generation']]);
 	}

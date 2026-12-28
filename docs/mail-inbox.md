@@ -2811,7 +2811,8 @@ under way stays counted and its text is dropped.
   for the one user clearly responsible: in a shared mailbox the employee who took the message or was
   assigned it and is still an active editor with the send right, in a personal mailbox its owner. A
   message nobody took gets none. It starts right after the AI check read that the message needs a
-  reply (not for advertising, mass or automatic mail, nor once answered or done) and after taking or
+  reply (not for advertising, mass or automatic mail, nor once answered or done, nor where people decided
+  internal work or waiting for it: the matter's need, `Mail_Service_Follow`) and after taking or
   assigning it later, never for what was checked or taken before the switches were turned on
   (`Mail_Service_Suggest::candidates()`, from stored fields only; nothing in a web request starts
   it). In the worker run it comes after the suggestions users asked for and the checks of new
@@ -2826,8 +2827,9 @@ under way stays counted and its text is dropped.
   it to that user only; written, it waits on the message page (*Automatisch nach der KI-Prüfung
   vorbereitet*), editable and revisable like one asked for; nothing is sent, marked done or put into a
   draft by it. Taken or assigned anew before it is written (the processing revision is part of its
-  basis), the right to send or edit lost, either switch turned off or the access off: the waiting one
-  ends (*denied*, *basis*, *off*) and a text arriving later is dropped; one written before stays with
+  basis), the right to send or edit lost, internal work or waiting decided, either switch turned off
+  or the access off: the waiting one ends (*denied*, *basis*, *off*) and a text arriving later is
+  dropped; one written before stays with
   its user, also after the message is assigned to someone else. Switching the preparation changes no
   right, so other suggestions stay valid.
 - **Documents to send along.** For users who read documents (*Unterlagen*) the take form lists the

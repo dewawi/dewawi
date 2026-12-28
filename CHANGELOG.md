@@ -51,6 +51,10 @@
 - E-Mail: In der Nachrichtenliste neben der Ordnerspalte war der Betreff bei 1280 px Breite auf einen Buchstaben je
   Zeile zusammengedrückt, sobald die Spalten *Handlungsbedarf* und *Bearbeitung* erscheinen. Betreff und
   Handlungsbedarf teilen sich jetzt den freien Platz.
+- E-Mail › Antworten automatisch vorbereiten: Hat eine Person für eine Nachricht *Intern zu erledigen* oder *Wir
+  warten* festgelegt, bereitet die KI keine Antwort mehr ohne Anfrage vor, auch wenn ihre Prüfung eine Antwort für
+  nötig hielt. Das gilt vor der Auswahl, zwischen Einreihen und Anfrage und während der Anfrage (ein dann ankommender
+  Text wird verworfen, ohne weitere Anfrage); ein schon geschriebener Vorschlag und ein von Hand angeforderter bleiben.
 
 ### Sicherheit
 
