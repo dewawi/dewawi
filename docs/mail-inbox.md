@@ -3117,8 +3117,13 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
 - **Preview.** Under the subject a line of the sender's own words (at most 160 characters) from the
   text stored at import: without quoted or forwarded history, a greeting on a line of its own, the
   closing formula and the signature; an HTML-only message gives its visible text without images,
-  scripts, styles or quotes. A message with attachments and no text of its own says *Inhalt im
-  Anhang*. When there is more, up to 600 characters appear after a short rest of the pointer on the
+  scripts, styles or quotes. So does a text part that is HTML source, recognized by its start
+  (`<!DOCTYPE html>`, `<html>`, `<body>`, `<table>` …) or by at least five common tags, and CSS rules
+  at the start of a text part are left out; anything else, such as "3 < 5", a single `<Name>` or
+  braces in a sentence, stays as written. Own text in which the check before the AI finds credentials
+  or a code shows no preview, only *Vorschau ausgeblendet: Zugangsdaten oder Code vermutet*; the
+  stored message is unchanged and the message page shows it as before. A message with attachments
+  and no text of its own says *Inhalt im Anhang*. When there is more, up to 600 characters appear after a short rest of the pointer on the
   subject or with the keyboard focus on it, above the list without moving it, and Escape closes them;
   on touch screens *Mehr* opens them in the row. The text comes with the page in one query for all
   rows: the preview never opens the message, reads no mail file, loads no remote content or
@@ -3239,8 +3244,10 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   and the focus stays on the button (`aria-pressed`). They only narrow the list: moving,
   deleting or checking again stays a decision of the user through the ticks and buttons of the
   list. Messages whose check waits, runs or failed carry *KI · Prüfung wartet / läuft /
-  fehlgeschlagen* beside the subject, messages never sent to the AI *KI · manuell prüfen, nicht an
-  die KI gesendet* (a previous result stays shown beside it); unchecked messages
+  fehlgeschlagen* beside the subject, messages never sent to the AI *KI · manuell prüfen* with the
+  short reason (*Zugangsdaten vermutet, nicht an die KI gesendet*, *Inhalt nur im Anhang*, *kein eigener
+  Text*, *Text nicht lesbar*; an unknown reason keeps *nicht an die KI gesendet*; a previous result stays
+  shown beside it); unchecked messages
   carry no tag (filter *Nicht geprüft*). The AI knows no separate category for notifications or
   spam: these remain *Sonstiges*/*Werbung* or the spam folder of the mail server.
 - Start view: the list without any parameter (the menu entry, „Posteingang“ buttons) opens the inbox
@@ -3445,7 +3452,9 @@ tenant); the old messages stay in the existing mailbox.
   adds HTTP, CSRF and method checks and Chromium in German and English at 1280/390 px (tabs, ranked
   view, message and back, *Erledigt*, groups, *Doch wichtig*, review) with screenshots.
   `tests/mail/start.php` also covers the preview line (greeting, closing, signature, quotes, forwarded
-  history, HTML only, attachments only, long texts, control characters; one query, no read state,
+  history, HTML only, HTML source and CSS in the text part, real plain text with angle brackets and
+  braces unchanged, hidden credentials and codes, vouchers and numbers of business visible,
+  attachments only, long texts, control characters; one query, no read state,
   other tenant) and `tests/mail/start_flow.py` the preview in the list and in Chromium (focus without
   moving the list, Escape, *Mehr*, no navigation, no read state) and the row actions offered;
   `tests/mail/move_flow.py` the row actions over HTTP (each row from its location, all inboxes, shared

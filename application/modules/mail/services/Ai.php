@@ -282,6 +282,34 @@ TEXT;
 		return html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 	}
 
+	// A text part that is HTML source (markup sent as plain text): its visible text, as for an HTML part. Recognized only by
+	// its start or by several common tags, so real plain text ("a < b", a single <Name>) stays as it is.
+	private const MARKUP_START = '/\A\s*(?:<!--.*?-->\s*)*<(?:!doctype\s+html|html|head|body|meta|style|table|div)\b/is';
+	private const MARKUP_TAG = '#</?(?:p|div|span|table|tbody|tr|td|th|br|a|b|i|u|strong|em|font|img|ul|ol|li|h[1-6]|center|hr)(?:\s[^<>]*)?/?>#i';
+	// CSS rules at the very start of a text (a style block without its tags), one rule at a time with bounded parts.
+	private const STYLE_RULE = '/\A\s*(?:@media[^{}]{0,200}\{((?:[^{}]{0,200}\{[^{}]{0,2000}\}){1,50})\s*\}|[\w.#*:>\[\]="\'\s,-]{1,200}\{([^{}]{1,2000})\})/u';
+
+	public static function plain(string $text): string
+	{
+		if (preg_match(self::MARKUP_START, $text) || preg_match_all(self::MARKUP_TAG, $text) >= 5) $text = self::visible($text);
+		while (preg_match(self::STYLE_RULE, $text, $rule) && (isset($rule[2]) ? self::declarations($rule[2]) : self::media($rule[1]))) $text = substr($text, strlen($rule[0]));
+		return $text;
+	}
+
+	// Declarations of a CSS rule: lowercase properties, each with ":" and a value up to ";", one of them a common one.
+	// Braces in ordinary sentences ("Bitte {siehe: unten}") have no such form.
+	private static function declarations(string $rule): bool
+	{
+		return preg_match('/^\s*(?:[a-z-]{1,40}\s*:[^;:{}]{1,500}(?:;\s*|$))+$/D', $rule) === 1
+			&& preg_match('/(?:^|;)\s*(?:color|font|margin|padding|width|height|background|border|display|text-align|line-height)(?:-[a-z]+)*\s*:/', $rule) === 1;
+	}
+
+	// The rules inside an @media block.
+	private static function media(string $rules): bool
+	{
+		return preg_match_all('/[^{}]{0,200}\{([^{}]{0,2000})\}/', $rules, $inner) > 0 && count(array_filter($inner[1], [self::class, 'declarations'])) === count($inner[1]);
+	}
+
 	private static function line(string $value): string { return trim(preg_replace('/[\p{Cc}\p{Cf}\s]+/u', ' ', $value) ?? ''); }
 
 	// A closing formula on a line of its own (the signature follows it).

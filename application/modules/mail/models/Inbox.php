@@ -74,6 +74,8 @@ class Mail_Model_Inbox
 	private const DOCUMENT_PREFIXES = ['application/vnd.openxmlformats-officedocument.', 'application/vnd.oasis.opendocument.'];
 	// AI categories that ask for work, and those that keep a message out of the tidy-up suggestions.
 	private const ACTION_CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation'];
+	// Why a message was not sent to the AI (Mail_Service_Ai::input()), named in the list.
+	private const MANUAL_REASONS = ['credentials', 'attachment', 'empty', 'unreadable'];
 	public const KEEP_CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation', 'Lieferung', 'Buchhaltung', 'Unklar'];
 	// A routine series (representatives()): read messages of the series within these days, none of which led to something.
 	private const ROUTINE_SEEN = 3;
@@ -1468,14 +1470,18 @@ class Mail_Model_Inbox
 
 	/**
 	 * Open, failed or manual AI checks of listed messages whose hints are shown, by id: pending (queued or waiting), running,
-	 * failed (sent, answer unusable or refused) or manual (never sent: only an attachment, no text, credentials).
+	 * failed (sent, answer unusable or refused) or manual (never sent: only an attachment, no text, credentials), with the
+	 * reason of a manual one (Mail_Service_Ai::input()) for the list. @return array<int, array{state: string, reason: ?string}>
 	 */
 	public function checks(array $rows): array
 	{
 		$ids = $this->hinted($rows);
 		if (!$ids) return [];
-		$states = $this->db->fetchPairs("SELECT mailmessageid, state FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ") AND state IN ('queued', 'waiting', 'running', 'failed', 'manual')", [$this->clientId]);
-		return array_map(fn(string $state) => in_array($state, ['queued', 'waiting'], true) ? 'pending' : $state, $states);
+		$rows = $this->db->fetchAll("SELECT mailmessageid, state, error FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ") AND state IN ('queued', 'waiting', 'running', 'failed', 'manual')", [$this->clientId]);
+		$checks = [];
+		foreach ($rows as $row) $checks[(int)$row['mailmessageid']] = ['state' => in_array($row['state'], ['queued', 'waiting'], true) ? 'pending' : $row['state'],
+			'reason' => $row['state'] === 'manual' && in_array($row['error'], self::MANUAL_REASONS, true) ? $row['error'] : null];
+		return $checks;
 	}
 
 	/** Replies prepared for this user without a request, of listed messages whose hints are shown (Mail_Service_Suggest::prepared()). */
@@ -1971,9 +1977,10 @@ class Mail_Model_Inbox
 	 * Previews of listed messages from their stored text in one query: never the mail file, the mail server or the AI, and
 	 * no change of the read state. The sender's own words without quoted history, signature and a bare greeting, as plain
 	 * text: a line of at most PREVIEW_LINE characters and, when there is more, a text of at most PREVIEW characters.
-	 * A message with attachments and no text of its own says so. Only messages of this tenant.
+	 * A message with attachments and no text of its own says so. HTML source sent as plain text shows its visible text.
+	 * Own text with credentials or a code (the check before the AI) is not shown: secret says so. Only messages of this tenant.
 	 * @param list<int> $ids messages the user may see (rows of a list)
-	 * @return array<int, array{line: string, more: string, attachment: bool}>
+	 * @return array<int, array{line: string, more: string, attachment: bool, secret: bool}>
 	 */
 	public function previews(array $ids): array
 	{
@@ -1986,20 +1993,22 @@ class Mail_Model_Inbox
 		return $previews;
 	}
 
-	/** @return array{line: string, more: string, attachment: bool} */
+	/** @return array{line: string, more: string, attachment: bool, secret: bool} */
 	public static function preview(string $text, string $html, int $attachments): array
 	{
-		$lines = preg_split('/\R/u', Mail_Service_Ai::own(trim($text) !== '' ? $text : Mail_Service_Ai::visible($html))) ?: [];
+		$own = Mail_Service_Ai::own(Mail_Service_Ai::plain(trim($text) !== '' ? $text : Mail_Service_Ai::visible($html)));
+		if (Mail_Service_Ai::secret($own)) return ['line' => '', 'more' => '', 'attachment' => false, 'secret' => true];
+		$lines = preg_split('/\R/u', $own) ?: [];
 		// The closing formula that ends the own text says nothing about the matter either.
 		if ($lines && preg_match(Mail_Service_Ai::CLOSING, (string)end($lines))) array_pop($lines);
 		$text = implode("\n", $lines);
 		// A greeting on a line of its own says nothing about the matter.
 		$text = preg_replace('/^\s*(hallo|hi|hey|moin|servus|guten\s+(tag|morgen|abend)|sehr\s+geehrte[rs]?|liebe[rs]?|dear|hello|good\s+(morning|afternoon|evening))\b[^\n]{0,60}\n/iu', '', $text, 1) ?? '';
 		$text = trim(preg_replace('/[\p{Cc}\p{Cf}\s]+/u', ' ', $text) ?? '');
-		if ($text === '') return ['line' => '', 'more' => '', 'attachment' => $attachments > 0];
+		if ($text === '') return ['line' => '', 'more' => '', 'attachment' => $attachments > 0, 'secret' => false];
 		$cut = static fn(int $length) => mb_strlen($text, 'UTF-8') > $length ? rtrim(mb_substr($text, 0, $length - 1, 'UTF-8')) . '…' : $text;
 		$line = $cut(self::PREVIEW_LINE);
-		return ['line' => $line, 'more' => $line !== $text ? $cut(self::PREVIEW) : '', 'attachment' => false];
+		return ['line' => $line, 'more' => $line !== $text ? $cut(self::PREVIEW) : '', 'attachment' => false, 'secret' => false];
 	}
 
 	/**

@@ -36,6 +36,11 @@
   über die bestehenden Sperren im Posteingang. Als Frist gilt nur, was wir selbst bis zu einer Zeit tun müssen;
   Zusagen des Absenders, Preisgültigkeiten und Werbedruck („nur bis Sonntag“) sind keine Frist. Vorhandene
   KI-Ergebnisse und bestätigte Fristen bleiben unverändert; es wird nichts automatisch neu geprüft.
+- E-Mail › Liste: *KI · manuell prüfen* nennt kurz den Grund (Zugangsdaten vermutet, Inhalt nur im Anhang, kein
+  eigener Text, Text nicht lesbar). Die Vorschau zeigt bei vermuteten Zugangsdaten oder Codes keinen Text, sondern
+  „Vorschau ausgeblendet“ (dieselbe Prüfung wie vor der KI; die Nachricht selbst bleibt unverändert). Als Klartext
+  gesendeter HTML-Quelltext erscheint in der Vorschau als lesbarer Text, CSS-Regeln am Textanfang entfallen; gewöhnlicher
+  Klartext bleibt, wie er ist.
 
 ### Fehlerbehebungen
 

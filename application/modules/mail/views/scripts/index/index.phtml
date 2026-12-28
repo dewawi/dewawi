@@ -106,7 +106,9 @@ $filterChips = array_filter([
 $hint = function (array $row) use ($e): string {
 	$hint = $this->hints[(int)$row['id']] ?? null;
 	$check = $this->checks[(int)$row['id']] ?? null;
-	$state = $check ? '<span class="dw-mail-ai-tag dw-mail-ai-tag--' . $e($check) . '" data-mail-ai-state="' . $e($check) . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . $this->translate('MAIL_AI_LIST_' . strtoupper($check))) . '</span>' : '';
+	// A manual check names its reason (credentials suspected, only an attachment, no text, unreadable), as the message page does.
+	$state = $check ? '<span class="dw-mail-ai-tag dw-mail-ai-tag--' . $e($check['state']) . '" data-mail-ai-state="' . $e($check['state']) . '"' . ($check['reason'] ? ' data-mail-ai-reason="' . $e($check['reason']) . '"' : '') . '>'
+		. $e($this->translate('MAIL_AI_SHORT') . ' · ' . $this->translate('MAIL_AI_LIST_' . strtoupper($check['state']) . ($check['reason'] ? '_' . strtoupper($check['reason']) : ''))) . '</span>' : '';
 	// A reply prepared for this user without a request (Mail_Service_Suggest::prepared()): being prepared, or ready.
 	$prepared = $this->prepared[(int)$row['id']] ?? null;
 	if ($prepared) $state .= '<span class="dw-mail-ai-tag" data-mail-reply-prepared="' . $e($prepared) . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . $this->translate('MAIL_SUGGEST_LIST_' . strtoupper($prepared))) . '</span>';
@@ -602,6 +604,7 @@ $badge = function (array $row) use ($e, $today): string {
 $preview = function (array $row) use ($e): string {
 	$preview = $this->previews[(int)$row['id']] ?? null;
 	if (!$preview) return '';
+	if ($preview['secret']) return '<p class="dw-mail-preview dw-mail-muted">' . $e($this->translate('MAIL_PREVIEW_SECRET')) . '</p>';
 	if ($preview['attachment']) return '<p class="dw-mail-preview dw-mail-muted">' . $e($this->translate('MAIL_PREVIEW_ATTACHMENT')) . '</p>';
 	if ($preview['line'] === '') return '';
 	$html = '<p class="dw-mail-preview">' . $e($preview['line']);

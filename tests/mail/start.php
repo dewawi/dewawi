@@ -207,18 +207,36 @@ Mail_Service_Ai::reset();
 $preview = static fn(string $text, string $html = '', int $attachments = 0) => Mail_Model_Inbox::preview($text, $html, $attachments);
 $reply = $preview("Hallo Frau Berg,\n\nkönnen Sie uns bis Freitag ein Angebot für 3 Pumpen K40 schicken?\nDanke!\n\nMit freundlichen Grüßen\nMax Muster\nTel. 0123 456\n\n"
 	. "Am 12.12.2026 um 10:00 schrieb Lena Berg <lena@buero.test>:\n> Wir haben die Unterlagen.\n> Gruß Lena");
-check($reply === ['line' => 'können Sie uns bis Freitag ein Angebot für 3 Pumpen K40 schicken? Danke!', 'more' => '', 'attachment' => false], 'Preview without greeting, closing, signature and quote: ' . json_encode($reply, JSON_UNESCAPED_UNICODE));
+check($reply === ['line' => 'können Sie uns bis Freitag ein Angebot für 3 Pumpen K40 schicken? Danke!', 'more' => '', 'attachment' => false, 'secret' => false], 'Preview without greeting, closing, signature and quote: ' . json_encode($reply, JSON_UNESCAPED_UNICODE));
 $forward = $preview("Bitte prüfen.\n\n-----Ursprüngliche Nachricht-----\nVon: Lieferant\nBetreff: Preise");
 check($forward['line'] === 'Bitte prüfen.', 'Preview without forwarded history');
 $html = $preview('', '<html><head><title>Newsletter</title><style>p{color:red}</style></head><body><p>Hello,</p><p>please send the <b>datasheet</b> &amp; price.</p>'
 	. '<img src="https://tracker.test/open.gif"><script>alert(1)</script><blockquote>old text</blockquote></body></html>');
 check($html['line'] === 'please send the datasheet & price.' && !preg_match('/tracker|alert|old text|Newsletter|color/', json_encode($html)), 'HTML only: visible plain text, no image, script, style or quote: ' . json_encode($html));
-check($preview('', '', 2) === ['line' => '', 'more' => '', 'attachment' => true] && $preview("> nur Zitat\n", '', 1)['attachment'] && $preview('', '', 0) === ['line' => '', 'more' => '', 'attachment' => false],
+check($preview('', '', 2) === ['line' => '', 'more' => '', 'attachment' => true, 'secret' => false] && $preview("> nur Zitat\n", '', 1)['attachment'] && $preview('', '', 0) === ['line' => '', 'more' => '', 'attachment' => false, 'secret' => false],
 	'Only attachments: said so; nothing at all: no preview');
 $long = $preview(str_repeat('Lieferung der Ersatzteile für die Anlage wie besprochen. ', 40));
 check(mb_strlen($long['line']) <= Mail_Model_Inbox::PREVIEW_LINE && mb_strlen($long['line']) > 140 && str_ends_with($long['line'], '…') && mb_strlen($long['more']) <= Mail_Model_Inbox::PREVIEW && mb_strlen($long['more']) > 560 && str_ends_with($long['more'], '…'),
 	'A long text: a line and a limited longer preview');
 check($preview("Text \u{202E}mit\u{0007} Steuerzeichen")['line'] === 'Text mit Steuerzeichen', 'No control or direction characters');
+// Credentials or a code (the same check as before the AI): no preview at all, said so; the stored text stays.
+foreach (["Ihr Bestätigungscode lautet 482913. Er ist 10 Minuten gültig.", "Hallo,\n\ndas neue WLAN-Passwort ist Sommer2027!\n\nGruß", "Your code\n\n4 8 2 9 1 3"] as $text) {
+	$hidden = $preview($text);
+	check($hidden === ['line' => '', 'more' => '', 'attachment' => false, 'secret' => true], 'Preview hidden for credentials: ' . json_encode($hidden, JSON_UNESCAPED_UNICODE));
+}
+check($preview("Unser Rabattcode SOMMER2027 gilt bis Sonntag.")['line'] === 'Unser Rabattcode SOMMER2027 gilt bis Sonntag.' && $preview("Bitte liefern Sie Bestellung 4711 bis Freitag.")['line'] === 'Bitte liefern Sie Bestellung 4711 bis Freitag.',
+	'Vouchers and numbers of business stay visible');
+check(!$preview("Bitte prüfen.\n\nAm 12.12.2026 um 10:00 schrieb Bank <a@b.test>:\n> Ihr Code lautet 482913")['secret'], 'A code only in the quoted history hides nothing (it is not shown)');
+// HTML source sent as plain text: its visible text, never tags, styles, scripts or images; real plain text unchanged.
+$source = $preview('<!DOCTYPE html><html><head><style>body{color:red}</style></head><body><table><tr><td><p>Guten Tag,</p><p>anbei die <b>Rechnung</b> &amp; der Lieferschein.</p>'
+	. '<img src="https://tracker.test/open.gif"><script>alert(1)</script></td></tr></table></body></html>');
+check($source['line'] === 'anbei die Rechnung & der Lieferschein.' && !preg_match('/<|tracker|alert|color/', json_encode($source)), 'HTML source in the text part: visible text only: ' . json_encode($source, JSON_UNESCAPED_UNICODE));
+$tags = $preview("Danke für die <b>schnelle</b> Antwort.<br>\n<p>Wir <i>bestellen</i> die <span>Pumpen</span>.</p>");
+check($tags['line'] === 'Danke für die schnelle Antwort. Wir bestellen die Pumpen.', 'Several common tags without a document start: visible text: ' . json_encode($tags, JSON_UNESCAPED_UNICODE));
+$style = $preview("body { margin: 0; padding: 0; }\n.header td { font-family: Arial, sans-serif; color: #333333; }\n@media only screen and (max-width: 600px) { .col { width: 100% !important; } }\nIhre Bestellung ist unterwegs.");
+check($style['line'] === 'Ihre Bestellung ist unterwegs.', 'CSS rules at the start of a text part are left out: ' . json_encode($style, JSON_UNESCAPED_UNICODE));
+foreach (["Ist 3 < 5 und 7 > 2? Dann <Name> bitte prüfen.", "Bitte {siehe: unten} beachten; der Wert a{b} bleibt.", "Preis: 10 € <netto> zzgl. Fracht", "Hallo {Anrede: Herr Muster}, wie besprochen."] as $text)
+	check($preview($text)['line'] === $text, 'Real plain text is not changed: ' . $text);
 // From the stored text of listed messages in one query; the mail files (missing here) are never read; only this tenant.
 $profiler = $db->getProfiler();
 $profiler->setEnabled(true);

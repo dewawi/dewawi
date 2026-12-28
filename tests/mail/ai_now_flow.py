@@ -479,7 +479,16 @@ echo json_encode(['box' => $box, 'messages' => $ids, 'access' => $access, 'today
           and '1 × Inhalt nur im Anhang (zuletzt 2026-12-20)' in page and 'keine Anfrage verbraucht' in page and 'data-ai-causes open' in page, f'Administration: causes apart, earlier failures named {causes}')
     check('Termin Wartung' not in page and 'kunde-now.test' not in page, 'Administration: no message content')
     body = editor.get(f'/mail/index?mailbox={BOX}')[1]
-    check('data-mail-ai-state="manual">KI · manuell prüfen, nicht an die KI gesendet<' in row(body, 16) and 'data-mail-ai-state="failed"' in row(body, 15), 'List: manual apart from failed')
+    check('data-mail-ai-state="manual" data-mail-ai-reason="attachment">KI · manuell prüfen: Inhalt nur im Anhang<' in row(body, 16) and 'data-mail-ai-state="failed"' in row(body, 15),
+          'List: manual apart from failed, with its reason')
+    # Each known reason in short; an unknown one keeps the general text (never the stored detail).
+    try:
+        for error, text in (('credentials', 'manuell prüfen: Zugangsdaten vermutet, nicht an die KI gesendet'), ('empty', 'manuell prüfen: kein eigener Text'), ('other', 'manuell prüfen, nicht an die KI gesendet')):
+            php(f"$db->update('mailai', ['error' => '{error}'], ['mailmessageid = ?' => {M[15]}]); echo 'null';")
+            listed = row(editor.get(f'/mail/index?mailbox={BOX}')[1], 16)
+            check(f'data-mail-ai-state="manual"{"" if error == "other" else f" data-mail-ai-reason=\"{error}\""}>KI · {text}<' in listed, f'List: manual reason {error}')
+    finally:
+        php(f"$db->update('mailai', ['error' => 'attachment'], ['mailmessageid = ?' => {M[15]}]); echo 'null';")
     check(editor.get(f'/admin/ai/index')[0] in (302, 403, 404), 'Administration only for administrators')
     print('Measured (seconds, stand-in without delay): ' + json.dumps({key: round(value, 3) for key, value in measured.items()}))
     print(f'PASS: {checks} immediate AI processing HTTP, concurrency, limit, error, rights and browser checks; screenshots in {shots}')

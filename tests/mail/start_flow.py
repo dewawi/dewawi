@@ -234,6 +234,15 @@ check(line and line.group(1).startswith('Wir benötigen für das Projekt Nord') 
       and 'aria-controls="mail-peek-%d"' % ids['long'] in long, 'A long text: a line and a limited preview, without greeting, closing and quote')
 check('Inhalt im Anhang' in row(body, ids['scan']) and '📎 1' in row(body, ids['scan']), 'A scan without text: "Inhalt im Anhang"')
 check(reads() == before, 'Showing previews changes no read state')
+# A code in the own text hides the preview, said so (the stored text stays); HTML source sent as plain text shows its
+# visible text, without tags, styles or the image.
+code, source = 'Ihr Bestätigungscode lautet 482913.', '<!DOCTYPE html><html><head><style>p{color:red}</style></head><body><p>Die Lieferung kommt am <b>Freitag</b>.</p><img src="https://tracker.test/x.gif"></body></html>'
+php(f"$db->update('mailmessage', ['bodytext' => json_decode({json.dumps(json.dumps(code))})], ['id = ?' => {ids['later']}]); $db->update('mailmessage', ['bodytext' => json_decode({json.dumps(json.dumps(source))})], ['id = ?' => {ids['waiting']}]); echo 1;")
+status, body, _ = owner.get('/mail/index')
+check('<p class="dw-mail-preview dw-mail-muted">Vorschau ausgeblendet: Zugangsdaten oder Code vermutet</p>' in row(body, ids['later']) and '482913' not in row(body, ids['later'])
+      and php(f"echo json_encode($db->fetchOne('SELECT bodytext FROM mailmessage WHERE id = {ids['later']}'));") == code, 'A code: preview hidden, said so; the stored text unchanged')
+check('<p class="dw-mail-preview">Die Lieferung kommt am Freitag.</p>' in row(body, ids['waiting']) and 'tracker' not in row(body, ids['waiting']) and 'color' not in row(body, ids['waiting']), 'HTML source as plain text: its visible text')
+check(reads() == before, 'And no read state either')
 acts = re.findall(r'data-mail-act="([a-z]+)"', row(body, ids['overdue']))
 at = re.search(r'name="at" value="([0-9a-f]{32})"', row(body, ids['overdue']))
 check(acts == ['archive', 'junk', 'trash'] and at and 'name="all" value="1"' in row(body, ids['overdue']), f'The row of all inboxes offers its moves from the location shown: {acts}')
@@ -315,6 +324,9 @@ for locale, text in texts.items():
         shoot(f'start-reply-{lang}', f'/mail/index?view=open&rank=reply&{q}', width)
         shoot(f'start-response-{lang}', f'/mail/index?view=open&rank=response&{q}', width)
         shoot(f'start-days-{lang}', f'/mail/index?mailbox={sales}&unanswered=1&{q}', width)
+        # The preview hidden for a code and the visible text of HTML source sent as plain text.
+        shoot(f'start-preview-code-{lang}', f'/mail/index?mailbox={sales}&q=Liefertermin&{q}', width)
+        shoot(f'start-preview-html-{lang}', f'/mail/index?mailbox={sales}&q=Verdichter&{q}', width)
         (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
                                          % (width, script.replace('LOCALE', locale).replace('SALES', str(sales)).replace('LONG', str(ids['long'])).replace('TEXT', json.dumps(text, ensure_ascii=False))))
         browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-start-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=180)
