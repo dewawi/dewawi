@@ -277,8 +277,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 					$used[$row['attrkey']][] = (string)($row['instancekey'] ?? '');
 					$candidates = $byPair[$pair($row)] ?? [];
 					if(isset($row['conditionid'])) {
-						$key = $conditionKeys[(int)$row['conditionid']] ?? null;
-						$revision = array_filter($candidates, static fn(array $stored): bool => $stored['conditionid'] !== null && (int)$stored['conditionid'] !== (int)$row['conditionid'] && ($conditionKeys[(int)$stored['conditionid']] ?? null) === $key);
+						$conditionKey = $conditionKeys[(int)$row['conditionid']] ?? null;
+						$revision = array_filter($candidates, static fn(array $stored): bool => $stored['conditionid'] !== null && (int)$stored['conditionid'] !== (int)$row['conditionid'] && ($conditionKeys[(int)$stored['conditionid']] ?? null) === $conditionKey);
 						if($revision && !isset($byIdentity[$identity])) { $fail($index, 'condition', 'attribute_condition_revision'); continue; }
 						// A stored value of the key without condition takes it, as on the item page; others are other points.
 						$match = $byIdentity[$identity] ?? array_values(array_filter($candidates, static fn(array $stored): bool => $stored['conditionid'] === null && !isset($claimed[$stored['id']])))[0] ?? null;

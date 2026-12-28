@@ -552,6 +552,17 @@ checkImport($points() === ['70' => '14/-', '73' => '7/-'] && Items_Service_Attri
 // One value at another point again, so that the check below names a35_w7 anew.
 exchangeImport("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;14;power;a7_w35@1\n", 'replace');
 checkImport($points() === ['73' => '14/-'], 'E-6 replacing with one point: '.json_encode($points()));
+// A row at a point is checked against the group and title of its line like any keyed row: another key there is a changed
+// identity, and a keyless value there takes the key and the point.
+exchangeRefused("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;9;capacity;a2_w35@1\n", ['attribute_identity_change']);
+$adapter->insert('item', ['id' => 35, 'catid' => 0, 'sku' => 'P1-K', 'title' => 'P1 K', 'shopid' => 0, 'clientid' => 7]);
+$adapter->insert('itematr', ['parentid' => 35, 'itemid' => 35, 'atrsetid' => 0, 'sku' => 'P1-K', 'title' => 'Leistung', 'value' => '5', 'ordering' => 1, 'clientid' => 7]);
+$keyless = (int)$adapter->lastInsertId();
+$taken = exchangeImport("sku;title;value;attrkey;condition\nP1-K;Leistung;5;power;a7_w35@1\n");
+// The point is part of the identity, so the value is a new row and the keyless one stays as its history.
+checkImport($taken['notices'] === ['attribute_key_set'] && $adapter->fetchAll("SELECT attrkey, conditionid, value FROM itematr WHERE clientid = 7 AND parentid = 35 AND deleted = 0") === [['attrkey' => 'power', 'conditionid' => '73', 'value' => '5']]
+	&& $adapter->fetchOne('SELECT deleted FROM itematr WHERE id = ?', [$keyless]) === '1',
+	'E-6 a row at a point did not take the keyless value: '.json_encode([$taken, $adapter->fetchAll('SELECT id, attrkey, conditionid, deleted FROM itematr WHERE parentid = 35')]));
 // Ids, unknown, removed, foreign and malformed references are refused; nothing is created.
 foreach(['70', 'nope@1', 'a35_w7@2', 'a35_w7@3', 'a35_w7', 'a35_w7@0'] as $reference) exchangeRefused("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;14;power;$reference\n", ['attribute_condition']);
 // Data sets: not approved, bound to another item, bound only by a withdrawn profile, of another tenant, or given by id.
