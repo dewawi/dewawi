@@ -1160,6 +1160,16 @@ foreach ($numbers as $case => $number) {
 }
 check(Mail_Service_Ai::input($message('PWD', "Xk9!pq2Lm\n\nDanke")) === $manual && Mail_Service_Ai::input($message('PWD', "Hallo, anbei das Angebot 4711.\n"))['status'] === 'ok'
 	&& Mail_Service_Ai::input($message('Ihr Code', "482913\n"))['status'] === 'manual', 'A subject "PWD" or "Ihr Code": a value alone on the first line is one, a sentence is none');
+// What was found decides the follow-up (ZS-11 candidates): a credential, a password, a code, a sign-in value, the limit
+// at the cap and on an unreadable text; nothing for a number of business. The verdict is the same as without asking for it.
+$kindOf = static function (string $text): ?string { $found = Mail_Service_Ai::secret($text, $kind); return $found === ($kind !== null) ? $kind : 'inconsistent'; };
+check(!array_diff(array_map($kindOf, $codes), ['credential', 'password', 'code', 'signin', 'limit']) && array_filter(array_map($kindOf, $numbers)) === [], 'Every code case has a kind, no number of business has one');
+$types = ['Ihr Bestätigungscode lautet 482913' => 'code', 'PIN: 4821' => 'code', "Your verification code\n\n482913" => 'code', 'Use 482913 to sign in' => 'signin', 'Ihre mTAN 482913' => 'code',
+	'Ihr neues Passwort lautet Xk9!pq2Lm' => 'password', 'Passwort: Xk9pq2Lm' => 'password', 'Benutzername: max.muster' => 'credential', 'Şifreniz: 4829Ab' => 'password', 'WLAN-Passwort Sommer2026' => 'password',
+	'api_key: abcd1234efgh' => 'credential', 'token=abcd1234efgh' => 'credential', '-----BEGIN RSA PRIVATE KEY-----' => 'credential', 'sk-' . str_repeat('a', 24) => 'credential',
+	str_repeat("Sultan\n", 2001) => 'limit', "Hallo \xC3\x28 Welt" => 'limit', 'Bestellnummer 482913' => null, 'Guten Tag' => null];
+$kinds = array_map($kindOf, array_keys($types));
+check($kinds === array_values($types), 'Kind of what was found: ' . json_encode(array_map(static fn($kind) => $kind ?? 'none', $kinds)));
 // In bounded time also on a text of 4 MiB and on many such words: each word is judged on its window, and more
 // than SECRET_TERMS of them count as a secret at once.
 $mib = 4 * 1024 * 1024;

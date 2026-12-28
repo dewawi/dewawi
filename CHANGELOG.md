@@ -8,6 +8,9 @@
   Zeile, Artikel, Merkmal, Bezugsbedingung, bisherigem und neuem Wert samt Einheit. Sie markiert Werte, die geprüft
   waren, aus einer Unterlage stammen oder von Hand eingetragen wurden; die Datei bleibt maßgeblich, der bisherige Wert
   bleibt im Verlauf.
+- E-Mail › KI-Hinweise: Die Prüfung auf Zugangsdaten nennt neben ihrem unveränderten Ergebnis die Art des Fundes
+  (Zugangsdaten, Passwort, Code, Anmeldewert oder Grenze), nie den Wert; Grundlage für die Auswertung der vor der
+  verschärften Prüfung übertragenen Nachrichten. <!-- intern -->
 
 ## 1.3.2 – 28.12.2026
 

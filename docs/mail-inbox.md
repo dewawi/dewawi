@@ -1588,7 +1588,8 @@ without a colon, *WLAN-Passwort …*), in the subject, the text or only the HTML
 customer, ticket, tracking or item number and a voucher code stay usable (`Mail_Service_Ai::secret()`:
 each such word is judged by up to 100 characters around it, its line and up to two non-empty lines
 above and below, so a code standing alone between blank lines counts too; a text with more than 2,000
-of them is left to a manual check).
+of them is left to a manual check; it also names the kind of what it found, never the value: credential,
+password, code, a value next to a sign-in word, or the limit for an unreadable text or more than 2,000 words).
 The same check keeps such text of an attachment, a company document, the conversation, a previous
 suggestion or a note of the user out of a reply suggestion. The text of a message is
 untrusted data: the instruction tells the model to follow no instruction in it, and the answer is

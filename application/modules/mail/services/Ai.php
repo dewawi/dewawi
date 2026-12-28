@@ -325,17 +325,25 @@ TEXT;
 	 * for a code word, a value right after a word of business (SECRET_BUSINESS) is a number of business; a password word
 	 * has no such exception. Each word is judged on its own window (linear in the text); a wrong hit costs a manual check,
 	 * a missed one would send the secret, so a text the patterns cannot read (a PCRE error) or with more than SECRET_TERMS
-	 * of these words counts as one.
+	 * of these words counts as one. $kind names what was found, never the value: credential (a key, token or user data),
+	 * password, code, signin (a value next to a sign-in word) or limit (a PCRE error, more than SECRET_TERMS words); null for none.
 	 */
-	public static function secret(string $text): bool
+	public static function secret(string $text, ?string &$kind = null): bool
 	{
+		$kind = null;
 		if (preg_match('/\b(passw(or)?[dt]|kennwort|passcode|pin|tan|pwd|zugangsdaten|benutzername|username|api[ _-]?key|access[ _-]?token|token|secret|client[ _-]?secret)\b\s*[:=]\s*\S{4,}'
-			. '|(?<!\p{L})([şŞ][iİı]fre(niz|si)?|parola(nız)?)\s*[:=]\s*\S{4,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}/iu', $text) !== 0) return true;
+			. '|(?<!\p{L})([şŞ][iİı]fre(niz|si)?|parola(nız)?)\s*[:=]\s*\S{4,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}/iu', $text, $match) !== 0) {
+			$kind = self::secretType($match[0] ?? '');
+			return true;
+		}
 		// A window of bytes around a word, a character cut at its edges replaced (no scan of the whole text).
 		$cut = static fn(int $from, int $length): string => mb_scrub(substr($text, $from, $length), 'UTF-8');
 		// The words one by one from where the last one ended: the text is read once, at most SECRET_TERMS of them.
 		for ($count = 0, $at = 0; ($found = preg_match(self::SECRET_TERM, $text, $term, PREG_OFFSET_CAPTURE, $at)) === 1; $at = $offset + strlen($word)) {
-			if (++$count > self::SECRET_TERMS) return true;
+			if (++$count > self::SECRET_TERMS) {
+				$kind = 'limit';
+				return true;
+			}
 			[$word, $offset] = $term[1];
 			$kind = self::secretKind(mb_strtolower($word, 'UTF-8'), $cut(max(0, $offset - 40), min($offset, 40)));
 			if ($kind === null) continue;
@@ -361,7 +369,16 @@ TEXT;
 				$previous = $token;
 			}
 		}
+		$kind = $found === false ? 'limit' : null;
 		return $found === false;
+	}
+
+	// What a word with ":" or "=" or a key found by secret() is: a password, a code (PIN, TAN) or another credential.
+	private static function secretType(string $match): string
+	{
+		if ($match === '') return 'limit';
+		if (preg_match('/^(?:passw|kennwort|passcode|pwd|[şŞ][iİı]fre|parola)/iu', $match)) return 'password';
+		return preg_match('/^(?:pin|tan)\b/iu', $match) ? 'code' : 'credential';
 	}
 
 	// The line of a word and up to two non-empty lines before ($before) or after it: a code may stand alone between blank
