@@ -1084,7 +1084,7 @@ return [
 	'MAIL_OPEN_RESPONSE' => 'Seit mehr als einem Arbeitstag ohne Antwort',
 	'MAIL_OPEN_CHECK_AUTOMATIC' => 'Automatisch versandt – kurz prüfen, ob etwas zu tun ist',
 	'MAIL_OPEN_CHECK_CONTACT' => 'Von einem bekannten Kontakt, automatisch oder über eine Liste versandt – kurz prüfen, ob etwas zu tun ist',
-	'MAIL_OPEN_CHECK_ANSWER' => 'Antwort auf eine eigene Nachricht, automatisch oder über eine Liste versandt – kurz prüfen, ob etwas zu tun ist',
+	'MAIL_OPEN_CHECK_ANSWER' => 'Antwort auf eine eigene Nachricht – kurz prüfen, ob etwas zu tun ist',
 	'MAIL_OPEN_CHECK_CORRESPONDENCE' => 'Von einem Absender, dem dieses Postfach schon geantwortet hat – kurz prüfen, ob etwas zu tun ist',
 	'MAIL_OPEN_CHECK_SERIES' => 'Aus einer Reihe, mit der schon gearbeitet wurde – kurz prüfen, ob etwas zu tun ist',
 	'MAIL_OPEN_SERIES' => 'Ganze Reihe anzeigen',

@@ -2353,7 +2353,13 @@ filtering and paging request no AI check and change nothing on the mail server.
   also where it left either unclear) is never open, not even with its deadline or the day the AI
   read: both are a doubt under *Aufräumen › Zu prüfen* only, so the same message is not handled
   twice. It is open again as soon as a person keeps it, marks it *Wichtig*, takes it up in a shared
-  mailbox, assigns it to a record or gives it a matter.
+  mailbox, assigns it to a record or gives it a matter. A reply to an own message is never mere
+  advertising by the AI's reading alone: when its In-Reply-To or the first or last of its References
+  names a message of the mailbox from its own address or one sent from it through DEWAWI (the same
+  technical reference as *Antwort auf eigene Nachricht* below, never its subject or sender), it is
+  listed unread under *Zu prüfen* (*Antwort auf eine eigene Nachricht – kurz prüfen, ob etwas zu tun
+  ist*, beside *KI · Werbung*) and, once read, is to check under *Aufräumen*, never moved with *Alle*.
+  Suspected spam keeps no such protection.
   Done requests (shared: the processing state; personal: *Erledigt*) leave the view. Each row shows
   the reason, the AI hint, the next step and in shared mailboxes who works on it. Personal mailboxes
   have no team states; their owner marks a message *Erledigt* (and *Wieder öffnen*); editors of a
@@ -2442,7 +2448,8 @@ filtering and paging request no AI check and change nothing on the mail server.
   assigned, given a matter or reminder, answered, or checked as business, urgent or asking a reply),
   and an AI result *Sonstiges* without reply, urgency or deadline (*KI: keine Werbung*). Only the
   user's own mailbox counts; advertising the AI found and suspected spam (its senders are forged as a
-  rule) have none of these doubts. A notification or list message without any sign and without an AI
+  rule) have none of these doubts, except that advertising the AI asks nothing for that replies to an
+  own message, also a personal message, is to check as *Antwort auf eigene Nachricht* (spam is not). A notification or list message without any sign and without an AI
   result is clear only when its series is routine for the user, as under *Was ist offen?* (at least
   three of its messages of the last 30 days read); otherwise its headers alone decide nothing and it
   is to check, *noch nicht mit KI geprüft* (`Mail_Model_Inbox::routineSeries()`). In the view of such a

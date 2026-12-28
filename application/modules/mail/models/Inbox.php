@@ -616,8 +616,9 @@ class Mail_Model_Inbox
 	/**
 	 * Open rank of message m (OPEN_RANKS), 0 when nothing is open: done ones (the shared processing state, the owner's mark
 	 * in a personal mailbox) never are, nor advertising the AI asks nothing for (advert()) that no person kept, marked as
-	 * important, took up, assigned or gave a matter (bound()): its deadline or unclear field is a doubt under "Aufräumen"
-	 * only, never a second item here. 1 due: its deadline or a follow-up is today (tenant time zone) or past. What people
+	 * important, took up, assigned or gave a matter (bound()) and that answers no own message (answers(): the AI's reading
+	 * alone never makes a reply in a conversation mere advertising): its deadline or unclear field is a doubt under
+	 * "Aufräumen" only, never a second item here. 1 due: its deadline or a follow-up is today (tenant time zone) or past. What people
 	 * decided comes next and is never replaced by an AI result: waiting (3 once an answer arrived, else 5), a reply (3) or
 	 * internal work (4). Otherwise 2 urgent, 7 to check: a deadline the AI named without a certain day (vague, two days,
 	 * impossible) or had to leave out (unclarified(): until a person confirms or removes it), 3 a reply asked for and not
@@ -630,8 +631,8 @@ class Mail_Model_Inbox
 	 * result, an unread message without a result: also an automatic notification or a mailing list without attachments
 	 * (headers never prove that nothing is to be done), except suspected spam, a routine series and earlier unread ones of a
 	 * series (representatives()); and an unread notification or list message that answers an own message, comes from a
-	 * sender the mailbox answered or from a known contact (business()), also after a result that found nothing to do; the
-	 * other signs only keep it out of "all" when tidying up. Mass mail is never ranked lower only because no check exists.
+	 * sender the mailbox answered or from a known contact (business()), also after a result that found nothing to do, or is
+	 * advertising by the AI that answers an own message; the other signs only keep it out of "all" when tidying up. Mass mail is never ranked lower only because no check exists.
 	 */
 	private function rank(DateTimeZone $zone): string
 	{
@@ -642,11 +643,12 @@ class Mail_Model_Inbox
 		$standing = ($reps = $this->representatives()) ? $this->db->quoteInto('m.id IN (?)', $reps) : '0 = 1';
 		$files = self::files();
 		$declared = "(COALESCE(m.bulkkind, '') IN ('list', 'auto', 'spam') AND $files = 0)";
+		$advert = '(' . $this->advert() . ' AND NOT ' . $this->answers() . ')';
 		// Mass mail is no request of a shared mailbox merely because it arrived there (open without anybody's action).
-		$mass = "($declared OR " . $this->advert() . ')';
+		$mass = "($declared OR $advert)";
 		$people = "m.mark <=> 'keep' OR m.mark <=> 'important' OR " . implode(' OR ', $this->bound());
 		return "(CASE WHEN m.workstate = 'done' AND b.type = 'shared' OR m.mark = 'done' AND b.type = 'personal' OR " . $this->tidied() . ' THEN 0'
-			. ' WHEN ' . $this->advert() . " AND NOT ($people) THEN 0"
+			. " WHEN $advert AND NOT ($people) THEN 0"
 			. ' WHEN ' . $this->deadline() . " <= $today OR " . self::followup() . " <= $today THEN 1"
 			. " WHEN mf.need = 'waiting' THEN IF(" . $this->answered() . ', 3, 5)'
 			. " WHEN mf.need = 'reply' THEN 3 WHEN mf.need = 'internal' THEN 4"
@@ -773,7 +775,9 @@ class Mail_Model_Inbox
 	/**
 	 * The first stored sign that an automatic notification or list message m may be business, which its headers never
 	 * outweigh (TIDY_DOUBTS, in order); NULL for none, for other messages and suspected spam (its senders are forged as a
-	 * rule), and when the AI found advertising or more than "nothing to do" (holds() and the other doubts name that): a reply
+	 * rule), and when the AI found advertising or more than "nothing to do" (holds() and the other doubts name that), except
+	 * advertising the AI asks nothing for (advert()) of any message but spam that answers an own message: the AI's reading
+	 * alone never makes a reply in a conversation part of "all" (answer). The signs: a reply
 	 * to an own message (answers()), a sender the mailbox answered before (answeredSenders()), a known contact before a
 	 * check (known()), a series of which a message led to something (ledSeries()), an AI result Sonstiges without reply,
 	 * urgency or deadline asked, or no AI result and a series that is not routine for this user (routineSeries()): what only
@@ -787,7 +791,8 @@ class Mail_Model_Inbox
 		[$sent, $own] = $this->answeredSenders();
 		$sender = 'CONVERT(' . self::sender() . ' USING utf8mb4)';
 		$series = 'CONVERT(' . self::series() . ' USING utf8mb4)';
-		return "(CASE WHEN COALESCE(m.bulkkind, '') NOT IN ('auto', 'list') OR $ai AND NOT (ait.category = 'Sonstiges' AND ait.priority = 'normal' AND ait.reply = 'nein') THEN NULL"
+		return "(CASE WHEN m.bulkkind <=> 'spam' THEN NULL WHEN " . $this->advert() . ' AND ' . $this->answers() . " THEN 'answer'"
+			. " WHEN COALESCE(m.bulkkind, '') NOT IN ('auto', 'list') OR $ai AND NOT (ait.category = 'Sonstiges' AND ait.priority = 'normal' AND ait.reply = 'nein') THEN NULL"
 			. ' WHEN ' . $this->answers() . " THEN 'answer' WHEN $sender IN ($sent) OR $sender IN ($own) THEN 'correspondence' WHEN NOT $ai AND " . $this->knownSender() . " THEN 'contact'"
 			. " WHEN $series IN (" . $this->ledSeries() . ") THEN 'series' WHEN $ai THEN 'notadvert' WHEN $series NOT IN (" . $this->routineSeries() . ") AND NOT (m.mark <=> 'release') THEN 'unchecked' END)";
 	}

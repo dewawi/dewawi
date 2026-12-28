@@ -31,7 +31,10 @@
 - E-Mail › Was ist offen?: Werbung, zu der die KI weder eine Rückmeldung noch Dringlichkeit sieht, steht nicht mehr
   zusätzlich unter *Was ist offen?*, auch nicht mit einer Aktionsfrist oder einem unklaren Hinweis; sie wird nur unter
   *Aufräumen › Zu prüfen* geprüft. Behalten, als wichtig markiert, übernommen, zugeordnet oder mit einem Vorgang bleibt
-  sie offen. Gilt sofort für vorhandene Nachrichten, ohne neue KI-Prüfung.
+  sie offen. Eine Antwort auf eine eigene Nachricht gilt nie allein nach der KI-Einstufung als Werbung: Bezieht sie sich
+  technisch auf eine Nachricht des Postfachs (In-Reply-To oder References, nie nach Betreff oder Absender), steht sie
+  ungelesen unter *Zu prüfen* und geht beim Aufräumen nicht mit *Alle*; Spamverdacht bleibt davon ausgenommen. Gilt
+  sofort für vorhandene Nachrichten, ohne neue KI-Prüfung.
 - E-Mail › KI-Hinweise: Die KI ordnet neue Nachrichten nach ihrem Anliegen ein, nicht nach Absender oder Versandweg.
   Werbung über Plattformen, Verbände oder Partner gilt als Werbung. Eine Nachricht zu einem konkreten Vorgang ist keine
   Werbung, auch wenn sie automatisch kommt oder Werbung enthält: Anfragen und Nachrichten von Personen über eine

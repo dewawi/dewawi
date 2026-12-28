@@ -1084,7 +1084,7 @@ return [
 	'MAIL_OPEN_RESPONSE' => 'No answer for more than one working day',
 	'MAIL_OPEN_CHECK_AUTOMATIC' => 'Sent automatically – check briefly whether anything is to be done',
 	'MAIL_OPEN_CHECK_CONTACT' => 'From a known contact, sent automatically or through a list – check briefly whether anything is to be done',
-	'MAIL_OPEN_CHECK_ANSWER' => 'A reply to an own message, sent automatically or through a list – check briefly whether anything is to be done',
+	'MAIL_OPEN_CHECK_ANSWER' => 'A reply to an own message – check briefly whether anything is to be done',
 	'MAIL_OPEN_CHECK_CORRESPONDENCE' => 'From a sender this mailbox has answered before – check briefly whether anything is to be done',
 	'MAIL_OPEN_CHECK_SERIES' => 'From a series that was worked on before – check briefly whether anything is to be done',
 	'MAIL_OPEN_SERIES' => 'Show the whole series',

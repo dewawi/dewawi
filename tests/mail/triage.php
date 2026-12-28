@@ -1027,7 +1027,8 @@ check(CountingProvider::$calls === $callsBefore && (int)$db->fetchOne("SELECT CO
 // Headers alone never make a notification or list message part of "all": a reply to an own message (by In-Reply-To or the
 // first or last reference, to a copy from the mailbox's address or a message sent through DEWAWI), a sender the mailbox
 // answered, a series of which a message led to something, and an AI result Sonstiges make it a candidate to check, and keep
-// it under "to check" while unread; advertising the AI found and suspected spam stay clear. Without an AI result and any
+// it under "to check" while unread; advertising the AI found stays clear unless it replies to an own message (E-A4), and
+// suspected spam stays clear. Without an AI result and any
 // sign, only a routine series (three read messages within 30 days) is clear; any other is "not checked with AI yet". Only
 // the stored data of the user's own mailbox and tenant counts. No AI request.
 foreach ([2110, 2111] as $user) $db->insert('user', ['id' => $user, 'name' => 'Triage ' . $user, 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
@@ -1060,7 +1061,7 @@ foreach ($heads as $name => $head) {
 }
 $answerAdvert = $at($platform, 'Portal <aktion@portal.test>', 'Aktion zur Bestellung', 3, [$heads['list'], 'In-Reply-To: <' . $mid($ownCopy) . '>']);
 $result($answerAdvert, 'Werbung');
-$clear[] = $answerAdvert;
+$expect[$answerAdvert] = 'answer';
 $answerSpam = $at($platform, 'Portal <gewinn@portal.test>', 'Gewinn zur Bestellung', 3, ['X-Spam-Flag: YES', 'In-Reply-To: <' . $mid($ownCopy) . '>']);
 $clear[] = $answerSpam;
 // A sender the mailbox answered: from its own address (any case of the address) or through DEWAWI, also with an AI result
@@ -1115,10 +1116,10 @@ $opened = array_map(static fn(int $id) => [(int)($openRows[$id]['openrank'] ?? 0
 $notAdvert = array_filter($expect, static fn(string $sign) => $sign === 'notadvert');
 check($found === $notAdvert && !array_diff($clear, array_keys($tidyRows)) && !array_filter(array_intersect_key(array_column($tidyRows, 'tidydoubt', 'id'), array_flip($clear))),
 	'Each sign makes a notification or list message a candidate to check, open while unread; the others stay clear: ' . json_encode(array_diff_assoc($found, $notAdvert) + array_diff_assoc($notAdvert, $found)));
-// Open: a reply to an own message and a sender answered before; a series as before by its newest message; no advertising
-// by the AI is no open matter.
-check($opened === array_map(static fn(string $sign) => $sign === 'notadvert' ? [0, null] : [7, $sign], array_values($expect)) && !isset($openRows[$answerAdvert]) && !isset($openRows[$answerSpam]),
-	'Unread with a sign: to check in the open view with the same reason; advertising, spam and no advertising by the AI are not: ' . json_encode(array_combine(array_keys($expect), $opened)));
+// Open: a reply to an own message, also one the AI read as advertising, and a sender answered before; a series as before
+// by its newest message; no advertising by the AI is no open matter.
+check($opened === array_map(static fn(string $sign) => $sign === 'notadvert' ? [0, null] : [7, $sign], array_values($expect)) && !isset($openRows[$answerSpam])
+	&& !array_intersect($clear, array_keys($openRows)), 'Unread with a sign: to check in the open view with the same reason; advertising, spam and no advertising by the AI are not: ' . json_encode(array_combine(array_keys($expect), $opened)));
 $state = $inbox(2110)->tidyState($inbox(2110)->message($portalOrder));
 $offer = $inbox(2110)->moveOffer($platform, null, ['view' => 'tidy'] + Mail_Model_Inbox::filter([]), $utc);
 $start = $inbox(2110)->moveStart($platform, null, ['view' => 'tidy'], $utc, $allOf($offer, []));
@@ -1186,6 +1187,58 @@ foreach (array_column($cases, 0) as $id) $inbox(2110)->mark($id, true);
 $addRead = $addGot(array_column($rowsOf(2110, $addendum, ['view' => 'tidy']), 'tidydoubt', 'id'));
 check($addRead === array_replace(array_map(static fn(array $case) => $case[2], $cases), ['uncertain' => 'hold']) && isset($rowsOf(2110, $addendum, ['view' => 'open'])[$cases['uncertain'][0]]),
 	'Addendum, read: the messages to check are in Aufräumen with their reason, an unclear AI result stays open: ' . json_encode($addRead));
+
+// A reply to an own message is never mere advertising by the AI's reading alone (user decision 28.12., E-A4), also a
+// personal message without bulk headers: its technical reference (In-Reply-To, the first or last of its References, to a
+// copy from the mailbox's address or a message sent through DEWAWI) keeps it open to check while unread and out of "all"
+// once read, in personal and shared mailboxes. The same sender and subject without that reference, a reference to another
+// mailbox's message and suspected spam stay advertising. Stored results, no AI request.
+$replyBox = $box('Rueckantwort', 'personal', 2110, [2110 => 0]);
+$replyTeam = $box('Rueckteam', 'shared', null, [2110 => 1]);
+foreach ([$replyBox, $replyTeam] as $mailbox) foreach (['INBOX' => 'inbox', 'Papierkorb' => 'trash'] as $folder => $role)
+	$db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $mailbox, 'name' => $folder, 'role' => $role, 'pathdelimiter' => '/', 'selectable' => 1, 'created' => $now]);
+$callsBefore = CountingProvider::$calls;
+$replyCopy = $at($replyBox, 'Rueckantwort <rueckantwort@triage.test>', 'Anfrage Pumpen 3 bar', 50, [], true, 'Gesendet');
+$sentBy(1, $replyBox, 'new', null, 'dewawi-ea4@triage.test');
+$teamCopy = $at($replyTeam, 'Rueckteam <rueckteam@triage.test>', 'Anfrage Ventile', 50, [], true, 'Gesendet');
+$replyCases = [
+	'in-reply-to' => [$at($replyBox, 'Vertrieb <vertrieb@anbieter-ea4.test>', 'AW: Anfrage Pumpen 3 bar', 3, ['In-Reply-To: <' . $mid($replyCopy) . '>']), 'answer'],
+	'references sent' => [$at($replyBox, 'Shop <angebote@shop-ea4.test>', 'Ihr Angebot', 3, ['References: <start@shop-ea4.test> <dewawi-ea4@triage.test>']), 'answer'],
+	'first reference' => [$at($replyBox, 'Händler <info@haendler-ea4.test>', 'Neue Preise', 3, ['References: <' . $mid($replyCopy) . '> <mitte@haendler-ea4.test> <letzte@haendler-ea4.test>']), 'answer'],
+	'subject and sender only' => [$at($replyBox, 'Vertrieb <vertrieb@anbieter-ea4.test>', 'AW: Anfrage Pumpen 3 bar', 3), 'clear'],
+	'middle reference only' => [$at($replyBox, 'Händler <info@haendler-ea4.test>', 'Mehr Preise', 3, ['References: <start@haendler-ea4.test> <' . $mid($replyCopy) . '> <ende@haendler-ea4.test>']), 'clear'],
+	'other mailbox' => [$at($replyBox, 'Agentur <info@agentur-ea4.test>', 'AW: Bestellung anderswo', 3, ['In-Reply-To: <' . $mid($otherCopy) . '>']), 'clear'],
+	'spam' => [$at($replyBox, 'Gewinn <gewinn@spam-ea4.test>', 'AW: Anfrage Pumpen 3 bar', 3, ['X-Spam-Flag: YES', 'In-Reply-To: <' . $mid($replyCopy) . '>']), 'clear'],
+];
+foreach ($replyCases as [$id]) $result($id, 'Werbung');
+$teamAnswer = $at($replyTeam, 'Vertrieb <vertrieb@ventile-ea4.test>', 'AW: Anfrage Ventile', 3, ['In-Reply-To: <' . $mid($teamCopy) . '>']);
+$teamAdvert = $at($replyTeam, 'Vertrieb <vertrieb@ventile-ea4.test>', 'AW: Anfrage Ventile', 3);
+foreach ([$teamAnswer, $teamAdvert] as $id) $result($id, 'Werbung');
+$replyOpen = $rowsOf(2110, $replyBox, ['view' => 'open']);
+$replyGot = array_map(static fn(array $case) => isset($replyOpen[$case[0]]) ? [(int)$replyOpen[$case[0]]['openrank'], $replyOpen[$case[0]]['businesssign']] : 'clear', $replyCases);
+check($replyGot === array_map(static fn(array $case) => $case[1] === 'answer' ? [7, 'answer'] : 'clear', $replyCases)
+	&& $texts('de_DE', ['MAIL_OPEN_CHECK_ANSWER']) === 'Antwort auf eine eigene Nachricht – kurz prüfen, ob etwas zu tun ist'
+	&& $texts('en_US', ['MAIL_OPEN_CHECK_ANSWER']) === 'A reply to an own message – check briefly whether anything is to be done',
+	'Advertising by the AI that replies to an own message is open to check while unread; subject and sender alone, another mailbox and spam are not: ' . json_encode($replyGot));
+$teamOpen = $rowsOf(2110, $replyTeam, ['view' => 'open']);
+check(isset($teamOpen[$teamAnswer]) && !isset($teamOpen[$teamAdvert]), 'Shared mailbox: the reply is an open request, the same subject and sender without reference is advertising: ' . json_encode(array_keys($teamOpen)));
+// Read: the replies are to check under Aufräumen ("Antwort auf eigene Nachricht"), never moved with "all"; the others go.
+foreach (array_column($replyCases, 0) as $id) $inbox(2110)->mark($id, true);
+$replyTidy = array_column($rowsOf(2110, $replyBox, ['view' => 'tidy']), 'tidydoubt', 'id');
+$replyOffer = $inbox(2110)->moveOffer($replyBox, null, ['view' => 'tidy'] + Mail_Model_Inbox::filter([]), $utc);
+$replyStart = $inbox(2110)->moveStart($replyBox, null, ['view' => 'tidy'], $utc, $allOf($replyOffer, []));
+$replyMoved = array_map('intval', $db->fetchCol('SELECT mailmessageid FROM mailmoveitem WHERE moveid = ? ORDER BY mailmessageid', [(int)$replyStart['job']]));
+$db->delete('mailmoveitem', ['moveid = ?' => (int)$replyStart['job']]);
+$db->delete('mailmove', ['id = ?' => (int)$replyStart['job']]);
+$answers = array_column(array_filter($replyCases, static fn(array $case) => $case[1] === 'answer'), 0);
+$advertising = array_column(array_filter($replyCases, static fn(array $case) => $case[1] === 'clear'), 0);
+sort($advertising);
+check(array_map(static fn(int $id) => $replyTidy[$id] ?? 'missing', $answers) === ['answer', 'answer', 'answer'] && $replyOffer['doubts'] === 3 && $replyMoved === $advertising
+	&& !array_key_exists($replyCases['spam'][0], array_filter($replyTidy)) && array_key_exists($replyCases['spam'][0], $replyTidy)
+	&& !array_intersect(array_keys($rowsOf(2110, $replyBox, ['view' => 'open'])), $answers) && $inbox(2110)->tidyState($inbox(2110)->message($answers[0]))['doubt'] === 'answer',
+	'Read: the replies are to check one by one and never part of "all"; the advertising without reference goes: ' . json_encode([array_intersect_key($replyTidy, array_flip($answers)), $replyOffer['doubts'], $replyMoved]));
+check(CountingProvider::$calls === $callsBefore && (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid IN (?, ?) AND folder NOT IN ('INBOX', 'Gesendet')", [$replyBox, $replyTeam]) === 0,
+	'Replies to own messages: no AI request, nothing moved');
 
 // What instruction version 4 returns for platform advertising, file transfers and account messages of a platform takes
 // effect through the existing holds and doubts only (B+D): advertising of a partner is clear, with a deadline or an unclear
