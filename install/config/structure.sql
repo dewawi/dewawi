@@ -4935,6 +4935,7 @@ CREATE TABLE IF NOT EXISTS `itematrcondition` (
   `created` datetime NOT NULL,
   `createdby` int(11) NOT NULL,
   `deleted` tinyint(1) NOT NULL DEFAULT 0,
+  `published` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `client_id` (`clientid`, `id`),
   UNIQUE KEY `client_condition_revision` (`clientid`, `conditionkey`, `revision`),

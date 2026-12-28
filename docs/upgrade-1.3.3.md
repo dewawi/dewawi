@@ -13,6 +13,7 @@ anlegt, beschreibt der [Migrationskatalog](../install/config/migrations/README.m
 | `002` | Bezugsbedingung als Teil der Kennung von Merkmalswerten und Vorlagenzeilen; **Terminal** |
 | `003` | E-Mail: Zustellberichte erkennen (Ergebnis und betroffene Nachricht); **Terminal** |
 | `004` | Nachweis der aus Herstellerunterlagen übernommenen Artikelfelder |
+| `005` | Kennzeichen „öffentlich“ für Bezugsbedingungen; Werte an Betriebspunkten erscheinen öffentlich erst nach Freigabe ihrer Bedingung |
 
 ## 1. Voraussetzungen
 

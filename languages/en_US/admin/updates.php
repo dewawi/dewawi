@@ -74,6 +74,7 @@
     'UPDATES_MIGRATION_ATTRIBUTE_CONDITION_IDENTITY' => 'Items: reference condition in the identity of technical attribute values and template lines',
     'UPDATES_MIGRATION_MAIL_DELIVERY_REPORT' => 'Email inbox: recognize delivery reports (outcome and the message concerned)',
     'UPDATES_MIGRATION_SOURCE_VALUES' => 'Items: record of the item fields taken over from manufacturer documents',
+    'UPDATES_MIGRATION_CONDITION_PUBLIC' => 'Items: values at reference conditions public only once the condition is released',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

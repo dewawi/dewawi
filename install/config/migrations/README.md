@@ -431,6 +431,15 @@ contains:
   from it was changed by hand afterwards. The workbook import and the item page write no rows. All
   foreign keys restrict (items, cases and files are only marked as deleted by the application). It
   is not part of the database export. It changes no data and usually runs on the update page.
+- `005` adds `itematrcondition.published` (PIM-132 E-5): a value at an operating point appears on
+  public channels (website, shop search, filters, comparison, inquiry, marketplaces, the AI export)
+  only when the revision of its reference condition is marked public; internal data, history and
+  sources stay as they are. Default 0: every existing condition stays internal, and nothing is
+  published automatically, so values at operating points leave public pages until their condition
+  is released. A new revision also starts internal, even when its predecessor was public, so a
+  changed wording is published only once someone marks that revision public again. One column at
+  the end of the table, no index and no data change; a brief metadata change, eligible for the
+  browser.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

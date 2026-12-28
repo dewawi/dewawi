@@ -154,7 +154,7 @@
 
 ### Datenbank und Migrationen
 
-Vier Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Fünf Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -163,6 +163,7 @@ Vier Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations
 | 002 | Bezugsbedingung als Teil der Kennung eines Merkmalswerts (`itematr.activekey`) und einer Vorlagenzeile (`itematrtemplateline.conditionkey`, UNIQUE `client_template_key_condition`): ein Merkmal hat je Betriebspunkt einen eigenen Wert, etwa die Heizleistung bei A7/W35 und bei A2/W35 | keine; bestehende Werte, Instanzen, Verlauf, Quellen und Prüfungen bleiben unverändert, kein Wert wird einem Betriebspunkt zugeordnet |
 | 003 | neue Spalten `mailmessage.deliveryreport` (Ergebnis eines Zustellberichts für seine Empfänger) und `mailmessage.deliveryfor` (die betroffene Nachricht) mit Index | keine; vorhandene Nachrichten bleiben ohne Angabe |
 | 004 | neue Tabelle `sourcejobvalue` (Nachweis je aus einer Herstellerunterlage übernommenem Artikelfeld: Wert, Vorgang, Datei, Seite, Zeitpunkt und bestätigendes Konto; damit erkennt die Übernahme spätere Handkorrekturen) | keine; die Tabelle ist leer |
+| 005 | Kennzeichen „öffentlich“ je Revision einer Bezugsbedingung (`itematrcondition.published`, Vorgabe 0 = intern): ein Wert an einem Betriebspunkt erscheint öffentlich nur, wenn seine Bezugsbedingung freigegeben ist | keine; alle bestehenden Bezugsbedingungen bleiben intern, nichts wird automatisch veröffentlicht |
 
 - Upgrade 001: Der Schritt legt nur vier leere Tabellen an und läuft in der Regel über die Update-Seite, ohne
   Tabellenumbau.
@@ -178,6 +179,9 @@ Vier Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations
   während des Umbaus, Lesen geht weiter.
 - Upgrade 004: Der Schritt legt nur eine leere Tabelle an und läuft in der Regel über die Update-Seite, ohne
   Tabellenumbau.
+- Upgrade 005: Der Schritt ergänzt nur eine Spalte mit Vorgabewert, ohne Tabellenumbau und ohne Datenänderung. Danach
+  erscheinen Werte an Betriebspunkten nicht mehr öffentlich, bis ihre Bezugsbedingung auf der Seite der
+  Bezugsbedingungen freigegeben ist.
 
 ## 1.3.2 – 28.12.2026
 
