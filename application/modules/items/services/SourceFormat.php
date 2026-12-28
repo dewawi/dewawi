@@ -14,7 +14,11 @@ final class Items_Service_SourceFormat
 	public const HEADERS = 10;
 	private const LENGTH = 255;
 	private const NAME = 128;
-	private const KEYS = ['pricelist' => ['version', 'area', 'basis', 'currency', 'priceunit', 'columns'], 'item' => ['version', 'area', 'units', 'columns']];
+	private const KEYS = ['pricelist' => ['version', 'area', 'basis', 'currency', 'priceunit', 'number', 'columns'], 'item' => ['version', 'area', 'units', 'columns']];
+	// The number formats a price list rule may name (KO 29.12.): decimal sign and thousands sign, as a regex class of the
+	// characters that write it in documents (spaces also as no-break spaces, the apostrophe also typographic).
+	public const DECIMALS = [',', '.'];
+	public const THOUSANDS = ['.' => '\\.', ',' => ',', ' ' => '[ \\x{a0}\\x{202f}]', "'" => "['\\x{2019}]"];
 
 	private Zend_Db_Adapter_Abstract $db;
 	private int $clientId;
@@ -32,7 +36,8 @@ final class Items_Service_SourceFormat
 	 * The rule in its one form (keys in order, header texts trimmed), or DomainException ITEMS_SOURCE_RULE: version 1, an
 	 * area, and columns of the fields of the area, each with 1 to HEADERS header texts, an item number (sku or
 	 * manufacturersku) among them; one header text may name only one field.
-	 * - pricelist: basis net, a price unit of the price list import, a currency code or none (then chosen in the preview);
+	 * - pricelist: basis net, a price unit of the price list import, a currency code or none (then chosen in the preview),
+	 *   the number format of the amounts or none (number: decimal and thousands sign, different, see amount());
 	 *   listprice is required.
 	 * - item: at least one item field besides the numbers, and the unit of the lengths and of the weights read (units), each
 	 *   only when such a column is read (ITEMS_SOURCE_RULE_UNIT).
@@ -58,7 +63,12 @@ final class Items_Service_SourceFormat
 				$columns[$field][] = $text;
 			}
 		}
-		if($area === 'pricelist') return ['version' => self::VERSION, 'area' => $area, 'basis' => 'net', 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'], 'columns' => $columns];
+		if($area === 'pricelist') {
+			$number = $rule['number'] ?? null;
+			if($number !== null && (!is_array($number) || array_keys($number) !== ['decimal', 'thousands'] || !in_array($number['decimal'], self::DECIMALS, true)
+				|| !is_string($number['thousands']) || !isset(self::THOUSANDS[$number['thousands']]) || $number['thousands'] === $number['decimal'])) throw new DomainException('ITEMS_SOURCE_RULE');
+			return ['version' => self::VERSION, 'area' => $area, 'basis' => 'net', 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'], 'number' => $number, 'columns' => $columns];
+		}
 		// The units the read lengths and weights are given in: exactly those of the kinds read.
 		$units = $rule['units'] ?? [];
 		$kinds = array_keys(array_filter(Items_Service_SourceItems::KINDS, static fn(array $kind) => array_intersect($kind, array_keys($columns))));
@@ -69,6 +79,31 @@ final class Items_Service_SourceFormat
 			$normal[$kind] = $units[$kind];
 		}
 		return ['version' => self::VERSION, 'area' => $area, 'units' => $normal, 'columns' => $columns];
+	}
+
+	/**
+	 * A price cell as the plain decimal the price list import reads, or ImportValueError with the reason it is held back
+	 * (KO 29.12.): a thousands sign only under the number format $number of the rule, exactly in its signs, in groups of
+	 * three and with decimals ("1.250,00" for decimal comma and thousands point); without a thousands sign the decimal
+	 * sign of the format. 1.250 or 1,250 without decimals is ambiguous, with or without a format. Nothing else is
+	 * guessed: a currency, "ab", several values or a form the format does not fit stay held back.
+	 */
+	public static function amount(string $value, ?array $number, int $line, string $field): string
+	{
+		$fail = static fn(string $reason) => new Items_Service_ImportValueError('Source row '.$line.': invalid decimal '.$field, $reason, $field);
+		if(preg_match('/^[+-]?\d{1,3}[.,]\d{3}$/D', $value)) throw $fail('decimal_ambiguous');
+		if($number !== null) {
+			$decimal = preg_quote($number['decimal'], '/');
+			if(preg_match('/^([+-]?)(\d{1,3}(?:'.self::THOUSANDS[$number['thousands']].'\d{3})+)'.$decimal.'(\d+)$/uD', $value, $match)) $value = $match[1].preg_replace('/\D/', '', $match[2]).'.'.$match[3];
+			elseif(preg_match('/^[+-]?\d+(?:'.$decimal.'\d+)?$/D', $value)) $value = str_replace($number['decimal'], '.', $value);
+			elseif(preg_match('/^[+-]?[\d.,\x{a0}\x{202f} \'\x{2019}]+$/uD', $value)) throw $fail('decimal_format');
+		}
+		try {
+			return Items_Service_CsvImport::decimal($value, $line, $field);
+		} catch(Items_Service_ImportValueError $error) {
+			// A thousands sign without a format in the rule: the rule can name it.
+			throw $error->reason === 'decimal_thousands' ? $fail('decimal_unformatted') : $error;
+		}
 	}
 
 	/** A header as it is compared: case and the spaces between words do not count. */

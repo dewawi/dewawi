@@ -8,13 +8,15 @@
 //   order of the text, and a table with models as columns names no item, so it is not used.
 // - A row whose number or price cell is unclear, whose price is no plain amount (a text, a sign, "ab", several values)
 //   or is negative is held back with its reason; the other rows stay importable. An empty price gives no price, never 0.
+//   Thousands signs are read only under the number format the rule names (Items_Service_SourceFormat::amount()), and the
+//   price list import gets the plain amount.
 // - The file must be read (done, or partial: then nothing is said about items it does not name), its version still
 //   readable by the user, not withdrawn and not followed by a later version of its document.
 // - Every row keeps its page, table and row of the document as its source in the preview.
 final class Items_Service_SourcePrices
 {
 	// Why a row is held back; each has its text ITEMS_IMPORT_REASON_<reason>.
-	public const REASONS = ['unclear', 'decimal', 'decimal_currency', 'decimal_thousands', 'price_negative', 'levy_negative', 'identifier', 'text'];
+	public const REASONS = ['unclear', 'decimal', 'decimal_currency', 'decimal_ambiguous', 'decimal_format', 'decimal_unformatted', 'price_negative', 'levy_negative', 'identifier', 'text'];
 	// Rows held back shown in the preview; the count stays exact.
 	public const SHOWN = 200;
 	private const IDENTIFIERS = ['sku', 'manufacturersku'];
@@ -71,7 +73,7 @@ final class Items_Service_SourcePrices
 		foreach($lines as ['line' => $line, 'page' => $page, 'table' => $table, 'row' => $row, 'values' => $values, 'unclear' => $unclear]) {
 			$sources[$line] = ['page' => $page, 'table' => $table, 'row' => $row];
 			$identifier = trim($values['sku'] ?? '') !== '' ? trim($values['sku']) : trim($values['manufacturersku'] ?? '');
-			$reason = $unclear ? 'unclear' : self::invalid($values, $identifier, $line);
+			$reason = $unclear ? 'unclear' : self::invalid($values, $identifier, $line, $rule['number']);
 			if($reason !== null) { $held[] = ['line' => $line, 'page' => $page, 'identifier' => mb_substr($identifier, 0, self::LENGTH), 'reason' => $reason]; continue; }
 			$rows[] = $values + ['_line' => $line];
 		}
@@ -79,8 +81,8 @@ final class Items_Service_SourcePrices
 	}
 
 	// Why a row cannot give a price, or null: no item number beside a price, a text too long, a price or fee that is no
-	// plain amount or is negative.
-	private static function invalid(array $values, string $identifier, int $line): ?string
+	// plain amount under the number format $number or is negative. A valid price or fee becomes its plain amount.
+	private static function invalid(array &$values, string $identifier, int $line, ?array $number): ?string
 	{
 		foreach($values as $value) if(mb_strlen(trim($value)) > self::LENGTH) return 'text';
 		if($identifier === '') return 'identifier';
@@ -88,7 +90,7 @@ final class Items_Service_SourcePrices
 			$value = trim($values[$field] ?? '');
 			if($value === '') continue;
 			try {
-				$amount = Items_Service_CsvImport::decimal($value, $line, $field);
+				$amount = $values[$field] = Items_Service_SourceFormat::amount($value, $number, $line, $field);
 			} catch(Items_Service_ImportValueError $error) {
 				return in_array($error->reason, self::REASONS, true) ? $error->reason : 'decimal';
 			}

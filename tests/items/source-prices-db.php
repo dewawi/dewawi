@@ -86,14 +86,18 @@ $before = $money();
 $rule = ['version' => 1, 'area' => 'pricelist', 'basis' => 'net', 'currency' => 'EUR', 'priceunit' => 1,
 	'columns' => ['manufacturersku' => [' Codice '], 'listprice' => ['Listino 2028'], 'levy' => ['RAEE'], 'title' => ['Descrizione']]];
 $checked = Items_Service_SourceFormat::check($rule);
-check($checked['columns'] === ['manufacturersku' => ['Codice'], 'listprice' => ['Listino 2028'], 'levy' => ['RAEE'], 'title' => ['Descrizione']] && array_keys($checked) === ['version', 'area', 'basis', 'currency', 'priceunit', 'columns'], 'The checked rule ' . json_encode($checked));
+check($checked['columns'] === ['manufacturersku' => ['Codice'], 'listprice' => ['Listino 2028'], 'levy' => ['RAEE'], 'title' => ['Descrizione']] && array_keys($checked) === ['version', 'area', 'basis', 'currency', 'priceunit', 'number', 'columns'] && $checked['number'] === null, 'The checked rule ' . json_encode($checked));
+// A rule may name the number format of its amounts (KO 29.12.): a decimal and a different thousands sign.
+check(Items_Service_SourceFormat::check(['number' => ['decimal' => ',', 'thousands' => '.']] + $rule)['number'] === ['decimal' => ',', 'thousands' => '.'] && Items_Service_SourceFormat::check(['number' => ['decimal' => '.', 'thousands' => "'"]] + $rule)['number'] === ['decimal' => '.', 'thousands' => "'"], 'A rule with a number format');
 check(Items_Service_SourceFormat::check(['currency' => null] + $rule)['currency'] === null && Items_Service_SourceFormat::check(['columns' => ['sku' => ['Art.-Nr.'], 'listprice' => ['Preis']]] + $rule)['columns'] === ['sku' => ['Art.-Nr.'], 'listprice' => ['Preis']], 'A rule without currency, with the own item number');
 $columns = $rule['columns'];
 foreach ([['version' => 2], ['version' => '1'], ['area' => 'item'], ['basis' => 'gross'], ['basis' => null], ['priceunit' => 5], ['priceunit' => '1'], ['currency' => 'eur'], ['currency' => 'EURO'], ['formula' => 'x'],
 	['columns' => []], ['columns' => ['manufacturersku' => ['Codice']]], ['columns' => ['listprice' => ['Listino']]], ['columns' => ['cost' => ['EK']] + $columns], ['columns' => ['price' => ['VK']] + $columns],
 	['columns' => ['discount' => ['Sconto']] + $columns], ['columns' => ['listprice' => ['Listino', 'codice']] + $columns], ['columns' => ['listprice' => ['']] + $columns], ['columns' => ['listprice' => ['  ']] + $columns],
 	['columns' => ['listprice' => array_map(static fn($n) => "Listino $n", range(1, 11))] + $columns], ['columns' => ['listprice' => ['a' => 'Listino']] + $columns], ['columns' => ['listprice' => 'Listino'] + $columns],
-	['columns' => ['listprice' => ["Listino\x01"]] + $columns], ['columns' => ['listprice' => [str_repeat('x', 256)]] + $columns], ['columns' => ['listprice' => [1]] + $columns]] as $change) {
+	['columns' => ['listprice' => ["Listino\x01"]] + $columns], ['columns' => ['listprice' => [str_repeat('x', 256)]] + $columns], ['columns' => ['listprice' => [1]] + $columns],
+	['number' => 'de'], ['number' => ['decimal' => ',', 'thousands' => ',']], ['number' => ['decimal' => ';', 'thousands' => '.']], ['number' => ['decimal' => ',', 'thousands' => '_']], ['number' => ['decimal' => ',']],
+	['number' => ['thousands' => '.', 'decimal' => ',']], ['number' => ['decimal' => ',', 'thousands' => '.', 'x' => 1]], ['number' => ['decimal' => ',', 'thousands' => null]]] as $change) {
 	check(fails(static fn() => Items_Service_SourceFormat::check(array_merge($rule, $change))) === 'ITEMS_SOURCE_RULE', 'Refused rule ' . json_encode($change));
 }
 $as(71);
@@ -236,10 +240,30 @@ $tables = [['table' => 1, 'pages' => [4], 'continued' => false, 'columns' => [$c
 ['table' => 3, 'pages' => [6], 'continued' => false, 'columns' => [$column(0, 'CODICE'), $column(1, 'listino 2028 lordo')], 'rows' => [['row' => 1, 'page' => 6, 'cells' => [$cell(0, 'MX-40'), $cell(1, '1')]]]]];
 $gross = ['columns' => ['manufacturersku' => ['Codice'], 'listprice' => ['Listino 2028', 'Listino 2028 lordo']]] + $rule;
 [$rows, $held, $used, $lines, $grossHint] = Items_Service_SourcePrices::rows($tables, Items_Service_SourceFormat::check($gross));
-check(array_map(static fn($row) => [$row['line'], $row['identifier'] === str_repeat('M', 255) ? 'long' : $row['identifier'], $row['reason']], $held) === [[1, 'MX-10', 'unclear'], [2, 'MX-12', 'unclear'], [4, 'MX-16', 'unclear'], [5, 'long', 'text'], [6, 'MX-20', 'decimal_currency'], [7, 'MX-22', 'decimal_thousands']],
+check(array_map(static fn($row) => [$row['line'], $row['identifier'] === str_repeat('M', 255) ? 'long' : $row['identifier'], $row['reason']], $held) === [[1, 'MX-10', 'unclear'], [2, 'MX-12', 'unclear'], [4, 'MX-16', 'unclear'], [5, 'long', 'text'], [6, 'MX-20', 'decimal_currency'], [7, 'MX-22', 'decimal_unformatted']],
 	'Unclear cells, long texts and amounts that are no plain number are held back: ' . json_encode($held));
 check(array_column($rows, 'manufacturersku') === ['MX-14', 'MX-40'] && array_column($used, 'state') === ['used', 'ambiguous', 'used'] && $grossHint && $lines[3] === ['page' => 4, 'table' => 1, 'row' => 3],
 	'An unclear cell outside the columns read does not count; two columns for one field make a table unusable; a gross header is named: ' . json_encode([$rows, $used, $grossHint]));
+
+// Thousands signs only under the number format of the rule (KO 29.12., TST 3a/4a/4b on the PDF path): "1.250,00" was
+// held back as decimal_thousands before; now a rule naming decimal comma and thousands point takes it as 1250.00, and the
+// price list import gets the plain amount. Without a format it stays held back (above, decimal_unformatted); forms that
+// do not fit exactly or are ambiguous stay held back with their reason, and nothing is guessed.
+$amounts = static function(array $number, array $cells) use ($column, $cell, $rule): array {
+	$rows = [];
+	foreach (array_values($cells) as $index => $text) $rows[] = ['row' => $index + 1, 'page' => 4, 'cells' => [$cell(0, 'N-' . ($index + 1)), $cell(1, $text)]];
+	[$taken, $held] = Items_Service_SourcePrices::rows([['table' => 1, 'pages' => [4], 'continued' => false, 'columns' => [$column(0, 'Codice'), $column(1, 'Listino 2028')], 'rows' => $rows]],
+		Items_Service_SourceFormat::check(['number' => $number, 'columns' => ['manufacturersku' => ['Codice'], 'listprice' => ['Listino 2028']]] + $rule));
+	return array_column($taken, 'listprice', 'manufacturersku') + array_column($held, 'reason', 'identifier');
+};
+$german = $amounts(['decimal' => ',', 'thousands' => '.'], ['1.250,00', '12.345.678,90', '980,50', '300', '1.250,5', '1.250', '1,250', '1.250.000', '1.25,00', '1,250.00', '1250.00', '1 250,00', '1.250,00 €', 'ab 1.250,00', '-1.250,00', '1.250,00/1.300,00']);
+check($german === ['N-1' => '1250.00', 'N-2' => '12345678.90', 'N-3' => '980.50', 'N-4' => '300', 'N-5' => '1250.5', 'N-6' => 'decimal_ambiguous', 'N-7' => 'decimal_ambiguous', 'N-8' => 'decimal_format',
+	'N-9' => 'decimal_format', 'N-10' => 'decimal_format', 'N-11' => 'decimal_format', 'N-12' => 'decimal_format', 'N-13' => 'decimal_currency', 'N-14' => 'decimal', 'N-15' => 'price_negative', 'N-16' => 'decimal'],
+	'Amounts under decimal comma and thousands point: exact groups with decimals are taken, the rest held back with its reason: ' . json_encode($german));
+$swiss = $amounts(['decimal' => '.', 'thousands' => "'"], ["1'250.00", "1\u{2019}250.00", '980.50', '980,50', "1'250", "1'25.00"]);
+$spaced = $amounts(['decimal' => ',', 'thousands' => ' '], ["1 250,00", "1\u{a0}250,00", "1\u{202f}250,00", '1.250,00']);
+check($swiss === ['N-1' => '1250.00', 'N-2' => '1250.00', 'N-3' => '980.50', 'N-4' => 'decimal_format', 'N-5' => 'decimal_format', 'N-6' => 'decimal_format']
+	&& $spaced === ['N-1' => '1250.00', 'N-2' => '1250.00', 'N-3' => '1250.00', 'N-4' => 'decimal_format'], 'Apostrophe and space as thousands sign, also typographic and no-break: ' . json_encode([$swiss, $spaced]));
 
 // Every reason a row is held back for has its text in every language.
 foreach (['de_DE', 'en_US'] as $language) {
