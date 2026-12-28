@@ -1429,6 +1429,32 @@ try:
             verify(shown["visible"] and shown["left"] >= 0 and shown["right"] <= width + 1 and shown["overflow"] <= 1 and not shown["errors"] and not shown["raw"] and "105,50 EUR" in shown["text"], f"List prices at {width}px: {shown}")
             if shots:
                 (shots / f"listprices-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            # An Italian list with its version in the price column and a recycling fee: the fee stands beside the price, the
+            # cut number, the doubled row and the row in another currency are named; nothing is stored.
+            driver.navigate(f"http://127.0.0.1:{port}{pricelist_url}")
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('#upload')", 10)
+            driver.execute("""var form = document.querySelector('#upload'); form.querySelector('[name=title]').value = 'Listino';
+                form.querySelector('[name=manufacturerid]').value = arguments[0]; form.querySelector('[name=pricedate]').value = '2027-03-01';
+                var files = new DataTransfer(); files.items.add(new File([arguments[1]], 'listino.csv', {type: 'text/csv'}));
+                form.querySelector('[name=separator]').value = 'semicolon'; form.querySelector('input[type=file]').files = files.files; form.requestSubmit();""", [maker, "Codice articolo;Listino 2027;Contributo RAEE;Valuta\nHN-1;110;2,5;EUR\n HN-2 ;250;;\nHN-2;250;;\nHN-7;1;;USD\n"])
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('button[value=confirm]')", 15)
+            shown = driver.execute("""document.querySelectorAll('details').forEach(d => { if (!d.querySelector('#upload')) d.open = true; });
+                var table = document.querySelector('[aria-labelledby=pricelist-changes] table'), fee = [...table.querySelectorAll('td small')].map(s => s.getBoundingClientRect());
+                return {overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors, raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText),
+                    rows: table.tBodies[0].rows.length, columns: [...table.tHead.rows[0].cells].map(c => c.innerText.trim()).join('|'), fee: fee.length > 0 && fee.every(r => r.left >= 0 && r.right <= innerWidth + 1),
+                    cells: [...table.tBodies[0].rows].map(r => [...r.cells].slice(0, 3).map(c => c.innerText.replace(/\\s+/g, ' ').trim()).join(' / ')),
+                    badges: [...table.querySelectorAll('.dw-badge')].map(b => b.innerText.trim()).join('|'), text: document.body.innerText};""")
+            verify(shown["overflow"] <= 1 and not shown["errors"] and not shown["raw"] and shown["rows"] == 2 and shown["fee"] and shown["columns"] == "Artikel|Neu|Bisher|Hinweise|Zeile"
+                   and shown["cells"][0].startswith("PL-1 ") and shown["cells"][0].endswith(" / 110,00 EUR Entsorgungsbeitrag 2,50 EUR / –") and shown["badges"] == "doppelt (Zeile 4)|Code gekürzt"
+                   and all(text in shown["text"] for text in ["Die Liste nennt einen Entsorgungsbeitrag (etwa RAEE oder WEEE), Artikel mit Beitrag: 1.", "Ob der Listenpreis ihn schon enthält, sagt die Datei nicht",
+                   "Doppelte Zeilen mit gleichem Preis (einmal übernommen): 1", "Nummern mit Leerzeichen am Rand (ohne sie gelesen): 1", "2 erster Listenpreis",
+                   "Die Zeile nennt eine andere Währung als die Liste.", "„Codice articolo“ = Herstellernummer, „Listino 2027“ = Listenpreis, „Contributo RAEE“ = Entsorgungsbeitrag, „Valuta“ = Währung"]),
+                   f"Price list with a recycling fee at {width}px: { {k: v for k, v in shown.items() if k != 'text'} } {shown['text'][-1200:]}")
+            if shots:
+                driver.execute("document.querySelector('#pricelist-changes').scrollIntoView({block: 'start'});")
+                (shots / f"pricelist-levy-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            driver.execute("document.querySelector('button[value=cancel]').click();")
+            driver.wait("return document.readyState === 'complete' && !document.querySelector('button[value=confirm]')", 10)
         verify(sql("SELECT COUNT(*) FROM pricelist") == "1", "A price list was stored from the browser preview")
         checks += 1
         # The bulk edit dialog on desktop and phone: selection, fields, preview table and apply in the real page.

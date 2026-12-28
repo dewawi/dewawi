@@ -1,5 +1,6 @@
 <?php
-// Manufacturer list prices of the item for readers of purchase prices: the current price first, earlier ones as history.
+// Manufacturer list prices of the item for readers of purchase prices: the current price first, earlier ones as history,
+// each with the recycling fee its list names beside it.
 $prices = (array)$this->prices;
 $e = fn($value): string => $this->escape((string)$value);
 // Amounts with at least two and at most the four stored decimals.
@@ -28,7 +29,7 @@ $amount = static function($value): string {
 			<tbody>
 				<?php foreach($prices as $price): ?>
 				<tr>
-					<td><?php $text = $e($amount($price['amount']).' '.$price['currency'].((int)$price['priceunit'] > 1 ? ' '.$this->translate('ITEMS_PRICELIST_PER_UNIT', [(int)$price['priceunit']]) : '')); echo $price['current'] ? '<strong>'.$text.'</strong>' : $text; ?></td>
+					<td><?php $text = $e($amount($price['amount']).' '.$price['currency'].((int)$price['priceunit'] > 1 ? ' '.$this->translate('ITEMS_PRICELIST_PER_UNIT', [(int)$price['priceunit']]) : '')); echo ($price['current'] ? '<strong>'.$text.'</strong>' : $text).($price['levy'] !== null ? '<br><small>'.$e($this->translate('ITEMS_PRICELIST_LEVY_OF', [$amount($price['levy']).' '.$price['currency']])).'</small>' : ''); ?></td>
 					<td><?php echo $this->translate($price['current'] ? 'ITEMS_LISTPRICE_CURRENT' : ($price['state'] === 'active' ? 'ITEMS_LISTPRICE_EARLIER' : 'ITEMS_PRICELIST_STATE_withdrawn')); ?></td>
 					<td><?php echo $price['validfrom'] ? $e(date('d.m.Y', strtotime($price['validfrom']))) : ''; ?></td>
 					<td><?php echo $e($price['title'].((string)$price['version'] !== '' ? ' · '.$price['version'] : '')); ?></td>

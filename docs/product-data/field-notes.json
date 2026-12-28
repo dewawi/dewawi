@@ -953,6 +953,14 @@
 				"de": "Listenpreis (netto)",
 				"en": "List price (net)"
 			},
+			"levy": {
+				"de": "Entsorgungsbeitrag (RAEE/WEEE)",
+				"en": "Recycling fee (RAEE/WEEE)"
+			},
+			"currency": {
+				"de": "Währung (nur Prüfung)",
+				"en": "Currency (check only)"
+			},
 			"title": {
 				"de": "Bezeichnung (nur zur Orientierung)",
 				"en": "Description (for orientation only)"
@@ -962,7 +970,9 @@
 			"sku": "Eigene Artikelnummer; hat Vorrang vor der Herstellernummer.",
 			"manufacturersku": "Herstellernummer eines Artikels des gewählten Herstellers, auch eine frühere Herstellernummer des Artikels.",
 			"gtin": "Wird nur verglichen: Eine abweichende GTIN des Artikels (führende Nullen zählen nicht) ist ein Widerspruch, der Preis wird nicht übernommen.",
-			"listprice": "Nettopreis je Preiseinheit, in der Währung der Liste; nicht negativ. 0 wird übernommen und in der Vorschau markiert.",
+			"listprice": "Nettopreis je Preiseinheit, in der Währung der Liste; nicht negativ. 0 wird übernommen und in der Vorschau markiert. Eine Spalte, deren Name die Fassung der Liste trägt (etwa „Listenpreis 2027“), zählt als Listenpreis.",
+			"levy": "Entsorgungsbeitrag je Preiseinheit, in der Währung der Liste; nicht negativ. Wird getrennt vom Listenpreis gespeichert und nie hinzugerechnet; dass der Listenpreis ihn enthält oder nicht, wird nie angenommen, die Vorschau nennt es als offen. Leer und 0: kein Beitrag.",
+			"currency": "Wird nur verglichen: Eine andere Währung als die der Liste ist ein Widerspruch, die Zeile wird nicht übernommen.",
 			"title": "Wird nicht gelesen."
 		},
 		"header": {
@@ -978,15 +988,17 @@
 			"de": [
 				"Nur mit den Rechten, Einkaufspreise und Artikel zu bearbeiten.",
 				"Eine Zeile wird über die Artikelnummer gefunden, sonst über die Herstellernummer des gewählten Herstellers; Zeilen ohne Artikel, mit mehreren Artikeln, einem anderen Hersteller, abweichender GTIN oder widersprüchlichen Nummern nennt die Vorschau und übernimmt sie nie.",
-				"Die Vorschau zeigt neue und geänderte Preise, Abweichungen über 10 %, Preise 0 und Artikel in anderer Währung.",
-				"Übernommen werden nur Listenpreise mit ihrer Liste als Herkunft: nie Einkaufs- oder Verkaufspreis, Status oder neue Artikel; die Datei wird nicht gespeichert.",
+				"Die Vorschau zeigt neue und geänderte Preise und Entsorgungsbeiträge, Abweichungen über 10 %, Preise 0 und Artikel in anderer Währung.",
+				"Nennt die Liste einen Artikel mehrfach, zählen Zeilen mit gleichen Preisen einmal; bei verschiedenen Preisen wird keine der Zeilen übernommen. Leerzeichen um eine Nummer werden entfernt und in der Vorschau genannt.",
+				"Übernommen werden nur Listenpreise und Entsorgungsbeiträge mit ihrer Liste als Herkunft: nie Einkaufs- oder Verkaufspreis, Status oder neue Artikel; die Datei wird nicht gespeichert.",
 				"Die jüngste Liste eines Herstellers lässt sich zurückziehen; ihre Preise bleiben als Verlauf, und die vorigen gelten wieder."
 			],
 			"en": [
 				"Only with the rights to edit purchase prices and items.",
 				"A row is matched by the item number, else by the manufacturer part number of the chosen manufacturer; rows without an item, with several items, another manufacturer, a differing GTIN or contradicting numbers are listed in the preview and never taken.",
-				"The preview shows new and changed prices, deviations above 10 %, zero prices and items in another currency.",
-				"Only list prices are stored, with their list as source: never purchase or sales prices, status or new items; the file is not stored.",
+				"The preview shows new and changed prices and recycling fees, deviations above 10 %, zero prices and items in another currency.",
+				"When the list names an item more than once, rows with the same prices count once; with different prices none of the rows is taken. Spaces around a number are removed and named in the preview.",
+				"Only list prices and recycling fees are stored, with their list as source: never purchase or sales prices, status or new items; the file is not stored.",
 				"The latest list of a manufacturer can be withdrawn; its prices stay as history and the previous ones apply again."
 			]
 		},

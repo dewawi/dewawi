@@ -150,11 +150,21 @@ foreach([
 	[['manufacturersku;sku;listprice', ';;5'], [[2, 'manufacturersku', 'required']]],
 	// The GTIN only cross-checks a match: a row with the GTIN of an item but no part number or SKU matches nothing.
 	[['manufacturersku;sku;gtin;listprice', ';;4006381333931;5'], [[2, 'manufacturersku', 'required']]],
-	[['manufacturersku;sku;listprice', 'M-1;;5', ';a-1;6'], [[3, 'sku', 'duplicate_identity']]],
+	[['manufacturersku;listprice;levy', 'M-1;5;-1'], [[2, 'levy', 'levy_negative']]],
+	[['manufacturersku;listprice;levy', 'M-1;5;1,23456'], [[2, 'levy', 'decimal']]],
 ] as [$lines, $expected]) {
 	[$rows, $errors] = $read($csv($lines));
 	check(reasons(fn() => $prices->preview($rows, $header, str_repeat('a', 64), $errors)) === $expected, 'Refused rows ' . json_encode([$lines, reasons(fn() => $prices->preview($rows, $header, str_repeat('a', 64), $errors))]));
 }
+// One item named twice with other prices: both rows are held back with each other's line, none is chosen and the rest of
+// the list stays importable; rows that differ only in a column that is not taken count once.
+[$rows, $errors] = $read($csv(['manufacturersku;sku;listprice', 'M-1;;5', ';a-1;6', 'M-2;;7']));
+$twice = $prices->preview($rows, $header, str_repeat('a', 64), $errors);
+check($twice['conflicts'] === [['line' => 2, 'identifier' => 'M-1', 'reason' => 'duplicate_identity', 'lines' => [3]], ['line' => 3, 'identifier' => 'a-1', 'reason' => 'duplicate_identity', 'lines' => [2]]]
+	&& array_column($twice['prices'], 'itemid') === [2] && $twice['summary']['conflicts'] === 2, 'One item with two prices ' . json_encode([$twice['conflicts'], $twice['prices']]));
+[$rows, $errors] = $read($csv(['manufacturersku;sku;listprice;title', 'M-1;;5;Kühler', ';a-1;5,00;Kühler, andere Schreibweise']));
+$twice = $prices->preview($rows, $header, str_repeat('a', 64), $errors);
+check(array_map(static fn($p) => [$p['line'], $p['itemid'], $p['duplicates']], $twice['prices']) === [[2, 1, [3]]] && $twice['conflicts'] === [] && $twice['summary']['duplicates'] === 1, 'One item with the same price twice ' . json_encode($twice['prices']));
 check(refused(fn() => $read($csv(['manufacturersku;rabatt', 'M-1;5'])), Items_Service_ImportValidation::class, 'CSV validation incomplete (header): CSV row 1: missing_column listprice'), 'A list without listprice column');
 
 // The preview names new prices and reports rows without item, with several items, with conflicts or without price, each on
@@ -165,7 +175,8 @@ $file = $csv(['manufacturersku;sku;gtin;listprice;title;rabatt', 'M-1;;400638133
 check(array_column($warnings, 'column') === ['rabatt'], 'Unknown column not reported ' . json_encode($warnings));
 $sha = hash('sha256', $file);
 $preview = $prices->preview($rows, $header, $sha, $errors);
-check($preview['summary'] === ['rows' => 13, 'new' => 4, 'changed' => 0, 'unchanged' => 0, 'missing' => 4, 'ambiguous' => 1, 'conflicts' => 3, 'empty' => 1, 'deviations' => 0, 'zero' => 1, 'currency' => 1, 'unlisted' => 4, 'known' => false], 'Summary ' . json_encode($preview['summary']));
+check($preview['summary'] === ['rows' => 13, 'new' => 4, 'changed' => 0, 'unchanged' => 0, 'missing' => 4, 'ambiguous' => 1, 'conflicts' => 3, 'empty' => 1, 'deviations' => 0, 'zero' => 1, 'currency' => 1,
+	'levies' => 0, 'levychanges' => 0, 'duplicates' => 0, 'trimmed' => 1, 'unlisted' => 4, 'known' => false], 'Summary ' . json_encode($preview['summary']));
 check(array_map(static fn($p) => [$p['line'], $p['itemid'], $p['amount'], $p['state'], $p['zero'], $p['currency']], $preview['prices']) === [[2, 1, '100.0000', 'new', false, false], [3, 2, '50.5000', 'new', false, false], [4, 4, '20.0000', 'new', false, true], [11, 11, '0.0000', 'new', true, false]], 'Prices ' . json_encode($preview['prices']));
 check($preview['ambiguous'] === [['line' => 5, 'identifier' => 'DUP', 'items' => [['id' => 5, 'sku' => 'A-5'], ['id' => 6, 'sku' => 'A-6']]]], 'Ambiguous ' . json_encode($preview['ambiguous']));
 check($preview['conflicts'] === [['line' => 8, 'identifier' => 'A-3', 'reason' => 'manufacturer'], ['line' => 9, 'identifier' => 'A-1', 'reason' => 'identity'], ['line' => 10, 'identifier' => 'M-10', 'reason' => 'gtin']], 'Conflicts ' . json_encode($preview['conflicts']));
@@ -301,6 +312,46 @@ check($workbook['sheets']['Preise']['renamed'] === ['manufacturersku' => 'Art.-N
 // The product import keeps its areas and its own column names: its header rows are still found by sku and parentsku.
 check((new Items_Service_ExcelImport())->column('Artikelnummer') === 'Artikelnummer' && (new Items_Service_ExcelImport())->column('Preis') === 'Preis', 'The product import reads usual price list names');
 check(array_keys((new Items_Service_ExcelImport())->required()) === ['item', 'attribute', 'option', 'relation', 'document', 'supplier', 'term'], 'Product import areas changed');
+
+// Italian and versioned column names: a list price column may carry the version of the list, other columns may not, and a
+// numbered column is no version. The product import keeps its names.
+$reader = Items_Service_PriceList::reader();
+check(array_map([$reader, 'column'], ['Codice articolo', 'Descrizione articolo', 'Listino 2027', 'Listino 2027_1_1', 'Listenpreis netto 2027', 'Prezzo di listino 4.2027', 'Contributo RAEE', 'Valuta', 'Preis 2', 'Bezeichnung 2027', 'Sconto 2027'])
+	=== ['manufacturersku', 'title', 'listprice', 'listprice', 'listprice', 'listprice', 'levy', 'currency', 'Preis 2', 'Bezeichnung 2027', 'Sconto 2027'] && (new Items_Service_ExcelImport())->column('Listino 2027') === 'Listino 2027', 'Versioned column names');
+// Field names of usual Italian ERP exports.
+check(array_map([$reader, 'column'], ['CodArt', 'DesArt', 'DesArt1', 'ValRAEE']) === ['manufacturersku', 'title', 'title', 'levy'], 'ERP column names');
+[$rows] = $read($csv(['CodArt;DesArt1;Listino;ValRAEE', 'M-1;Kühler;99;1,25']));
+check(array_map(static fn($r) => [$r['manufacturersku'], $r['listprice'], $r['levy']], $rows) === [['M-1', '99', '1,25']], 'ERP column rows ' . json_encode($rows));
+check(reasons(fn() => $read($csv(['Codice articolo;Listino 2027;Listino 2028', 'M-1;5;6']))) === [[1, 'listprice', 'duplicate_header'], [0, '', 'fatal_header']], 'Two versions of the list price accepted');
+$book = new PhpOffice\PhpSpreadsheet\Spreadsheet();
+$book->getActiveSheet()->fromArray([['Codice articolo', 'Descrizione', 'Listino 2027_1', 'Valuta', 'Einheit', 'Kategorie RAEE', 'Contributo RAEE', 'Sconto'], ['M-1', 'Kühler', 100, 'EUR', 'Stk', 'R1', 2.5, null]]);
+$path = tempnam(sys_get_temp_dir(), 'dewawi-pricelist-');
+(new PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($path);
+$workbook = $reader->read($path, 'xlsx', [], [Items_Service_PriceList::class, 'known']);
+unlink($path);
+$sheet = $workbook['sheets'][$reader->mapping($workbook)['pricelist']];
+check($sheet['columns'] === ['manufacturersku', 'title', 'listprice', 'currency', 'Einheit', 'Kategorie RAEE', 'levy', 'Sconto'] && array_column($workbook['warnings'], 'column') === ['Einheit', 'Kategorie RAEE', 'Sconto'], 'Italian list columns ' . json_encode([$sheet['columns'], $workbook['warnings']]));
+
+// A recycling fee (RAEE, WEEE) is a price of its own beside the list price, never added to it; a fee of 0 is none. A row in
+// another currency than the list is held back; an empty one is the list's. Spaces around a number are cut and named.
+[$rows, $errors] = $read($csv(['Codice articolo;Descrizione;Listino 2027;Valuta;Contributo RAEE', 'M-1;Kühler;100;EUR;2,50', ' M-2 ;Kühler 2;50;;', 'M-4;X;20;CHF;', 'M-9;A;7;EUR;0', 'M-9;A anders;7;eur;', 'M-10;B;12;EUR;1', 'M-10;B;13;EUR;1']));
+$levied = $prices->preview($rows, $header, str_repeat('d', 64), $errors);
+check(array_map(static fn($p) => [$p['line'], $p['itemid'], $p['amount'], $p['levy'], $p['state'], $p['trimmed'], $p['duplicates']], $levied['prices'])
+	=== [[2, 1, '100.0000', '2.5000', 'new', false, []], [3, 2, '50.0000', null, 'new', true, []], [5, 9, '7.0000', null, 'new', false, [6]]], 'Prices with fees ' . json_encode($levied['prices']));
+check($levied['conflicts'] === [['line' => 4, 'identifier' => 'M-4', 'reason' => 'listcurrency'], ['line' => 7, 'identifier' => 'M-10', 'reason' => 'duplicate_identity', 'lines' => [8]], ['line' => 8, 'identifier' => 'M-10', 'reason' => 'duplicate_identity', 'lines' => [7]]], 'Conflicts with fees ' . json_encode($levied['conflicts']));
+check(array_intersect_key($levied['summary'], array_flip(['new', 'conflicts', 'levies', 'levychanges', 'duplicates', 'trimmed'])) === ['new' => 3, 'conflicts' => 3, 'levies' => 1, 'levychanges' => 0, 'duplicates' => 1, 'trimmed' => 1], 'Summary with fees ' . json_encode($levied['summary']));
+$saved = $prices->save($rows, $header, str_repeat('d', 64), 'listino.csv', $levied['fingerprint']);
+check($adapter->fetchAll('SELECT itemid, type, amount, currency FROM itemprice WHERE pricelistid = ? ORDER BY itemid, type', [$saved['pricelistid']]) === [['itemid' => '1', 'type' => 'levy', 'amount' => '2.5000', 'currency' => 'EUR'],
+	['itemid' => '1', 'type' => 'listprice', 'amount' => '100.0000', 'currency' => 'EUR'], ['itemid' => '2', 'type' => 'listprice', 'amount' => '50.0000', 'currency' => 'EUR'], ['itemid' => '9', 'type' => 'listprice', 'amount' => '7.0000', 'currency' => 'EUR']], 'Stored fees');
+check($adapter->fetchOne('SELECT COUNT(*) FROM itemprice WHERE itemid = 10 OR itemid = 4 AND pricelistid = ?', [$saved['pricelistid']]) === '0' && (int)$prices->lists()[0]['prices'] === 3 && $itemState() === $items, 'Held-back rows or a fee priced an item');
+check(array_map(static fn($p) => [$p['amount'], $p['levy']], $prices->current([1, 2])) === [1 => ['100.0000', '2.5000'], 2 => ['50.0000', null]], 'Current prices with fees ' . json_encode($prices->current([1, 2])));
+// The next version compares the fee on its own: an unchanged list price with another fee is shown as such.
+[$rows, $errors] = $read($csv(['Codice articolo;Listino 2027_2;Contributo RAEE', 'M-1;100;3', 'M-2;50;', 'M-9;7;1,5']));
+$next = $prices->preview($rows, ['title' => 'Listino II', 'pricedate' => '2027-07-01'] + $header, str_repeat('e', 64), $errors);
+check(array_map(static fn($p) => [$p['itemid'], $p['state'], $p['levy'], $p['previous']['levy'], $p['levychange']], $next['prices']) === [[1, 'unchanged', '3.0000', '2.5000', true], [2, 'unchanged', null, null, false], [9, 'unchanged', '1.5000', null, true]]
+	&& array_column($next['shown'], 'itemid') === [1, 9] && $next['summary']['levychanges'] === 2, 'Changed fees ' . json_encode($next['prices']));
+$prices->save($rows, ['title' => 'Listino II', 'pricedate' => '2027-07-01'] + $header, str_repeat('e', 64), 'listino-2.csv', $next['fingerprint']);
+check(array_map(static fn($p) => [$p['amount'], $p['levy'], $p['current']], $prices->history(1)) === [['100.0000', '3.0000', true], ['120.0000', null, false], ['100.0000', '2.5000', false], ['100.0000', null, false]], 'History with fees ' . json_encode($prices->history(1)));
 
 // The next version of a list starts from its header: title, manufacturer, currency and unit of the tenant's own list, never
 // those of another tenant; a manufacturer the tenant no longer has is left for the user to choose.

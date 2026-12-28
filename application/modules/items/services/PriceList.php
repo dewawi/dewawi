@@ -1,26 +1,32 @@
 <?php
 
 // Manufacturer price lists (PE-4e): the net prices of a list become list prices of the tenant's items, each with its list as
-// source. Nothing else of an item changes (never cost, price or status), no item is created, and the file itself is never
-// stored. Lists and prices belong to the owner of the items; reading them needs the view right for purchase prices,
-// importing and withdrawing the edit right for purchase prices and items.
+// source; a recycling fee the list names (RAEE, WEEE) is kept beside the list price as its own price, never added to it.
+// Nothing else of an item changes (never cost, price or status), no item is created, and the file itself is never stored.
+// Lists and prices belong to the owner of the items; reading them needs the view right for purchase prices, importing and
+// withdrawing the edit right for purchase prices and items.
 class Items_Service_PriceList
 {
 	public const TYPE = 'listprice';
+	public const LEVY = 'levy';
 	// Import area of the reader: a price sheet has at least a listprice column, named for example "Preisliste".
 	public const AREAS = ['pricelist' => ['listprice']];
 	public const ALIASES = ['pricelist' => ['pricelist', 'prices', 'preisliste', 'preise']];
-	public const FIELDS = ['sku', 'manufacturersku', 'gtin', 'listprice', 'title'];
+	public const FIELDS = ['sku', 'manufacturersku', 'gtin', 'listprice', 'levy', 'currency', 'title'];
 	// Usual column names of manufacturer lists, read as the field. A number of the list is the manufacturer's, never the own
 	// item number: sku keeps its technical name. On this page every price is a list price, so a plain "Preis" is one too;
-	// a "Nettopreis" or "Net price" of a dealer list is often a discounted purchase price, so such a column stays unread.
+	// a "Nettopreis" or "Net price" of a dealer list is often a discounted purchase price, so such a column stays unread. A list
+	// price column may carry the list's version ("Listino 2027", "Listenpreis 2027_1"); discounts are never read.
 	public const COLUMNS = [
 		'manufacturersku' => ['Herstellernummer', 'Herstellerartikelnummer', 'Hersteller-Artikelnummer', 'Artikelnummer', 'Artikel-Nr.', 'Art.-Nr.', 'Bestellnummer', 'Bestell-Nr.',
-			'Manufacturer part number', 'Part number', 'Part no.', 'Article number', 'Order number', 'MPN'],
+			'Manufacturer part number', 'Part number', 'Part no.', 'Article number', 'Order number', 'MPN', 'Codice articolo', 'Cod. art.', 'CodArt'],
 		'gtin' => ['EAN', 'EAN-Code', 'EAN/GTIN', 'GTIN/EAN'],
-		'listprice' => ['Listenpreis', 'Preis', 'Listenpreis netto', 'List price', 'Price'],
-		'title' => ['Bezeichnung', 'Artikelbezeichnung', 'Produktbezeichnung', 'Description', 'Product name'],
+		'listprice' => ['Listenpreis', 'Preis', 'Listenpreis netto', 'List price', 'Price', 'Listino', 'Prezzo di listino', 'Prezzo listino'],
+		'levy' => ['Entsorgungsbeitrag', 'WEEE-Beitrag', 'Recycling fee', 'WEEE fee', 'WEEE', 'RAEE', 'Contributo RAEE', 'Valore RAEE', 'ValRAEE'],
+		'currency' => ['Währung', 'Currency', 'Valuta'],
+		'title' => ['Bezeichnung', 'Artikelbezeichnung', 'Produktbezeichnung', 'Description', 'Product name', 'Descrizione', 'Descrizione articolo', 'DesArt', 'DesArt1'],
 	];
+	public const VERSIONED = ['listprice'];
 	public const UNITS = [1, 10, 100];
 	// A list price that changes by more than this share is marked in the preview, never refused.
 	public const DEVIATION = 0.1;
@@ -42,7 +48,7 @@ class Items_Service_PriceList
 
 	public static function known(string $column, ?string $area = null): bool { return in_array($column, self::FIELDS, true); }
 
-	public static function reader(): Items_Service_ExcelImport { return new Items_Service_ExcelImport(self::AREAS, self::ALIASES, self::COLUMNS); }
+	public static function reader(): Items_Service_ExcelImport { return new Items_Service_ExcelImport(self::AREAS, self::ALIASES, self::COLUMNS, self::VERSIONED); }
 
 	public static function allowed(string $permission = 'edit'): bool
 	{
@@ -114,8 +120,8 @@ class Items_Service_PriceList
 			$user = (int)((array)Zend_Registry::get('User'))['id'];
 			$this->db->insert('pricelist', $header + ['clientid' => $this->clientId, 'filename' => mb_substr($filename, 0, self::LENGTH), 'sha256' => $sha256, 'state' => 'active', 'created' => $now, 'createdby' => $user]);
 			$list = (int)$this->db->lastInsertId();
-			foreach($plan['prices'] as $price) $this->db->insert('itemprice', ['clientid' => $this->clientId, 'itemid' => $price['itemid'], 'type' => self::TYPE, 'amount' => $price['amount'],
-				'currency' => $header['currency'], 'priceunit' => $header['priceunit'], 'validfrom' => $header['pricedate'], 'pricelistid' => $list, 'created' => $now, 'createdby' => $user]);
+			foreach($plan['prices'] as $price) foreach([self::TYPE => $price['amount'], self::LEVY => $price['levy']] as $type => $amount) if($amount !== null) $this->db->insert('itemprice', ['clientid' => $this->clientId,
+				'itemid' => $price['itemid'], 'type' => $type, 'amount' => $amount, 'currency' => $header['currency'], 'priceunit' => $header['priceunit'], 'validfrom' => $header['pricedate'], 'pricelistid' => $list, 'created' => $now, 'createdby' => $user]);
 			return ['pricelistid' => $list] + $plan['summary'];
 		});
 	}
@@ -143,7 +149,7 @@ class Items_Service_PriceList
 	{
 		$this->require('view');
 		$lists = $this->db->fetchAll("SELECT l.id, l.title, l.version, l.pricedate, l.currency, l.priceunit, l.filename, l.state, l.created, l.manufacturerid, m.name AS manufacturer,"
-			." (SELECT COUNT(*) FROM itemprice p WHERE p.clientid = l.clientid AND p.pricelistid = l.id AND p.deleted = 0) AS prices"
+			." (SELECT COUNT(*) FROM itemprice p WHERE p.clientid = l.clientid AND p.pricelistid = l.id AND p.type = '".self::TYPE."' AND p.deleted = 0) AS prices"
 			." FROM pricelist l LEFT JOIN manufacturer m ON m.id = l.manufacturerid AND m.clientid = l.clientid WHERE l.clientid = ? AND l.deleted = 0 ORDER BY l.id DESC LIMIT ".max(1, $limit), [$this->clientId]);
 		$latest = [];
 		foreach($lists as &$list) {
@@ -165,10 +171,12 @@ class Items_Service_PriceList
 			$validation->resources();
 			if(!empty($row['_invalid'])) continue;
 			$entry = ['line' => (int)$row['_line']];
-			foreach(['sku', 'manufacturersku', 'gtin', 'listprice'] as $field) {
+			foreach(['sku', 'manufacturersku', 'gtin', 'listprice', 'levy', 'currency'] as $field) {
 				$entry[$field] = trim((string)($row[$field] ?? ''));
 				if(mb_strlen($entry[$field]) > self::LENGTH) $validation->add($row, $field, 'text');
 			}
+			// Spaces around a number are cut off before it is matched; the preview names the cut.
+			$entry['trimmed'] = $entry['sku'] !== (string)($row['sku'] ?? '') || $entry['manufacturersku'] !== (string)($row['manufacturersku'] ?? '');
 			if($entry['sku'] === '' && $entry['manufacturersku'] === '') { $validation->add($row, 'manufacturersku', 'required'); continue; }
 			// A row without a price states no price: it gives no list price, never 0.
 			if($entry['listprice'] === '') { $empty++; continue; }
@@ -176,19 +184,29 @@ class Items_Service_PriceList
 			if($amount === null) continue;
 			if(str_starts_with($amount, '-') && (float)$amount != 0) { $validation->add($row, 'listprice', 'price_negative'); continue; }
 			$entry['amount'] = self::amount($amount);
+			// A recycling fee is its own price of the row; without one, or at 0, the row names none.
+			if($entry['levy'] !== '') {
+				$levy = $validation->capture($row, 'levy', static fn() => Items_Service_CsvImport::decimal($entry['levy'], $entry['line'], 'levy'));
+				if($levy === null) continue;
+				if(str_starts_with($levy, '-') && (float)$levy != 0) { $validation->add($row, 'levy', 'levy_negative'); continue; }
+			}
+			$entry['levy'] = $entry['levy'] === '' || (float)$levy == 0 ? null : self::amount($levy);
 			$entries[] = $entry;
 		}
 		$validation->finish();
 		[$items, $bySku, $byNumber] = $this->candidates($entries, (int)$header['manufacturerid'], $lock);
 		$previous = $this->current(array_keys($items), $lock !== '');
-		$prices = []; $taken = []; $conflicts = []; $ambiguous = []; $missing = [];
-		$summary = ['rows' => count($entries) + $empty, 'new' => 0, 'changed' => 0, 'unchanged' => 0, 'missing' => 0, 'ambiguous' => 0, 'conflicts' => 0, 'empty' => $empty, 'deviations' => 0, 'zero' => 0, 'currency' => 0];
+		$prices = []; $groups = []; $conflicts = []; $ambiguous = []; $missing = [];
+		$summary = ['rows' => count($entries) + $empty, 'new' => 0, 'changed' => 0, 'unchanged' => 0, 'missing' => 0, 'ambiguous' => 0, 'conflicts' => 0, 'empty' => $empty, 'deviations' => 0, 'zero' => 0, 'currency' => 0,
+			'levies' => 0, 'levychanges' => 0, 'duplicates' => 0, 'trimmed' => 0];
 		foreach($entries as $entry) {
 			$skuHits = $entry['sku'] === '' ? [] : ($bySku[mb_strtolower($entry['sku'])] ?? []);
 			$numberHits = $entry['manufacturersku'] === '' ? [] : ($byNumber[mb_strtolower($entry['manufacturersku'])] ?? []);
 			$identifier = $entry['sku'] !== '' ? $entry['sku'] : $entry['manufacturersku'];
 			$hits = $skuHits ?: $numberHits;
-			$reason = null;
+			// A row in another currency than the list is never taken in the list's currency.
+			$reason = $entry['currency'] !== '' && mb_strtoupper($entry['currency']) !== $header['currency'] ? 'listcurrency' : null;
+			if($reason !== null) { $summary['conflicts']++; if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $entry['line'], 'identifier' => $identifier, 'reason' => $reason]; continue; }
 			if(!$hits) { $summary['missing']++; if(count($missing) < self::SHOWN) $missing[] = ['line' => $entry['line'], 'identifier' => $identifier]; continue; }
 			// Several items of the tenant fit: none is chosen; their item numbers help to clear the row.
 			if(count($hits) > 1) { $summary['ambiguous']++; if(count($ambiguous) < self::SHOWN) $ambiguous[] = ['line' => $entry['line'], 'identifier' => $identifier, 'items' => array_map(static fn($id) => ['id' => $id, 'sku' => (string)$items[$id]['sku']], $hits)]; continue; }
@@ -197,18 +215,35 @@ class Items_Service_PriceList
 			elseif((int)$item['manufacturerid'] > 0 && (int)$item['manufacturerid'] !== (int)$header['manufacturerid']) $reason = 'manufacturer';
 			elseif($entry['gtin'] !== '' && trim((string)$item['gtin']) !== '' && ltrim($entry['gtin'], '0') !== ltrim(trim((string)$item['gtin']), '0')) $reason = 'gtin';
 			if($reason !== null) { $summary['conflicts']++; if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $entry['line'], 'identifier' => $identifier, 'reason' => $reason]; continue; }
-			$id = $hits[0];
-			if(isset($taken[$id])) { $validation->add(['_line' => $entry['line'], 'sku' => $identifier], $entry['sku'] !== '' ? 'sku' : 'manufacturersku', 'duplicate_identity', ['line' => (string)$taken[$id]]); continue; }
-			$taken[$id] = $entry['line'];
+			$groups[$hits[0]][] = $entry + ['identifier' => $identifier];
+		}
+		// The rows of one item: rows with the same prices count once with a hint (their other columns are not taken); rows with
+		// other prices are all held back, none is chosen, and the rest of the list stays importable.
+		foreach($groups as $id => $group) {
+			$entry = $group[0];
+			if(count(array_unique(array_map(static fn($row) => $row['amount'].'|'.$row['levy'], $group))) > 1) {
+				foreach($group as $row) {
+					$summary['conflicts']++;
+					if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $row['line'], 'identifier' => $row['identifier'], 'reason' => 'duplicate_identity', 'lines' => array_values(array_diff(array_column($group, 'line'), [$row['line']]))];
+				}
+				continue;
+			}
+			$item = $items[$id];
 			$old = $previous[$id] ?? null;
 			$state = !$old ? 'new' : ($old['amount'] === $entry['amount'] && $old['currency'] === $header['currency'] && (int)$old['priceunit'] === $header['priceunit'] ? 'unchanged' : 'changed');
 			$deviation = $old && $old['currency'] === $header['currency'] && (float)$old['amount'] > 0 && abs($entry['amount'] / $header['priceunit'] - $old['amount'] / $old['priceunit']) > self::DEVIATION * $old['amount'] / $old['priceunit'];
-			$price = ['line' => $entry['line'], 'itemid' => $id, 'sku' => $item['sku'], 'title' => $item['title'], 'amount' => $entry['amount'], 'state' => $state, 'previous' => $old,
-				'deviation' => $deviation, 'zero' => (float)$entry['amount'] == 0, 'currency' => (string)$item['currency'] !== '' && $item['currency'] !== $header['currency']];
+			$price = ['line' => $entry['line'], 'itemid' => $id, 'sku' => $item['sku'], 'title' => $item['title'], 'amount' => $entry['amount'], 'levy' => $entry['levy'], 'state' => $state, 'previous' => $old,
+				'deviation' => $deviation, 'zero' => (float)$entry['amount'] == 0, 'currency' => (string)$item['currency'] !== '' && $item['currency'] !== $header['currency'],
+				'levychange' => $old && $old['levy'] !== $entry['levy'], 'duplicates' => array_column(array_slice($group, 1), 'line'), 'trimmed' => in_array(true, array_column($group, 'trimmed'), true)];
 			$summary[$state]++;
+			$summary['duplicates'] += count($group) - 1;
+			if($price['trimmed']) $summary['trimmed']++;
+			if($entry['levy'] !== null) $summary['levies']++;
+			if($price['levychange']) $summary['levychanges']++;
 			foreach(['deviation' => 'deviations', 'zero' => 'zero', 'currency' => 'currency'] as $flag => $key) if($price[$flag]) $summary[$key]++;
 			$prices[] = $price;
 		}
+		usort($conflicts, static fn($a, $b) => $a['line'] <=> $b['line']);
 		$validation->finish();
 		// Items of the manufacturer the list does not name are only counted: their status stays as it is.
 		$named = count(array_filter($prices, static fn($price) => (int)$items[$price['itemid']]['manufacturerid'] === (int)$header['manufacturerid']));
@@ -217,7 +252,7 @@ class Items_Service_PriceList
 		ksort($items);
 		ksort($previous);
 		$fingerprint = hash('sha256', json_encode([$sha256, $header, $prices, $conflicts, $ambiguous, $summary, $items, $previous, $bySku, $byNumber], JSON_THROW_ON_ERROR));
-		$shown = array_slice(array_values(array_filter($prices, static fn($price) => $price['state'] !== 'unchanged' || $price['zero'] || $price['currency'])), 0, self::SHOWN);
+		$shown = array_slice(array_values(array_filter($prices, static fn($price) => $price['state'] !== 'unchanged' || $price['zero'] || $price['currency'] || $price['levychange'] || $price['duplicates'] || $price['trimmed'])), 0, self::SHOWN);
 		return ['summary' => $summary, 'prices' => $prices, 'shown' => $shown, 'conflicts' => $conflicts, 'ambiguous' => $ambiguous, 'missing' => $missing, 'fingerprint' => $fingerprint];
 	}
 
@@ -251,27 +286,30 @@ class Items_Service_PriceList
 
 	// The latest list price of each item from an active list (or without a list), whatever its date.
 	// The current list prices of the given items (itemid => price): per item the latest price of an active list of the
-	// tenant. An item without one has no list price, never 0. Every reader of list prices asks here; a withdrawn list
-	// brings back the previous list's price. $lock reads for update inside the import transaction.
+	// tenant, with the recycling fee of that list (levy, null without one). An item without one has no list price, never 0.
+	// Every reader of list prices asks here; a withdrawn list brings back the previous list's price. $lock reads for update
+	// inside the import transaction.
 	public function current(array $ids, bool $lock = false): array
 	{
 		$this->require('view');
 		$current = [];
 		foreach(array_chunk(array_values(array_unique(array_map('intval', $ids))), self::CHUNK) as $chunk) {
-			$rows = $this->db->fetchAll($this->db->quoteInto("SELECT p.itemid, p.amount, p.currency, p.priceunit, p.validfrom, p.pricelistid FROM itemprice p JOIN pricelist l ON l.clientid = p.clientid AND l.id = p.pricelistid"
+			$rows = $this->db->fetchAll($this->db->quoteInto("SELECT p.itemid, p.amount, p.currency, p.priceunit, p.validfrom, p.pricelistid, f.amount AS levy FROM itemprice p JOIN pricelist l ON l.clientid = p.clientid AND l.id = p.pricelistid"
+				." LEFT JOIN itemprice f ON f.clientid = p.clientid AND f.pricelistid = p.pricelistid AND f.itemid = p.itemid AND f.type = '".self::LEVY."' AND f.deleted = 0"
 				." WHERE p.clientid = ".$this->clientId." AND p.type = '".self::TYPE."' AND p.deleted = 0 AND l.state = 'active' AND l.deleted = 0 AND p.itemid IN (?) ORDER BY p.itemid, p.validfrom DESC, p.id DESC", $chunk).($lock ? ' FOR UPDATE' : ''));
-			foreach($rows as $row) $current[(int)$row['itemid']] ??= ['amount' => $row['amount'], 'currency' => $row['currency'], 'priceunit' => (int)$row['priceunit'], 'validfrom' => $row['validfrom'], 'pricelistid' => (int)$row['pricelistid']];
+			foreach($rows as $row) $current[(int)$row['itemid']] ??= ['amount' => $row['amount'], 'currency' => $row['currency'], 'priceunit' => (int)$row['priceunit'], 'validfrom' => $row['validfrom'], 'pricelistid' => (int)$row['pricelistid'], 'levy' => $row['levy']];
 		}
 		return $current;
 	}
 
-	// The list prices of one item, latest first, with their list; the first price of an active list is the current one
+	// The list prices of one item, latest first, with their list and its recycling fee; the first price of an active list is the current one
 	// (the same order as current()), prices of withdrawn lists are history.
 	public function history(int $itemId, int $limit = 20): array
 	{
 		$this->require('view');
-		$rows = $this->db->fetchAll("SELECT p.amount, p.currency, p.priceunit, p.validfrom, l.id AS pricelistid, l.title, l.version, l.state, m.name AS manufacturer FROM itemprice p"
+		$rows = $this->db->fetchAll("SELECT p.amount, p.currency, p.priceunit, p.validfrom, f.amount AS levy, l.id AS pricelistid, l.title, l.version, l.state, m.name AS manufacturer FROM itemprice p"
 			." JOIN pricelist l ON l.clientid = p.clientid AND l.id = p.pricelistid AND l.deleted = 0 LEFT JOIN manufacturer m ON m.clientid = l.clientid AND m.id = l.manufacturerid"
+			." LEFT JOIN itemprice f ON f.clientid = p.clientid AND f.pricelistid = p.pricelistid AND f.itemid = p.itemid AND f.type = '".self::LEVY."' AND f.deleted = 0"
 			." WHERE p.clientid = ? AND p.itemid = ? AND p.type = '".self::TYPE."' AND p.deleted = 0 ORDER BY p.validfrom DESC, p.id DESC LIMIT ".max(1, $limit), [$this->clientId, $itemId]);
 		$current = false;
 		foreach($rows as &$row) {

@@ -157,7 +157,7 @@ try {
 	// The manufacturer price list is its own page: its template holds exactly the columns the page reads, its examples are
 	// synthetic, and the header the page asks for is described.
 	$pricelist = $reference['pricelist'];
-	$priceColumns = ['sku', 'manufacturersku', 'gtin', 'listprice', 'title'];
+	$priceColumns = ['sku', 'manufacturersku', 'gtin', 'listprice', 'levy', 'currency', 'title'];
 	referenceCheck($pricelist['product_import'] === false && array_column($pricelist['fields'], 'name') === $priceColumns && $pricelist['required_columns'] === ['listprice'], 'price list columns');
 	referenceCheck(array_column($pricelist['header'], 'name') === ['title', 'manufacturerid', 'version', 'pricedate', 'currency', 'priceunit', 'basis'] && $pricelist['header'][6]['values'] === ['net'], 'price list header');
 	foreach(array_merge($pricelist['fields'], $pricelist['header']) as $entry) referenceCheck($entry['label']['de'] !== '' && $entry['label']['en'] !== '' && (!isset($entry['empty']) || isset($reference['conventions']['empty'][$entry['empty']])), 'price list '.$entry['name'].' labels or empty behaviour');

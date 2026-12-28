@@ -38,21 +38,31 @@ class Items_Service_ExcelImport
 	private array $required;
 	private array $aliases;
 	private array $columns = [];
+	private array $versioned = [];
 
 	// The areas of an import with their required columns and sheet names; the product import's by default. The first required
 	// column of each area marks its header row. $columns are further fixed names of a column (field => names), read as the
-	// field regardless of case; a file naming one field twice is refused as before.
-	public function __construct(array $required = self::REQUIRED, array $aliases = self::ALIASES, array $columns = [])
+	// field regardless of case; a file naming one field twice is refused as before. A fixed name of a $versioned field may be
+	// followed by the version of the file ("Listino 2027", "Listenpreis 2027_1", "Preis 4.2027").
+	public function __construct(array $required = self::REQUIRED, array $aliases = self::ALIASES, array $columns = [], array $versioned = [])
 	{
 		$this->required = $required;
 		$this->aliases = array_intersect_key($aliases, $required);
 		foreach($columns as $field => $names) foreach($names as $name) $this->columns[mb_strtolower($name)] = $field;
+		$this->versioned = $versioned;
 	}
 
 	public function required(): array { return $this->required; }
 
-	// The field a column name stands for: one of the fixed names, otherwise the name itself.
-	public function column(string $name): string { return $this->columns[mb_strtolower(trim($name))] ?? $name; }
+	// The field a column name stands for: one of the fixed names, otherwise the name itself. A version holds a four-digit year,
+	// so a numbered column ("Preis 2") stays unread.
+	public function column(string $name): string
+	{
+		$key = mb_strtolower(trim($name));
+		if(isset($this->columns[$key])) return $this->columns[$key];
+		if($this->versioned && preg_match('~^(.+?)[ _]+(?:[0-9]{1,2}[._/-])*(?:19|20)[0-9]{2}(?:[._/-][0-9]{1,2})*$~uD', $key, $match) && in_array($this->columns[$match[1]] ?? null, $this->versioned, true)) return $this->columns[$match[1]];
+		return $name;
+	}
 
 	// The rows of each imported sheet are serialized while the workbook is read: its many small objects and the rows built
 	// beside them share memory pages, and the rows alone would keep those pages taken after the workbook is freed (about
