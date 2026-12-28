@@ -387,9 +387,10 @@ reference and label, and the consolidated update `update-1.2.2-1.3.0.sql` was pu
 ([release notes](../../docs/release-1.3.0.md)). The transition `1.3.0` →
 `1.3.1` was released with 1.3.1 (migrations 001–016); its tag carries the snapshot reference and
 label; its consolidated update `update-1.3.0-1.3.1.sql` was built and verified but not published
-([release notes](../../docs/release-1.3.1.md)). The next transition starts from `1.3.1` with its own
-migration 001 once a migration is needed; further migrations are appended in the order of the
-reservation list, never as empty or placeholder steps. The release snapshot of a transition is
+([release notes](../../docs/release-1.3.1.md)). Release 1.3.2 contains no migration (see below). The
+open development transition `1.3.1` → `1.3.3` starts with migration 001 (`001-source-processing.sql`);
+further migrations are appended in the order of the reservation list, never as empty or placeholder
+steps. The release snapshot of a transition is
 generated in the approved release task; installations of the previous release then plan only the
 new migrations.
 

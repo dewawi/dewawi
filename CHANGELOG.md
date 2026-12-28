@@ -60,6 +60,18 @@
   privaten Bericht ohne Werte, Betreffe, Namen oder Dateinamen; er nennt Nachricht, Postfach, Tag, Weg und ob die
   Übertragung sicher, möglich oder nicht erfolgt ist ([E-Mail-Dokumentation](docs/mail-inbox.md)). <!-- betrieb -->
 
+### Datenbank und Migrationen
+
+Eine Migration im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+`structure.sql` enthält für Neuinstallationen denselben Endstand.
+
+| Migration | Inhalt | Datenänderung |
+| --- | --- | --- |
+| 001 | neue Tabellen `sourceformat` (geprüfte Formatregeln je Hersteller, eine Zeile je Revision), `sourcejob` (Verarbeitungsvorgänge für Herstellerunterlagen), `sourcejobfile` (die gelesenen Versionen der Unterlagen eines Vorgangs mit Prüfsumme, Seitenzahl und Stand) und `sourcejobblock` (das Leseergebnis je Seitenbereich einer Datei, damit große Kataloge in Teilen gelesen und nach einer Unterbrechung fortgesetzt werden) | keine; die Tabellen sind leer |
+
+- Upgrade 001: Der Schritt legt nur vier leere Tabellen an und läuft in der Regel über die Update-Seite, ohne
+  Tabellenumbau.
+
 ## 1.3.2 – 28.12.2026
 
 Sicherheitsrelease der gemeinsamen Entwicklungslinie (Tag `1.3.2`): Die E-Mail-KI erkennt Einmalcodes und Kennwörter

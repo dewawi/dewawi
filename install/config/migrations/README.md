@@ -365,6 +365,35 @@ through the terminal command. It contains:
   and every item keeps no group, so no data changes. The `item` and `category` changes rebuild those
   tables and run in the terminal after a database backup.
 
+The 1.3.1 → 1.3.3 transition is in development (no snapshot or bundle before its release). It
+contains:
+
+- `001` creates the empty tables `sourceformat`, `sourcejob`, `sourcejobfile` and `sourcejobblock`
+  for processing manufacturer documents of the library. `sourceformat` holds a tenant's format rules
+  per manufacturer, one row per revision: its kind (`pdf`, `xlsx` or `csv`) and the mapping as JSON
+  in a fixed schema with its SHA-256, which the application checks and never executes (no formulas,
+  class names or SQL). After its insert a revision keeps `kind`, `revision`, `mapping_json` and
+  `mapping_sha256`; only `reviewed`, `reviewedby` and `deleted` change, with `modified` and
+  `modifiedby`, and a changed rule is a new revision. `sourcejob` is a processing case of a tenant
+  with an optional manufacturer (checked by the application, without a foreign key), its state and
+  the heartbeat of the worker. `sourcejobfile` names each library version a case reads, with the
+  version's SHA-256 copied at capture, its number of pages, the format rule used, the replaced
+  version of the same document, its state and the worker's claim. `sourcejobblock` holds the result
+  of the reader for each part of a file read (a range of pages), written once: `ok` with the result
+  as JSON and its SHA-256 (texts with page and position, never a path), or the code of why the part
+  could not be read. A file counts as read completely only when its parts cover all its pages
+  without gap and each is `ok`; otherwise it shows as incomplete, and reading resumes at the first
+  missing part, so a large catalog is read in parts and an interrupted worker loses no finished
+  part. The version belongs to the library of the tenant of the case's creator, which may be another
+  client than the case's tenant (a child client works on the items of its parent), so the foreign
+  key goes to (`sourceclientid`, `versionid`) of `libraryversion`; the application checks that this
+  tenant is the creator's own and that the creator reads the document. The same file is captured
+  only once per case, and a part belongs to a file of the same case and tenant. All foreign keys
+  restrict: a library version in use, a case with files, a file with parts and a file named as a
+  replaced one cannot be removed from the database. Results are confidential like the documents they
+  come from: they are not part of the database export. It changes no data and usually runs on the
+  update page.
+
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).
 Fresh installations from release sources register these migrations as contained through the verified
