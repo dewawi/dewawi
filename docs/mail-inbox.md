@@ -2335,8 +2335,8 @@ filtering and paging request no AI check and change nothing on the mail server.
      listed on its own as well, also after an AI result *Sonstiges* without reply, urgency or deadline:
      *Antwort auf eine eigene Nachricht …* or *Von einem Absender, dem dieses Postfach schon geantwortet
      hat …*; the newest message of a series that was worked on says *Aus einer Reihe, mit der schon
-     gearbeitet wurde …*, each ending in *– kurz prüfen, ob etwas zu tun ist*. Once read it leaves *Was
-     ist offen?* and stays to check under *Aufräumen*. An AI result that found no advertising is a
+     gearbeitet wurde …*, each ending in *– kurz prüfen, ob etwas zu tun ist*. Unread it is listed here only, not under
+     *Aufräumen*; once read it leaves *Was ist offen?* and is to check under *Aufräumen*. An AI result that found no advertising is a
      reason to check before tidying up only, not an open matter.
   What people decided at the message (*Vorgang*, below) wins over the AI hint: a later AI check never
   changes it, and the AI's reply note gives way to it.
@@ -2393,7 +2393,10 @@ filtering and paging request no AI check and change nothing on the mail server.
   of the team or the user's own reminder; a matter emptied again keeps nothing, its history stays), messages whose requested check has no result yet, and notifications
   and list messages from the address of a known contact (as above) before an AI check found nothing
   to do; suspected spam stays spam, since spam forges its senders. A delivery delay
-  with a deadline sent in the layout of a newsletter therefore stays among the open matters. The
+  with a deadline sent in the layout of a newsletter therefore stays among the open matters. No message
+  is in both views: what *Was ist offen?* lists (`Mail_Model_Inbox::open()`) is never suggested here, also
+  not in a group, its count or a move of all; an unread notification to check comes here once read, and
+  *Weitere Nachrichten* of the start view keeps such a message. The
   tidy view lists every such message, newest first and in pages, with sender, subject, date,
   mailbox (in *Alle Posteingänge*), its kind and why it is suggested (*Von Hand zum Aufräumen
   markiert*, *Vom Mailserver als Spam gekennzeichnet*, *Als automatisch versandt gekennzeichnet*,

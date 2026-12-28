@@ -402,7 +402,7 @@ class Mail_Model_Inbox
 				->joinLeft(['mp' => 'mailfollow'], $this->db->quoteInto('mp.clientid = m.clientid AND mp.mailmessageid = m.id AND mp.userid = ?', $this->userId), []);
 		}
 		// Exactly the messages the tidy view leaves out.
-		if ($rest) $select->where('m.fromaddress <=> b.address OR ' . $this->tidyKind() . ' IS NULL');
+		if ($rest) $select->where('m.fromaddress <=> b.address OR ' . $this->tidyKind() . ' IS NULL OR ' . $this->open($zone));
 		if ($filter['view'] !== '') {
 			// Own messages (copies sent from the mailbox's address) are neither open nor mass mail.
 			$select->where('NOT (m.fromaddress <=> b.address)');
@@ -412,14 +412,13 @@ class Mail_Model_Inbox
 				// open (rank()): other read mail of a large mailbox never reaches the costly ranking. Of a response to check only
 				// the sender is looked up here; whether it was answered the rank decides. A message leaves the open view only
 				// when it is done, answered or moved, never because of its age.
-				$select->where("(m.workstate IS NULL OR m.workstate <> 'done' OR b.type <> 'shared') AND (m.mark IS NULL OR m.mark <> 'done' OR b.type <> 'personal')")
-					->where("mf.id IS NOT NULL OR mp.id IS NOT NULL OR ait.id IS NOT NULL OR COALESCE(r.seen, m.seenatimport) = 0 OR m.mark = 'important' OR b.type = 'shared' AND m.workstate IN ('open', 'progress')"
-						. ' OR ' . $this->response($zone, false));
+				$select->where($this->openable($zone));
 				if ($ranked) $select->where($this->rank($zone) . ' > 0');
 				// One rank of the overview.
 				if ($filter['rank'] !== '') $select->where($this->rank($zone) . ' = ?', array_search($filter['rank'], self::OPEN_RANKS, true));
 			} else {
-				$select->where($this->tidyKind() . ' IN (?)', self::TIDY_KINDS);
+				// What is open is listed there only, so no message is in both views: an unread one to check moves here once read.
+				$select->where($this->tidyKind() . ' IN (?)', self::TIDY_KINDS)->where('NOT ' . $this->open($zone));
 				// The candidates to check (tidyDoubt()).
 				if ($filter['view'] === 'single') $select->where($this->tidyDoubt() . ' IS NOT NULL');
 			}
@@ -595,6 +594,23 @@ class Mail_Model_Inbox
 			. " OR EXISTS (SELECT 1 FROM mailmessage o WHERE o.clientid = m.clientid AND o.mailboxid = m.mailboxid AND o.fromaddress <=> b.address AND o.inreplyto = m.messageid"
 			. " AND o.messageid IS NOT NULL AND o.messageid <> '' AND " . $refers('o.messageid') . '))';
 		return $newest ? "(SELECT n.id FROM mailmessage n WHERE $condition ORDER BY n.receivedutc DESC, n.id DESC LIMIT 1)" : $condition;
+	}
+
+	/**
+	 * What may be open at all (scoped()): not done, and a decision, a reminder, a check, an unread message, a mark, a team
+	 * request or a response to check; read mail without any of these never reaches the costly ranking.
+	 */
+	private function openable(DateTimeZone $zone): string
+	{
+		return "(m.workstate IS NULL OR m.workstate <> 'done' OR b.type <> 'shared') AND (m.mark IS NULL OR m.mark <> 'done' OR b.type <> 'personal')"
+			. " AND (mf.id IS NOT NULL OR mp.id IS NOT NULL OR ait.id IS NOT NULL OR COALESCE(r.seen, m.seenatimport) = 0 OR m.mark = 'important' OR b.type = 'shared' AND m.workstate IN ('open', 'progress')"
+			. ' OR ' . $this->response($zone, false) . ')';
+	}
+
+	/** Whether the message is listed in the open view (openable() and a rank); never null, so its negation is exact. */
+	private function open(DateTimeZone $zone): string
+	{
+		return 'COALESCE(' . $this->openable($zone) . ' AND ' . $this->rank($zone) . ' > 0, 0)';
 	}
 
 	/**

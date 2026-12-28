@@ -166,10 +166,11 @@ check(status == 200 and first == [ids['overdue'], ids['urgent'], ids['request'],
       f'The first matters on top: overdue, urgent, then the replies ({first})')
 check(not set(first) & set(listed) and len(first) + len(listed) >= 50, 'The list below does not repeat them')
 tidied = rowids(re.search(r'<section class="dw-mail-groups"[^>]*data-mail-groups>(.*?)</section>', body, re.S).group(1))
-check(sorted(tidied) == sorted(ids['news']) and len(rowids(body)) == len(set(rowids(body))) and ids['request'] not in tidied,
-      f'The newsletters one by one to tidy up, every message once on the page, the request of the same sender among the first: {tidied}')
+# The latest issue of each new newsletter is open to check (below), so only the earlier ones are to tidy up.
+check(sorted(tidied) == sorted([ids['news'][0], ids['news'][2]]) and len(rowids(body)) == len(set(rowids(body))) and ids['request'] not in tidied,
+      f'The earlier newsletters one by one to tidy up, every message once on the page, the request of the same sender among the first: {tidied}')
 check(counts.get('') == (None, True) and counts.get('due') == (1, False) and counts.get('urgent') == (1, False) and counts.get('reply') == (2, False) and counts.get('work') == (1, False)
-      and counts.get('waiting') == (1, False) and counts.get('response') == (2, False) and counts.get('check') == (3, False) and counts.get('open') == (11, False) and counts.get('tidy') == (4, False), f'Numbers per rank and for tidying up: {counts}')
+      and counts.get('waiting') == (1, False) and counts.get('response') == (2, False) and counts.get('check') == (3, False) and counts.get('open') == (11, False) and counts.get('tidy') == (2, False), f'Numbers per rank and for tidying up, what is open not counted again: {counts}')
 check('Heute fällig' in section(body, 'first') or 'Überfällig' in section(body, 'first'), 'The first matter says why')
 check('Datum prüfen' not in section(body, 'first'), 'An unclear deadline is no first matter')
 

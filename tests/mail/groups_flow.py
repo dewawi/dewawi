@@ -320,8 +320,9 @@ check(marked() == {} and jobs() == before, 'Undone; no move requested by keeping
 
 # "Freigeben" of a series not checked yet (VM-63): the group view offers it for exactly its messages; refused without POST,
 # token or membership and with another mark; then the group view offers them for "all"; undone with one click.
-saved = php(f"echo json_encode($db->fetchAll('SELECT id, fromname, fromaddress, bulkkind, bulkkey, seenatimport FROM mailmessage WHERE id IN ({ids[5]}, {ids[6]})'));")
-php(f"$db->update('mailmessage', ['fromname' => 'Neu im Netz', 'fromaddress' => 'news@neu-im-netz.test', 'bulkkind' => 'list', 'bulkkey' => hash('sha256', 'list:neu'), 'seenatimport' => 0], ['id IN (?)' => [{ids[5]}, {ids[6]}]]); echo 'null';")
+# The newest unread issue stands for the series in the open view and so is in no group: a third one, newest.
+saved = php(f"echo json_encode($db->fetchAll('SELECT id, fromname, fromaddress, bulkkind, bulkkey, seenatimport FROM mailmessage WHERE id IN ({ids[5]}, {ids[6]}, {ids[7]})'));")
+php(f"$db->update('mailmessage', ['fromname' => 'Neu im Netz', 'fromaddress' => 'news@neu-im-netz.test', 'bulkkind' => 'list', 'bulkkey' => hash('sha256', 'list:neu'), 'seenatimport' => 0], ['id IN (?)' => [{ids[5]}, {ids[6]}, {ids[7]}]]); echo 'null';")
 neu = group('neu')
 page = owner.get(f'/mail/index?mailbox={own}&view=tidy&group={neu}')[1]
 offered = re.search(r'<div class="dw-alert dw-alert--info dw-mail-release" data-mail-release>.*?</div>', page, re.S)

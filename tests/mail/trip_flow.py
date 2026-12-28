@@ -2,8 +2,8 @@
 the synthetic IMAP server and headless Chromium for screenshots in German and English at 1280/390 px: 400 new mails (250
 advertising mails of one list, 148 other requests, a conversation whose newest mail is an urgent customer request that was
 already read on the phone). The user finds the urgent request at the top of "Was ist offen?", reads the conversation at a
-glance with its sources, answers in a reply draft (nothing is sent), sets a follow-up, releases the 250 advertising mails
-never checked, moves them from the tidy-up group in one request and takes them back, and loses the move permission between two requests. Every
+glance with its sources, answers in a reply draft (nothing is sent), sets a follow-up, releases the advertising mails
+never checked (249: the newest, unread, stands to check in the open view), moves them from the tidy-up group in one request and takes them back, and loses the move permission between two requests. Every
 user step that loads a page or posts a form counts as a click; the path and its count are printed. No model is called."""
 from pathlib import Path
 import html
@@ -161,31 +161,32 @@ check(status == 200 and draft and draft['state'] == 'open' and 'bis 16 Uhr' in d
 # 4. Follow-up tomorrow for the team, back on the message.
 status, body, _ = user.click('Wiedervorlage morgen', '/mail/index/follow', {'id': urgent, 'op': 'followup', 'value': 'tomorrow', 'revision': 0, 'view': 'open', 'mailbox': box})
 check(status == 200 and php(f"echo json_encode($db->fetchOne('SELECT followup FROM mailfollow WHERE mailmessageid = {urgent} AND userid = 0'));") is not None, 'Team follow-up set')
-# 5. Tidy up: the advertising list as one group of 250, released, all of it to the archive in one request, then back.
+# 5. Tidy up: the advertising list as one group, released, all of it to the archive in one request, then back. Its newest
+# mail, unread and to check, stands for the series in the open view (step 1) and comes here only once read: 249.
 status, body, _ = user.click('Aufräumen', f'/mail/index?mailbox={box}&view=tidy')
 group = re.search(r'href="(/mail(?:/index)?\?[^"]*group=' + str(box) + r'\.news\.[0-9a-f]{64}[^"]*)"', body)
-check(status == 200 and group and '250' in body, 'Tidy view: one group of 250 advertising mails')
+check(status == 200 and group and '249' in body, 'Tidy view: one group of 249 advertising mails')
 status, body, _ = user.click('Gruppe öffnen', html.unescape(group.group(1)))
 # The series was never checked with AI and never read: "all" takes none of its mails until the user releases exactly these
-# 250 (VM-63); a later mail of the series is to check again (tests/mail/triage.php).
+# 249 (VM-63); a later mail of the series is to check again (tests/mail/triage.php).
 release = re.search(r'<div class="dw-alert dw-alert--info dw-mail-release" data-mail-release>.*?</div>', body, re.S)
-check(release and '250 Nachrichten dieser Reihe sind noch nicht mit KI geprüft' in release.group(0) and 'Diese 250 zum Aufräumen freigeben' in release.group(0)
-      and 'neue bleiben zu prüfen' in release.group(0) and 'Alle 250 Nachrichten dieser Liste auswählen' not in body, 'Not checked yet: none of them in "all", the release of these 250 offered with its scope')
+check(release and '249 Nachrichten dieser Reihe sind noch nicht mit KI geprüft' in release.group(0) and 'Diese 249 zum Aufräumen freigeben' in release.group(0)
+      and 'neue bleiben zu prüfen' in release.group(0) and 'Alle 249 Nachrichten dieser Liste auswählen' not in body, 'Not checked yet: none of them in "all", the release of these 249 offered with its scope')
 fields = [(n, html.unescape(v)) for n, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', release.group(0))]
-status, body, location = user.click('Diese 250 freigeben', '/mail/index/keepgroup', fields)
-check(status == 200 and 'Freigegeben: 250 Nachrichten dieser Reihe gehen jetzt mit „Alle“.' in html.unescape(body) and 'data-mail-release>' not in body and 'group=' in (location or ''),
+status, body, location = user.click('Diese 249 freigeben', '/mail/index/keepgroup', fields)
+check(status == 200 and 'Freigegeben: 249 Nachrichten dieser Reihe gehen jetzt mit „Alle“.' in html.unescape(body) and 'data-mail-release>' not in body and 'group=' in (location or ''),
       'Released: the group shown again with the notice and its undo')
 bar = re.search(r'<form class="dw-mail-move" id="mail-pick".*?</form>', body, re.S)
 hidden = {n: v for n, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', bar.group(0)) if n != '_csrf'}
 # "Alle auswählen" ticks every row of the page as well; a row left unticked would stay where it is.
 picks = [('pick[]', v) for v in re.findall(r'form="mail-pick" name="pick\[\]" value="(\d+)"', body)]
-check('Alle 250 Nachrichten dieser Liste auswählen (alle Seiten)' in body and len(picks) == 50 and 'Gemeinsames Postfach: Das Verschieben gilt auf dem Mailserver für alle Mitglieder.' in body, 'All 250 offered, the shared note')
-user.clicks.append('Alle 250 auswählen')
+check('Alle 249 Nachrichten dieser Liste auswählen (alle Seiten)' in body and len(picks) == 50 and 'Gemeinsames Postfach: Das Verschieben gilt auf dem Mailserver für alle Mitglieder.' in body, 'All 249 offered, the shared note')
+user.clicks.append('Alle 249 auswählen')
 status, body, location = user.click('Archivieren', '/mail/index/move', list(dict(hidden, target='archive', everything='1').items()) + picks)
-check('Nach „Archiv“ verschoben: 250.' in body and server('Archive') == 250 and server() == 150, f'250 archived on the server in one request: {server("Archive")}')
+check('Nach „Archiv“ verschoben: 249.' in body and server('Archive') == 249 and server() == 151, f'249 archived on the server in one request, the newest stays to check: {server("Archive")}')
 undo = re.search(r'name="move" value="(\d+)"><input type="hidden" name="token" value="([0-9a-f]{32})"', body)
 status, body, _ = user.click('Rückgängig machen', '/mail/index/moveback', {'move': undo.group(1), 'token': undo.group(2), 'mailbox': box})
-check('Zurück nach „Posteingang“ verschoben: 250.' in body and server('Archive') == 0 and server() == 400, 'All 250 back in the INBOX')
+check('Zurück nach „Posteingang“ verschoben: 249.' in body and server('Archive') == 0 and server() == 400, 'All 249 back in the INBOX')
 # 6. The move permission is withdrawn between two requests: the next one moves nothing and the bar is gone.
 status, body, _ = user.click('Aufräumen', f'/mail/index?mailbox={box}&view=tidy')
 status, body, _ = user.click('Gruppe öffnen', html.unescape(group.group(1)))
@@ -198,7 +199,7 @@ check(answer[0] == 403 and server('Archive') == 0 and server() == 400 and 'actio
       f'Permission withdrawn between two requests: refused, nothing moved, no move actions left ({answer[0]})')
 check(usage() == calls, 'No AI call, check or suggestion along the way')
 path = user.clicks[:13]
-print(f'Trip: {len(path)} clicks for urgent request, conversation, answer, follow-up, 250 released, archived and back: ' + ' → '.join(path))
+print(f'Trip: {len(path)} clicks for urgent request, conversation, answer, follow-up, 249 released, archived and back: ' + ' → '.join(path))
 # The same answer once more with an explicitly requested AI suggestion (one call of the daily limit, only on request): the
 # page names what goes to the provider, the worker writes from the conversation, the suggestion names what it was written
 # from, goes above the saved draft and is edited there; nothing is sent. The free path above stays as it was.

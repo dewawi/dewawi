@@ -8,6 +8,10 @@
   Zeile, Artikel, Merkmal, Bezugsbedingung, bisherigem und neuem Wert samt Einheit. Sie markiert Werte, die geprüft
   waren, aus einer Unterlage stammen oder von Hand eingetragen wurden; die Datei bleibt maßgeblich, der bisherige Wert
   bleibt im Verlauf.
+- E-Mail › Aufräumen: Keine Nachricht steht mehr zugleich unter *Was ist offen?* und unter *Aufräumen*. Eine ungelesene
+  Benachrichtigung oder Listennachricht, die zu prüfen ist (etwa die neueste einer neuen Reihe oder eine mit
+  Geschäftshinweis), steht nur unter *Was ist offen?* und kommt erst nach dem Lesen unter *Aufräumen › Zu prüfen*;
+  Gruppen, Zahlen und das Verschieben aller schließen sie bis dahin aus.
 - E-Mail › KI-Hinweise: Die Prüfung auf Zugangsdaten nennt neben ihrem unveränderten Ergebnis die Art des Fundes
   (Zugangsdaten, Passwort, Code, Anmeldewert oder Grenze), nie den Wert; Grundlage für die Auswertung der vor der
   verschärften Prüfung übertragenen Nachrichten. <!-- intern -->

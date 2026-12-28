@@ -241,29 +241,39 @@ check($open(2101, ['since' => true])['total'] === 1, 'A review never goes back')
 $tidy = $inbox(2101)->tidy(null, null, [], $utc);
 $groups = array_column($tidy['groups'], null, 'id');
 $newsGroup = $trip . '.news.' . $list;
-check(count($tidy['groups']) === 12 && $tidy['count'] === 12 && $tidy['more'] === 0 && isset($groups[$newsGroup]) && (int)$groups[$newsGroup]['total'] === 23 && (int)$groups[$newsGroup]['unread'] === 23 && $tidy['single'] === 1 + 9,
-	'Tidy: 12 groups, the supplier\'s 22 newsletters and its document as one; to check the document and the nine shared newsletters of a series a person worked on (VM-63): '
+check(count($tidy['groups']) === 12 && $tidy['count'] === 12 && $tidy['more'] === 0 && isset($groups[$newsGroup]) && (int)$groups[$newsGroup]['total'] === 22 && (int)$groups[$newsGroup]['unread'] === 22 && $tidy['single'] === 8,
+	'Tidy: 12 groups, the supplier\'s 22 newsletters as one; to check the eight earlier shared newsletters of a series a person worked on (VM-63); the unread document and the newest of the series are to check in the open view only: '
 	. json_encode([array_map(fn($g) => [$g['kind'], (int)$g['total']], $tidy['groups']), $tidy['single']]));
 $members = static fn(string $group, int $user = 2101) => array_map('intval', array_column($inbox($user)->messages(null, 1, ['view' => 'tidy', 'group' => $group], $utc)['rows'], 'id'));
 $news = $members($newsGroup);
 sort($news);
-$listed = [...$ids['news'], $listscan];
+$listed = $ids['news'];
 sort($listed);
 $newsDoubts = array_column($inbox(2101)->messages(null, 1, ['view' => 'tidy', 'group' => $newsGroup], $utc)['rows'], 'tidydoubt', 'id');
-check($news === $listed && $newsDoubts[$listscan] === 'document' && count(array_filter($newsDoubts)) === 1,
-	'Exactly the 22 newsletters and the document of the list, not the delivery confirmation of the same sender; the document to check');
+check($news === $listed && !array_filter($newsDoubts),
+	'Exactly the 22 newsletters of the list, not the delivery confirmation of the same sender, nor the unread document listed open');
+// No message in both views: read, the document leaves the open view and is to check in the group of its list; unread again,
+// it is open again and out of the group.
+$readBy = static fn(int $id, int $user, int $seen) => $db->query('INSERT INTO mailmessageuser (clientid, mailmessageid, userid, seen, modified) VALUES (1, ?, ?, ?, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE seen = VALUES(seen)', [$id, $user, $seen]);
+$placed = static fn() => [in_array($listscan, array_map('intval', array_column($open(2101)['rows'], 'id')), true),
+	array_column($inbox(2101)->messages(null, 1, ['view' => 'tidy', 'group' => $newsGroup], $utc)['rows'], 'tidydoubt', 'id')[$listscan] ?? null];
+$readBy($listscan, 2101, 1);
+$whenRead = $placed();
+$readBy($listscan, 2101, 0);
+check($whenRead === [false, 'document'] && $placed() === [true, null], 'The document: open while unread, to check in its group once read: ' . json_encode([$whenRead, $placed()]));
 $all = [];
 foreach ($tidy['groups'] as $group) $all = array_merge($all, $members($group['id']));
 check(!array_intersect($all, [$delivery, $fault, $unclear, $request, $teamNews[0], $answered, ...$ids['order'], ...$ids['plain'], ...$ids['routine']]) && count($all) === $tidy['total']
-	&& $tidy['total'] === 23 + 150 + 120 + 15 + 9, 'No business message, unclear message with a file, reopened request or routine message in any group');
+	&& $tidy['total'] === 22 + 150 + 120 + 15 + 8, 'No business message, unclear message with a file, reopened request or routine message in any group');
 $kinds = array_count_values(array_column($tidy['groups'], 'kind'));
-check($kinds == ['news' => 8, 'auto' => 3, 'spam' => 1] && (int)$groups[$team . '.news.' . hash('sha256', 'list:news.fachverband.test')]['total'] === 9
-	&& count($groups[$newsGroup]['examples']) === 3 && $groups[$newsGroup]['first'] < $groups[$newsGroup]['last'], 'Kinds, the shared newsletters without the reopened one, examples and period');
-// "Doch wichtig" takes one out of its group and lists it as open; removing the mark puts it back.
+check($kinds == ['news' => 8, 'auto' => 3, 'spam' => 1] && (int)$groups[$team . '.news.' . hash('sha256', 'list:news.fachverband.test')]['total'] === 8
+	&& count($groups[$newsGroup]['examples']) === 3 && $groups[$newsGroup]['first'] < $groups[$newsGroup]['last'], 'Kinds, the shared newsletters without the reopened one and the newest one, which is open, examples and period');
+// "Doch wichtig" takes one out of its group and lists it as open; removing the mark puts both back.
 $inbox(2101)->flag($ids['news'][3], 'important');
-check(count($members($newsGroup)) === 22 && (int)array_column($open(2101)['rows'], 'openrank', 'id')[$ids['news'][3]] === 4, 'Important after all: out of the group, open');
+// The mark makes the series one that mattered: its newest unread newsletter is to check in the open view, and so out of the group too.
+check(count($members($newsGroup)) === 20 && (int)array_column($open(2101)['rows'], 'openrank', 'id')[$ids['news'][3]] === 4 && $open(2101)['total'] === 19, 'Important after all: out of the group, open');
 $inbox(2101)->flag($ids['news'][3], 'clear');
-check(count($members($newsGroup)) === 23, 'Mark removed: back in its group');
+check(count($members($newsGroup)) === 22, 'Mark removed: back in its group');
 // No downgrade because a check is missing: the 12 unchecked newsletters are in the group by their list, unchecked plain
 // messages are not.
 check(count(array_intersect($news, array_slice($ids['news'], 10))) === 12 && !array_intersect($all, $ids['plain']), 'Grouped by declared features, unchecked plain messages stay open');
@@ -447,8 +457,8 @@ check($openRank($stale) === 7, 'Messages read more than 30 days ago make no rout
 check($openRank($withFile) === 7 && $openRank($plain) === 7, 'With an attachment, or not automatic: to check');
 check($openRank($burst[0]) === 7 && !isset($openRows[$burst[1]]) && !isset($openRows[$burst[2]]), 'A series of unread messages is to check once, by its newest');
 $burstGroup = $openRows[$burst[0]]['seriesgroup'];
-check($burstGroup === $plant . '.auto.' . hash('sha256', 'from:melder@anlage.test') && $members($burstGroup, 2107) === $burst && $openRows[$plain]['seriesgroup'] === null,
-	'Its tidy group holds the whole series');
+check($burstGroup === $plant . '.auto.' . hash('sha256', 'from:melder@anlage.test') && $members($burstGroup, 2107) === array_slice($burst, 1) && $openRows[$plain]['seriesgroup'] === null,
+	'Its tidy group holds the rest of the series, the newest is open only');
 check($openRank($deskNext['Intern']) === 7 && !isset($openRows[$deskNext['Freigabe']]), 'Read messages in a folder the member does not see make no routine, in a released one they do');
 check(!isset($openRows[$junk]) && $open(2107)['total'] === 9, 'Suspected spam stays out; nine messages to check: ' . json_encode(array_keys($openRows)));
 // Read, the newest no longer stands for the series: the one before it does.
@@ -460,10 +470,11 @@ check(!isset($openRows[$burst[0]]) && $openRank($burst[1]) === 7 && !isset($open
 $listed = array_map('intval', array_column($inbox(2107)->messages($plant, 1, [], $utc)['rows'], 'id'));
 $unread = array_map('intval', array_column($inbox(2107)->messages($plant, 1, ['unread' => true], $utc)['rows'], 'id'));
 $series = static fn(string $kind, string $key) => $members($plant . '.' . $kind . '.' . $key, 2107);
-// The report of the same series with a document stays in its group, unticked with the reason (Mail_Model_Inbox::tidyDoubt()).
+// The report of the same series with a document is open to check while unread, so not in its group (read, it is there,
+// unticked with the reason: Mail_Model_Inbox::tidyDoubt()).
 $bericht = array_column($inbox(2107)->messages(null, 1, ['view' => 'tidy', 'group' => $plant . '.auto.' . hash('sha256', 'from:bericht@anlage.test')], $utc)['rows'], 'tidydoubt', 'id');
-check(in_array($routine, $listed, true) && in_array($issue, $unread, true) && $series('auto', hash('sha256', 'from:bericht@anlage.test')) === [$withFile, $routine] && $bericht === [$withFile => 'document', $routine => null]
-	&& $series('news', hash('sha256', 'list:rundbrief.anlage.test')) === [$issue], 'Routine messages are listed, unread and in the tidy group of their series, one with a document to check: ' . json_encode($bericht));
+check(in_array($routine, $listed, true) && in_array($issue, $unread, true) && $series('auto', hash('sha256', 'from:bericht@anlage.test')) === [$routine] && $bericht === [$routine => null] && $openRank($withFile) === 7
+	&& $series('news', hash('sha256', 'list:rundbrief.anlage.test')) === [$issue], 'Routine messages are listed, unread and in the tidy group of their series; the one with a document is open to check: ' . json_encode($bericht));
 check(CountingProvider::$calls === $callsBefore && (int)$db->fetchOne('SELECT COUNT(*) FROM mailai WHERE mailboxid = ?', [$plant]) === 1
 	&& (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder = 'INBOX'", [$plant]) === 13, 'No AI request, nothing moved: the series are judged by what people did');
 
@@ -498,6 +509,8 @@ for ($i = 1; $i <= 60; $i++) $stack[] = $in('Verlag Neun <info@verlag9.test>', "
 for ($i = 1; $i <= 110; $i++) $in('Kollege <kollege@triage.test>', "Notiz $i", 300 + $i, [], true);
 $teamOnes = [];
 for ($i = 1; $i <= 2; $i++) $teamOnes[] = $import($hub, $raw('Zeitung <news@zeitung.test>', "Zeitung $i", $date(30 + $i), ['List-Id: <zeitung.test>']));
+// Read already, so neither stands for its series in the open view: both are candidates to tidy up.
+$db->update('mailmessage', ['seenatimport' => 1], ['id IN (?)' => $teamOnes]);
 $allPages = static function (int $user, ?int $mailbox, array $filter) use ($inbox, $utc): array {
 	$ids = [];
 	for ($page = 1, $last = 1; $page <= $last; $page++) { $chunk = $inbox($user)->messages($mailbox, $page, $filter, $utc); $last = $chunk['pages']; $ids = array_merge($ids, array_map('intval', array_column($chunk['rows'], 'id'))); }
@@ -701,9 +714,10 @@ $basis = static fn(int $user, int $mailbox) => array_column($rowsOf($user, $mail
 $doubtsOf = static fn(int $user, int $mailbox) => array_filter(array_column($rowsOf($user, $mailbox, ['view' => 'tidy']), 'tidydoubt', 'id'));
 $callsBefore = CountingProvider::$calls;
 $note = (int)$db->fetchOne("SELECT id FROM mailmessage WHERE mailboxid = ? AND subject = 'Notiz 1'", [$tray]);
-$notice = $in('Shop System <system@shop.test>', 'Versand bestätigt', 8, ['Auto-Submitted: auto-generated']);
+// Read, so the notification and the newsletter with a file are to tidy up, not open (unread they are open to check only).
+$notice = $in('Shop System <system@shop.test>', 'Versand bestätigt', 8, ['Auto-Submitted: auto-generated'], true);
 $unsub = $in('Portal <info@portal.test>', 'Neuigkeiten', 9, ['List-Unsubscribe: <https://portal.test/u>']);
-$filed = $import($tray, $raw('Blatt <news@blatt.test>', 'Blatt mit Beilage', $date(9), ['List-Id: <blatt.test>'], 'Text', true));
+$filed = $import($tray, $raw('Blatt <news@blatt.test>', 'Blatt mit Beilage', $date(9), ['List-Id: <blatt.test>'], 'Text', true), true);
 $queued = $in('Blatt <news@blatt.test>', 'Blatt Sonderheft', 9, ['List-Id: <blatt.test>']);
 $result($queued, '', 'normal', 'nein', '', '', 'queued');
 $tidyBasis = $basis(2108, $tray);
@@ -735,14 +749,27 @@ $partnerSpam = $in('Kälte Partner <news@partner.test>', 'Gewinn', 2, ['X-Spam-F
 $tidyBasis = $basis(2108, $tray);
 $tidyDoubts = $doubtsOf(2108, $tray);
 $openRows = $rowsOf(2108, $tray, ['view' => 'open']);
-check($tidyBasis[$partnerNews] === 'list' && $tidyBasis[$partnerAuto] === 'auto' && $tidyBasis[$oldAddress] === 'list' && $tidyBasis[$foreignList] === 'list' && $tidyBasis[$partnerSpam] === 'spam'
-	&& $tidyDoubts[$oldAddress] === 'unchecked' && $tidyDoubts[$foreignList] === 'unchecked' && !isset($tidyDoubts[$partnerSpam]),
-	'A known contact\'s list and notification are in their groups, to check before a check; deleted and foreign addresses are no contact (new lists: not checked yet, VM-63), spam is clear');
-check($tidyDoubts[$partnerNews] === 'unchecked' && $tidyDoubts[$partnerAuto] === 'unchecked' && (int)$openRows[$partnerNews]['openrank'] === 7 && $openRows[$partnerNews]['knowncontact'] === 'hidden'
-	&& $openRows[$partnerNews]['seriesgroup'] === null && (int)$openRows[$partnerAuto]['openrank'] === 7, 'To check; without the contact permission the contact is not named');
+$unreadOnes = [$partnerNews, $partnerAuto, $oldAddress, $foreignList];
+check(!array_intersect_key($tidyBasis, array_flip($unreadOnes)) && $tidyBasis[$partnerSpam] === 'spam' && !isset($tidyDoubts[$partnerSpam]) && !isset($openRows[$partnerSpam])
+	&& array_map(static fn(int $id) => (int)($openRows[$id]['openrank'] ?? 0), $unreadOnes) === [7, 7, 7, 7],
+	'Unread, a known contact\'s list and notification and the new lists are open to check only, in no group; spam is clear and not open');
+check($openRows[$partnerNews]['knowncontact'] === 'hidden' && $openRows[$partnerNews]['seriesgroup'] === null, 'To check; without the contact permission the contact is not named');
+// Read, they are in their groups, to check before a check; deleted and foreign addresses are no contact (new lists: not
+// checked yet, VM-63).
+$seenBy = static fn(array $ids, int $seen) => array_map(static fn(int $id) => $db->query('INSERT INTO mailmessageuser (clientid, mailmessageid, userid, seen, modified) VALUES (1, ?, 2108, ?, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE seen = VALUES(seen)', [$id, $seen]), $ids);
+$seenBy($unreadOnes, 1);
+$tidyBasis = $basis(2108, $tray);
+$tidyDoubts = $doubtsOf(2108, $tray);
+$seenBy($unreadOnes, 0);
+check($tidyBasis[$partnerNews] === 'list' && $tidyBasis[$partnerAuto] === 'auto' && $tidyBasis[$oldAddress] === 'list' && $tidyBasis[$foreignList] === 'list'
+	&& array_map(static fn(int $id) => $tidyDoubts[$id] ?? null, $unreadOnes) === ['unchecked', 'unchecked', 'unchecked', 'unchecked'],
+	'Read: a known contact\'s list and notification and the new lists are in their groups, to check: ' . json_encode([$tidyBasis, $tidyDoubts]));
 $db->insert('permission', ['userid' => 2108, 'clientid' => 1, 'deleted' => 0, 'contacts' => json_encode(['contact' => ['view']])]);
 $openRows = $rowsOf(2108, $tray, ['view' => 'open']);
-check($doubtsOf(2108, $tray)[$partnerNews] === 'contact' && $inbox(2108)->tidyState($inbox(2108)->message($partnerAuto))['doubt'] === 'contact' && $openRows[$partnerNews]['knowncontact'] === 'contact' && $openRows[$partnerAuto]['knowncontact'] === 'contact',
+$seenBy([$partnerNews], 1);
+$contactDoubt = $doubtsOf(2108, $tray)[$partnerNews] ?? null;
+$seenBy([$partnerNews], 0);
+check($contactDoubt === 'contact' && $inbox(2108)->tidyState($inbox(2108)->message($partnerAuto))['doubt'] === 'contact' && $openRows[$partnerNews]['knowncontact'] === 'contact' && $openRows[$partnerAuto]['knowncontact'] === 'contact',
 	'With the contact permission the reason names the known contact');
 $result($partnerNews, 'Werbung');
 $result($partnerAuto, 'Sonstiges');
@@ -1038,8 +1065,10 @@ $found = array_filter(array_column($tidyRows, 'tidydoubt', 'id'));
 ksort($found);
 $openRows = $rowsOf(2110, $platform, ['view' => 'open']);
 $opened = array_map(static fn(int $id) => [(int)($openRows[$id]['openrank'] ?? 0), $openRows[$id]['businesssign'] ?? null], array_keys($expect));
-check($found === $expect && !array_diff($clear, array_keys($tidyRows)) && !array_filter(array_intersect_key(array_column($tidyRows, 'tidydoubt', 'id'), array_flip($clear))),
-	'Each sign makes a notification or list message a candidate to check, with its reason; the others stay clear: ' . json_encode(array_diff_assoc($found, $expect) + array_diff_assoc($expect, $found)));
+// Unread, a candidate with a sign is open to check only (below); in Aufräumen only those with no advertising by the AI.
+$notAdvert = array_filter($expect, static fn(string $sign) => $sign === 'notadvert');
+check($found === $notAdvert && !array_diff($clear, array_keys($tidyRows)) && !array_filter(array_intersect_key(array_column($tidyRows, 'tidydoubt', 'id'), array_flip($clear))),
+	'Each sign makes a notification or list message a candidate to check, open while unread; the others stay clear: ' . json_encode(array_diff_assoc($found, $notAdvert) + array_diff_assoc($notAdvert, $found)));
 // Open: a reply to an own message and a sender answered before; a series as before by its newest message; no advertising
 // by the AI is no open matter.
 check($opened === array_map(static fn(string $sign) => $sign === 'notadvert' ? [0, null] : [7, $sign], array_values($expect)) && !isset($openRows[$answerAdvert]) && !isset($openRows[$answerSpam]),
@@ -1050,7 +1079,7 @@ $start = $inbox(2110)->moveStart($platform, null, ['view' => 'tidy'], $utc, $all
 $moved = array_map('intval', $db->fetchCol('SELECT mailmessageid FROM mailmoveitem WHERE moveid = ?', [(int)$start['job']]));
 $db->delete('mailmoveitem', ['moveid = ?' => (int)$start['job']]);
 $db->delete('mailmove', ['id = ?' => (int)$start['job']]);
-check($state['doubt'] === 'correspondence' && $offer['doubts'] === count($expect) && !array_intersect($moved, array_keys($expect)) && !array_diff(array_diff($clear, [$answerSpam]), $moved)
+check($state['doubt'] === 'correspondence' && $offer['doubts'] === count($notAdvert) && !array_intersect($moved, array_keys($expect)) && !array_diff(array_diff($clear, [$answerSpam]), $moved)
 	&& count(array_intersect($routineNews, $moved)) === count($heads) && $texts('de_DE', Mail_Model_Inbox::doubtKeys('notadvert', [])) === 'KI: keine Werbung'
 	&& $texts('en_US', Mail_Model_Inbox::doubtKeys('answer', [])) === 'reply to an own message' && $texts('de_DE', Mail_Model_Inbox::doubtKeys('unchecked', [])) === 'noch nicht mit KI geprüft'
 	&& $texts('en_US', Mail_Model_Inbox::doubtKeys('unchecked', [])) === 'not checked with AI yet',
@@ -1092,8 +1121,11 @@ $cases = [
 foreach ($cases as [$id, $ai]) if ($ai !== null) $result($id, ...$ai);
 $addTidy = array_column($rowsOf(2110, $addendum, ['view' => 'tidy']), 'tidydoubt', 'id');
 $addOpen = $rowsOf(2110, $addendum, ['view' => 'open']);
-$addGot = array_map(static fn(array $case) => array_key_exists($case[0], $addTidy) ? ($addTidy[$case[0]] ?? 'clear') : 'hold', $cases);
-check($addGot === array_map(static fn(array $case) => $case[2], $cases), 'Addendum: platform messages, opening hours, supplier holidays and project references are held or to check: ' . json_encode($addGot));
+$addGot = static fn(array $tidy) => array_map(static fn(array $case) => array_key_exists($case[0], $tidy) ? ($tidy[$case[0]] ?? 'clear') : 'hold', $cases);
+// Unread, what is to check (other than no advertising by the AI) is open to check only, and so held here until read.
+$addUnread = array_map(static fn(array $case) => in_array($case[2], ['clear', 'notadvert', 'hold'], true) ? $case[2] : 'hold', $cases);
+$toCheck = array_filter($cases, static fn(array $case) => !in_array($case[2], ['clear', 'notadvert', 'hold'], true));
+check($addGot($addTidy) === $addUnread && !array_diff(array_column($toCheck, 0), array_keys($addOpen)), 'Addendum: platform messages, opening hours, supplier holidays and project references are held or open to check: ' . json_encode($addGot($addTidy)));
 $addOffer = $inbox(2110)->moveOffer($addendum, null, ['view' => 'tidy'] + Mail_Model_Inbox::filter([]), $utc);
 $addStart = $inbox(2110)->moveStart($addendum, null, ['view' => 'tidy'], $utc, $allOf($addOffer, []));
 $addMoved = array_map('intval', $db->fetchCol('SELECT mailmessageid FROM mailmoveitem WHERE moveid = ?', [(int)$addStart['job']]));
@@ -1102,6 +1134,12 @@ $db->delete('mailmove', ['id = ?' => (int)$addStart['job']]);
 check($addMoved === [$cases['platform routine'][0]], '"All" moves only the routine series without a result: ' . json_encode($addMoved));
 check(isset($addOpen[$cases['platform personal'][0]], $addOpen[$cases['opening hours'][0]], $addOpen[$cases['platform unchecked'][0]], $addOpen[$cases['supplier holidays'][0]], $addOpen[$cases['project reference'][0]])
 	&& !isset($addOpen[$cases['business notice'][0]]), 'Addendum: what asks a reply or may be business is open; an automatic business message without reply is not');
+// Read: what is to check comes to Aufräumen with its reason, what is held stays held. An unclear AI result is open to
+// check whether read or not, so it stays there and is in no tidy-up suggestion.
+foreach (array_column($cases, 0) as $id) $inbox(2110)->mark($id, true);
+$addRead = $addGot(array_column($rowsOf(2110, $addendum, ['view' => 'tidy']), 'tidydoubt', 'id'));
+check($addRead === array_replace(array_map(static fn(array $case) => $case[2], $cases), ['uncertain' => 'hold']) && isset($rowsOf(2110, $addendum, ['view' => 'open'])[$cases['uncertain'][0]]),
+	'Addendum, read: the messages to check are in Aufräumen with their reason, an unclear AI result stays open: ' . json_encode($addRead));
 
 // What instruction version 4 returns for platform advertising, file transfers and account messages of a platform takes
 // effect through the existing holds and doubts only (B+D): advertising of a partner is clear, with a deadline or an unclear
@@ -1161,11 +1199,15 @@ $releaseOpen = array_keys($rowsOf(2110, $releaseBox, ['view' => 'open']));
 sort($releaseOpen);
 $releaseOpenExpected = array_keys($releaseKept);
 sort($releaseOpenExpected);
-check(($releaseOffer['count'] ?? 0) === 4 && $releaseDoubts() == array_fill_keys($unchecked, 'unchecked') + [$releaseDeadline => 'deadline'] + $releaseKept
+check(($releaseOffer['count'] ?? 0) === 4 && $releaseDoubts() == array_fill_keys($unchecked, 'unchecked') + [$releaseDeadline => 'deadline']
 	&& $inbox(2110)->groupMoves($releaseBox, null, [$releaseGroups[$releaseGroup]], [], $utc) === [] && $releaseOpen === $releaseOpenExpected,
 	'Before: four not checked yet, one with a deadline, a document and a reply to an own message to check, no move of the group; open the document and the reply each on their own, the deadline of'
 	. ' advertising is to check under "Aufräumen" only (C); release offered for the four only: '
 	. json_encode([$releaseOffer['count'] ?? null, $releaseDoubts(), $releaseOpen]));
+// Read, the document and the reply are no longer open and to check under "Aufräumen" with their reasons.
+foreach (array_keys($releaseKept) as $id) $inbox(2110)->mark($id, true);
+check($releaseDoubts() == array_fill_keys($unchecked, 'unchecked') + [$releaseDeadline => 'deadline'] + $releaseKept && !array_intersect_key($rowsOf(2110, $releaseBox, ['view' => 'open']), $releaseKept),
+	'Read: the document and the reply to an own message are to check under "Aufräumen", not open: ' . json_encode($releaseDoubts()));
 check(fails(fn() => $inbox(2110)->keepGroup($groupFilter($releaseGroup), $utc, $releaseOffer['upto'], str_repeat('0', 64), 'release')) === 'MAIL_KEEP_CHANGED/0'
 	&& fails(fn() => $inbox(2110)->keepGroup($groupFilter($releaseGroup), $utc, $releaseOffer['upto'], $releaseOffer['digest'])) === 'MAIL_KEEP_CHANGED/0'
 	&& fails(fn() => $inbox(2110)->keepGroup($groupFilter($releaseGroup), $utc, $releaseOffer['upto'], $releaseOffer['digest'], 'tidy')) === 'MAIL_NOT_FOUND/404'
@@ -1187,9 +1229,9 @@ $releaseAll = $inbox(2110)->moveOffer($releaseBox, null, ['view' => 'tidy'] + Ma
 $releaseIds = $releaseMove['ids'] ?? [];
 sort($releaseIds);
 check($released === $unchecked && $db->fetchPairs('SELECT id, CONCAT(mark, \':\', markby) FROM mailmessage WHERE id IN (' . implode(',', $unchecked) . ')') == array_fill_keys($unchecked, 'release:2110') && $releaseLogs() === 4
-	&& $releaseDoubts() == [$releaseDeadline => 'deadline', $releaseLate => 'unchecked'] + $releaseKept && $releaseIds === $unchecked && $releaseAll['count'] === 4 && $releaseAll['doubts'] === 4
+	&& $releaseDoubts() == [$releaseDeadline => 'deadline'] + $releaseKept && $releaseIds === $unchecked && $releaseAll['count'] === 4 && $releaseAll['doubts'] === 3
 	&& !array_intersect($unchecked, array_keys($rowsOf(2110, $releaseBox, ['view' => 'open']))) && isset($rowsOf(2110, $releaseBox, ['view' => 'open'])[$releaseLate]),
-	'Released: exactly the four, logged; they go with "all" and with their group, not open; the deadline and the later arrival stay to check, the later one open: ' . json_encode([$released, $releaseDoubts(), $releaseIds, $releaseAll['count']]));
+	'Released: exactly the four, logged; they go with "all" and with their group, not open; the deadline stays to check, the later arrival is open to check while unread: ' . json_encode([$released, $releaseDoubts(), $releaseIds, $releaseAll['count']]));
 check(fails(fn() => $inbox(2110)->keepGroup($groupFilter($releaseGroup), $utc, $releaseOffer['upto'], $releaseOffer['digest'], 'release')) === 'MAIL_KEEP_CHANGED/0' && $releaseLogs() === 4, 'A second click releases nothing more');
 // An AI result arriving later decides as always: urgent holds the released message.
 $result($unchecked[0], 'Sonstiges', 'dringend');
@@ -1207,16 +1249,17 @@ $db->delete('mailai', ['mailmessageid = ?' => $releaseLate]);
 // Undo: only the own release; another user's mark stays.
 $db->update('mailmessage', ['markby' => 2111], ['id = ?' => $unchecked[3]]);
 check($inbox(2111)->unkeep($unchecked, 'release') === 0 && $inbox(2110)->unkeep($unchecked) === 0 && $inbox(2110)->unkeep($unchecked, 'release') === 3
-	&& $releaseDoubts() == array_fill_keys(array_slice($unchecked, 0, 3), 'unchecked') + [$releaseDeadline => 'deadline', $releaseLate => 'unchecked'] + $releaseKept && $releaseLogs() === 4,
+	&& $releaseDoubts() == array_fill_keys(array_slice($unchecked, 0, 3), 'unchecked') + [$releaseDeadline => 'deadline'] + $releaseKept && $releaseLogs() === 4,
 	'Undo: only the own release, then to check again; undoing a keep takes no release');
-// "Behalten" of the group takes the released one with the others; undone again, it is not checked yet.
+// "Behalten" of the group takes the released one with the others; undone again, it is not checked yet. The later arrival,
+// unread, is open to check and so no member of the group.
 $groupKeep = $inbox(2110)->groupKeeps([$releaseGroups[$releaseGroup]], [], $utc)[$releaseGroup];
 $keptGroup = $inbox(2110)->keepGroup($groupFilter($releaseGroup), $utc, $groupKeep['upto'], $groupKeep['digest']);
 sort($keptGroup);
-$groupMembers = [...$unchecked, $releaseDeadline, $releaseLate, ...array_keys($releaseKept)];
+$groupMembers = [...$unchecked, $releaseDeadline, ...array_keys($releaseKept)];
 sort($groupMembers);
-check($groupKeep['count'] === 8 && $keptGroup === $groupMembers && $inbox(2110)->unkeep($keptGroup) === 8
-	&& $releaseDoubts() == array_fill_keys($unchecked, 'unchecked') + [$releaseDeadline => 'deadline', $releaseLate => 'unchecked'] + $releaseKept
+check($groupKeep['count'] === 7 && $keptGroup === $groupMembers && $inbox(2110)->unkeep($keptGroup) === 7
+	&& $releaseDoubts() == array_fill_keys($unchecked, 'unchecked') + [$releaseDeadline => 'deadline'] + $releaseKept && isset($rowsOf(2110, $releaseBox, ['view' => 'open'])[$releaseLate])
 	&& CountingProvider::$calls === $callsBefore && (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder NOT IN ('INBOX', 'Gesendet')", [$releaseBox]) === 0,
 	'Kept as a group: the released one too; undone, all to check again; no AI request, nothing moved');
 

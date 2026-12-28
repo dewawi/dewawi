@@ -359,9 +359,10 @@ $db->delete('mailai', ['mailmessageid IN (?)' => $checkedOwn]);
 // A tidy group (VM-60): three list messages of a series a person released (VM-63: the list header alone never makes them
 // part of "all"); between the request and its execution a check of one again finds a reply asked for: it stays protected,
 // the two others move; the move back is never held.
-$groupIds = array_slice($inboxOf($own), 11, 3);
+// The newest unread message of the series stands for it in the open view and so is in no tidy group: a fourth.
+[$groupIds, $groupNewest] = [array_slice($inboxOf($own), 11, 3), $inboxOf($own)[14]];
 $listKey = hash('sha256', 'list:vm60.test');
-$db->update('mailmessage', ['bulkkind' => 'list', 'bulkkey' => $listKey], ['id IN (?)' => $groupIds]);
+$db->update('mailmessage', ['bulkkind' => 'list', 'bulkkey' => $listKey], ['id IN (?)' => [...$groupIds, $groupNewest]]);
 foreach ($groupIds as $id) $checked($id, gmdate('Y-m-d H:i:s', time() - 60), 'Werbung');
 $groupId = $own . '.news.' . $listKey;
 $ownGroups = array_column($inbox(2301)->tidy($own, null, [], $utc)['groups'], null, 'id');
