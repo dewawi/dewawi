@@ -177,6 +177,65 @@ $teamOnly = $inbox(4401)->triage($team, null, [], $berlin);
 check(array_sum($teamOnly['ranks']) === count(array_filter($open['rows'], static fn($row) => (int)$row['mailboxid'] === $team))
 	&& array_map('intval', array_column($inbox(4401)->first($team, null, [], $berlin), 'id')) === [$reminded, $dueToday, $urgent, $waited], 'One mailbox at a time: its first matters');
 
+// --- Situations of daily work, synthetic (a user and mailbox of their own, so the numbers above stay) --------------------
+$db->insert('user', ['id' => 4406, 'name' => 'Start 4406', 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$cases = $box('Fristen', 'personal', 4406, [4406 => 0]);
+$midOf = static fn(int $id) => $db->fetchOne('SELECT messageid FROM mailmessage WHERE id = ?', [$id]);
+$openOf = static fn() => array_map('intval', array_column($inbox(4406)->messages(null, 1, ['view' => 'open'], $berlin)['rows'], 'openrank', 'id'));
+$allOf = static fn() => array_map('intval', array_column($inbox(4406)->messages(null, 1, [], $berlin)['rows'], 'id'));
+// Several older deadlines only the AI named, a deadline a person confirmed for today, a follow-up due today and a new urgent
+// message: within "fällig" the earliest day comes first, whoever named it, so the five AI deadlines fill the first matters.
+// This secures the current order; whether confirmed deadlines and follow-ups come first is an open decision.
+$aiOnly = [];
+foreach ([12, 10, 9, 8, 6] as $daysAgo) {
+	$aiOnly[] = $id = $import($cases, 'Lieferant <termin@fristen-lieferant.test>', "Termin $daysAgo", $daysAgo * 1440);
+	$result($id, 'Lieferung', 'normal', 'nein', 'in drei Tagen', $day(3 - $daysAgo));
+}
+$confirmedToday = $import($cases, 'Kunde <einkauf@fristen-kunde.test>', 'Angebot bis heute', 120);
+$result($confirmedToday, 'Angebotsanfrage');
+$change(4406, $confirmedToday, 'deadline', $day(0));
+$followToday = $import($cases, 'Kunde <einkauf@fristen-kunde.test>', 'Rückruf vereinbart', 180);
+$change(4406, $followToday, 'followup', $day(0));
+$alarm = $import($cases, 'Anlage <technik@fristen-anlage.test>', 'Störung Anlage 7 (Meldung 4711)', 10);
+$result($alarm, 'Service', 'dringend', 'ja');
+$caseOrder = array_keys($openOf());
+check(array_map('intval', array_column($inbox(4406)->first(null, null, [], $berlin), 'id')) === $aiOnly && array_slice($caseOrder, 0, 8) === [...$aiOnly, $confirmedToday, $followToday, $alarm]
+	&& array_slice($openOf(), 5, 3, true) === [$confirmedToday => 1, $followToday => 1, $alarm => 2], 'Five older AI deadlines come first, before today\'s confirmed deadline, the follow-up and the urgent message: ' . json_encode($openOf()));
+// Our answer sent, then delivery reports (failed, delayed, partly delivered) and a message with a similar subject without any
+// reference: none is answered, sent again, linked or done with, the answered message keeps its place; all stay findable.
+$asked = $import($cases, 'Kunde <einkauf@fristen-kunde.test>', 'Anfrage Kälteanlage', 300);
+$result($asked, 'Sonstiges', 'normal', 'ja');
+$unanswered = $openOf()[$asked] ?? 0;
+$ours = $import($cases, 'Fristen <fristen@start.test>', 'AW: Anfrage Kälteanlage', 200, ['In-Reply-To: <' . $midOf($asked) . '>', 'References: <' . $midOf($asked) . '>'], 'Angebot anbei.', true);
+$after = static fn() => [$openOf()[$asked] ?? 0, $db->fetchRow("SELECT workstate, mark FROM mailmessage WHERE id = ?", [$asked]), (int)$db->fetchOne('SELECT COUNT(*) FROM mailsend WHERE clientid = 1'),
+	(int)$db->fetchOne('SELECT COUNT(*) FROM mailmessagelink WHERE clientid = 1 AND mailmessageid IN (SELECT id FROM mailmessage WHERE mailboxid = ?)', [$cases]), $db->fetchAll('SELECT * FROM mailfollow WHERE mailmessageid = ?', [$asked])];
+$answeredState = $after();
+$report = static function (string $action, string $status, string $subject) use ($db, $cases, &$counter, $midOf, $ours): int {
+	$counter++;
+	$raw = "From: Mail Delivery System <mailer-daemon@relay.test>\r\nTo: <fristen@start.test>\r\nSubject: $subject\r\nMessage-ID: <report-$counter@relay.test>\r\nAuto-Submitted: auto-replied\r\nDate: "
+		. gmdate('D, d M Y H:i:s +0000', time() - 60) . "\r\nMIME-Version: 1.0\r\nContent-Type: multipart/report; report-type=delivery-status; boundary=\"r$counter\"\r\n\r\n--r$counter\r\n"
+		. "Content-Type: text/plain; charset=utf-8\r\n\r\nDelivery report.\r\n--r$counter\r\nContent-Type: message/delivery-status\r\n\r\nReporting-MTA: dns; relay.test\r\n\r\nFinal-Recipient: rfc822; einkauf@fristen-kunde.test\r\n"
+		. "Action: $action\r\nStatus: $status\r\n\r\n--r$counter\r\nContent-Type: text/rfc822-headers\r\n\r\nMessage-ID: <" . $midOf($ours) . ">\r\nSubject: AW: Anfrage Kälteanlage\r\n\r\n--r$counter--\r\n";
+	return (new Mail_Service_Import($db))->import(1, $cases, $raw, ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 1, 'uid' => 50000 + $counter, 'arrival' => true, 'seen' => false])['id'];
+};
+$reports = [$report('failed', '5.1.1', 'Unzustellbar: AW: Anfrage Kälteanlage'), $report('delayed', '4.4.7', 'Verzögert: AW: Anfrage Kälteanlage'),
+	$report('failed', '5.2.2', 'Teilweise zugestellt: AW: Anfrage Kälteanlage'), $import($cases, 'Kollege <kollege@fristen-kunde.test>', 'Unzustellbar: AW: Anfrage Kälteanlage', 5)];
+check($unanswered === 3 && $answeredState[0] !== 3 && $after() === $answeredState && !array_diff($reports, $allOf()),
+	'Delivery reports and a similar subject change nothing of the answered message, send and link nothing, and stay findable: ' . json_encode([$unanswered, $answeredState[0], $after()[0]]));
+// A corrected version with and without a reference, a fault and its all-clear with the same and another number, and two
+// equal messages with different technical identities: each stays a message of its own, nothing is done with, hidden or
+// merged automatically, the fault stays urgent.
+$offer = $import($cases, 'Lieferant <preise@fristen-lieferant.test>', 'Preisliste 2027', 400);
+$result($offer, 'Angebot');
+$offerRank = $openOf()[$offer] ?? 0;
+$variants = [$import($cases, 'Lieferant <preise@fristen-lieferant.test>', 'Korrektur: Preisliste 2027', 30, ['In-Reply-To: <' . $midOf($offer) . '>', 'References: <' . $midOf($offer) . '>']),
+	$import($cases, 'Lieferant <preise@fristen-lieferant.test>', 'Korrektur: Preisliste 2027', 20), $import($cases, 'Anlage <technik@fristen-anlage.test>', 'Entwarnung Anlage 7 (Meldung 4711)', 8),
+	$import($cases, 'Anlage <technik@fristen-anlage.test>', 'Entwarnung Anlage 7 (Meldung 4712)', 7), $import($cases, 'Info <info@fristen-info.test>', 'Hinweis', 6), $import($cases, 'Info <info@fristen-info.test>', 'Hinweis', 6)];
+foreach (array_slice($variants, 2, 2) as $id) $result($id, 'Sonstiges');
+check(count(array_unique($variants)) === 6 && !array_diff([$offer, $alarm, ...$variants], $allOf()) && ($openOf()[$offer] ?? 0) === $offerRank && ($openOf()[$alarm] ?? 0) === 2
+	&& !$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND (workstate IS NOT NULL OR mark IS NOT NULL)", [$cases]),
+	'Corrections, an all-clear and equal messages stay separate; nothing is done with, hidden or merged; the fault stays urgent');
+
 // --- Findability over all pages: every new mail once in "Alle", the first matters within the first page ----------------
 $seen = [];
 for ($page = 1; $page <= 9; $page++) foreach ($inbox(4401)->messages(null, $page, [], $berlin)['rows'] as $row) $seen[] = (int)$row['id'];

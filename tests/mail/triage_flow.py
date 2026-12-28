@@ -5,12 +5,16 @@ same view, and refused requests (no token, GET, readers, other tenants, invalid 
 same supplier sends 22 newsletters and a changed delivery confirmation; only the newsletters are suggested together.
 No model is called and nothing is requested by showing a page: results are synthetic rows."""
 from pathlib import Path
+import html
 import http.cookiejar
+import http.server
 import json
 import os
 import re
 import subprocess
 import sys
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -398,6 +402,48 @@ for locale, text in texts.items():
         shoot(f'triage-since-{lang}', f'/mail/index?view=open&since=1&notice=reviewed&{q}', width)
         shoot(f'triage-reader-{lang}', f'/mail/index?view=open&actor=2203&tenant=1&locale={locale}', width)
         shoot(f'triage-refused-{lang}', f'/mail/index?folder=999999&view=open&{q}', width, 700 if width > 500 else 1200)
+
+# Load time in the browser (E3): the start, open and tidy view at 1280 and 390 px, in real time (no virtual time), from the
+# request of the page to the end of loading the view in its frame (both in markup, so the page waits for it), reported to
+# this check as in tests/mail/ai_load.py. The limit is that of the start view in tests/mail/timing.py (5000 ms); like there
+# it is checked only when the suite runs alone (DEWAWI_MAIL_TIMING not "separate", tests/mail/timing.py runs this flow too);
+# the times are always printed.
+reports = []
+
+
+class Report(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        reports.append(urllib.parse.unquote(self.path.split('?', 1)[1]))
+        self.send_response(204)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+receiver = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Report)
+threading.Thread(target=receiver.serve_forever, daemon=True).start()
+loads = {}
+php(reset)
+for width in [1280, 390]:
+    for name, path in [('start', '/mail/index'), ('open', '/mail/index?view=open'), ('tidy', '/mail/index?view=tidy')]:
+        reports.clear()
+        (work/'browser.html').write_text(('<!doctype html><meta charset="utf-8"><script>function loaded(frame){const ms=Math.round(performance.now());let rows=-1;try{rows=frame.contentDocument.querySelectorAll("tr[data-mail-row]").length}catch(e){}'
+                                       'fetch("%s?"+encodeURIComponent(JSON.stringify({ms,rows})),{mode:"no-cors"})}</script><iframe onload="loaded(this)" style="width:%dpx;height:900px;border:0" src="%s"></iframe>')
+                                      % (f'http://127.0.0.1:{receiver.server_address[1]}/report', width, html.escape(f'{path}{"&" if "?" in path else "?"}actor=2201&tenant=1&locale=de_DE')))
+        browser = subprocess.Popen(chromium + ['--user-data-dir='+str(work/f'chromium-triage-load-{width}'), address+'/browser.html'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(1200):
+            if reports:
+                break
+            time.sleep(.05)
+        browser.terminate()
+        browser.wait(timeout=20)
+        loads[f'{name}-{width}'] = json.loads(reports[0]) if reports else None
+receiver.shutdown()
+check(all(load and load['rows'] > 0 for load in loads.values()), f'Load times measured with rows shown: {loads}')
+if os.environ.get('DEWAWI_MAIL_TIMING') != 'separate':
+    check(all(load['ms'] < 5000 for load in loads.values()), f'The views load in the browser in time at 1280 and 390 px: {loads}')
+print('load times (ms): ' + json.dumps({key: load['ms'] for key, load in loads.items()}))
 check(fingerprint() == before, 'Still no AI work item or usage changed')
 php(reset + "$db->query('DELETE FROM mailaiaccess WHERE clientid = 1');")
 print(f'PASS: {checks} inbox triage flow checks; screenshots in {shots}')

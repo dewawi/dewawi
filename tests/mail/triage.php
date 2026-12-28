@@ -379,6 +379,35 @@ do { $run = $worker->run($provider); } while ($run['calls'] > 0);
 check($bulk50 === 40 && CountingProvider::$calls - $calls === 50, 'Limit 50: 40 calls of the check, 50 in all');
 $measure['limits'] = ['500_with_350_used' => ['bulk' => $sentBulk, 'all' => $sentBulk + $sentSingle], '50' => ['bulk' => $bulk50, 'all' => CountingProvider::$calls - $calls]];
 
+
+// No message shown twice (E1): over all pages, for each user, each of their mailboxes and all inboxes together, a message
+// of "Was ist offen?" is never one of "Aufräumen", without exception; an unread one to check (rank 7) is open only. The
+// views are counted, and the unread ones to check too, so an empty view proves nothing.
+$inBoth = static function (array $users, array $skip = []) use ($inbox, $utc, $db): array {
+	$pages = static function (int $user, ?int $box, array $filter) use ($inbox, $utc): array {
+		$rows = [];
+		for ($page = 1, $last = 1; $page <= $last; $page++) { $chunk = $inbox($user)->messages($box, $page, $filter, $utc); $last = $chunk['pages']; foreach ($chunk['rows'] as $row) $rows[(int)$row['id']] = $row; }
+		return $rows;
+	};
+	$found = ['places' => 0, 'open' => 0, 'tidy' => 0, 'check' => 0, 'both' => []];
+	foreach ($users as $user) {
+		$boxes = array_map('intval', $db->fetchCol('SELECT mailboxid FROM mailboxuser WHERE clientid = 1 AND userid = ?', [$user]));
+		foreach (array_intersect($boxes, $skip) ? array_diff($boxes, $skip) : [null, ...$boxes] as $box) {
+			$open = $pages($user, $box, ['view' => 'open']);
+			$tidy = $pages($user, $box, ['view' => 'tidy']);
+			$unread = $pages($user, $box, Mail_Model_Inbox::filter(['view' => 'open', 'unread' => '1']));
+			$found['places']++;
+			$found['open'] += count($open);
+			$found['tidy'] += count($tidy);
+			$found['check'] += count(array_filter(array_intersect_key($open, $unread), static fn(array $row) => (int)$row['openrank'] === 7));
+			foreach (array_keys(array_intersect_key($open, $tidy)) as $id) $found['both'][] = [$user, $box, $id, $open[$id]['openrank'], $tidy[$id]['tidydoubt'] ?? null];
+		}
+	}
+	return $found;
+};
+$overlap = $inBoth([2101, 2102, 2103, 2106]);
+check(!$overlap['both'] && $overlap['places'] === 10 && $overlap['open'] > 450 && $overlap['tidy'] > 500 && $overlap['check'] > 0,
+	'No message in both views, an unread one to check open only: ' . json_encode($overlap));
 // --- A larger stock: 20,000 older read messages in the personal mailbox ----------------------------------------------
 $db->query("INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, folder, fromname, fromaddress, subject, receivedutc, bodytext, searchtext, parsestatus, rawpath, rawsize, rawsha256, seenatimport, bulkkind, bulkkey, created)"
 	. " SELECT 1, ?, SHA2(CONCAT('triage-stock', seq), 256), 'imap', 'INBOX', 'Archiv', CONCAT('archiv', seq MOD 400, '@stock.test'), CONCAT('Archiv ', seq), UTC_TIMESTAMP() - INTERVAL (400 + seq) HOUR,"
@@ -917,6 +946,23 @@ $datedRanks = array_map(static fn(array $row) => (int)$row['openrank'], $rowsOf(
 $datedSeen = array_map(static fn(int $id) => $datedRanks[$id] ?? 0, ['today advert' => $todayAdvert, 'today other' => $todayOther, 'important' => $importantAdvert, 'team' => $teamAdvert, 'taken' => $takenAdvert]);
 check($datedSeen === ['today advert' => 0, 'today other' => 1, 'important' => 4, 'team' => 0, 'taken' => 4],
 	'Advertising with the AI day today is not due, another message is; important and taken advertising stays open: ' . json_encode($datedSeen));
+// Stored results of the instruction version 3 (release 1.3.2, kept and never asked again) count like current ones: the
+// same doubt, hold and open rank from their stored fields as checked above, without a new AI request or a change to them.
+$stored = [...array_values($matrix), $listOther, $listAdvert, $todayAdvert, $todayOther, $importantAdvert, $teamAdvert, $takenAdvert];
+$storedRows = static fn() => $db->fetchAll('SELECT mailmessageid, state, category, priority, reply, summary, deadline, duedate, checked FROM mailai WHERE mailmessageid IN ('
+	. implode(',', $stored) . ') ORDER BY mailmessageid');
+[$storedBefore, $storedJobs, $storedCalls, $byVersion] = [$storedRows(), $fingerprint(), CountingProvider::$calls, []];
+foreach ([null, Mail_Service_Ai::VERSION, 3] as $version) {
+	$db->update('mailai', ['version' => $version], ['mailmessageid IN (?)' => $stored]);
+	[$tidyNow, $holdsNow, $openNow] = [$rowsOf(2108, $offers, ['view' => 'tidy']), $holds(2108, $offers), $rowsOf(2108, $offers, ['view' => 'open'])];
+	$datedNow = $rowsOf(2112, $dated, ['view' => 'open']) + $rowsOf(2112, $adTeam, ['view' => 'open']);
+	$byVersion[(int)$version] = array_map(static fn(int $id) => [$tidyNow[$id]['tidydoubt'] ?? null, $tidyNow[$id]['tidyunclear'] ?? null, $holdsNow[$id] ?? null,
+		(int)($openNow[$id]['openrank'] ?? $datedNow[$id]['openrank'] ?? 0)], $stored);
+}
+$db->update('mailai', ['version' => null], ['mailmessageid IN (?)' => $stored]);
+$storedSame = ['current' => $byVersion[Mail_Service_Ai::VERSION] === $byVersion[0], 'version 3' => $byVersion[3] === $byVersion[0], 'ranks' => array_column($byVersion[0], 3) === [...array_values($rankSeen),
+	(int)($openOffers[$listOther] ?? 0), (int)($openOffers[$listAdvert] ?? 0), ...array_values($datedSeen)], 'results' => $storedRows() === $storedBefore, 'jobs' => $fingerprint() === $storedJobs, 'calls' => CountingProvider::$calls === $storedCalls];
+check(!in_array(false, $storedSame, true), 'Results of version 3 are ranked, kept and checked like current ones, without a new request: ' . json_encode($storedSame));
 // What the reason says, in both languages.
 $texts = static function (string $language, array $keys): string { $all = require BASE_PATH . "/languages/$language/mail/common.php"; return implode(' · ', array_map(static fn(string $key) => $all[$key], $keys)); };
 check(Mail_Model_Inbox::doubtKeys('deadline', ['priority']) === ['MAIL_TIDY_DOUBT_DEADLINE', 'MAIL_TIDY_DOUBT_PRIORITY'] && Mail_Model_Inbox::doubtKeys('unclear', ['reply']) === ['MAIL_TIDY_DOUBT_REPLY']
@@ -1263,6 +1309,9 @@ check($groupKeep['count'] === 7 && $keptGroup === $groupMembers && $inbox(2110)-
 	&& CountingProvider::$calls === $callsBefore && (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder NOT IN ('INBOX', 'Gesendet')", [$releaseBox]) === 0,
 	'Kept as a group: the released one too; undone, all to check again; no AI request, nothing moved');
 
+// The same at the end, in the mailboxes of the later cases (the personal mailbox of 2101 then holds 20,000 more).
+$overlap = $inBoth([2102, 2103, 2106, 2107, 2108, 2109, 2110, 2111, 2112], [$trip]);
+check(!$overlap['both'] && $overlap['open'] > 300 && $overlap['tidy'] > 200 && $overlap['check'] > 0, 'Also in the later mailboxes: ' . json_encode($overlap));
 // Clean up: work items, usage, the access and the settings as found; messages and mailboxes stay as fixtures, their AI
 // hints off, so later checks of the tenant's setup see no released mailbox.
 foreach (['mailai', 'mailaibulk', 'mailaiusage', 'mailaiaccess'] as $table) $db->query("DELETE FROM $table");

@@ -2,7 +2,7 @@
 
 With --performance, only the synthetic worker measurement (tests/mail/performance.php) runs on the same fixture. With
 --timing, only the start view with its time limits runs (tests/mail/start.php after the base fixture of inbox.php, which
-creates the tenant). With DEWAWI_MAIL_TIMING=separate, which only tests/run.py sets, the full run leaves those limits to
+creates the tenant), then the browser flow of the inbox views with their load times (tests/mail/triage_flow.py). With DEWAWI_MAIL_TIMING=separate, which only tests/run.py sets, the full run leaves those limits to
 tests/mail/timing.py, which tests/run.py then runs alone."""
 from pathlib import Path
 import hashlib
@@ -120,7 +120,12 @@ try:
     if timing:
         env.pop('DEWAWI_MAIL_TIMING', None)
         subprocess.run(['php', str(root/'tests/mail/inbox.php')], check=True, env=env)
-        raise SystemExit(subprocess.run(['php', str(root/'tests/mail/start.php')], env=env).returncode)
+        started = subprocess.run(['php', str(root/'tests/mail/start.php')], env=env).returncode
+        # The load times of the views in the browser (E3), with the same limit, over the web server of the browser flows.
+        with (work/'http.log').open('w') as log:
+            web = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/mail/router.php')], env=env, stdout=log, stderr=log)
+            time.sleep(.4)
+            raise SystemExit(started or subprocess.run(['python3', '-B', str(root/'tests/mail/triage_flow.py'), str(work), address], env=env).returncode)
     subprocess.run(['php', str(root/'tests/mail/inbox.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/imap.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/sync.php')], check=True, env=env)
