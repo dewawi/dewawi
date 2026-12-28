@@ -45,6 +45,9 @@
   „Vorschau ausgeblendet“ (dieselbe Prüfung wie vor der KI; die Nachricht selbst bleibt unverändert). Als Klartext
   gesendeter HTML-Quelltext erscheint in der Vorschau als lesbarer Text, CSS-Regeln am Textanfang entfallen; gewöhnlicher
   Klartext bleibt, wie er ist.
+- Große Herstellerunterlagen: Grundlage für das Lesen umfangreicher Kataloge und Preislisten im Hintergrund, in Teilen
+  von fünf Seiten, mit Prüfung der Rechte und der Prüfsumme vor jedem Lesen; noch ohne Oberfläche
+  ([Beschreibung](docs/documents.md#large-manufacturer-documents)). <!-- intern -->
 
 ### Fehlerbehebungen
 

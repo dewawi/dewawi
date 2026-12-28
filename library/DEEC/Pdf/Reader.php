@@ -59,7 +59,8 @@ final class DEEC_Pdf_Reader
 
 	/**
 	 * The number of pages the open file names, by `pdfinfo` next to the reader, within the same limits as a run; null
-	 * without pdfinfo or when it gives none. A count only for showing progress: the file may name a wrong one.
+	 * without pdfinfo or when it gives none or more than one. A count only for showing progress: the file may name a wrong
+	 * one, so it never decides where reading ends or whether a document is complete.
 	 * @param resource $file
 	 */
 	public static function pages(string $reader, $file, int $seconds, int $memory): ?int
@@ -67,7 +68,8 @@ final class DEEC_Pdf_Reader
 		$info = dirname($reader) . '/pdfinfo';
 		if (!str_starts_with($reader, '/') || !is_file($info) || !is_executable($info) || !is_resource($file) || !rewind($file)) return null;
 		$run = self::execute([$info, '/proc/self/fd/3'], $file, 65536, $seconds, $memory);
-		return $run['status'] === 'ok' && preg_match('/^Pages:\s+(\d{1,9})\s*$/m', $run['output'], $match) ? (int)$match[1] : null;
+		// Exactly one line: a title or other text of the file may contain a line of its own that looks like one.
+		return $run['status'] === 'ok' && preg_match_all('/^Pages:\s+(\d{1,9})\s*$/m', $run['output'], $match) === 1 ? (int)$match[1][0] : null;
 	}
 
 	// The command on the open file as descriptor 3, with the limits of the caller.

@@ -2,7 +2,8 @@
 
 // Reading a large PDF in parts (the source path): DEEC_Pdf_Tables::block() on an open, checked file gives the same pages
 // and, joined with merge(), the same tables as read(), also for a table that goes on across two parts; the end of the
-// document, a range after it, protected and defect files; the page count of pdfinfo; DEEC_Pdf_Reader::run() for the mail
+// document only on the reader's own message for the range asked, protected and defect files; the page count of pdfinfo
+// only from exactly one line; DEEC_Pdf_Reader::run() for the mail
 // text unchanged around runHandle(); DEEC_Storage::open() refuses another size, other bytes, a symbolic link and a path
 // outside the installation; and the limits of read() and of the mail text stay as they are. Synthetic PDFs only; no
 // database, no network.
@@ -97,6 +98,25 @@ check($constants('DEEC_Pdf_Tables') === ['FORMAT' => 'dewawi-pdf-tables', 'VERSI
 	'The limits of read() and of every part: ' . json_encode($constants('DEEC_Pdf_Tables')));
 $mail = $constants('Mail_Service_Text');
 check([$mail['SIZE'], $mail['PAGES'], $mail['OUTPUT'], $mail['SECONDS'], $mail['MEMORY']] === [10485760, 40, 1048576, 10, 536870912], 'The limits of the mail text: ' . json_encode(array_intersect_key($mail, array_flip(['SIZE', 'PAGES', 'OUTPUT', 'SECONDS', 'MEMORY']))));
+
+// --- The end and the page count only as the reader names them ---------------------------------------------------------------
+// Stand-ins for the reader and pdfinfo with a fixed error output or page count (a text of a document could reach both).
+$fake = static function (string $name, string $stdout, string $stderr, int $exit) use ($base): string {
+	$directory = $base . '/fake-' . bin2hex(random_bytes(4));
+	mkdir($directory, 0700);
+	file_put_contents($directory . '/' . $name, "#!/bin/sh\nprintf '%s' " . escapeshellarg($stdout) . "\nprintf '%s' " . escapeshellarg($stderr) . " >&2\nexit $exit\n");
+	chmod($directory . '/' . $name, 0700);
+	return $directory . '/' . $name;
+};
+$file = $open($pdf);
+$range = 'Command Line Error: Wrong page range given: the first page (13) can not be after the last page (12).' . "\n";
+check(DEEC_Pdf_Tables::block($fake('pdftotext', '', $range, 99), $file, 13, 17)['state'] === 'end', 'The reader\'s own message for this range is the end');
+check(DEEC_Pdf_Tables::block($fake('pdftotext', '', 'Syntax Error: font X' . "\n" . $range, 99), $file, 13, 17)['state'] === 'defect', 'The message after other error output is no end');
+check(DEEC_Pdf_Tables::block($fake('pdftotext', '', str_replace('(13)', '(6)', $range), 99), $file, 13, 17)['state'] === 'defect', 'The message for another range is no end');
+check(DEEC_Pdf_Tables::block($fake('pdftotext', '', str_replace('(12)', '(14)', $range), 99), $file, 13, 17)['state'] === 'defect', 'A last page after the first one asked for is no end');
+$info = static fn(string $output): ?int => DEEC_Pdf_Reader::pages(dirname($fake('pdfinfo', $output, '', 0)) . '/pdftotext', $file, 10, 536870912);
+check($info("Title: Katalog\nPages: 12\n") === 12 && $info("Title: Katalog\nPages: 1\nPages: 12\n") === null && $info("Title: Katalog\n") === null, 'pdfinfo: exactly one pages line, else no count');
+fclose($file);
 
 // --- A stored file opened for reading in parts --------------------------------------------------------------------------------
 $relative = DEEC_Storage::library(7, hash('sha256', $pdf));

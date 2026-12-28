@@ -103,9 +103,9 @@ final class DEEC_Pdf_Tables
 	/**
 	 * Pages $first to $last (at most BLOCK) of the PDF open as $file, for reading a large document in parts: the same
 	 * reader, limits per run and rules as read(), with the pages read (count) and the tables of these pages before they
-	 * are joined across pages (merge()). State ok, end (no page from $first on), protected, defect, limit or failed; a run
-	 * that gives fewer pages than asked for reached the end of the document. Limits over the whole document are the
-	 * caller's.
+	 * are joined across pages (merge()). State ok, end (no page from $first on, as the reader names it for exactly this
+	 * range), protected, defect, limit or failed; a run that gives fewer pages than asked for reached the end of the
+	 * document. Limits over the whole document are the caller's.
 	 * @param resource $file
 	 * @return array{state: string, count: int, pages: array, tables: array, words: int, cells: int}
 	 */
@@ -114,7 +114,10 @@ final class DEEC_Pdf_Tables
 		if ($first < 1 || $last < $first || $last - $first >= self::BLOCK) throw new InvalidArgumentException('Invalid page range');
 		$none = static fn(string $state): array => ['state' => $state, 'count' => 0, 'pages' => [], 'tables' => [], 'words' => 0, 'cells' => 0];
 		$run = DEEC_Pdf_Reader::runHandle($reader, ['-bbox-layout', '-enc', 'UTF-8', '-f', (string)$first, '-l', (string)$last], $file, self::OUTPUT, self::SECONDS, self::MEMORY);
-		if ($run['status'] === 'failed' && str_contains($run['error'], 'Wrong page range')) return $none('end');
+		// The end only on the reader's own message for this range and a last page before it: a text of the document that
+		// reaches the error output never ends the reading early.
+		if ($run['status'] === 'failed' && preg_match('/\A(?:Command Line Error: )?Wrong page range given: the first page \((\d{1,9})\) can not be after the last page \((\d{1,9})\)\.\n?\z/', $run['error'], $range)
+			&& (int)$range[1] === $first && (int)$range[2] < $first) return $none('end');
 		if ($run['status'] === 'limit') return $none('limit');
 		if ($run['status'] !== 'ok') return $none(preg_match('/password|permission|copying/i', $run['error']) ? 'protected' : 'defect');
 		$block = self::parse($run['output'], $first, $last);

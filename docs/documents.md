@@ -187,14 +187,33 @@ column takes its columns from all of its cells. Nothing is assigned by the order
 file; a cell that is not clearly in one column, and one whose words stand above each other (two
 values in one place, such as the value of a variant above the normal one), is marked unclear and
 never used. A name that wraps over two lines is unclear as well. Lines that look like a table without
-clear columns make their page *unclear* and the document *partial*, never silently empty. Every cell keeps its
-page and position (points from the top left of the page) and an id (`t1.r2.c0`) as its source. Pages
-without text need OCR, which DEWAWI does not do: they are named and not read. It uses the same reader
-and process limits as the text above (`DEEC_Pdf_Reader`), so `[documents] pdftotext = off` in
-`configs/mail.ini` switches it off as well; it reads at most 200 pages, five per run of the reader,
-and stops with *limit* when a document gives too much output, too many words or table cells, or
-takes too long. No screen of DEWAWI reads PDF tables yet: product data still come from the
-import and the price lists.
+clear columns make their page *unclear* and the document *partial*, never silently empty. Every cell
+keeps its page and position (points from the top left of the page) and an id (`t1.r2.c0`) as its
+source. Pages without text need OCR, which DEWAWI does not do: they are named and not read. It uses
+the same reader and process limits as the text above (`DEEC_Pdf_Reader`), so
+`[documents] pdftotext = off` in `configs/mail.ini` switches it off as well; it reads at most 200
+pages, five per run of the reader, and stops with *limit* when a document gives too much output, too
+many words or table cells, or takes too long. No screen of DEWAWI reads PDF tables yet; only the
+background reader for large manufacturer documents (below) does, and product data still come from
+the import and the price lists.
+
+### Large manufacturer documents
+
+Catalogues and price lists beyond these limits are read in the background, never during a request.
+A processing case of the items names versions of the documents of its creator's own company (not the
+documents of a record); the creator needs the right to edit items and must read the version, which
+must not be withdrawn. The background reader `application/cli/source-worker.php` (once per
+installation, every minute from cron, as the user of the web server) reads each file in parts of five
+pages with the same reader and rules as above and stores every part once with its checksum. A file
+gives up its turn after two minutes or twenty parts, so the documents of other companies are not held
+up, and goes on where it stopped, also after a restart. Before reading it checks the rights again and
+opens the stored file only with its size and checksum. A file is complete only when the reader
+confirmed its last page and every part from page 1 on is read; the page count the file names is shown
+as progress only. Up to 160 MiB and 400 pages are read when the reader runs with process limits
+(`prlimit`), otherwise 10 MiB; a longer document stays *partial*, and over all parts of a file the
+reader time (15 minutes), words, table cells and stored results are limited as well. Results are
+shown only to users of the company of the case who read the source document; errors are short codes
+without content of the document.
 
 ## Attaching to an email
 
