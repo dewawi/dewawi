@@ -1578,9 +1578,18 @@ request; one HTTPS request per message to `https://api.anthropic.com/v1/messages
 certificate checked, answer limited to 64 KB). Sent are the subject (at most 250 characters) and the
 sender's own text of the message (at most 6,000 characters, a cut is marked), taken from the plain
 text or the visible text of the HTML part (also `multipart/related`). Left out: sender and recipient
-names and addresses, other headers, attachments, quoted history, forwarded parts and the signature;
-email addresses, links, IBANs, card numbers and phone numbers in the text are replaced by
-placeholders. No tenant, mailbox, message or user identifier is part of the request. A message that
+names and addresses, other headers and attachments. Quoted history, forwarded parts and the signature
+are left out as far as they are recognized (`Mail_Service_Ai::own()`, for the HTML part also `visible()`):
+lines quoted with `>`, quoted blocks (`blockquote`) of the HTML part, the separator `-- `, a German or English header of a quote or
+forward (*Am … schrieb …:*, *On … wrote:*, *Von:*/*From:* followed by *Gesendet:*/*Sent:*/*Datum:*/*Date:*,
+dashes before *Original Message*, *Ursprüngliche Nachricht*, *Weitergeleitete Nachricht*,
+*Forwarded message* or *Original-Nachricht*), and what follows a German or English closing formula
+(*Mit freundlichen Grüßen*, *Best regards* and the like) within the last 16 lines. Lines quoted with `>` are
+removed in any language; a quote or forward header or a closing formula in other languages (Turkish, for
+example) is not recognized, and the text after it is sent with the own text, masked like it.
+The check for credentials described next runs on the subject and this own text before masking and shortening, so
+on everything that is sent. Email addresses, links, IBANs, card numbers and phone numbers in the text are
+replaced by placeholders. No tenant, mailbox, message or user identifier is part of the request. A message that
 seems to contain credentials, has no own text (content only in attachments) or cannot be read
 reliably is not sent and shows *Bitte manuell prüfen* with the reason. Credentials are a password,
 key, token or one-time code with its value, also in running text in German, English or Turkish, before
