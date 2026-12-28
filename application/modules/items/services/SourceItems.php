@@ -8,7 +8,8 @@
 //   with an unclear cell, a text too long or a number that is no plain amount is held back with its reason, the rest stays
 //   importable. Rows of one item with the same values count once with a hint; rows with other values are all held back.
 // - Lengths and weights are given in the units of the rule and stored in cm and kg; a value with more decimals than stored
-//   is held back, never rounded. An empty cell changes nothing.
+//   is held back, never rounded. Thousands signs are read only under the number format of the rule, and 1.250 or 1,250
+//   without decimals is held back as ambiguous (Items_Service_SourceFormat::plain()). An empty cell changes nothing.
 // - Every field taken over is recorded in sourcejobvalue (R9): the latest record of an item and field is the last value
 //   taken from a source. A stored value that differs from it was changed by hand: a source value equal to the last one keeps
 //   that correction, another one is a conflict and held back; without a record nothing is assumed.
@@ -20,7 +21,7 @@ final class Items_Service_SourceItems
 	public const KINDS = ['length' => ['length', 'width', 'height', 'packlength', 'packwidth', 'packheight'], 'weight' => ['weight', 'packweight']];
 	public const UNITS = ['length' => ['mm' => -1, 'cm' => 0, 'm' => 2], 'weight' => ['g' => -3, 'kg' => 0]];
 	// Why a row is held back; each has its text ITEMS_IMPORT_REASON_<reason>.
-	public const REASONS = ['unclear', 'identifier', 'text', 'decimal', 'decimal_currency', 'decimal_thousands', 'number_negative', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'duplicate_identity'];
+	public const REASONS = ['unclear', 'identifier', 'text', 'decimal', 'decimal_currency', 'decimal_ambiguous', 'decimal_format', 'decimal_unformatted', 'number_negative', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'duplicate_identity'];
 	// What the source value does to a field: change, same (already stored), kept (a correction by hand stays) or conflict.
 	public const STATES = ['change', 'same', 'kept', 'conflict'];
 	public const SHOWN = 200;
@@ -176,14 +177,11 @@ final class Items_Service_SourceItems
 			return [$value, null];
 		}
 		// A plain number may have more decimals than stored while its unit is not the stored one (0,12345 m); the limits apply
-		// to the stored value. Anything else gets the reason of the import.
-		$number = str_replace(',', '.', $value);
-		if(!preg_match('/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/D', $number)) {
-			try {
-				$number = Items_Service_CsvImport::decimal($value, $line, $field);
-			} catch(Items_Service_ImportValueError $error) {
-				return [null, in_array($error->reason, self::REASONS, true) ? $error->reason : 'decimal'];
-			}
+		// to the stored value.
+		try {
+			$number = Items_Service_SourceFormat::plain($value, $rule['number'], $line, $field);
+		} catch(Items_Service_ImportValueError $error) {
+			return [null, in_array($error->reason, self::REASONS, true) ? $error->reason : 'decimal'];
 		}
 		if(str_starts_with($number, '-') && (float)$number != 0) return [null, 'number_negative'];
 		$kind = in_array($field, self::KINDS['weight'], true) ? 'weight' : 'length';

@@ -135,6 +135,9 @@
   Betrag genau dazu passt (Dreiergruppen, Nachkommastellen). Mehrdeutige Beträge wie „1.250“ ohne Nachkommastellen,
   unpassende Formen und Tausenderzeichen ohne Zahlenformat in der Regel werden mit Grund zurückgestellt; der normale
   CSV-Import bleibt unverändert. <!-- intern -->
+- Artikel › Herstellerunterlagen: Maße und Gewichte aus gelesenen Unterlagen wie „1.250“ wurden als 1,25 gelesen und
+  nach der Bestätigung so gespeichert. Solche mehrdeutigen Werte werden jetzt mit Grund zurückgestellt; Tausenderzeichen
+  gelten wie bei den Listenpreisen nur mit dem Zahlenformat der Formatregel. <!-- intern -->
 - Artikel › Import › Produktdaten exportieren: Ein unveränderter KI-Export mit Merkmalswerten an Betriebspunkten wurde
   beim Zurückspielen ganz abgewiesen. Bis Bezugsbedingungen veröffentlicht werden können, lässt der KI-Export Werte unter
   einer Bezugsbedingung samt allen Werten desselben Schlüssels am Artikel aus; das Zurückspielen lässt sie unverändert.

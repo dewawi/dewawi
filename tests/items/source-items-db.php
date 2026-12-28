@@ -77,7 +77,7 @@ $before = $money();
 // --- The rule of area item: fields of the list only, the unit of each length and weight read ---------------------------
 $rule = ['version' => 1, 'area' => 'item', 'units' => ['length' => 'mm', 'weight' => 'g'], 'columns' => ['manufacturersku' => ['Codice'], 'title' => [' Descrizione '], 'weight' => ['Peso g'], 'length' => ['Lunghezza mm']]];
 $checked = Items_Service_SourceFormat::check($rule);
-check($checked === ['version' => 1, 'area' => 'item', 'units' => ['length' => 'mm', 'weight' => 'g'], 'columns' => ['manufacturersku' => ['Codice'], 'title' => ['Descrizione'], 'length' => ['Lunghezza mm'], 'weight' => ['Peso g']]], 'The checked rule ' . json_encode($checked));
+check($checked === ['version' => 1, 'area' => 'item', 'units' => ['length' => 'mm', 'weight' => 'g'], 'number' => null, 'columns' => ['manufacturersku' => ['Codice'], 'title' => ['Descrizione'], 'length' => ['Lunghezza mm'], 'weight' => ['Peso g']]], 'The checked rule ' . json_encode($checked));
 check(Items_Service_SourceFormat::check(['units' => [], 'columns' => ['sku' => ['Art.'], 'gtin' => ['EAN'], 'ctn' => ['HS']]] + $rule)['units'] === [], 'Without lengths or weights no unit');
 foreach ([['columns' => ['manufacturersku' => ['Codice']]], ['columns' => ['title' => ['Descrizione']]], ['columns' => ['price' => ['VK']] + $rule['columns']], ['columns' => ['cost' => ['EK']] + $rule['columns']],
 	['columns' => ['listprice' => ['Listino']] + $rule['columns']], ['columns' => ['lifecycle' => ['Stato']] + $rule['columns']], ['columns' => ['catid' => ['Kat']] + $rule['columns']], ['columns' => ['shopid' => ['Shop']] + $rule['columns']],
@@ -96,6 +96,8 @@ $first = $formats->save(3, 'Ricambi', $rule);
 $formats->review($first);
 $metres = $formats->save(3, 'Ricambi m', ['units' => ['length' => 'm', 'weight' => 'kg']] + $rule);
 $formats->review($metres);
+$swiss = $formats->save(3, 'Ricambi CH', ['units' => ['length' => 'm', 'weight' => 'kg'], 'number' => ['decimal' => '.', 'thousands' => "'"]] + $rule);
+$formats->review($swiss);
 $prices3 = $formats->save(3, 'Listino', ['version' => 1, 'area' => 'pricelist', 'basis' => 'net', 'currency' => 'EUR', 'priceunit' => 1, 'columns' => ['manufacturersku' => ['Codice'], 'listprice' => ['Peso g']]]);
 $formats->review($prices3);
 check(fails(static fn() => $formats->rule($first, 'pricelist')) === 'ITEMS_SOURCE_RULE_NOT_FOUND' && fails(static fn() => $formats->rule($prices3, 'item')) === 'ITEMS_SOURCE_RULE_NOT_FOUND' && $formats->rule($first, 'item')['rule'] === $checked,
@@ -108,7 +110,7 @@ check($again !== $removed && $db->fetchCol('SELECT revision FROM sourceformat WH
 $formats->review($again);
 // Item rules need the right to edit items, not the rights of purchase prices; price rules stay with the price list import.
 $as(75);
-check(array_column((new Items_Service_SourceFormat())->rules(3), 'name') === ['Ricambi', 'Ricambi m', 'Weg'] && fails(static fn() => (new Items_Service_SourceFormat())->rule($prices3, 'pricelist')) === 'MESSAGES_ACCESS_DENIED'
+check(array_column((new Items_Service_SourceFormat())->rules(3), 'name') === ['Ricambi', 'Ricambi CH', 'Ricambi m', 'Weg'] && fails(static fn() => (new Items_Service_SourceFormat())->rule($prices3, 'pricelist')) === 'MESSAGES_ACCESS_DENIED'
 	&& fails(static fn() => (new Items_Service_SourceFormat())->review($prices3)) === 'MESSAGES_ACCESS_DENIED' && (new Items_Service_SourceFormat())->rule($first, 'item')['id'] === $first, 'Item rules without the rights of purchase prices: ' . json_encode((new Items_Service_SourceFormat())->rules(3)));
 $as(77);
 foreach ([static fn() => (new Items_Service_SourceFormat())->save(3, 'Ricambi', $rule), static fn() => (new Items_Service_SourceFormat())->rule($first, 'item'), static fn() => (new Items_Service_SourceFormat())->rules(),
@@ -175,6 +177,26 @@ if (isset($argv[2])) file_put_contents($argv[2], $html);
 // Lengths in metres and weights in kilograms as stored; a value that does not fit four decimals is held back.
 $metric = $sources->preview($file, $metres);
 check($metric['changes'][0]['fields']['length']['new'] === '120500.0000' && $metric['changes'][0]['fields']['weight']['new'] === '9500.0000' && !in_array(11, array_column($metric['held'], 'line'), true), 'Units of the rule: ' . json_encode($metric['changes'][0]));
+// The number format of the item rule (KO 29.12.): under decimal point the "0,12345" of line 11 does not fit and is held back,
+// the plain numbers of the other lines are read as before.
+$pointed = $sources->preview($file, $swiss);
+check(array_column(array_filter($pointed['held'], static fn($row) => $row['line'] === 11), 'reason') === ['decimal_format'] && $pointed['changes'][0]['fields']['weight']['new'] === '9500.0000', 'The number format of the item rule: ' . json_encode($pointed['held']));
+// Lengths and weights with thousands signs (KO 29.12.): "1.250" kg was read as 1.25 kg before; it is ambiguous with or
+// without a format, a thousands sign needs the format of the rule, and "1250" or "1,25" stay plain under it.
+$german = ['decimal' => ',', 'thousands' => '.'];
+$plain = static function(string $value, ?array $number, string $field): string {
+	try {
+		return Items_Service_SourceFormat::plain($value, $number, 1, $field);
+	} catch (Items_Service_ImportValueError $error) {
+		return $error->reason;
+	}
+};
+foreach ([['1.250', null, 'weight', 'decimal_ambiguous'], ['1,250', null, 'length', 'decimal_ambiguous'], ['1.250', $german, 'weight', 'decimal_ambiguous'], ['1.250,5', null, 'weight', 'decimal_unformatted'],
+	['1.250,5', $german, 'weight', '1250.5'], ['12.500,25', $german, 'length', '12500.25'], ['1250', $german, 'weight', '1250'], ['1,25', $german, 'weight', '1.25'], ['0,12345', $german, 'length', '0.12345'],
+	['1.25', $german, 'length', 'decimal_format'], ['1.250.000', $german, 'length', 'decimal_format'], ['1250', null, 'weight', '1250'], ['1,25', null, 'weight', '1.25'], ['0,12345', null, 'length', '0.12345'],
+	['12 kg', $german, 'weight', 'decimal'], ['-1.250,5', $german, 'weight', '-1250.5']] as [$value, $number, $field, $expected]) {
+	check($plain($value, $number, $field) === $expected, 'Number ' . json_encode([$value, $number, $field]) . ': ' . $plain($value, $number, $field));
+}
 
 // Saving: the same reading under the lock; a field changed in between is another preview.
 $db->update('item', ['title' => 'Zwischendurch'], ['id = ?' => 2]);
