@@ -13,11 +13,12 @@ $show = function(string $value, string $field): string {
 	return mb_strlen($value) > 120 ? mb_substr($value, 0, 120).'…' : $value;
 };
 $title = $this->translate('ITEMS_SOURCE_NEW');
-$select = function(string $name, string $label, array $options) use ($e): string {
-	$html = '<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-new-'.$name.'">'.$e($this->translate($label)).'</label>'
-		.'<select class="dw-select" id="source-new-'.$name.'" name="new['.$name.']" required><option value="">'.$e($this->translate('ITEMS_SOURCE_NEW_CHOOSE')).'</option>';
+// A required choice starts empty with "please choose"; the optional technical group with "without technical group".
+$select = function(string $name, string $label, array $options, string $empty = 'ITEMS_SOURCE_NEW_CHOOSE', string $hint = '') use ($e): string {
+	$html = '<div class="dw-field dw-field--col-4"><label class="dw-label" for="source-new-'.$name.'">'.$e($this->translate($label)).'</label>'
+		.'<select class="dw-select" id="source-new-'.$name.'" name="new['.$name.']"'.($hint === '' ? ' required' : ' aria-describedby="source-new-'.$name.'-hint"').'><option value="">'.$e($this->translate($empty)).'</option>';
 	foreach($options as $id => $text) $html .= '<option value="'.(int)$id.'">'.$e($text).'</option>';
-	return $html.'</select></div>';
+	return $html.'</select>'.($hint === '' ? '' : '<p class="dw-field__description" id="source-new-'.$name.'-hint">'.$e($this->translate($hint)).'</p>').'</div>';
 };
 ?>
 <section aria-labelledby="source-new-items" data-source-new-items>
@@ -33,6 +34,7 @@ $select = function(string $name, string $label, array $options) use ($e): string
 	<div class="dw-form-row">
 		<?php echo $select('catid', 'ITEMS_CATEGORY', $preview['categories']); ?>
 		<?php echo $select('taxid', 'ITEMS_VAT', $preview['taxrates']); ?>
+		<?php if($preview['techgroups']) echo $select('techgroupid', 'ITEMS_TECHGROUP', $preview['techgroups'], 'ITEMS_TECHGROUP_NONE', 'ITEMS_SOURCE_NEW_TECHGROUP_HINT'); ?>
 	</div>
 	<?php if(count($preview['proposals']) >= Items_Service_SourceNewItems::SHOWN): ?><p><small><?php echo $e($this->translate('ITEMS_PRICELIST_BOUNDED', [Items_Service_SourceNewItems::SHOWN])); ?></small></p><?php endif; ?>
 	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">

@@ -485,6 +485,7 @@
 	'ITEMS_SOURCE_NEW_SCOPE' => 'Zeilen ohne passenden Artikel können als neue Artikel angelegt werden: mit den Angaben der Unterlage und dem Hersteller der Formatregel, im Status In Entwicklung und ohne Shopfreigabe. Lager, Lieferanten und Preise bleiben leer.',
 	'ITEMS_SOURCE_NEW_USE_MANUFACTURER_SKU' => 'Herstellernummer als Artikelnummer verwenden',
 	'ITEMS_SOURCE_NEW_USE_MANUFACTURER_SKU_HINT' => 'Gilt für Zeilen ohne eigene Artikelnummer. Eine Nummer, die schon ein anderer Artikel trägt, wird nicht verwendet.',
+	'ITEMS_SOURCE_NEW_TECHGROUP_HINT' => 'Optional. Mit Gruppe sind die Datenblattwerte der neuen Artikel gleich übernehmbar. Zeilen anderer Gruppen abwählen und danach mit deren Gruppe anlegen.',
 	'ITEMS_SOURCE_NEW_CHOOSE' => 'Bitte wählen',
 	'ITEMS_SOURCE_NEW_TAKE' => 'Anlegen',
 	'ITEMS_SOURCE_NEW_FIELDS' => 'Angaben',

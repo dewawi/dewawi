@@ -340,23 +340,26 @@ try:
         priced = driver.execute(page)
         verify("3 neue Listenpreise" in priced["text"] or "Neu: 2" in priced["text"] or "Listenpreise" in priced["text"], f"The prices: {priced['text'][:3000]}")
         checks += 1
-        # A new item for the row without one: category and tax rate once; the number of the manufacturer stays its own field.
+        # A new item for the row without one: category, tax rate and technical group once; the number of the manufacturer stays
+        # its own field, and with the group its data sheet value is offered in the same run (VM-146).
         driver.execute(f"document.querySelector('#source-new-catid').value = '{category}'; document.querySelector('#source-new-taxid').value = '{tax}';"
+                       f"document.querySelector('#source-new-techgroupid').value = '{group}';"
                        "document.querySelectorAll('input[name=\"new[take][]\"]').forEach(box => box.checked = true);")
         submit("button[value=new]")
         loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('Neue Artikel angelegt: 1') >= 0)")
         created = driver.execute(page)
-        verify(sql(f"SELECT COUNT(*) FROM item WHERE clientid = {client_id} AND manufacturersku = 'MX-30' AND deleted = 0") == "1" and not created["raw"] and not created["errors"], f"The new item: {created}")
+        verify(sql(f"SELECT COUNT(*) FROM item WHERE clientid = {client_id} AND manufacturersku = 'MX-30' AND techgroupid = {group} AND deleted = 0") == "1" and not created["raw"] and not created["errors"], f"The new item: {created}")
+        verify(driver.execute("return document.querySelector('section[aria-labelledby=source-attributes]').innerText.indexOf('MX-30') >= 0;"), "The data sheet value of the new item is offered at once")
         room = driver.execute(spacing)
         verify(len(room["cards"]) >= 3 and min(room["cards"]) >= 12, f"Room between the cards: {room}")
-        checks += 2
+        checks += 3
         shot("takeover-created-1280")
         # One confirmation for item fields and prices.
         submit("button[value=confirm]")
         loaded("!!document.querySelector('ul[role=status]')")
         done = driver.execute(page)
-        verify(any("übernommene Werte: 2" in s and "übernommene Felder" in s and "gespeicherte Listenpreise" in s for s in done["status"]) and not done["alerts"] and not done["raw"], f"The take-over: {done}")
-        verify(sql(f"SELECT GROUP_CONCAT(CONCAT(i.sku, '=', a.value, a.unitcode) ORDER BY i.sku) FROM itematr a JOIN item i ON i.id = a.parentid WHERE a.deleted = 0 AND a.attrkey = 'weight' AND a.origin = 'document'") == "A-1=96kg,A-2=98kg", "The technical values stored: " + sql("SELECT GROUP_CONCAT(CONCAT(parentid, '=', value, IFNULL(unitcode, ''), '/', origin)) FROM itematr"))
+        verify(any("übernommene Werte: 3" in s and "übernommene Felder" in s and "gespeicherte Listenpreise" in s for s in done["status"]) and not done["alerts"] and not done["raw"], f"The take-over: {done}")
+        verify(sql(f"SELECT GROUP_CONCAT(CONCAT(i.sku, '=', a.value, a.unitcode) ORDER BY i.sku) FROM itematr a JOIN item i ON i.id = a.parentid WHERE a.deleted = 0 AND a.attrkey = 'weight' AND a.origin = 'document'") == "A-1=96kg,A-2=98kg,MX-30=40kg", "The technical values stored: " + sql("SELECT GROUP_CONCAT(CONCAT(parentid, '=', value, IFNULL(unitcode, ''), '/', origin)) FROM itematr"))
         # Prices already taken over are not taken again by default (DES F1).
         verify(driver.execute("var box = document.querySelector('input[name=\"take[pricelist]\"]'); return !box || !box.checked;"), "The prices taken over are not chosen again")
         checks += 2

@@ -9,6 +9,8 @@
 // - Rows of one item number with the same values count once; with other values they are all held back.
 // - A new item gets the fields read from the document, the manufacturer of the rule, the category and tax rate the user
 //   chooses once for all proposals, the status in development and no shop release; stock, suppliers and prices stay empty.
+//   A technical group chosen as well lets the next preview of the document take over their data sheet values; without one
+//   the items get none. Rows meant for another group are created in a further run, as the rows not taken stay proposed.
 //   Each field taken from the document is recorded in sourcejobvalue like the fields of existing items.
 final class Items_Service_SourceNewItems
 {
@@ -54,7 +56,7 @@ final class Items_Service_SourceNewItems
 
 	/**
 	 * Creates the reviewed proposals: $choice holds catid (an active item category), taxid (a tax rate of the tenant),
-	 * usemanufacturersku and take (the lines of the proposals to create). The same plan under the import lock must give
+	 * optionally techgroupid (an active technical group), usemanufacturersku and take (the lines of the proposals to create). The same plan under the import lock must give
 	 * $fingerprint.
 	 */
 	public function create(int $fileId, int $formatId, array $choice, string $fingerprint): array
@@ -62,15 +64,17 @@ final class Items_Service_SourceNewItems
 		self::require();
 		$catid = self::id($choice['catid'] ?? null);
 		$taxid = self::id($choice['taxid'] ?? null);
-		if(!$catid || !$taxid) throw new InvalidArgumentException('ITEMS_SOURCE_NEW_REQUIRED');
+		$techgroupid = self::id($choice['techgroupid'] ?? null);
+		if(!$catid || !$taxid || ($techgroupid === 0 && !in_array($choice['techgroupid'] ?? '', ['', null], true))) throw new InvalidArgumentException('ITEMS_SOURCE_NEW_REQUIRED');
 		$take = array_map('intval', array_filter((array)($choice['take'] ?? []), static fn($line) => is_scalar($line) && preg_match('/^\d{1,9}$/D', (string)$line)));
-		return Items_Service_CsvImport::transaction($this->db, $this->clientId, self::TABLES, function() use ($fileId, $formatId, $choice, $fingerprint, $catid, $taxid, $take) {
+		return Items_Service_CsvImport::transaction($this->db, $this->clientId, self::TABLES, function() use ($fileId, $formatId, $choice, $fingerprint, $catid, $taxid, $techgroupid, $take) {
 			$this->db->fetchOne('SELECT id FROM client WHERE id = ? FOR UPDATE', [$this->clientId]);
 			$source = $this->rows($fileId, $formatId, true);
 			$plan = $this->plan($source, !empty($choice['usemanufacturersku']), true);
 			if(!hash_equals($plan['fingerprint'], $fingerprint)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
 			if(!$this->db->fetchOne("SELECT id FROM category WHERE clientid = ? AND id = ? AND type = 'item' AND activated = 1 AND deleted = 0 FOR UPDATE", [$this->clientId, $catid])
-				|| !$this->db->fetchOne('SELECT id FROM taxrate WHERE clientid = ? AND id = ? AND deleted = 0 FOR UPDATE', [$this->clientId, $taxid])) throw new InvalidArgumentException('ITEMS_SOURCE_NEW_REQUIRED');
+				|| !$this->db->fetchOne('SELECT id FROM taxrate WHERE clientid = ? AND id = ? AND deleted = 0 FOR UPDATE', [$this->clientId, $taxid])
+				|| ($techgroupid && !$this->db->fetchOne("SELECT id FROM category WHERE clientid = ? AND id = ? AND type = 'technical' AND activated = 1 AND deleted = 0 FOR UPDATE", [$this->clientId, $techgroupid]))) throw new InvalidArgumentException('ITEMS_SOURCE_NEW_REQUIRED');
 			$proposals = array_values(array_filter($plan['proposals'], static fn(array $proposal) => in_array($proposal['line'], $take, true)));
 			if(!$proposals) throw new InvalidArgumentException('ITEMS_SOURCE_NOTHING');
 			$rows = array_map(static fn(array $proposal) => ['_line' => $proposal['line'], 'sku' => $proposal['sku']] + $proposal['fields'] + ['manufacturerid' => (string)$source['manufacturerid'],
@@ -78,6 +82,8 @@ final class Items_Service_SourceNewItems
 			$identities = [];
 			$result = $this->items->saveImport($this->items->prepareImport($rows, [], null, null, false, [], false), $rows, $identities);
 			if($result['created'] !== count($rows)) throw new RuntimeException('Source items were not all created');
+			// The import takes a technical group only by its path; the group checked above is set on the items just created.
+			if($techgroupid) $this->db->update('item', ['techgroupid' => $techgroupid], ['clientid = ?' => $this->clientId, 'id IN (?)' => array_map(static fn(array $proposal) => $identities[$proposal['sku']], $proposals)]);
 			$now = date('Y-m-d H:i:s');
 			$user = (int)((array)Zend_Registry::get('User'))['id'];
 			foreach($proposals as $proposal) foreach($proposal['fields'] as $field => $value) $this->db->insert('sourcejobvalue', ['clientid' => $this->clientId, 'jobid' => $source['document']['jobid'],
@@ -158,16 +164,18 @@ final class Items_Service_SourceNewItems
 		return $taken;
 	}
 
-	// The active item categories (id => path) and tax rates (id => label) of the tenant that owns the items.
+	// The active item categories and technical groups (id => path) and tax rates (id => label) of the tenant that owns the items.
 	private function options(): array
 	{
-		$categories = (new Application_Model_DbTable_Category())->setClientId($this->clientId)->getSelectOptions('item');
+		$category = (new Application_Model_DbTable_Category())->setClientId($this->clientId);
+		$categories = $category->getSelectOptions('item');
+		$techgroups = array_map(static fn(array $group) => (string)$group['breadcrumb'], $category->getCategories('technical'));
 		$taxrates = [];
 		foreach($this->db->fetchAll('SELECT id, name, rate FROM taxrate WHERE clientid = ? AND deleted = 0 ORDER BY ordering, id', [$this->clientId]) as $rate) {
 			$label = Zend_Locale_Format::toNumber((float)$rate['rate'], ['locale' => Zend_Registry::get('Zend_Locale')]).' %';
 			$taxrates[(int)$rate['id']] = trim((string)$rate['name']) !== '' ? $rate['name'].' ('.$label.')' : $label;
 		}
-		return ['categories' => $categories, 'taxrates' => $taxrates];
+		return ['categories' => $categories, 'techgroups' => $techgroups, 'taxrates' => $taxrates];
 	}
 
 	private static function id($value): int

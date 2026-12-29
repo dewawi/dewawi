@@ -427,21 +427,28 @@ check(fails(static fn() => (new Items_Service_SourceAttributeImport())->preview(
 $as(71);
 
 // New items from the rows without an item (ART): proposed only with the manufacturer number chosen as item number, created in
-// the chosen category and tax rate, then found by the next preview of the same document.
+// the chosen category, tax rate and technical group, then found by the next previews of the documents: its item fields and,
+// through the group, its data sheet values (VM-146).
 $db->insert('category', ['id' => 41, 'parentid' => 0, 'shopid' => 0, 'title' => 'Wärmepumpen', 'type' => 'item', 'activated' => 1, 'clientid' => 7] + $required('category'));
 $db->insert('taxrate', ['id' => 5, 'name' => 'Normal', 'rate' => 19, 'clientid' => 7, 'deleted' => 0] + $required('taxrate'));
+// Only an active technical group can be chosen for new items.
+$db->update('category', ['activated' => 1], ['id = ?' => 40]);
 $newItems = new Items_Service_SourceNewItems();
 $plain = $newItems->preview($file, $first, false);
 $chosen = $newItems->preview($file, $first, true);
 check($plain['choice'] && !$plain['proposals'] && array_column($plain['held'], 'reason') === ['nosku', 'nosku'] && array_column($chosen['proposals'], 'sku') === ['MX-99', 'OT-1'] && $chosen['proposals'][0]['fields'] === ['manufacturersku' => 'MX-99', 'title' => 'Fremd', 'weight' => '0.0100'],
 	'New items proposed from the document: ' . json_encode([$plain['held'], $chosen['proposals']]));
 $count = count($rows());
-check($newItems->create($file, $first, ['catid' => 41, 'taxid' => 5, 'usemanufacturersku' => 1, 'take' => [5]], $chosen['fingerprint']) === ['created' => 1, 'skipped' => 1, 'held' => 0], 'One new item created');
+check($newItems->create($file, $first, ['catid' => 41, 'taxid' => 5, 'techgroupid' => 40, 'usemanufacturersku' => 1, 'take' => [5]], $chosen['fingerprint']) === ['created' => 1, 'skipped' => 1, 'held' => 0], 'One new item created');
 $created = $db->fetchRow("SELECT * FROM item WHERE clientid = 7 AND sku = 'MX-99'");
-check(count($rows()) === $count + 1 && $created && [(int)$created['manufacturerid'], $created['manufacturersku'], $created['title'], (float)$created['weight'], (int)$created['catid'], (int)$created['taxid'], $created['lifecycle'], (int)$created['shopenabled']] === [3, 'MX-99', 'Fremd', 0.01, 41, 5, 'in_development', 0]
+check(count($rows()) === $count + 1 && $created && [(int)$created['manufacturerid'], $created['manufacturersku'], $created['title'], (float)$created['weight'], (int)$created['catid'], (int)$created['taxid'], (int)$created['techgroupid'], $created['lifecycle'], (int)$created['shopenabled']] === [3, 'MX-99', 'Fremd', 0.01, 41, 5, 40, 'in_development', 0]
 	&& array_slice($records(), -3) === [['itemid' => $created['id'], 'field' => 'manufacturersku', 'value' => 'MX-99', 'page' => '1', 'createdby' => '71'], ['itemid' => $created['id'], 'field' => 'title', 'value' => 'Fremd', 'page' => '1', 'createdby' => '71'], ['itemid' => $created['id'], 'field' => 'weight', 'value' => '0.0100', 'page' => '1', 'createdby' => '71']]
 	&& $money() !== [] && $prices() === [0, 0, 0], 'The new item with its values and records: ' . json_encode($created));
 check(array_column($sources->newRows($file, $first)['new'], 'manufacturersku') === ['OT-1'] && !in_array(5, array_column($sources->preview($file, $first)['held'], 'line'), true), 'The next preview finds the new item');
+$sheetNew = $takeover->preview($sheetFile, $sheetRule);
+$entry = current(array_filter($sheetNew['changes'], static fn(array $entry): bool => (int)$entry['itemid'] === (int)$created['id']));
+check(!in_array('MX-99', array_column($sheetNew['held'], 'identifier'), true) && $entry && array_column($entry['values'], 'state', 'attrkey') === ['weight' => 'new'] && [$entry['values'][0]['new']['value'], $entry['values'][0]['new']['unit']] === ['5', 'kg'],
+	'The data sheet values of the new item can be taken over at once: ' . json_encode([$sheetNew['held'], $entry]));
 
 // Every reason and field has its text in every language.
 foreach (['de_DE', 'en_US'] as $language) {

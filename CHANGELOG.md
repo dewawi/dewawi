@@ -212,7 +212,8 @@
   Kategorie und Steuersatz legt die Bestätigung die gewählten Zeilen beim Hersteller der Regel an, im Status
   *In Entwicklung* und nicht im Shop; die übernommenen Werte bleiben mit Datei und Seite belegt. Zurückgehalten werden
   Zeilen ohne Artikelnummer oder Bezeichnung, mit bereits vergebener Artikelnummer, Altnummer oder GTIN und doppelte
-  Nummern mit abweichenden Angaben. Die Herstellernummer dient nur auf ausdrückliche Wahl als Artikelnummer.
+  Nummern mit abweichenden Angaben. Die Herstellernummer dient nur auf ausdrückliche Wahl als Artikelnummer. Wahlweise
+  erhalten die neuen Artikel eine technische Produktgruppe; ihre Datenblattwerte lassen sich dann im selben Ablauf übernehmen.
 
 ### Fehlerbehebungen
 

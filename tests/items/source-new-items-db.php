@@ -51,8 +51,9 @@ $as = static function (int $user) use ($db): void {
 	Zend_Registry::set('Client', ['id' => $client, 'parentid' => 0, 'modules' => []]);
 };
 foreach ([[3, 7], [5, 8]] as [$id, $client]) $db->insert('manufacturer', ['id' => $id, 'name' => 'Hersteller ' . $id, 'clientid' => $client, 'deleted' => 0] + $required('manufacturer'));
-// Item category 30 (active), 31 (inactive), series 32 and the foreign category 40; tax rates 5 and 6, the foreign 9.
-foreach ([[30, 'item', 1, 7], [31, 'item', 0, 7], [32, 'series', 1, 7], [40, 'item', 1, 8]] as [$id, $type, $active, $client]) {
+// Item category 30 (active), 31 (inactive), series 32, technical groups 33 (active) and 34 (inactive), the foreign category 40
+// and technical group 41; tax rates 5 and 6, the foreign 9.
+foreach ([[30, 'item', 1, 7], [31, 'item', 0, 7], [32, 'series', 1, 7], [33, 'technical', 1, 7], [34, 'technical', 0, 7], [40, 'item', 1, 8], [41, 'technical', 1, 8]] as [$id, $type, $active, $client]) {
 	$db->insert('category', ['id' => $id, 'parentid' => 0, 'type' => $type, 'title' => 'Kategorie ' . $id, 'activated' => $active, 'ordering' => $id, 'shopid' => 0, 'clientid' => $client, 'deleted' => 0] + $required('category'));
 }
 foreach ([[5, 19, 7, 1], [6, 7, 7, 2], [9, 19, 8, 1]] as [$id, $rate, $client, $order]) $db->insert('taxrate', ['id' => $id, 'name' => 'MwSt.', 'rate' => $rate, 'ordering' => $order, 'clientid' => $client, 'deleted' => 0] + $required('taxrate'));
@@ -117,7 +118,7 @@ check($reasons === [3 => 'nosku', 4 => 'title', 5 => 'sku_taken', 6 => 'sku_take
 $held = array_column($preview['held'], null, 'line');
 check($held[5]['items'] === [['id' => 3, 'sku' => 'A-3']] && $held[6]['items'] === [['id' => 3, 'sku' => 'A-3']] && $held[7]['items'] === [['id' => 2, 'sku' => 'A-2']] && $held[10]['lines'] === [11], 'The items and lines named with a held row ' . json_encode($held));
 check($preview['choice'] === true && $preview['usemanufacturersku'] === false && $preview['summary'] === ['rows' => 12, 'proposals' => 2, 'held' => 9, 'nosku' => 3, 'title' => 1, 'sku_taken' => 2, 'gtin_taken' => 1, 'duplicate_identity' => 2], 'The summary ' . json_encode($preview['summary']));
-check($preview['categories'] === ['30' => 'Kategorie 30'] && array_keys($preview['taxrates']) === [5, 6] && $preview['taxrates'][5] === 'MwSt. (19 %)', 'Only the active item categories and the tax rates of the tenant ' . json_encode([$preview['categories'], $preview['taxrates']]));
+check($preview['categories'] === ['30' => 'Kategorie 30'] && $preview['techgroups'] === [33 => 'Kategorie 33'] && array_keys($preview['taxrates']) === [5, 6] && $preview['taxrates'][5] === 'MwSt. (19 %)', 'Only the active item categories, technical groups and the tax rates of the tenant ' . json_encode([$preview['categories'], $preview['techgroups'], $preview['taxrates']]));
 check($rows() === $before && $records() === [], 'The preview wrote data');
 
 // The manufacturer number as item number by choice: free numbers are proposed, a number in use is held back, never made unique.
@@ -130,7 +131,9 @@ check($chosen['proposals'][1]['fields'] === ['manufacturersku' => 'MX-11', 'titl
 // --- Creating: category and tax rate required, the fingerprint must still match, only the lines taken ----------------------
 foreach ([[[], 'ITEMS_SOURCE_NEW_REQUIRED'], [['catid' => 30], 'ITEMS_SOURCE_NEW_REQUIRED'], [['catid' => 31, 'taxid' => 5], 'ITEMS_SOURCE_NEW_REQUIRED'], [['catid' => 32, 'taxid' => 5], 'ITEMS_SOURCE_NEW_REQUIRED'],
 	[['catid' => 40, 'taxid' => 5], 'ITEMS_SOURCE_NEW_REQUIRED'], [['catid' => 30, 'taxid' => 9], 'ITEMS_SOURCE_NEW_REQUIRED'], [['catid' => '3x', 'taxid' => 5], 'ITEMS_SOURCE_NEW_REQUIRED'], [['catid' => 30, 'taxid' => 5, 'take' => []], 'ITEMS_SOURCE_NOTHING'],
-	[['catid' => 30, 'taxid' => 5, 'take' => [3, 4]], 'ITEMS_SOURCE_NOTHING']] as [$choice, $message]) {
+	[['catid' => 30, 'taxid' => 5, 'take' => [3, 4]], 'ITEMS_SOURCE_NOTHING'], [['catid' => 30, 'taxid' => 5, 'techgroupid' => 34, 'take' => [2]], 'ITEMS_SOURCE_NEW_REQUIRED'],
+	[['catid' => 30, 'taxid' => 5, 'techgroupid' => 41, 'take' => [2]], 'ITEMS_SOURCE_NEW_REQUIRED'], [['catid' => 30, 'taxid' => 5, 'techgroupid' => 30, 'take' => [2]], 'ITEMS_SOURCE_NEW_REQUIRED'],
+	[['catid' => 30, 'taxid' => 5, 'techgroupid' => 'x', 'take' => [2]], 'ITEMS_SOURCE_NEW_REQUIRED'], [['catid' => 30, 'taxid' => 5, 'techgroupid' => ['33'], 'take' => [2]], 'ITEMS_SOURCE_NEW_REQUIRED']] as [$choice, $message]) {
 	check(fails(static fn() => $service->create($file, 4, $choice, $preview['fingerprint'])) === $message, 'Refused choice ' . json_encode($choice));
 }
 check(fails(static fn() => $service->create($file, 4, ['catid' => 30, 'taxid' => 5, 'take' => [2], 'usemanufacturersku' => '1'], $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED', 'Another choice than previewed');
@@ -146,10 +149,10 @@ check($rows() === $before && $records() === [], 'A refused creation wrote data')
 $preview = $service->preview($file, 4, true);
 $result = $service->create($file, 4, ['catid' => '30', 'taxid' => '6', 'take' => ['2', '3', '13'], 'usemanufacturersku' => '1'], $preview['fingerprint']);
 check($result === ['created' => 3, 'skipped' => 1, 'held' => 7], 'The creation result ' . json_encode($result));
-$created = $db->fetchAll("SELECT id, sku, title, manufacturerid, manufacturersku, catid, taxid, lifecycle, shopenabled, shopid, weight, length FROM item WHERE sku IN ('N-10', 'MX-11', 'MX-77') AND clientid = 7 ORDER BY sku");
+$created = $db->fetchAll("SELECT id, sku, title, manufacturerid, manufacturersku, catid, taxid, techgroupid, lifecycle, shopenabled, shopid, weight, length FROM item WHERE sku IN ('N-10', 'MX-11', 'MX-77') AND clientid = 7 ORDER BY sku");
 $bySku = array_column($created, null, 'sku');
 check(count($created) === 3 && !$db->fetchOne("SELECT COUNT(*) FROM item WHERE sku = 'N-16'"), 'Only the lines taken were created ' . json_encode($created));
-foreach ($created as $row) check($row['manufacturerid'] === '3' && $row['catid'] === '30' && $row['taxid'] === '6' && $row['lifecycle'] === 'in_development' && $row['shopenabled'] === '0' && $row['shopid'] === '0', 'The defaults of a new item ' . json_encode($row));
+foreach ($created as $row) check($row['manufacturerid'] === '3' && $row['catid'] === '30' && $row['taxid'] === '6' && $row['lifecycle'] === 'in_development' && $row['shopenabled'] === '0' && $row['shopid'] === '0' && $row['techgroupid'] === null, 'The defaults of a new item ' . json_encode($row));
 check($bySku['N-10']['title'] === 'Kühler 10' && $bySku['N-10']['manufacturersku'] === 'MX-10' && (float)$bySku['N-10']['weight'] === 9.5 && (float)$bySku['N-10']['length'] === 120.5 && $bySku['MX-11']['manufacturersku'] === 'MX-11', 'The fields of the new items ' . json_encode($bySku));
 check((int)$db->fetchOne('SELECT COUNT(*) FROM itemstock') === 0 && (int)$db->fetchOne('SELECT COUNT(*) FROM itemsupplier') === 0 && (int)$db->fetchOne('SELECT COUNT(*) FROM itemlifecyclelog WHERE previous IS NOT NULL AND previous <> \'\'') === 0, 'Stock, suppliers or status history were touched');
 $recorded = array_map(static fn(array $row) => [$row['itemid'], $row['field'], $row['value'], $row['page'], $row['createdby']], $records());
@@ -160,12 +163,17 @@ check(array_filter($rows(), static fn(array $row) => (int)$row['id'] <= 4) === $
 // Created items now have a number: the same rows propose nothing again.
 $again = $service->preview($file, 4, true);
 check(array_column($again['proposals'], 'sku') === ['N-16'] && array_column(array_filter($again['held'], static fn(array $row) => $row['reason'] === 'sku_taken'), 'line') === [2, 3, 5, 6, 12, 13], 'Proposals after the creation ' . json_encode($again));
+// A further run with a technical group: only its items get the group, so their data sheet values can be taken over.
+$grouped = $service->create($file, 4, ['catid' => 30, 'taxid' => 5, 'techgroupid' => '33', 'take' => [$again['proposals'][0]['line']], 'usemanufacturersku' => '1'], $again['fingerprint']);
+check($grouped['created'] === 1 && $db->fetchPairs("SELECT sku, techgroupid FROM item WHERE clientid = 7 AND id > 4 ORDER BY sku") === ['MX-11' => null, 'MX-77' => null, 'N-10' => null, 'N-16' => '33'], 'The technical group of the items of a run '
+	. json_encode($db->fetchPairs('SELECT sku, techgroupid FROM item WHERE clientid = 7 AND id > 4')));
 
 // --- Another tenant: its own categories and tax rates, never tenant 7's numbers ---------------------------------------
 $as(81);
 $foreign = (new Items_Service_SourceNewItems($reader))->preview($file, 4, true);
-check($foreign['categories'] === ['40' => 'Kategorie 40'] && array_keys($foreign['taxrates']) === [9] && in_array('sku_taken', array_column(array_filter($foreign['held'], static fn(array $row) => $row['line'] === 13), 'reason'), true)
+check($foreign['categories'] === ['40' => 'Kategorie 40'] && $foreign['techgroups'] === [41 => 'Kategorie 41'] && array_keys($foreign['taxrates']) === [9] && in_array('sku_taken', array_column(array_filter($foreign['held'], static fn(array $row) => $row['line'] === 13), 'reason'), true)
 	&& in_array('N-10', array_column($foreign['proposals'], 'sku'), true), 'Another tenant ' . json_encode($foreign));
 check(fails(static fn() => (new Items_Service_SourceNewItems($reader))->create($file, 4, ['catid' => 30, 'taxid' => 5, 'take' => [2], 'usemanufacturersku' => '1'], $foreign['fingerprint'])) === 'ITEMS_SOURCE_NEW_REQUIRED', 'Another tenant cannot use the category and tax rate of tenant 7');
+check(fails(static fn() => (new Items_Service_SourceNewItems($reader))->create($file, 4, ['catid' => 40, 'taxid' => 9, 'techgroupid' => 33, 'take' => [2], 'usemanufacturersku' => '1'], $foreign['fingerprint'])) === 'ITEMS_SOURCE_NEW_REQUIRED', 'Another tenant cannot use the technical group of tenant 7');
 
-echo "PASS: {$checks} source new item proposal, choice, conflict, creation, record, right and tenant checks\n";
+echo "PASS: {$checks} source new item proposal, choice, technical group, conflict, creation, record, right and tenant checks\n";

@@ -487,6 +487,7 @@
 	'ITEMS_SOURCE_NEW_SCOPE' => 'Rows without a matching item can be created as new items: with the details of the document and the manufacturer of the format rule, in status In development and not released to the shop. Stock, suppliers and prices stay empty.',
 	'ITEMS_SOURCE_NEW_USE_MANUFACTURER_SKU' => 'Use the manufacturer number as item number',
 	'ITEMS_SOURCE_NEW_USE_MANUFACTURER_SKU_HINT' => 'Applies to rows without an own item number. A number another item already carries is not used.',
+	'ITEMS_SOURCE_NEW_TECHGROUP_HINT' => 'Optional. With a group, the data sheet values of the new items can be taken over at once. Clear rows of other groups and create them afterwards with their group.',
 	'ITEMS_SOURCE_NEW_CHOOSE' => 'Please choose',
 	'ITEMS_SOURCE_NEW_TAKE' => 'Create',
 	'ITEMS_SOURCE_NEW_FIELDS' => 'Details',
