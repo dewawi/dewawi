@@ -135,7 +135,42 @@ for kinds, section in [('rueckruf,schriftlich', ('reply', 'primary')), ('rueckru
     php(f"$db->update('mailai', ['replykind' => '{kinds}'], ['mailmessageid = ?' => {ids['own']['3']}]); echo 1;")
     status, page = Session(5713).get('/mail/index?view=open')
     check(status == 200 and listed(page).get(ids['own']['3']) == section, f'Kinds {kinds}: ' + json.dumps(listed(page).get(ids['own']['3'])))
-php(f"$db->update('mailai', ['replykind' => null], ['mailmessageid = ?' => {ids['own']['3']}]); echo 1;")
+# A call back alone (VM-129): the stored number of the one contact of the sender is the row's main action, a tel link;
+# never a fax, never a number from the text, none for two contacts of the address or without the view permission of
+# contacts (5711 has none), none without a stored number.
+call = lambda page, row: re.findall(r'class="dw-btn dw-btn--control dw-btn--(primary|ghost) dw-btn--icon dw-mail-act" href="(tel:[^"]*)"[^>]*data-mail-act="call"',
+                                    re.search(r'data-mail-row="%d".*?</tr>' % row, page, re.S).group(0))
+php(f"$db->update('mailai', ['replykind' => 'rueckruf'], ['mailmessageid IN (?)' => [{ids['own']['3']}, {ids['team']['3']}]]); echo 1;")
+status, page = Session(5713).get('/mail/index?view=open')
+check(status == 200 and call(page, ids['own']['3']) == [], 'No contact of the sender: no call link')
+contacts = php(r'''
+$now = gmdate('Y-m-d H:i:s');
+$contact = static function (string $name, array $phones) use ($db, $now): int {
+	$db->insert('contact', ['clientid' => 1, 'catid' => 0, 'contactid' => random_int(900000, 999999), 'name1' => $name, 'created' => $now, 'createdby' => 0, 'deleted' => 0]);
+	$id = (int)$db->lastInsertId();
+	$db->insert('email', ['clientid' => 1, 'module' => 'contacts', 'controller' => 'contact', 'parentid' => $id, 'email' => 'service@kaelte-nord.test', 'password' => '', 'created' => $now, 'deleted' => 0]);
+	foreach ($phones as $ordering => [$type, $phone]) $db->insert('phone', ['clientid' => 1, 'module' => 'contacts', 'controller' => 'contact', 'parentid' => $id, 'type' => $type, 'phone' => $phone, 'ordering' => $ordering, 'created' => $now, 'deleted' => 0]);
+	return $id;
+};
+echo json_encode(['first' => $contact('Kälte Nord', [['fax', '+49 40 555-0'], ['phone', ''], ['mobile', '+49 (0)171 123 45 6'], ['phone', '040 / 123 456-7']])]);
+''')
+for locale in ['de_DE', 'en_US']:
+    status, page = Session(5713, locale=locale).get('/mail/index?view=open')
+    row = re.search(r'data-mail-row="%d".*?</tr>' % ids['own']['3'], page, re.S).group(0)
+    check(status == 200 and call(page, ids['own']['3']) == [('primary', 'tel:0401234567')] and ('Zurückrufen: 040 / 123 456-7' if locale == 'de_DE' else 'Call back: 040 / 123 456-7') in row
+          and listed(page).get(ids['own']['3']) == ('reply', 'ghost'), f'{locale}: the phone number of the sender\'s contact, not its fax or mobile, is the main action: ' + json.dumps(call(page, ids['own']['3'])))
+status, page = Session(5711).get('/mail/index?view=open')
+check(status == 200 and call(page, ids['team']['3']) == [], 'Without the view permission of contacts: no call link')
+php(f"$db->update('mailai', ['replykind' => 'rueckruf,schriftlich'], ['mailmessageid = ?' => {ids['own']['3']}]); echo 1;")
+status, page = Session(5713).get('/mail/index?view=open')
+check(status == 200 and call(page, ids['own']['3']) == [] and listed(page).get(ids['own']['3']) == ('reply', 'primary'), 'A written reply asked for too: answering stays the main action, no call link')
+php(f"$db->update('mailai', ['replykind' => 'rueckruf'], ['mailmessageid = ?' => {ids['own']['3']}]); $db->update('phone', ['deleted' => 1], ['parentid = ?' => {contacts['first']}, 'type = ?' => 'phone']); echo 1;")
+status, page = Session(5713).get('/mail/index?view=open')
+check(status == 200 and call(page, ids['own']['3']) == [('primary', 'tel:+49171123456')], 'Without a phone number its mobile number, without the trunk zero in brackets: ' + json.dumps(call(page, ids['own']['3'])))
+php(f"$db->insert('contact', ['clientid' => 1, 'catid' => 0, 'contactid' => 899999, 'name1' => 'Zweiter', 'created' => gmdate('Y-m-d H:i:s'), 'createdby' => 0, 'deleted' => 0]); $db->insert('email', ['clientid' => 1, 'module' => 'contacts', 'controller' => 'contact', 'parentid' => (int)$db->lastInsertId(), 'email' => 'service@kaelte-nord.test', 'password' => '', 'deleted' => 0]); echo 1;")
+status, page = Session(5713).get('/mail/index?view=open')
+check(status == 200 and call(page, ids['own']['3']) == [], 'Two contacts with the address: no call link')
+php(f"$db->query(\"UPDATE email SET deleted = 1 WHERE email = 'service@kaelte-nord.test'\"); $db->update('mailai', ['replykind' => null], ['mailmessageid IN (?)' => [{ids['own']['3']}, {ids['team']['3']}]]); echo 1;")
 status, page = Session(5712).get('/mail/index?view=open')
 rows = listed(page)
 check(status == 200 and all(rows.get(ident, ('', None))[1] is None for ident in ids['team'].values()), 'The reader sees no reply action: ' + json.dumps({case: rows.get(ident) for case, ident in ids['team'].items()}))
@@ -147,13 +182,13 @@ shots.mkdir(exist_ok=True)
 chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']
 
 
-def shoot(name, path, width, row):
-    """A screenshot of the open view, checked for horizontal overflow and for the emphasized reply of a row inside the width."""
+def shoot(name, path, width, row, act='reply'):
+    """A screenshot of the open view, checked for horizontal overflow and for the emphasized action of a row inside the width."""
     page = work/'browser.html'
     page.write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{border:0;display:block}</style><iframe id="f" style="width:%dpx;height:100vh" src="%s"></iframe>'
                     '<script>document.getElementById("f").onload=function(){const d=this.contentDocument;const w=this.clientWidth;'
-                    'const b=d.querySelector(\'[data-mail-row="%d"] .dw-btn--primary[data-mail-act="reply"]\');const r=b&&b.getBoundingClientRect();'
-                    'document.title=(d.documentElement.scrollWidth>w+1?"OVERFLOW":!r||r.width<24||r.right>w+1?"BUTTON":"FIT")}</script>' % (width, path, row))
+                    'const b=d.querySelector(\'[data-mail-row="%d"] .dw-btn--primary[data-mail-act="%s"]\');const r=b&&b.getBoundingClientRect();'
+                    'document.title=(d.documentElement.scrollWidth>w+1?"OVERFLOW":!r||r.width<24||r.right>w+1?"BUTTON":"FIT")}</script>' % (width, path, row, act))
     target = shots/f'{name}-{width}.png'
     subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1100 if width > 500 else 1800}', '--screenshot='+str(target),
                                '--user-data-dir='+str(work/f'chromium-actions-{width}'), address+'/'+page.name], capture_output=True, timeout=60)
@@ -165,6 +200,11 @@ for locale in ['de_DE', 'en_US']:
     for width in [1280, 390]:
         for key, user in [('team', 5711), ('own', 5713)]:
             shoot(f'actions-open-{key}-{locale[:2]}', f'/mail/index?view=open&actor={user}&tenant=1&locale={locale}', width, ids[key]['3'])
+# The call link of a call back as the row's main action, inside the width (VM-129).
+php(f"$db->update('mailai', ['replykind' => 'rueckruf'], ['mailmessageid = ?' => {ids['own']['3']}]); $db->update('email', ['deleted' => 0], ['parentid = ?' => {contacts['first']}]); echo 1;")
+for width in [1280, 390]:
+    shoot('actions-call-own-de', '/mail/index?view=open&actor=5713&tenant=1&locale=de_DE', width, ids['own']['3'], 'call')
+php(f"$db->update('email', ['deleted' => 1], ['parentid = ?' => {contacts['first']}]); $db->update('mailai', ['replykind' => null], ['mailmessageid = ?' => {ids['own']['3']}]); echo 1;")
 check(state() == seed['before'], 'Showing changed no AI result, used no call, prepared and sent nothing')
 php("$db->query('DELETE FROM mailaiaccess WHERE clientid = 1'); $db->query(\"UPDATE mailbox SET aimode = 'off' WHERE address IN ('werkstatt@mail.test', 'auftrag@mail.test')\"); echo 'null';")
 print(f'PASS: {checks} counter-case flow checks; screenshots in {shots}')

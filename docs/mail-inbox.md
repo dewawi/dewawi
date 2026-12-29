@@ -1654,6 +1654,14 @@ go by `reply`. A suggestion (version 7) never states a result still to be found 
 availability or a release) as certain and names it as missing, and asks which value applies when the mail names two
 for the same detail.
 
+**Call back (VM-129, VM-130).** A row of *Was ist offen?* whose AI check read a call back and no written reply, and
+whose need people did not decide, offers *Zurückrufen* with the number as its main action, a `tel:` link. The number is
+the first stored phone number, else mobile number (never a fax), of the one contact the message is assigned to
+(directly or through a contact person), else of the one contact the sender's exact address belongs to; only for users
+with the view permission of contacts. Two contacts, no stored number or no permission give no link; nothing is taken
+from the message's text. In such a row the reason names the kinds, so the AI tag beside the subject leaves them out;
+other lists show them there.
+
 **What is stored.** `mailai` holds one row per message: state, the result fields, the time of
 the valid result (`checked`; a message has a result exactly when it is set, also while it is
 checked again), the

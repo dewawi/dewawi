@@ -102,9 +102,10 @@ $filterChips = array_filter([
 	'aistate' => $filter['aistate'] !== '' ? $this->translate('MAIL_AI_FILTER_STATE_' . strtoupper($filter['aistate'])) : null,
 ]);
 // AI hint of a listed message, shown quietly beside the subject: category, urgency and a needed reply with its kinds (a
-// result before instruction version 5 has none and says "Rückmeldung nötig"), nothing else; and a
-// check that waits, runs or failed (a previous result stays shown beside it).
-$hint = function (array $row) use ($e): string {
+// result before instruction version 5 has none and says "Rückmeldung nötig"; a ranked row whose reason names the kinds,
+// as people decided nothing else, leaves them out there), nothing else; and a check that waits, runs or failed (a
+// previous result stays shown beside it).
+$hint = function (array $row, bool $reasoned = false) use ($e): string {
 	$hint = $this->hints[(int)$row['id']] ?? null;
 	$check = $this->checks[(int)$row['id']] ?? null;
 	// A manual check names its reason (credentials suspected, only an attachment, no text, unreadable), as the message page does.
@@ -115,7 +116,7 @@ $hint = function (array $row) use ($e): string {
 	if ($prepared) $state .= '<span class="dw-mail-ai-tag" data-mail-reply-prepared="' . $e($prepared) . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . $this->translate('MAIL_SUGGEST_LIST_' . strtoupper($prepared))) . '</span>';
 	if (!$hint) return $state;
 	$parts = array_filter([$this->translate('MAIL_AI_CATEGORY_' . strtoupper($hint['category'])), $hint['priority'] === 'dringend' ? $this->translate('MAIL_AI_PRIORITY_DRINGEND') : null,
-		...($hint['replykind'] ?? '') !== '' ? array_map(fn(string $kind) => $this->translate('MAIL_AI_KIND_' . strtoupper($kind)), explode(',', $hint['replykind'])) : [$hint['reply'] === 'ja' ? $this->translate('MAIL_AI_REPLY_JA') : null]]);
+		...($hint['replykind'] ?? '') !== '' ? ($reasoned && $row['need'] === null ? [] : array_map(fn(string $kind) => $this->translate('MAIL_AI_KIND_' . strtoupper($kind)), explode(',', $hint['replykind']))) : [$hint['reply'] === 'ja' ? $this->translate('MAIL_AI_REPLY_JA') : null]]);
 	return '<span class="dw-mail-ai-tag' . ($hint['priority'] === 'dringend' ? ' is-urgent' : '') . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . implode(' · ', $parts)) . '</span>' . $state;
 };
 // Why a message is open and what to do next (column "Handlungsbedarf" of the open view and the first matters): first what
@@ -495,6 +496,7 @@ if ($moved):
 <?php endif; ?>
 <?php if ($this->rowMoves || $this->replyable || $this->groupMoves): ?>
 <svg class="dw-mail-symbols" aria-hidden="true" focusable="false">
+	<symbol id="mail-icon-call" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></symbol>
 	<symbol id="mail-icon-reply" viewBox="0 0 24 24"><path d="M9 17l-5-5 5-5"/><path d="M4 12h11a5 5 0 0 1 5 5v2"/></symbol>
 	<symbol id="mail-icon-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M10 12h4"/></symbol>
 	<symbol id="mail-icon-junk" viewBox="0 0 24 24"><path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9z"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
@@ -629,13 +631,19 @@ $preview = function (array $row) use ($e): string {
 // Direct actions of a row, each derived from the message and its mailbox (also in the list of all inboxes): answering the
 // customer's current message (the existing draft of the editor; only with a usable sender), and moving it on the mail
 // server to the archive, spam or trash (only with the move permission and an existing target, from the location shown).
-// The rank's main action (a reply) is emphasized. Each is its own form, so no ticked neighbour goes along.
+// The rank's main action (a reply, or a call to a stored number when only a call back is asked for) is emphasized. Each is its own form, so no ticked neighbour goes along.
 $acts = function (array $row) use ($e, $placeParam, $state, $pageState, $outgoing, $kinds): string {
 	$id = (int)$row['id'];
 	$subject = trim((string)$row['subject']) !== '' ? (string)$row['subject'] : $this->translate('MAIL_NO_SUBJECT');
 	$icon = static fn(string $name) => '<svg class="dw-btn__icon" aria-hidden="true" focusable="false"><use href="#mail-icon-' . $name . '"></use></svg>';
 	$html = '';
 	$tidying = isset($row['tidykind']);
+	// A call back asked for without a written reply: the stored number of the contact is the main action (none without one).
+	if (!$tidying && !$outgoing && ($phone = $this->phones[$id] ?? null)) {
+		$label = $this->translate('MAIL_CALL_BACK') . ': ' . $phone['number'];
+		$html .= '<a class="dw-btn dw-btn--control dw-btn--primary dw-btn--icon dw-mail-act" href="' . $e('tel:' . $phone['dial']) . '" title="' . $e($label) . '" aria-label="' . $e($label . ' – ' . $subject) . '" data-mail-act="call">'
+			. $icon('call') . '<span class="dw-mail-sr">' . $e($label) . '</span></a>';
+	}
 	if (!$tidying && !$outgoing && !$row['serverremoved'] && !$row['serverdeleted'] && ($this->replyable[(int)$row['mailboxid']] ?? false)) {
 		$rank = (int)($row['openrank'] ?? 0);
 		$hint = $this->hints[$id] ?? null;
@@ -722,7 +730,7 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 						<?php if (($others = (int)($this->conversations[(int)$row['id']] ?? 0)) > 0): ?><a class="dw-mail-inline-text dw-mail-thread-more" href="<?php echo $e($view . '#mail-thread'); ?>" data-mail-thread-more><?php echo $e(sprintf($this->translate($others === 1 ? 'MAIL_THREAD_MORE_ONE' : 'MAIL_THREAD_MORE'), $others)); ?></a><?php endif; ?>
 						<?php if ($unpicked !== null): ?><span class="dw-mail-why" id="mail-why-<?php echo (int)$row['id']; ?>"><?php echo $e($this->translate('MAIL_PICK_WHY_' . strtoupper($unpicked))); ?></span><?php endif; ?>
 						<?php echo $preview($row); ?>
-						<?php echo $hint($row); ?>
+						<?php echo $hint($row, $ranked); ?>
 						<?php // Why a message is suggested for tidying up, and why one that looks like mass mail is not (Mail_Model_Inbox::tidyHold()). ?>
 						<?php if (isset($row['tidykind'])): ?><span class="dw-mail-reason dw-mail-reason--tidy"><span class="dw-badge dw-badge--default dw-badge--wrap"><?php echo $e($this->translate('MAIL_TIDY_KIND_' . strtoupper($row['tidykind']))); ?></span></span><?php endif; ?>
 						<?php if ($doubt !== null): ?><span class="dw-mail-reason dw-mail-reason--doubt" id="mail-doubt-<?php echo (int)$row['id']; ?>" data-mail-doubt-reason="<?php echo $e($doubt); ?>"><?php echo $e(sprintf($this->translate('MAIL_TIDY_DOUBT'), implode(' · ', array_map(fn(string $key) => $this->translate($key), Mail_Model_Inbox::doubtKeys($doubt, $row['tidyunclear'] ?? []))))); ?></span><?php endif; ?>

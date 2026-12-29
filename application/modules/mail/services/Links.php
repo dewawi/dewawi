@@ -183,6 +183,48 @@ class Mail_Service_Links
 	}
 
 	/**
+	 * A number to call back for listed messages, by id: the first stored phone or mobile number (never a fax) of the one
+	 * contact the message is assigned to (directly or through a contact person), else of the one contact the sender's exact
+	 * address belongs to, also as a contact person's (matches()). Only with the view permission of contacts; none where no
+	 * single contact or no callable number is known. Nothing is taken from the message's text; a trunk zero written as
+	 * "(0)" after the country code is not dialled. @return array<int, array{number: string, dial: string}>
+	 */
+	public function phones(array $rows): array
+	{
+		if (!$rows || !$this->allowed('contact')) return [];
+		$owner = $this->owner('contact');
+		$stored = $this->stored(array_map(static fn(array $row) => (int)$row['id'], $rows));
+		$keys = [];
+		foreach ($stored as $links) foreach ($links as $link) if (in_array($link['targettype'], ['contact', 'contactperson'], true)) $keys[] = [$link['targettype'], (int)$link['targetclientid'], (int)$link['targetid']];
+		$targets = $this->targets($keys);
+		$contacts = $addresses = [];
+		foreach ($rows as $row) {
+			$id = (int)$row['id'];
+			$linked = [];
+			foreach ($stored[$id] ?? [] as $link) if ($contact = $targets[$link['targettype'] . ':' . (int)$link['targetid']]['contact'] ?? null) $linked[$contact] = $contact;
+			if ($linked) {
+				if (count($linked) === 1) $contacts[$id] = reset($linked);
+			} elseif (($address = trim((string)$row['fromaddress'])) !== '') $addresses[$id] = $address;
+		}
+		$found = $addresses ? $this->matches(array_fill_keys($addresses, 'from')) : [];
+		foreach ($addresses as $id => $address) {
+			$matched = array_unique(array_filter(array_column($found[$address] ?? [], 'contact')));
+			if (count($matched) === 1) $contacts[$id] = reset($matched);
+		}
+		if (!$contacts) return [];
+		$numbers = [];
+		foreach ($this->db->fetchAll("SELECT parentid, phone FROM phone WHERE clientid = ? AND module = 'contacts' AND controller = 'contact' AND deleted = 0 AND type IN ('phone', 'mobile')"
+			. ' AND parentid IN (' . implode(',', array_unique($contacts)) . ") ORDER BY parentid, type = 'phone' DESC, ordering, id", [$owner]) as $phone) {
+			$number = trim((string)$phone['phone']);
+			$dial = preg_replace('/[^0-9+]/', '', str_replace('(0)', '', $number));
+			if (!isset($numbers[(int)$phone['parentid']]) && preg_match('/^\+?[0-9]{5,20}$/', $dial)) $numbers[(int)$phone['parentid']] = ['number' => $number, 'dial' => $dial];
+		}
+		$phones = [];
+		foreach ($contacts as $id => $contact) if (isset($numbers[$contact])) $phones[$id] = $numbers[$contact];
+		return $phones;
+	}
+
+	/**
 	 * Current details of targets the user may see, keyed "type:id"; deleted, foreign and not permitted ones are left out.
 	 * One query per target type.
 	 * @param array<array{0: string, 1: int, 2: int}> $keys type, tenant stored with the link, internal ID

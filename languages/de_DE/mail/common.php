@@ -1179,6 +1179,7 @@ return [
 	'MAIL_MOVE_REASON_REFUSED' => 'Der Mailserver hat sie nicht verschoben; sie liegen weiter im bisherigen Ordner.',
 	'MAIL_MOVE_UNCLEAR' => 'Unklar: %d. Diese Nachrichten sind weder im bisherigen Ordner noch nachweisbar im Ziel; der nächste Abruf ordnet sie neu zu.',
 	'MAIL_MOVE_BACK' => 'Rückgängig machen',
+	'MAIL_CALL_BACK' => 'Zurückrufen',
 	'MAIL_ROW_ACTIONS' => 'Aktionen',
 	'MAIL_ROW_MOVE_INBOX' => 'In den Posteingang',
 	'MAIL_ROW_MOVE_ARCHIVE' => 'Archivieren',

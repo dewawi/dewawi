@@ -54,7 +54,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$tidy = $inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS : 0) : null;
 			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'first' => $first,
 				'listRest' => $listFilter['rest'], 'tidyFirst' => $tidyFirst, 'tidyMove' => $tidyFirst ? $this->inbox()->moveOffer($mailboxId, $folder, ['view' => 'tidy', 'group' => '', 'rank' => ''] + $filter, $this->zone()) : null, 'zone' => $this->zone(),
-				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $this->inbox()->hints($rows), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $this->inbox()->aiShown($mailboxes),
+				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $hints = $this->inbox()->hints($rows), 'phones' => $this->phones($rows, $hints), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $this->inbox()->aiShown($mailboxes),
 				'triage' => $inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null,
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
 				'groupKeeps' => $tidy ? $this->inbox()->groupKeeps($tidy['groups'], $filter, $this->zone()) : [], 'kept' => $this->kept(),
@@ -97,6 +97,19 @@ class Mail_IndexController extends Zend_Controller_Action
 	{
 		[$clientId, $userId] = DEEC_Mail_Access::context() ?? [0, 0];
 		return new Zend_Session_Namespace('Mail_' . $userId . '_' . $clientId);
+	}
+
+	/**
+	 * Numbers to call back for listed messages whose AI check read a call back and no written reply, where people decided
+	 * nothing else (Mail_Service_Links::phones()). @return array<int, array{number: string, dial: string}>
+	 */
+	private function phones(array $rows, array $hints): array
+	{
+		$calls = array_filter($rows, static function (array $row) use ($hints): bool {
+			$kinds = explode(',', (string)($hints[(int)$row['id']]['replykind'] ?? ''));
+			return ($row['need'] ?? null) === null && in_array('rueckruf', $kinds, true) && !in_array('schriftlich', $kinds, true);
+		});
+		return $calls ? (new Mail_Service_Links())->phones(array_values($calls)) : [];
 	}
 
 	// Mailboxes of listed messages from which this user can answer now (a usable sender), so a row offers "Antworten" only

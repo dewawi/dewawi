@@ -1179,6 +1179,7 @@ return [
 	'MAIL_MOVE_REASON_REFUSED' => 'The mail server did not move them; they are still in their folder.',
 	'MAIL_MOVE_UNCLEAR' => 'Unclear: %d. These messages are neither in their folder nor provably in the target; the next retrieval assigns them again.',
 	'MAIL_MOVE_BACK' => 'Undo',
+	'MAIL_CALL_BACK' => 'Call back',
 	'MAIL_ROW_ACTIONS' => 'Actions',
 	'MAIL_ROW_MOVE_INBOX' => 'Move to inbox',
 	'MAIL_ROW_MOVE_ARCHIVE' => 'Archive',

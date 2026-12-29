@@ -247,12 +247,19 @@ check(reads() == before, 'And no read state either')
 # The kinds of the response beside the subject (instruction version 5); a result before it says "Rückmeldung nötig".
 php(f"$db->update('mailai', ['replykind' => 'rueckruf,schriftlich'], ['mailmessageid = ?' => {ids['request']}]); echo 1;")
 status, body, _ = owner.get('/mail/index')
-check('KI · Angebotsanfrage · Rückruf · schriftlich antworten<' in row(body, ids['request']) and 'Rückmeldung nötig' not in row(body, ids['request'])
-      and 'KI · Sonstiges · Rückmeldung nötig<' in row(body, ids['reply']), 'List: the kinds of the response, "Rückmeldung nötig" for an earlier result')
+# Among the first matters of the start view the reason names the kinds (VM-130), so the AI tag beside the subject
+# leaves them out; a plain list (here a search) shows them there. A result before version 5 says "Rückmeldung nötig".
+found = owner.get('/mail/index?q=Standfl%C3%A4che')[1]
+check('Rückruf erbeten' in row(body, ids['request']) and 'KI · Angebotsanfrage<' in row(body, ids['request'])
+      and 'KI · Angebotsanfrage · Rückruf · schriftlich antworten<' in row(found, ids['request']) and 'Rückmeldung nötig' not in row(found, ids['request'])
+      and 'KI · Sonstiges · Rückmeldung nötig<' in row(body, ids['reply']), 'The kinds in the reason of a first matter, beside the subject in a list; "Rückmeldung nötig" for an earlier result')
 # The kinds decide the reason (user decision E-A1): a call back alone is "Rückruf erbeten", another action or internal
 # work is work to do; a written reply among them keeps "Antwort erbeten" (the row actions: actions_flow.py).
 openbody = owner.get('/mail/index?view=open')[1]
 check('Antwort erbeten' in row(openbody, ids['request']) and 'Rückruf erbeten' in row(openbody, ids['request']), 'Call back and written reply: both named')
+# Named once (VM-130): the AI tag of the ranked row leaves out the kinds its reason names.
+check('KI · Angebotsanfrage<' in row(openbody, ids['request']) and row(openbody, ids['request']).count('Rückruf') == 1 and 'schriftlich antworten' not in row(openbody, ids['request']),
+      'The kinds once, in the reason, not again beside the subject')
 for kinds, reason in [('rueckruf', 'Rückruf erbeten'), ('handlung', 'Handlung offen'), ('intern', 'intern zu erledigen')]:
     php(f"$db->update('mailai', ['replykind' => '{kinds}'], ['mailmessageid = ?' => {ids['request']}]); echo 1;")
     openbody = owner.get('/mail/index?view=open')[1]

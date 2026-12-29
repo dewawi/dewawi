@@ -17,6 +17,10 @@
   Versandstatus, die Zuordnung und der Vorgang bleiben unverändert; erkannt wird nur am Inhalt des Berichts, nie am
   Anhangstyp, Absender oder Betreff. Gilt für neu abgerufene Berichte.
   [Details](docs/mail-inbox.md#message-page)
+- E-Mail › Was ist offen?: Bittet eine Nachricht nur um einen Rückruf, ist *Zurückrufen* mit der Telefonnummer die
+  Hauptaktion der Zeile, sofern die Nummer beim zugeordneten Kontakt oder beim Kontakt des Absenders gespeichert ist und
+  man Kontakte sehen darf; sonst erscheint kein Anruf-Link, und aus dem Text wird keine Nummer übernommen. Die Art der
+  Rückmeldung steht in dieser Zeile nur noch einmal, im Grund. [Details](docs/mail-inbox.md#ai-hints-e41)
 - E-Mail › KI-Hinweise: Die KI nennt bei neuen Prüfungen, welche Rückmeldung nötig ist, auch mehrere zugleich:
   schriftlich antworten, Rückruf, eine andere Handlung (etwa eine Antwort über ein Portal) oder interne Arbeit. Liste
   und Nachricht zeigen das statt nur „Rückmeldung nötig“; unter *Was ist offen?* steht ein erbetener Rückruf als
