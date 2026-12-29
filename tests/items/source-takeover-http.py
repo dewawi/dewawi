@@ -200,9 +200,9 @@ subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/au
                 + "file_put_contents($argv[1] . '/Listino 2028.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Listino 2028 Kaelte Nord']], PdfTableFixtures::table([20, 60, 110, 150], 40, [['Codice', 'Descrizione', 'Listino', 'Peso kg'], ['MX-10', 'Kuehler A', '120.50', '96'], ['MX-12', 'Alt 2', '99.00', '98'], ['MX-30', 'Kuehler C', '50.00', '40']]))]));",
                 str(files)], check=True, cwd=repository)
 # A data sheet with the models as columns and 300 rows of values on six pages, the last ending with the head 'Parametro'
-# that names all others in part: 302 heads in the editor (VM-138, VM-139).
+# that names all others in part: 302 heads in the editor (VM-138, VM-139). 'circa' for MX-12 is a value held back (VM-132).
 subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
-                + "$pages = []; foreach (array_chunk(range(1, 300), 50) as $i => $chunk) $pages[] = PdfTableFixtures::table([15, 80, 110], 20, array_merge([['Modello', 'MX-10', 'MX-12']], array_map(static fn($n) => [sprintf('Parametro %03d', $n), (string)$n, (string)($n + 1)], $chunk), $i === 5 ? [['Parametro', '0', '1']] : []), 5);"
+                + "$pages = []; foreach (array_chunk(range(1, 300), 50) as $i => $chunk) $pages[] = PdfTableFixtures::table([15, 80, 110], 20, array_merge([['Modello', 'MX-10', 'MX-12']], array_map(static fn($n) => [sprintf('Parametro %03d', $n), (string)$n, $n === 250 ? 'circa' : (string)($n + 1)], $chunk), $i === 5 ? [['Parametro', '0', '1']] : []), 5);"
                 + "file_put_contents($argv[1] . '/Dati tecnici.pdf', PdfTableFixtures::pdf($pages));", str(files)], check=True, cwd=repository)
 (root / "cron/cli").mkdir(parents=True)
 shutil.copy(repository / "application/cli/source-worker.php", root / "cron/cli/source-worker.php")
@@ -261,7 +261,7 @@ def rule(area, meanings, settings="", clash=False):
     submit(f"[data-source-rules] a[href*='area={area}']")
     loaded("!!document.querySelector('#source-rule-name')")
     opened = driver.execute(editor)
-    verify(opened["heads"] == ["Codice", "Descrizione", "Listino", "Peso kg"] and opened["name"].startswith("Kaelte Nord – ") and not opened["raw"] and not opened["errors"] and opened["overflow"] <= 1, f"The rule editor of {area}: {opened}")
+    verify(opened["heads"] == ["Codice", "Descrizione", "Listino", "Peso kg"] and opened["name"] == "Kaelte Nord – " + {"attribute": "Merkmale", "pricelist": "Listenpreise", "item": "Artikelfelder"}[area] and not opened["raw"] and not opened["errors"] and opened["overflow"] <= 1, f"The rule editor of {area}: {opened}")
     driver.execute("var m = " + json.dumps(meanings) + "; document.querySelectorAll('.dw-source-rule-heads > li').forEach(li => { var head = li.querySelector('strong').innerText; if (head in m) { var s = li.querySelector('select[name^=meaning]'); s.value = m[head]; s.dispatchEvent(new Event('change', {bubbles: true})); } });" + settings)
     driver.execute("document.querySelector('#source-rule-name').scrollIntoView();")
     shot(f"rule-{area}-{driver.execute('return innerWidth;')}")
@@ -453,6 +453,19 @@ try:
         stored = json.loads(sql("SELECT mapping_json FROM sourceformat ORDER BY id DESC LIMIT 1"))
         verify(stored["models"] == {"row": 0} and stored["columns"] == {"manufacturersku": ["Modello"]} and [entry["headers"] for entry in stored["attributes"]] == [["Parametro 250"]]
                and sql("SELECT name FROM sourceformat ORDER BY id DESC LIMIT 1") == "Kaelte Nord – Datenblatt", f"The rule of the data sheet: {stored}")
+        checks += 2
+        # A value held back names its item by the number in the document (MX-12), not by the item number A-2 (VM-132).
+        held_rows = "return [...document.querySelectorAll('details')].filter(d => { d.open = true; return d.querySelector('tbody'); }).flatMap(d => [...d.querySelectorAll('tbody tr')].map(tr => [...tr.cells].map(c => c.innerText)));"
+        rows = driver.execute(held_rows)
+        verify(any(row[1] == "MX-12" for row in rows) and not any(row[1] == "A-2" for row in rows), f"Held back by the number of the document: {rows}")
+        driver.execute("document.querySelector('details[open] tbody').scrollIntoView();")
+        shot("held-1280")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(page)
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and any(row[1] == "MX-12" for row in driver.execute(held_rows)), f"The held values at 390 px: {narrow['overflow']}")
+        driver.execute("document.querySelector('details[open] tbody').scrollIntoView();")
+        shot("held-390")
+        driver.emulate_viewport(1280)
         checks += 2
         # A new revision keeps heads of other documents only from a reviewed rule (SEC on VM-138): an unreviewed revision with
         # the head 'Peso fuori' of another document is a start for the editor, not a source of heads the user does not see.

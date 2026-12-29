@@ -360,8 +360,8 @@ check($states($sheetPreview) === [
 check($sheetPreview['changes'][1]['values'][2]['new']['label'] === 'R32' && $sheetPreview['changes'][2]['values'][2]['new']['label'] === 'R290' && $sheetPreview['changes'][1]['values'][0]['new']['label'] === null,
 	'A choice is shown by its label in the template, a number has none (VM-135)');
 check($sheetPreview['changes'][1]['values'][1]['read'] === ['value' => '10500', 'unit' => 'W', 'text' => ''] && $sheetPreview['changes'][1]['values'][1]['condition'] === 'A7/W35' && $sheetPreview['changes'][1]['values'][0]['read'] === null, 'The value as read beside the one in the unit of the template');
-check(array_map(static fn(array $row): array => [$row['page'], $row['identifier'], $row['reason']], $sheetPreview['held']) === [[1, 'A-1', 'decimal_ambiguous'], [1, 'A-4', 'choice'], [1, 'MX-99', 'missing']] && $sheetPreview['heldcount'] === 3,
-	'Held back: ' . json_encode($sheetPreview['held']));
+check(array_map(static fn(array $row): array => [$row['page'], $row['identifier'], $row['reason']], $sheetPreview['held']) === [[1, 'MX-10', 'decimal_ambiguous'], [1, 'MX-16', 'choice'], [1, 'MX-99', 'missing']] && $sheetPreview['heldcount'] === 3,
+	'Held back, named by the number in the document (VM-132): ' . json_encode($sheetPreview['held']));
 check($sheetPreview['summary'] === ['values' => 9, 'items' => 5, 'new' => 4, 'changed' => 1, 'unchanged' => 1, 'conflicts' => 3, 'held' => 3, 'missing' => 1], 'Summary of the attributes: ' . json_encode($sheetPreview['summary']));
 check([$attributeRows(), $money(), $prices()] === $before, 'The preview of attributes wrote something');
 $view->sourceAttributes = $sheetPreview;

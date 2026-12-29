@@ -40,7 +40,7 @@ $number = $start['number'];
 		<?php if($area === 'attribute'): ?><input type="hidden" name="models" value="<?php echo $editor['models'] === null ? '' : (int)$editor['models']; ?>"><?php endif; ?>
 		<div class="dw-form-row">
 			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-name"><?php echo $this->translate('ITEMS_SOURCE_RULE_NAME_LABEL'); ?></label>
-				<input class="dw-input" id="source-rule-name" name="name" value="<?php echo $e($editor['name'] ?? $editor['manufacturer'].' – '.$this->translate($titles[$area])); ?>" maxlength="128" required></div>
+				<input class="dw-input" id="source-rule-name" name="name" value="<?php echo $e($editor['name'] ?? $editor['manufacturer'].' – '.$this->translate('ITEMS_SOURCE_RULE_AREA_'.$area)); ?>" maxlength="128" required></div>
 			<?php if($search = count($editor['heads']) > Items_Service_SourceRuleForm::SHOWN || $editor['search'] !== ''): // Other heads are listed by a search that keeps what was entered. ?>
 			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-search"><?php echo $this->translate('ITEMS_SOURCE_RULE_SEARCH'); ?></label>
 				<input class="dw-input" type="search" id="source-rule-search" name="q" value="<?php echo $e($editor['search']); ?>" maxlength="100"></div>

@@ -92,11 +92,12 @@ final class Items_Service_SourceAttributeImport
 		$identity = new Items_Service_ItemIdentity($this->db, $this->clientId);
 		['results' => $matches, 'items' => $found, 'keys' => $keys] = $identity->resolve($entries, $format['manufacturerid'], $lock);
 		// A model column without its item stays a model column (null): its cells are no row label.
-		$places = []; $missing = [];
+		// A value held back names its item by the number the document gives it, not by the item number (KO VM-132).
+		$places = []; $missing = []; $named = [];
 		foreach($entries as $index => $entry) {
 			$match = $matches[$index];
 			$places[$entry['table']][$entry['place']] = $match['state'] === 'unique' ? (int)$match['itemid'] : null;
-			if($match['state'] === 'unique') continue;
+			if($match['state'] === 'unique') { $named[(int)$match['itemid']] ??= $entry['identifier']; continue; }
 			$reason = ['new' => 'missing', 'ambiguous' => 'ambiguous'][$match['state']] ?? $match['reason'];
 			$held[] = array_intersect_key($entry, array_flip(['page', 'cell', 'identifier'])) + ['reason' => $reason];
 			if($reason === 'missing' && $entry['manufacturersku'] !== '') $missing[] = $entry['manufacturersku'];
@@ -107,13 +108,13 @@ final class Items_Service_SourceAttributeImport
 		foreach($document['tables'] as $table) {
 			if(!isset($places[(int)$table['table']])) continue;
 			$result = $reader->values($table, $rule, $rule['models'] === null ? array_filter($places[(int)$table['table']]) : $places[(int)$table['table']]);
-			foreach($result['unclear'] as $cell) $held[] = ['page' => $cell['page'], 'cell' => $cell['id'], 'identifier' => (string)$found[$cell['item']]['sku'], 'reason' => $cell['reason']];
+			foreach($result['unclear'] as $cell) $held[] = ['page' => $cell['page'], 'cell' => $cell['id'], 'identifier' => $named[$cell['item']], 'reason' => $cell['reason']];
 			foreach($result['values'] as $value) $values[$value['item'] . ':' . $value['attrkey'] . ':' . $value['conditionid']][] = $value;
 		}
 		$read = [];
 		foreach($values as $list) {
 			if(count($list) === 1) { $read[] = $list[0]; continue; }
-			foreach($list as $value) $held[] = ['page' => $value['source']['page'], 'cell' => $value['source']['id'], 'identifier' => (string)$found[$value['item']]['sku'], 'reason' => 'point_twice'];
+			foreach($list as $value) $held[] = ['page' => $value['source']['page'], 'cell' => $value['source']['id'], 'identifier' => $named[$value['item']], 'reason' => 'point_twice'];
 		}
 		// The rows of the attribute import, a number in the unit of its template line; the import pairs them with the stored
 		// values, refuses what it cannot pair and gives each value the stored form of its data type.
@@ -170,7 +171,7 @@ final class Items_Service_SourceAttributeImport
 		unset($list);
 		foreach($rows as $row) if(isset($refused[$row['_line']])) {
 			$value = $read[$row['_line'] - 1];
-			$held[] = ['page' => $value['source']['page'], 'cell' => $value['source']['id'], 'identifier' => $row['sku'], 'reason' => 'import', 'code' => $refused[$row['_line']]];
+			$held[] = ['page' => $value['source']['page'], 'cell' => $value['source']['id'], 'identifier' => $named[$value['item']], 'reason' => 'import', 'code' => $refused[$row['_line']]];
 		}
 		usort($held, static fn(array $a, array $b): int => [$a['page'], $a['cell']] <=> [$b['page'], $b['cell']]);
 		$summary['held'] = count($held);
