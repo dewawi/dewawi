@@ -827,7 +827,9 @@ $logged = static function(int $tenant, array $items, string $mode, ?string $crea
 	$log = (int)$adapter->lastInsertId();
 	foreach($items as $item) $adapter->insert('productimportitem', ['clientid' => $tenant, 'logid' => $log, 'itemid' => $item]);
 };
-foreach([7, 8] as $tenant) if(!$adapter->fetchOne('SELECT id FROM client WHERE id = ?', [$tenant])) $adapter->insert('client', ['id' => $tenant]);
+foreach(['itematr', 'itematrset', 'productimportitem', 'productimportlog'] as $table) $checkBefore[$table] = (int)$adapter->fetchOne('SELECT COALESCE(MAX(id), 0) FROM '.$table);
+$checkClients = array_values(array_filter([7, 8], static fn(int $tenant): bool => !$adapter->fetchOne('SELECT id FROM client WHERE id = ?', [$tenant])));
+foreach($checkClients as $tenant) $adapter->insert('client', ['id' => $tenant]);
 foreach([[41, 7, 'CHK-A'], [42, 7, 'CHK-B'], [43, 8, 'CHK-C']] as [$id, $tenant, $sku]) $adapter->insert('item', ['id' => $id, 'catid' => 0, 'sku' => $sku, 'title' => $sku, 'shopid' => 0, 'clientid' => $tenant]);
 foreach([[41, 'Farbe', 'rot', null, null], [42, 'Leistung', '5', 'power', 'public'], [42, 'Gewicht', '3', 'weight', 'internal']] as $index => [$item, $title, $value, $key, $level])
 	$adapter->insert('itematr', ['parentid' => $item, 'itemid' => $item, 'atrsetid' => 0, 'sku' => $item === 41 ? 'CHK-A' : 'CHK-B', 'title' => $title, 'value' => $value, 'attrkey' => $key, 'datatype' => $key ? 'number' : null, 'unitcode' => $key ? 'kg' : null,
@@ -851,5 +853,10 @@ $logged(7, [42], 'clear', '2026-12-28 12:30:00');
 $damage(8, 43, 'CHK-C');
 $logged(8, [43], 'replace', '2026-12-28 12:30:00');
 checkImport($lost(7) === ['CHK-B|Geheim|clear|1|1|1|1|1|1'] && $lost(8) === ['CHK-C|Geheim|replace|1|1|1|1|1|1'] && $lost(9) === [], 'VM-124 check misses a lost value or crosses tenants: '.json_encode([$lost(7), $lost(8)]));
+// The suites that reuse this file (product-import-db and its consumers) start from the tables as they were before; the
+// import items go before their log entries (productimportitem_log).
+foreach($checkBefore as $table => $max) $adapter->query('DELETE FROM '.$table.' WHERE id > ?', [$max]);
+$adapter->query('DELETE FROM item WHERE id IN (41, 42, 43)');
+foreach($checkClients as $tenant) $adapter->delete('client', ['id = ?' => $tenant]);
 
 echo "PASS: $checks attribute import, rollback, tenant, decimal, public Inquiry, concurrency and P1 identity checks\n";
