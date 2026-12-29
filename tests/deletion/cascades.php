@@ -113,14 +113,15 @@ cascadeCheck($result['deletedIds'] === [11] && $result['blockedIds'] === [10], '
 cascadeCheck(deleted('ebaylisting', 10) === 1 && deleted('slug', 10) === 1, 'Item listing/slug hook lost an effect');
 fixtureRow('item', 12, ['title' => 'Stock fixture', 'sku' => 'TEST-12']);
 fixtureRow('warehouse', 1, ['title' => 'Fixture']);
-fixtureRow('itemstock', 1, ['itemid' => 12, 'warehouseid' => 1, 'quantity' => 5]);
-fixtureRow('ledger', 1, ['itemid' => 12, 'warehouseid' => 1, 'quantity' => 5, 'type' => 'inflow', 'reason' => 'receipt', 'ledgerdate' => '2026-11-20 10:00:00']);
+// Booked since the stock is kept (VM-33): the stock row exists from the first booking on.
+fixtureRow('itemstock', 1, ['itemid' => 12, 'warehouseid' => 1, 'quantity' => 5, 'created' => '2026-11-20 10:00:00']);
+fixtureRow('ledger', 1, ['itemid' => 12, 'warehouseid' => 1, 'quantity' => 5, 'type' => 'inflow', 'reason' => 'receipt', 'ledgerdate' => '2026-11-20 10:00:00', 'created' => '2026-11-20 10:00:00']);
 $result = cascadeDelete('items', 'ledger', [1, 1], CascadeLedgerController::class);
 cascadeCheck($result['deletedIds'] === [1] && (float)$db->fetchOne('SELECT quantity FROM itemstock WHERE id = 1') === 0.0, 'Ledger stock reversal missing or duplicated');
 cascadeDelete('items', 'ledger', [1], CascadeLedgerController::class);
 cascadeCheck((float)$db->fetchOne('SELECT quantity FROM itemstock WHERE id = 1') === 0.0, 'Repeated ledger deletion reversed stock again');
 fixtureRow('stockplanning', 1, ['itemid' => 12, 'warehouseid' => 1, 'type' => 'incoming', 'quantity' => 10, 'fulfilled' => 5, 'status' => 'completed']);
-fixtureRow('ledger', 2, ['itemid' => 12, 'warehouseid' => 1, 'quantity' => 5, 'type' => 'inflow', 'reason' => 'receipt', 'ledgerdate' => '2026-11-20 10:00:00', 'referencemodule' => 'items', 'referencetype' => 'stockplanning', 'referenceid' => 1]);
+fixtureRow('ledger', 2, ['itemid' => 12, 'warehouseid' => 1, 'quantity' => 5, 'type' => 'inflow', 'reason' => 'receipt', 'ledgerdate' => '2026-11-20 10:00:00', 'referencemodule' => 'items', 'referencetype' => 'stockplanning', 'referenceid' => 1, 'created' => '2026-11-20 10:00:00']);
 $db->update('itemstock', ['quantity' => 5], ['id = ?' => 1]);
 $result = cascadeDelete('items', 'ledger', [2], CascadeLedgerController::class);
 cascadeCheck($result['deletedIds'] === [2] && (float)$db->fetchOne('SELECT fulfilled FROM stockplanning WHERE id = 1') === 0.0 && $db->fetchOne('SELECT status FROM stockplanning WHERE id = 1') === 'planned', 'Ledger fulfillment reversal was not applied');
@@ -184,7 +185,7 @@ foreach ($targets as $module => $names) foreach ($names as $name) {
 	if ($name === 'uom') $data = ['default' => 0];
 	if ($name === 'user') $data = ['username' => 'target-pipeline'];
 	if (in_array($name, ['ledger', 'stockplanning'], true)) $data = ['itemid' => 12, 'warehouseid' => 1, 'quantity' => 1, 'type' => $name === 'ledger' ? 'inflow' : 'incoming'];
-	if ($name === 'ledger') $data += ['reason' => 'receipt', 'ledgerdate' => '2026-11-20 10:00:00'];
+	if ($name === 'ledger') $data += ['reason' => 'receipt', 'ledgerdate' => '2026-11-20 10:00:00', 'created' => '2026-11-20 10:00:00'];
 	// The stock holds the receipt taken back below, once directly and once through the trash route.
 	if ($name === 'ledger') $db->update('itemstock', ['quantity' => 2], ['id = ?' => 1]);
 	if ($name === 'stockplanning') $data += ['status' => 'draft', 'fulfilled' => 0];

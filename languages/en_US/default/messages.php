@@ -27,6 +27,7 @@
 	'MESSAGES_INQUIRY_DELETE_DOCUMENTATION' => 'The inquiry cannot be deleted because technical documentation exists for it.',
 	'MESSAGES_INQUIRY_DELETE_UNVERIFIED' => 'The inquiry cannot be deleted because communication and other business follow-up references cannot be reliably ruled out.',
 	'MESSAGES_DELIVERYORDER_DELETE_BLOCKED' => 'Delivery orders are currently protected from deletion, including drafts. Possible stock movements must be clarified first.',
+	'MESSAGES_LEDGER_UNCOUNTED' => 'This stock booking dates from before stock was kept and never changed the stock. It can therefore neither be deleted nor changed in item, warehouse, kind or quantity. Please book a correction with a comment instead; this needs the right to edit the stock ledger.',
 	'MESSAGES_CONTACT_DELETE_BLOCKED_DOCUMENTS' => 'The contact cannot be deleted because it is used in documents.',
 	'MESSAGES_CONTACT_DELETE_BLOCKED_OPERATIONS' => 'The contact cannot be deleted because it is linked to processes, tasks, or other active workflows.',
 	'MESSAGES_CONTACT_DELETE_BLOCKED_COMMUNICATIONS' => 'The contact cannot be deleted because communication or access history exists.',

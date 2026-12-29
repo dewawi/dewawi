@@ -255,6 +255,10 @@
   warten* festgelegt, bereitet die KI keine Antwort mehr ohne Anfrage vor, auch wenn ihre Prüfung eine Antwort für
   nötig hielt. Das gilt vor der Auswahl, zwischen Einreihen und Anfrage und während der Anfrage (ein dann ankommender
   Text wird verworfen, ohne weitere Anfrage); ein schon geschriebener Vorschlag und ein von Hand angeforderter bleiben.
+- Lager › Lagerbuch: Lagerbuchungen aus der Zeit vor der Bestandsführung (vor 1.1.5) haben den Bestand nie verändert. Sie
+  lassen sich deshalb nicht mehr löschen und nicht in Artikel, Lager, Art oder Menge ändern, weil das den heutigen Bestand
+  still um eine nie gebuchte Menge verfälscht hätte. Die Meldung, auch beim Löschen aus der Liste, verweist auf die
+  Korrekturbuchung mit Kommentar; Kommentar und Datum bleiben änderbar, Altdaten bleiben unverändert.
 
 ### Sicherheit
 

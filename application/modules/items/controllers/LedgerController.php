@@ -384,6 +384,8 @@ class Items_LedgerController extends DEEC_Controller_Action
 	{
 		$reason = parent::getDeleteBlockReason($row);
 		if($reason !== null || !$this->isStockBookingComplete($row)) return $reason;
+		// A key the list shows as it is (global.js): the booking predates the stock and stays (VM-33).
+		if($this->getStockService()->isUncounted($row)) return 'MESSAGES_LEDGER_UNCOUNTED';
 		try {
 			$this->getStockService()->assertRevertable($row);
 		} catch(Items_Service_StockError $error) {

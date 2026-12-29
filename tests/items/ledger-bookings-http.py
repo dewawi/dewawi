@@ -106,8 +106,9 @@ foreach (['north' => [1, 'NORD', 'Nord', 1], 'south' => [1, 'SUED', 'Süd', 0], 
 }
 $ids['item'] = $row('item', ['sku' => 'LB-1', 'title' => 'Verdichter LB', 'clientid' => 1, 'deleted' => 0]);
 $ids['other'] = $row('item', ['sku' => 'LB-2', 'title' => 'Ventil LB', 'clientid' => 1, 'deleted' => 0]);
-$ids['initial'] = $row('ledger', ['itemid' => $ids['item'], 'warehouseid' => $ids['north'], 'type' => 'inflow', 'reason' => 'initial', 'quantity' => 10, 'ledgerdate' => '2026-12-01 10:00:00', 'clientid' => 1, 'deleted' => 0]);
-foreach ([$ids['item'] => 10, $ids['other'] => 5] as $itemId => $quantity) $row('itemstock', ['itemid' => $itemId, 'warehouseid' => $ids['north'], 'quantity' => $quantity, 'reserved' => 0, 'incoming' => 0, 'clientid' => 1, 'deleted' => 0]);
+// Booked as since 1.1.5: the stock rows exist from the first booking on (an old booking without them follows below, VM-33).
+$ids['initial'] = $row('ledger', ['itemid' => $ids['item'], 'warehouseid' => $ids['north'], 'type' => 'inflow', 'reason' => 'initial', 'quantity' => 10, 'ledgerdate' => '2026-12-01 10:00:00', 'clientid' => 1, 'deleted' => 0, 'created' => '2026-12-01 10:00:00']);
+foreach ([$ids['item'] => 10, $ids['other'] => 5] as $itemId => $quantity) $row('itemstock', ['itemid' => $itemId, 'warehouseid' => $ids['north'], 'quantity' => $quantity, 'reserved' => 0, 'incoming' => 0, 'clientid' => 1, 'deleted' => 0, 'created' => '2026-12-01 10:00:00']);
 echo json_encode($ids);
 '''.replace('HASH', "'" + hashed + "'"))
 
@@ -373,6 +374,28 @@ php_admin_flag log_errors on
     check(answer.get('ok') is False and not answer.get('deletedIds') and 'im Lager Süd, verfügbar 1, es fehlen 3.' in ' '.join(answer.get('blockedReasons', {}).values()), f'delete a used transfer: {body[:400]}')
     rows = {int(row[0]): row for row in ledger()}
     check(rows[out_id][10] == rows[in_id][10] == '0' and stock()[(item, south)] == 1.0, 'a half of a used transfer was deleted')
+    sql('UPDATE ledger SET locked = 0, lockedtime = NULL')
+
+    # A booking from before the stock was kept (VM-33) never entered it: neither deleted from the list nor changed in its
+    # quantity, though the stock would allow it; the reason reaches the list. A comment may still change.
+    other = seed['other']
+    old = int(php(f"echo $row('ledger', ['itemid' => {other}, 'warehouseid' => {north}, 'type' => 'inflow', 'reason' => 'receipt', 'quantity' => 3, 'ledgerdate' => '2020-01-01 08:00:00', 'clientid' => 1, 'deleted' => 0, 'created' => '2020-01-01 08:00:00']);"))
+    uncounted = 'Diese Lagerbuchung stammt aus der Zeit vor der Bestandsführung und hat den Bestand nie verändert.'
+    held = stock()[(other, north)]
+    check(held >= 3, f'stock before the old booking: {stock()}')
+    status, _, body = emil.request('POST', '/items/ledger/delete', {'ids[]': str(old), '_delete_json': '1'}, xhr(token(emil)))
+    answer = json.loads(body)
+    check(answer.get('ok') is False and answer.get('blockedReasons', {}).get(str(old)) == 'MESSAGES_LEDGER_UNCOUNTED' and not answer.get('deletedIds'), f'delete an old booking: {body[:300]}')
+    status, _, page = emil.request('GET', '/items/ledger/index')
+    check('MESSAGES_LEDGER_UNCOUNTED' in page and 'vor der Bestandsf' in page, 'the list does not know the text of the old booking')
+    csrf = token(emil, f'/items/ledger/edit/id/{old}')
+    status, _, body = emil.request('POST', f'/items/ledger/edit/id/{old}', {'quantity': '2'}, xhr(csrf))
+    answer = json.loads(body)
+    check(answer.get('ok') is False and answer.get('message', '').startswith(uncounted), f'edit the quantity of an old booking: {body[:300]}')
+    status, _, body = emil.request('POST', f'/items/ledger/edit/id/{old}', {'comment': 'Altbestand geprüft'}, xhr(csrf))
+    check(json.loads(body).get('ok') is True, f'edit the comment of an old booking: {body[:300]}')
+    check(sql(f'SELECT quantity, deleted, comment FROM ledger WHERE id = {old}') == '3.0000\t0\tAltbestand geprüft' and stock()[(other, north)] == held, 'the old booking or the stock changed')
+    sql('UPDATE ledger SET locked = 0, lockedtime = NULL')
 
     # Delivering a reservation takes no more than the stock holds, also when the reservation may overbook; the refusal says
     # what makes the way free.

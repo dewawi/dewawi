@@ -60,6 +60,7 @@ class Items_Service_Stock
 	// Takes a booking back; $context is the booking that causes it (an edit) if not the booking itself (a deletion).
 	public function revert(array $ledger, ?array $context = null): void
 	{
+		$this->assertCounted($ledger);
 		$this->change($ledger, -$this->getSignedQuantity($ledger), $context ?? $ledger);
 	}
 
@@ -71,12 +72,17 @@ class Items_Service_Stock
 			$this->apply($new);
 			return;
 		}
-		$this->change($new, $this->getSignedQuantity($new) - $this->getSignedQuantity($old), $new);
+		// Saving a booking unchanged in its stock (a comment, a date) changes no stock, also for an old booking.
+		$delta = $this->getSignedQuantity($new) - $this->getSignedQuantity($old);
+		if(round($delta, 4) == 0) return;
+		$this->assertCounted($old);
+		$this->change($new, $delta, $new);
 	}
 
 	// Refuses taking $ledger back when that would leave too little stock (see check()).
 	public function assertRevertable(array $ledger): void
 	{
+		$this->assertCounted($ledger);
 		$this->check($ledger, -$this->getSignedQuantity($ledger), $ledger);
 	}
 
@@ -84,6 +90,25 @@ class Items_Service_Stock
 	{
 		$this->check($ledger, $delta, $context);
 		$this->_stockDb->changeQuantity((int)$ledger['itemid'], (int)$ledger['warehouseid'], $delta);
+	}
+
+	/**
+	 * Whether a booking predates the stock of its tenant and so never changed it (VM-33). The stock is kept in itemstock
+	 * since 1.1.5: update-1.1.4-1.1.5.sql created the table empty, so bookings made before it never entered it, and nothing
+	 * marks them. Every booking since writes its stock row in the same request, at or after its own creation time. The first
+	 * stock row of the tenant is therefore the boundary: a booking created before it is old, as is every booking of a tenant
+	 * without stock rows and one without a creation time. Taking such a booking back would subtract stock never booked.
+	 */
+	public function isUncounted(array $ledger): bool
+	{
+		$start = $this->_stockDb->getAdapter()->fetchOne('SELECT MIN(created) FROM itemstock WHERE clientid = ?', [$this->_itemDb->getClientId()]);
+		return !$start || empty($ledger['created']) || (string)$ledger['created'] < (string)$start;
+	}
+
+	// An old booking is neither deleted nor changed in its stock; a commented correction books the difference instead.
+	public function assertCounted(array $ledger): void
+	{
+		if($this->isUncounted($ledger)) throw new Items_Service_StockError('MESSAGES_LEDGER_UNCOUNTED');
 	}
 
 	/**
