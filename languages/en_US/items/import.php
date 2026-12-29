@@ -565,6 +565,7 @@
 	'ITEMS_SOURCE_OUTDATED' => 'There is a newer version of this document. Please have the new version read.',
 	'ITEMS_SOURCE_UNREAD' => 'The document is not read completely yet or could not be read.',
 	'ITEMS_SOURCE_NO_TABLE' => 'No table of the document fits the format rule; nothing was chosen.',
+	'ITEMS_SOURCE_TAKEOVER_NO_TABLE' => 'The format rule “%s” finds no table in this document and is not chosen here.',
 	'ITEMS_PRICELIST_SCOPE' => 'Only the list prices and recycling fees of the items shown are taken over, with this list as their source. Purchase price, sales price and status of the items stay unchanged; the file itself is not stored.',
 	'ITEMS_PRICELIST_CONFIRM' => 'Take over price list',
 	'ITEMS_PRICELIST_LISTS' => 'Price lists taken over',

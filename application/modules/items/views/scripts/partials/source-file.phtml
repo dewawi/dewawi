@@ -86,7 +86,7 @@ endif; ?>
 	<p><?php $links = []; foreach($t['editable'] as $area => $editable): if(!$editable) continue;
 		$links[] = '<a href="'.$e($base.'?'.http_build_query($query + ['step' => 'rule', 'area' => $area])).'">'.$e($this->translate($t['rules'][$area] ? 'ITEMS_SOURCE_RULE_CHANGE' : 'ITEMS_SOURCE_RULE_NEW', [$this->translate($titles[$area])])).'</a>';
 		endforeach; echo implode(' · ', $links); ?></p>
-	<?php if($hasRules): ?><div class="dw-toolbar__main"><button class="dw-btn<?php echo $sections ? '' : ' dw-btn--primary'; ?>" type="submit"><?php echo $this->translate('ITEMS_EXCEL_PREVIEW'); ?></button></div><?php endif; ?>
+	<?php if($hasRules): ?><div class="dw-toolbar__main"><button class="dw-btn<?php echo $sections ? '' : ' dw-btn--primary'; ?>" type="submit" name="preview" value="1"><?php echo $this->translate('ITEMS_EXCEL_PREVIEW'); ?></button></div><?php endif; ?>
 	<p><a href="<?php echo $e($base.'?format=pricelist&manufacturerid='.(int)$file['manufacturerid']); ?>"><?php echo $this->translate('ITEMS_SOURCE_EXCEL'); ?></a></p>
 </form>
 <?php // Rules not reviewed yet are not used; whoever may use them can review them here. ?>
@@ -121,7 +121,10 @@ if($open): ?>
 	<?php echo $keep(); ?>
 	<?php foreach(Items_Service_SourceTakeoverPage::AREAS as $area): if(!isset($sections[$area])) continue; $section = $sections[$area]; ?>
 	<div class="dw-filter-card dw-filter-card__body">
-		<?php if(isset($section['error'])): ?>
+		<?php if(isset($section['note'])): ?>
+		<h3><?php echo $this->translate($titles[$area]); ?></h3>
+		<p role="note"><?php echo $e($this->translate(...$section['note'])); ?></p>
+		<?php elseif(isset($section['error'])): ?>
 		<h3><?php echo $this->translate($titles[$area]); ?></h3>
 		<p role="alert"><?php echo $e($this->translate($section['error'])); ?></p>
 		<?php else: $preview = $section['preview']; ?>

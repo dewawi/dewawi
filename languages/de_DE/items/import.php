@@ -566,6 +566,7 @@
 	'ITEMS_SOURCE_OUTDATED' => 'Von dieser Unterlage gibt es eine neuere Fassung. Bitte die neue Fassung lesen lassen.',
 	'ITEMS_SOURCE_UNREAD' => 'Die Unterlage ist noch nicht vollständig gelesen oder konnte nicht gelesen werden.',
 	'ITEMS_SOURCE_NO_TABLE' => 'Keine Tabelle der Unterlage passt zur Formatregel; es wurde nichts gewählt.',
+	'ITEMS_SOURCE_TAKEOVER_NO_TABLE' => 'Die Formatregel „%s“ findet in dieser Unterlage keine Tabelle und ist hier nicht gewählt.',
 	'ITEMS_PRICELIST_SCOPE' => 'Übernommen werden nur die Listenpreise und Entsorgungsbeiträge der gezeigten Artikel, mit dieser Liste als Herkunft. Einkaufspreis, Verkaufspreis und Status der Artikel bleiben unverändert; die Datei selbst wird nicht gespeichert.',
 	'ITEMS_PRICELIST_CONFIRM' => 'Preisliste übernehmen',
 	'ITEMS_PRICELIST_LISTS' => 'Übernommene Preislisten',

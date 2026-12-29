@@ -394,6 +394,11 @@ check($modelPreview['tables'] === [['table' => 1, 'pages' => [1], 'state' => 'co
 	&& array_map(static fn(array $row): array => [$row['page'], $row['cell'], $row['identifier'], $row['reason']], $modelPreview['held']) === [[2, 't2.h.c3', 'MX-98', 'missing']], 'Models as columns: ' . json_encode([$states($modelPreview), $modelPreview['held']]));
 $view->sourceAttributes = $modelPreview;
 check(str_contains($view->render('partials/source-attributes.phtml'), 'Seite 2, Tabelle 2, Kopfzeile, Spalte 4'), 'The place of a model number');
+// Models in columns need a row of an attribute of the rule: the table of the item numbers under the same head gives its
+// column heads as no models, so the rule finds no table here (VM-142).
+$codiceModels = $formats->save(3, 'Prestazioni per modello', ['version' => 1, 'area' => 'attribute', 'columns' => ['manufacturersku' => ['Codice']], 'attributes' => [['headers' => ['Gewicht'], 'attrkey' => 'weight', 'unit' => 'kg']], 'models' => ['row' => 0]]);
+$formats->review($codiceModels);
+check(fails(static fn() => $takeover->preview($sheetFile, $codiceModels)) === 'ITEMS_SOURCE_NO_TABLE', 'A table without an attribute row gives no models');
 check($takeover->save($sheetFile, $modelRule, $modelPreview['fingerprint'])['new'] === 4, 'The models taken over');
 $after = $attributeRows();
 $byId = array_column($after, null, 'id');

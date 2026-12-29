@@ -212,6 +212,12 @@ final class Items_Service_SourceAttributeImport
 		$named = array_values(array_filter($labels, static fn(array $label): bool => isset($texts[Items_Service_SourceFormat::same($label['text'])])));
 		if(!$named) return ['columns', []];
 		if(count($named) > 1) return ['ambiguous', []];
+		// Models in columns only beside a row of an attribute of the rule: a price list with the same head over its numbers
+		// gives no column heads as models (KO VM-142).
+		$heads = [];
+		foreach($rule['attributes'] as $attribute) foreach($attribute['headers'] as $text) $heads[Items_Service_SourceFormat::same($text)] = true;
+		$column = $named[0]['column'];
+		if(!array_filter($table['rows'], static fn(array $line): bool => (bool)array_filter($line['cells'], static fn(array $cell): bool => $cell['column'] === $column && isset($heads[Items_Service_SourceFormat::same((string)$cell['text'])])))) return ['columns', []];
 		$field = $texts[Items_Service_SourceFormat::same($named[0]['text'])];
 		foreach($labels as $label) if($label['column'] !== $named[0]['column'] && trim($label['text']) !== '') $numbers[] = $entry($label['column'], (int)$label['page'], (string)$label['id'], $field, $label['text'], $label['state'] !== 'ok');
 		return ['used', $numbers];

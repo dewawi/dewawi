@@ -225,7 +225,7 @@ def worker():
 
 
 page = """return {overflow: document.documentElement.scrollWidth - innerWidth, raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText), errors: window.dwTestErrors,
-    alerts: [...document.querySelectorAll('[role=alert]')].map(a => a.innerText), status: [...document.querySelectorAll('[role=status]')].map(a => a.innerText),
+    alerts: [...document.querySelectorAll('[role=alert]')].map(a => a.innerText), notes: [...document.querySelectorAll('[role=note]')].map(a => a.innerText), status: [...document.querySelectorAll('[role=status]')].map(a => a.innerText),
     rules: Object.fromEntries([...document.querySelectorAll('[data-source-rules] select[name^=rule]')].map(s => [s.name, s.value])), text: document.body.innerText};"""
 shots = Path(os.environ["DEWAWI_SOURCE_SHOTS"]) if os.environ.get("DEWAWI_SOURCE_SHOTS") else None
 
@@ -278,7 +278,7 @@ def rule(area, meanings, settings="", clash=False):
     saved_rules.append(area)
     saved = driver.execute(page)
     # The prices need their date before their preview: the only hint once the price rule is chosen.
-    verify(all("Preisstand" in alert for alert in saved["alerts"]) and not saved["raw"] and not saved["errors"], f"The rule of {area} saved: {saved}")
+    verify(not saved["alerts"] and not saved["raw"] and not saved["errors"], f"The rule of {area} saved without an alert: {saved}")
     return opened, saved
 
 
@@ -325,7 +325,8 @@ try:
         verify(not first["alerts"], f"No hint before a price rule: {first['alerts']}")
         # The price rule with the space as thousands sign: saved as chosen (DAT E-7 F1).
         priced = rule("pricelist", {"Codice": "manufacturersku", "Listino": "listprice"}, "document.querySelector('#source-rule-currency').value = 'EUR'; document.querySelector('#source-rule-decimal').value = '.'; document.querySelector('#source-rule-thousands').value = ' ';", clash=True)[1]
-        verify(any("Preisstand" in alert for alert in priced["alerts"]) and json.loads(sql("SELECT mapping_json FROM sourceformat ORDER BY id DESC LIMIT 1"))["number"] == {"decimal": ".", "thousands": " "}, f"The price rule with a space for thousands: {priced['alerts']}")
+        # The price header is asked for quietly until it is sent (VM-143).
+        verify(any("Preisstand" in note for note in priced["notes"]) and not priced["alerts"] and json.loads(sql("SELECT mapping_json FROM sourceformat ORDER BY id DESC LIMIT 1"))["number"] == {"decimal": ".", "thousands": " "}, f"The price rule with a space for thousands: {priced['alerts']}")
         # The unit is the one the document names (Peso kg); the template's unit is never assumed for a column.
         opened, valued = rule("attribute", {"Codice": "manufacturersku", "Peso kg": "attr:weight"}, "var unit = [...document.querySelectorAll('.dw-source-rule-heads > li')].find(li => li.querySelector('strong').innerText === 'Peso kg').querySelector('select[name^=unit]'); if (unit.closest('[hidden]')) throw new Error('unit hidden'); unit.value = 'kg';")
         verify("Gewicht (kg)" in opened["meanings"] and set(valued["rules"]) == {"rule[item]", "rule[pricelist]", "rule[attribute]"} and valued["rules"]["rule[item]"] == item_rule
@@ -334,6 +335,10 @@ try:
         verify("Gewicht" in valued["text"] and "96" in valued["text"] and sql("SELECT COUNT(*) FROM itematr") == "0", f"The technical values in the preview: {valued['text'][-2500:]}\n{held}")
         checks += 2
         shot("takeover-rules-1280")
+        # Sent without a price date, the header is refused as an alert.
+        submit("[data-source-rules] button[type=submit]")
+        loaded("[...document.querySelectorAll('[role=alert]')].some(a => a.innerText.indexOf('Preisstand') >= 0)")
+        checks += 1
         driver.execute("document.querySelector('#source-price-date').value = '2028-01-01'; document.querySelector('#source-price-version').value = '2028';")
         submit("[data-source-rules] button[type=submit]")
         loaded("document.querySelector('#source-price-date').value === '2028-01-01' && !!document.querySelector('button[value=confirm]')")
@@ -402,6 +407,19 @@ try:
         wait("return [...document.querySelectorAll('[data-source-state=done] a')].some(a => a.innerText.indexOf('Dati tecnici') >= 0)", 30)
         driver.execute("[...document.querySelectorAll('[data-source-state=done] a')].find(a => a.innerText.indexOf('Dati tecnici') >= 0).click();")
         loaded("!!document.querySelector('[data-source-rules]')")
+        # The rules of the price list find no table in the data sheet: not chosen there, said quietly, no alert and no price
+        # header (VM-142).
+        sheet_page = driver.execute(page)
+        verify(not sheet_page["alerts"] and sheet_page["rules"]["rule[item]"] == "" and sheet_page["rules"]["rule[pricelist]"] == "" and sheet_page["rules"]["rule[attribute]"] == ""
+               and sum("findet in dieser Unterlage keine Tabelle" in note for note in sheet_page["notes"]) == 3 and not driver.execute("return !!document.querySelector('#source-price-date');")
+               and not sheet_page["raw"], f"The rules of another document on the data sheet: {sheet_page['alerts']} {sheet_page['notes']} {sheet_page['rules']}")
+        shot("takeover-other-rules-1280")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(page)
+        verify(narrow["overflow"] <= 1 and not narrow["errors"], f"The data sheet at 390 px: {narrow['overflow']}")
+        shot("takeover-other-rules-390")
+        driver.emulate_viewport(1280)
+        checks += 2
         submit("[data-source-rules] a[href*='area=attribute']")
         loaded("!!document.querySelector('#source-rule-models')")
         driver.execute("document.querySelector('#source-rule-models').value = '0'; document.querySelector('#source-rule-models').form.querySelector('button[type=submit]').click();")

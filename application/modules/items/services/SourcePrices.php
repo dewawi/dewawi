@@ -50,9 +50,10 @@ final class Items_Service_SourcePrices
 		$format = $formats->rule($formatId, 'pricelist');
 		$rule = $format['rule'];
 		$document = $formats->document($fileId, $format);
-		$header = $prices->header(array_merge($data, ['basis' => 'net', 'manufacturerid' => $format['manufacturerid'], 'priceunit' => $rule['priceunit']], $rule['currency'] === null ? [] : ['currency' => $rule['currency']]));
+		// A document without a table of the rule says so before its header is asked for (KO VM-142).
 		[$rows, $held, $tables, $sources, $gross] = self::rows($document['tables'], $rule);
 		if(!$rows && !$held) throw new DomainException('ITEMS_SOURCE_NO_TABLE');
+		$header = $prices->header(array_merge($data, ['basis' => 'net', 'manufacturerid' => $format['manufacturerid'], 'priceunit' => $rule['priceunit']], $rule['currency'] === null ? [] : ['currency' => $rule['currency']]));
 		$partial = $document['partial'];
 		$context = ['format' => [$format['id'], $format['sha256']], 'version' => $document['versionid'], 'partial' => $partial, 'held' => $held, 'tables' => $tables, 'sources' => $sources, 'gross' => $gross];
 		return ['prices' => $prices, 'rows' => $rows, 'header' => $header, 'sha256' => $document['sha256'], 'filename' => $document['filename'], 'context' => $context,

@@ -12,6 +12,8 @@ final class Items_Service_SourceTakeoverPage
 	// The areas in the order they are taken over: item fields last, since their titles and numbers are part of what the
 	// previews of values and prices show and check.
 	public const AREAS = ['attribute', 'pricelist', 'item'];
+	// The errors of a price header not entered yet.
+	private const HEADER = ['ITEMS_PRICELIST_TITLE', 'ITEMS_PRICELIST_VERSION', 'ITEMS_PRICELIST_DATE', 'ITEMS_PRICELIST_CURRENCY'];
 
 	public function __construct(private Zend_Controller_Action $controller) {}
 
@@ -46,8 +48,8 @@ final class Items_Service_SourceTakeoverPage
 			$view->sourceTakeover = $takeover + ['editor' => $this->editor($area, $file, $rules, $chosen, $request)];
 			return;
 		}
-		[$sections, $newItems] = $this->previews($file, $chosen, $price, $useSku);
-		$view->sourceTakeover = $takeover + ['sections' => $sections, 'newItems' => $newItems];
+		[$sections, $newItems] = $this->previews($file, $rules, $chosen, $price, $useSku, (bool)$request->getParam('preview'));
+		$view->sourceTakeover = ['chosen' => $chosen] + $takeover + ['sections' => $sections, 'newItems' => $newItems];
 	}
 
 	// The heads of the file's tables with the meaning a rule of the area gives them: the one asked for (from), else the
@@ -125,13 +127,22 @@ final class Items_Service_SourceTakeoverPage
 		return ['title' => (string)$title, 'version' => (string)$text('version'), 'pricedate' => (string)$text('pricedate'), 'currency' => (string)$text('currency')];
 	}
 
-	// The previews of the chosen rules, each with its own error, and the proposals of new items from the item rule.
-	private function previews(array $file, array $chosen, array $price, bool $useSku): array
+	// The previews of the chosen rules, each with its own error, and the proposals of new items from the item rule. A rule
+	// that finds no table in this document is not chosen here: a manufacturer's rules of other documents are the normal case,
+	// said quietly (KO VM-142). The price header is asked for quietly until it is sent with the preview button (KO VM-143).
+	private function previews(array $file, array $rules, array &$chosen, array $price, bool $useSku, bool $sent): array
 	{
 		$sections = [];
 		foreach(self::AREAS as $area) {
 			if($chosen[$area] === null) continue;
-			$sections[$area] = self::attempt(fn() => ['preview' => $this->preview($area, $file['id'], $chosen[$area], $price)]);
+			$section = self::attempt(fn() => ['preview' => $this->preview($area, $file['id'], $chosen[$area], $price)]);
+			$error = $section['error'] ?? null;
+			if($error === 'ITEMS_SOURCE_NO_TABLE') {
+				$rule = current(array_filter($rules[$area], static fn(array $rule) => $rule['id'] === $chosen[$area]));
+				$section = ['note' => ['ITEMS_SOURCE_TAKEOVER_NO_TABLE', [$rule['name']]]];
+				$chosen[$area] = null;
+			} elseif(!$sent && in_array($error, self::HEADER, true)) $section = ['note' => [$error, []]];
+			$sections[$area] = $section;
 		}
 		$newItems = $chosen['item'] !== null && Items_Service_SourceNewItems::allowed()
 			? self::attempt(static fn() => ['preview' => (new Items_Service_SourceNewItems())->preview($file['id'], $chosen['item'], $useSku)]) : null;
