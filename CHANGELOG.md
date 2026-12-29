@@ -141,6 +141,9 @@
   Betriebspunkten werden nie gemeinsam gefiltert oder verglichen, und ein Wortlaut für mehrere Punkte bleibt „nicht
   vergleichbar“. Werte an nicht freigegebenen Bedingungen fehlen auch in Suche, Anfragen, Angeboten aus Anfragen und
   auf eBay, und eine Merkmalsgruppe ohne sichtbaren Wert entfällt.
+- Website und Shop: Produkt- und Kategorieseiten, Filter und Vergleich lesen die Merkmale eines Artikels über einen
+  eigenen Index statt über die ganze Merkmalstabelle; bei 2 Millionen Merkmalszeilen sinkt die Ladezeit einer
+  Kategorieseite von 12–42 s auf etwa 10 ms. Datenbank-Update 006.
 
 ### Fehlerbehebungen
 
@@ -182,7 +185,7 @@
 
 ### Datenbank und Migrationen
 
-Fünf Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Sechs Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -192,6 +195,7 @@ Fünf Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migration
 | 003 | neue Spalten `mailmessage.deliveryreport` (Ergebnis eines Zustellberichts für seine Empfänger) und `mailmessage.deliveryfor` (die betroffene Nachricht) mit Index | keine; vorhandene Nachrichten bleiben ohne Angabe |
 | 004 | neue Tabelle `sourcejobvalue` (Nachweis je aus einer Herstellerunterlage übernommenem Artikelfeld: Wert, Vorgang, Datei, Seite, Zeitpunkt und bestätigendes Konto; damit erkennt die Übernahme spätere Handkorrekturen) | keine; die Tabelle ist leer |
 | 005 | Kennzeichen „öffentlich“ je Revision einer Bezugsbedingung (`itematrcondition.published`, Vorgabe 0 = intern): ein Wert an einem Betriebspunkt erscheint öffentlich nur, wenn seine Bezugsbedingung freigegeben ist | keine; alle bestehenden Bezugsbedingungen bleiben intern, nichts wird automatisch veröffentlicht |
+| 006 | Index `client_parent` (Mandant, Artikel, gelöscht) in `itematr`: Produkt- und Kategorieseiten, Filter und Vergleich lesen die Merkmale eines Artikels, ohne die ganze Tabelle zu durchsuchen | keine |
 
 - Upgrade 001: Der Schritt legt nur vier leere Tabellen an und läuft in der Regel über die Update-Seite, ohne
   Tabellenumbau.
@@ -210,6 +214,8 @@ Fünf Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migration
 - Upgrade 005: Der Schritt ergänzt nur eine Spalte mit Vorgabewert, ohne Tabellenumbau und ohne Datenänderung. Danach
   erscheinen Werte an Betriebspunkten nicht mehr öffentlich, bis ihre Bezugsbedingung auf der Seite der
   Bezugsbedingungen freigegeben ist.
+- Upgrade 006: **Terminal** nach einer Datenbanksicherung. Der Schritt legt nur einen Index auf den Artikelmerkmalen
+  (`itematr`) an, gemessen 1,6–4,7 s bei 2 Millionen Merkmalszeilen; Lesen und Schreiben warten dabei nicht.
 
 ## 1.3.2 – 28.12.2026
 

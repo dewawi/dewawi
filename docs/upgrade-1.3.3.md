@@ -14,16 +14,19 @@ anlegt, beschreibt der [Migrationskatalog](../install/config/migrations/README.m
 | `003` | E-Mail: Zustellberichte erkennen (Ergebnis und betroffene Nachricht); **Terminal** |
 | `004` | Nachweis der aus Herstellerunterlagen übernommenen Artikelfelder |
 | `005` | Kennzeichen „öffentlich“ für Bezugsbedingungen; Werte an Betriebspunkten erscheinen öffentlich erst nach Freigabe ihrer Bedingung |
+| `006` | Index für das Lesen der Merkmale eines Artikels (schnellere Produkt- und Kategorieseiten); **Terminal** |
 
 ## 1. Voraussetzungen
 
 - Unverändert: PHP 8.2 oder neuer (64 Bit), MariaDB 10.5, 10.6, 10.11 oder 11.4, Composer 2.
-- **Terminal**: `002` baut die Tabelle `itematr` (Artikelmerkmale) neu, `003` die Tabelle `mailmessage` (E-Mails). Ein Plan mit diesem Schritt läuft deshalb
+- **Terminal**: `002` baut die Tabelle `itematr` (Artikelmerkmale) neu, `003` die Tabelle `mailmessage` (E-Mails), `006`
+  legt einen Index auf `itematr` an, die eine indizierte berechnete Spalte hat. Ein Plan mit diesem Schritt läuft deshalb
   über den Terminalbefehl, auch wenn die übrigen Schritte für sich im Browser laufen könnten.
 - **Dauer** auf einem Testserver: für `002` etwa 1 Sekunde je 100 000 Merkmalszeilen (MariaDB 10.11 und 10.5); so lange
   warten Änderungen an Merkmalen, Lesezugriffe nicht. `003` braucht etwa 20 Sekunden (MariaDB 10.11) bis
   25 Sekunden (10.5) je GB der Tabelle `mailmessage`; so lange warten E-Mail-Abruf und -Synchronisation, Lesen geht
-  weiter. `001` und `004` brauchen Sekundenbruchteile.
+  weiter. `006` braucht 1,6–4,7 Sekunden bei 2 Millionen Merkmalszeilen; Lesen und Schreiben warten dabei nicht.
+  `001` und `004` brauchen Sekundenbruchteile.
 - **Speicherplatz**: Auf dem Datenbankserver muss mindestens so viel Platz frei sein, wie `itematr` und `mailmessage`
   zusammen belegen.
 

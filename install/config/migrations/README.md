@@ -440,6 +440,13 @@ contains:
   changed wording is published only once someone marks that revision public again. One column at
   the end of the table, no index and no data change; a brief metadata change, eligible for the
   browser.
+- `006` adds the index `client_parent` (`clientid`, `parentid`, `deleted`) to `itematr` (VM-62).
+  Product pages, category pages, filters and the comparison read the attributes of each item by
+  `parentid`; without the index every read scanned the whole table (a category page of 25 items
+  took 12–42 s at 2 million attribute values, with the index about 10 ms). No data changes. Like
+  `002`, the step runs in the terminal after a database backup, because `itematr` has an indexed
+  virtual column; the index is built in about 1.6–4.7 s at 2 million attribute values (MariaDB 10.11
+  and 10.5), and reads and writes do not wait.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

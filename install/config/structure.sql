@@ -1552,7 +1552,8 @@ CREATE TABLE IF NOT EXISTS `itematr` (
   UNIQUE KEY `itematr_active_identity` (`clientid`, `activekey`),
   KEY `client_condition` (`clientid`, `conditionid`),
   KEY `client_sourcedataset` (`clientid`, `sourcedatasetid`),
-  KEY `source_version` (`sourceclientid`, `sourceversionid`)
+  KEY `source_version` (`sourceclientid`, `sourceversionid`),
+  KEY `client_parent` (`clientid`, `parentid`, `deleted`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 CREATE TABLE IF NOT EXISTS `itematrset` (
