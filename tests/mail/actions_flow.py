@@ -171,6 +171,27 @@ php(f"$db->insert('contact', ['clientid' => 1, 'catid' => 0, 'contactid' => 8999
 status, page = Session(5713).get('/mail/index?view=open')
 check(status == 200 and call(page, ids['own']['3']) == [], 'Two contacts with the address: no call link')
 php(f"$db->query(\"UPDATE email SET deleted = 1 WHERE email = 'service@kaelte-nord.test'\"); $db->update('mailai', ['replykind' => null], ['mailmessageid IN (?)' => [{ids['own']['3']}, {ids['team']['3']}]]); echo 1;")
+# A link stored for an earlier owner of contacts (ZS-15) stays hidden: it never stands for the contact of the same id
+# of the current owner, which another message is linked to.
+php(f"foreach ([{ids['own']['3']} => 2, {ids['own']['6b']} => 1] as $message => $owner) $db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $message, 'targettype' => 'contact', 'targetclientid' => $owner, 'targetid' => {contacts['first']}, 'created' => gmdate('Y-m-d H:i:s'), 'createdby' => 5713]);"
+    f" $db->update('mailai', ['replykind' => 'rueckruf'], ['mailmessageid IN (?)' => [{ids['own']['3']}, {ids['own']['6b']}]]); echo 1;")
+status, page = Session(5713).get('/mail/index?view=open')
+check(status == 200 and call(page, ids['own']['6b']) == [('primary', 'tel:+49171123456')] and call(page, ids['own']['3']) == [],
+      'A link of an earlier owner: no number of the current contact with that id; the current link has it: ' + json.dumps([call(page, ids['own']['6b']), call(page, ids['own']['3'])]))
+php(f"$db->query('DELETE FROM mailmessagelink WHERE mailmessageid IN ({ids['own']['3']}, {ids['own']['6b']})'); $db->update('mailai', ['replykind' => null], ['mailmessageid = ?' => {ids['own']['6b']}]); echo 1;")
+# A second contact of the address after more than 50 entries of the first one (VM-137): still two contacts, no link.
+php(f"$db->update('email', ['deleted' => 0], ['parentid = ?' => {contacts['first']}]); for ($i = 0; $i < 55; $i++) $db->insert('email', ['clientid' => 1, 'module' => 'contacts', 'controller' => 'contact', 'parentid' => {contacts['first']}, 'email' => 'service@kaelte-nord.test', 'password' => '', 'deleted' => 0]);"
+    " $db->insert('contact', ['clientid' => 1, 'catid' => 0, 'contactid' => 899998, 'name1' => 'Spät', 'created' => gmdate('Y-m-d H:i:s'), 'createdby' => 0, 'deleted' => 0]);"
+    " $db->insert('email', ['clientid' => 1, 'module' => 'contacts', 'controller' => 'contact', 'parentid' => (int)$db->lastInsertId(), 'email' => 'service@kaelte-nord.test', 'password' => '', 'deleted' => 0]); echo 1;")
+status, page = Session(5713).get('/mail/index?view=open')
+check(status == 200 and call(page, ids['own']['3']) == [], 'A second contact after many entries of the first: no call link')
+# An address entry of tenant 1 that names a contact person of another tenant, whose parent id is a contact of tenant 1:
+# ids are not unique across tenants, so it belongs to no contact here and gives no link.
+php(f"$db->query(\"UPDATE email SET deleted = 1 WHERE email = 'service@kaelte-nord.test'\"); $db->insert('contactperson', ['clientid' => 2, 'module' => 'contacts', 'controller' => 'contact', 'parentid' => {contacts['first']}, 'lastname' => 'Fremd', 'deleted' => 0]);"
+    " $db->insert('email', ['clientid' => 1, 'module' => 'contacts', 'controller' => 'contactperson', 'parentid' => (int)$db->lastInsertId(), 'email' => 'service@kaelte-nord.test', 'password' => '', 'deleted' => 0]); echo 1;")
+status, page = Session(5713).get('/mail/index?view=open')
+check(status == 200 and call(page, ids['own']['3']) == [], 'A contact person of another tenant behind the address: no call link')
+php(f"$db->query(\"UPDATE email SET deleted = 1 WHERE email = 'service@kaelte-nord.test'\"); $db->query('DELETE FROM contactperson WHERE clientid = 2 AND lastname = \\'Fremd\\''); $db->update('mailai', ['replykind' => null], ['mailmessageid = ?' => {ids['own']['3']}]); echo 1;")
 status, page = Session(5712).get('/mail/index?view=open')
 rows = listed(page)
 check(status == 200 and all(rows.get(ident, ('', None))[1] is None for ident in ids['team'].values()), 'The reader sees no reply action: ' + json.dumps({case: rows.get(ident) for case, ident in ids['team'].items()}))

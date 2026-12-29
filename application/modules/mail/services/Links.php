@@ -184,10 +184,10 @@ class Mail_Service_Links
 
 	/**
 	 * A number to call back for listed messages, by id: the first stored phone or mobile number (never a fax) of the one
-	 * contact the message is assigned to (directly or through a contact person), else of the one contact the sender's exact
-	 * address belongs to, also as a contact person's (matches()). Only with the view permission of contacts; none where no
-	 * single contact or no callable number is known. Nothing is taken from the message's text; a trunk zero written as
-	 * "(0)" after the country code is not dialled. @return array<int, array{number: string, dial: string}>
+	 * contact the message is assigned to for the current owner of contacts (directly or through a contact person), else of
+	 * the one contact the sender's exact address belongs to, also as a contact person's. Only with the view permission of
+	 * contacts; none where no single contact or no callable number is known. Nothing is taken from the message's text; a
+	 * trunk zero written as "(0)" after the country code is not dialled. @return array<int, array{number: string, dial: string}>
 	 */
 	public function phones(array $rows): array
 	{
@@ -201,16 +201,21 @@ class Mail_Service_Links
 		foreach ($rows as $row) {
 			$id = (int)$row['id'];
 			$linked = [];
-			foreach ($stored[$id] ?? [] as $link) if ($contact = $targets[$link['targettype'] . ':' . (int)$link['targetid']]['contact'] ?? null) $linked[$contact] = $contact;
+			// Only a link stored for the current owner of its type: one from an earlier owner stays hidden (links()), it never
+			// stands for the contact of the same id now.
+			foreach ($stored[$id] ?? [] as $link) if ((int)$link['targetclientid'] === $this->owner($link['targettype']) && ($contact = $targets[$link['targettype'] . ':' . (int)$link['targetid']]['contact'] ?? null))
+				$linked[$contact] = $contact;
 			if ($linked) {
 				if (count($linked) === 1) $contacts[$id] = reset($linked);
 			} elseif (($address = trim((string)$row['fromaddress'])) !== '') $addresses[$id] = $address;
 		}
-		$found = $addresses ? $this->matches(array_fill_keys($addresses, 'from')) : [];
-		foreach ($addresses as $id => $address) {
-			$matched = array_unique(array_filter(array_column($found[$address] ?? [], 'contact')));
-			if (count($matched) === 1) $contacts[$id] = reset($matched);
-		}
+		// Every contact an address belongs to, directly or as a contact person's, without a limit: only exactly one counts.
+		$found = [];
+		if ($addresses) foreach ($this->db->fetchAll("SELECT DISTINCT e.email, c.id FROM email e LEFT JOIN contactperson p ON e.controller = 'contactperson' AND p.clientid = e.clientid AND p.id = e.parentid"
+			. " AND p.deleted = 0 AND p.module = 'contacts' AND p.controller = 'contact' JOIN contact c ON c.clientid = e.clientid AND c.id = IF(e.controller = 'contact', e.parentid, p.parentid) AND c.deleted = 0"
+			. " WHERE e.clientid = ? AND e.deleted = 0 AND e.module = 'contacts' AND e.controller IN ('contact', 'contactperson') AND " . $this->db->quoteInto('e.email IN (?)', array_values(array_unique($addresses))), [$owner]) as $match)
+			$found[mb_strtolower($match['email'])][(int)$match['id']] = (int)$match['id'];
+		foreach ($addresses as $id => $address) if (count($found[mb_strtolower($address)] ?? []) === 1) $contacts[$id] = reset($found[mb_strtolower($address)]);
 		if (!$contacts) return [];
 		$numbers = [];
 		foreach ($this->db->fetchAll("SELECT parentid, phone FROM phone WHERE clientid = ? AND module = 'contacts' AND controller = 'contact' AND deleted = 0 AND type IN ('phone', 'mobile')"
