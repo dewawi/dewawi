@@ -2,6 +2,10 @@
 
 class Items_Service_Stock
 {
+	// A booking's creation time is taken when its model is built, its stock row's when the row is written later in the same
+	// request; a booking up to this many seconds before the first stock row of its tenant is therefore counted (VM-166).
+	private const UNCOUNTED_MARGIN_S = 60;
+
 	protected Items_Model_DbTable_Item $_itemDb;
 	protected Items_Model_DbTable_Itemstock $_stockDb;
 
@@ -96,12 +100,13 @@ class Items_Service_Stock
 	 * Whether a booking predates the stock of its tenant and so never changed it (VM-33). The stock is kept in itemstock
 	 * since 1.1.5: update-1.1.4-1.1.5.sql created the table empty, so bookings made before it never entered it, and nothing
 	 * marks them. Every booking since writes its stock row in the same request, at or after its own creation time. The first
-	 * stock row of the tenant is therefore the boundary: a booking created before it is old, as is every booking of a tenant
-	 * without stock rows and one without a creation time. Taking such a booking back would subtract stock never booked.
+	 * stock row of the tenant, less UNCOUNTED_MARGIN_S, is therefore the boundary: a booking created before it is old, as is
+	 * every booking of a tenant without stock rows and one without a creation time. Taking such a booking back would
+	 * subtract stock never booked. Both times come from PHP date(), so they compare as strings.
 	 */
 	public function isUncounted(array $ledger): bool
 	{
-		$start = $this->_stockDb->getAdapter()->fetchOne('SELECT MIN(created) FROM itemstock WHERE clientid = ?', [$this->_itemDb->getClientId()]);
+		$start = $this->_stockDb->getAdapter()->fetchOne('SELECT DATE_SUB(MIN(created), INTERVAL '.self::UNCOUNTED_MARGIN_S.' SECOND) FROM itemstock WHERE clientid = ?', [$this->_itemDb->getClientId()]);
 		return !$start || empty($ledger['created']) || (string)$ledger['created'] < (string)$start;
 	}
 
