@@ -221,6 +221,10 @@
 
 ### Fehlerbehebungen
 
+- eBay: Angebote nennen bei einem Merkmalwert an einer freigegebenen Bezugsbedingung deren Wortlaut, in den
+  Artikelmerkmalen und in der Merkmaltabelle der Beschreibung, etwa „Schalldruck (In 1 m (EN ISO 3744))“. Werte gleichen
+  Titels an verschiedenen Bedingungen erscheinen so getrennt; ein Merkmalname kommt in den Artikelmerkmalen nur einmal
+  vor, längere Namen als 65 Zeichen stehen nur in der Tabelle.
 - Listen: Der Zeitraumfilter „Letzter Monat“ zeigte am Monatsende den laufenden Monat, etwa am 31.12. den Dezember
   statt des Novembers (ebenso am 29.–31.03., 31.05., 31.07. und 31.10.). Er nennt jetzt immer den Vormonat; die
   Umsatzgrafik der Startseite zeigt am Monatsende wieder die vollen zwölf Monate.

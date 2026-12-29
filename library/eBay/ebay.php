@@ -340,14 +340,10 @@ class eBay {
 
 								$i = 1;
 								//Get attributes
-								if($attributes && count($attributes)) {
-									foreach($attributes as $attribute) {
-										if($attribute['title'] != 'Zeichnung' && strlen($attribute['description']) <= 65) {
-											$productLines[$productCount][$i+100] = $attribute['title'];
-											$productLines[$productCount][$i+101] = $attribute['description'];
-											$i = $i + 2;
-										}
-									}
+								foreach(self::specifics($attributes ?: []) as $name => $value) {
+									$productLines[$productCount][$i+100] = $name;
+									$productLines[$productCount][$i+101] = $value;
+									$i = $i + 2;
 								}
 
 								$this->updateItem($connection, $accountid, $clientid, $item['id'], 1);
@@ -390,7 +386,7 @@ class eBay {
 			} else {
 				$value = $text($value);
 			}
-			$html .= '<tr><td>'.$text($attribute['title']).'</td><td>'.$value.'</td></tr>';
+			$html .= '<tr><td>'.$text(self::attributeName($attribute)).'</td><td>'.$value.'</td></tr>';
 		}
 		return $html.'</table>';
 	}
@@ -463,7 +459,9 @@ class eBay {
 
 	// Attributes of the item's own tenant, also those without a group, that marketplaces may show
 	// (Items_Service_AttributeVisibility, channel marketplace, with the release of a value's reference condition); deleted
-	// groups stay out.
+	// groups stay out. Each carries 'condition', the public wording of its released reference condition or null without
+	// one (Items_Service_AttributeConditions::released(), as customer documents); a value whose release went away since the
+	// read is left out.
 	function getAttributes($connection, $itemid) {
 		$query = '
 				SELECT
@@ -481,11 +479,32 @@ class eBay {
 		$result = mysqli_execute_query($connection, $query, [$itemid]);
 		$rows = $result ? array_values(array_filter(mysqli_fetch_all($result, MYSQLI_ASSOC), static fn(array $row): bool
 			=> Items_Service_AttributeVisibility::visible('marketplace', $row, $row['groupid'] === null ? null : ['visibility' => $row['groupvisibility']]))) : [];
-		if($rows) {
-			return array_map(static fn(array $row): array => array_diff_key($row, ['groupid' => true, 'groupvisibility' => true, Items_Service_AttributeVisibility::CONDITION_FIELD => true]), $rows);
-		} else {
-			return false;
+		$released = $rows ? Items_Service_AttributeConditions::released((int)$rows[0]['clientid'], array_column($rows, 'conditionid')) : [];
+		$attributes = [];
+		foreach($rows as $row) {
+			$conditionId = (int)($row['conditionid'] ?? 0);
+			if($conditionId && !isset($released[$conditionId])) continue;
+			$attributes[] = array_diff_key($row, ['groupid' => true, 'groupvisibility' => true, Items_Service_AttributeVisibility::CONDITION_FIELD => true])
+				+ ['condition' => $conditionId ? Items_Service_AttributeConditions::publicText($released[$conditionId]) : null];
 		}
+		return $attributes ?: false;
+	}
+
+	// The item specifics of an offer as name => value: eBay takes names and values of up to 65 characters and each name
+	// once, so a longer one and a repeated name are left out (the description table shows every value).
+	public static function specifics(array $attributes): array {
+		$specifics = [];
+		foreach($attributes as $attribute) {
+			$name = self::attributeName($attribute);
+			if($attribute['title'] != 'Zeichnung' && strlen($attribute['description']) <= 65 && strlen($name) <= 65 && !isset($specifics[$name])) $specifics[$name] = $attribute['description'];
+		}
+		return $specifics;
+	}
+
+	// The name of an attribute on the marketplace: its title and, in brackets, the wording of its reference condition, so
+	// that values of one title at different conditions keep apart.
+	public static function attributeName(array $attribute): string {
+		return (string)$attribute['title'].(($attribute['condition'] ?? null) !== null ? ' ('.$attribute['condition'].')' : '');
 	}
 
 	public function getImages($connection, $parentid, $module, $controller) {

@@ -53,6 +53,9 @@ echo json_encode([
 	'formcalc' => $text(array_merge($attributes->getPositionsBySkuAndTitle('FORM_CALC', 'cooling_5')->toArray(), $attributes->getPositionsBySkuAndTitle('FORM_CALC', 'cooling_6')->toArray())),
 	'bergcold' => [21 => Shops_Service_Bergcold::hiddenCounts(1, 21), 23 => Shops_Service_Bergcold::hiddenCounts(1, 23)],
 	'ebay' => $text((new eBay(1))->getAttributes($connection, 21) ?: []),
+	'ebay_conditions' => array_column((new eBay(1))->getAttributes($connection, 21) ?: [], 'condition'),
+	'ebay_specifics' => eBay::specifics((new eBay(1))->getAttributes($connection, 24) ?: []),
+	'ebay_table' => (new eBay(1))->attributesHtml((new eBay(1))->getAttributes($connection, 24) ?: []),
 ], JSON_THROW_ON_ERROR);
 '''
 
@@ -60,7 +63,7 @@ site = Site()
 try:
     site.sql("""
 INSERT INTO client (id, company, activated, deleted) VALUES (2, 'Foreign tenant', 1, 0);
-INSERT INTO item (id, catid, shopid, title, sku, clientid) VALUES (21, 0, 0, 'Chiller 5', 'CH-5', 1), (23, 0, 0, 'Chiller 7', 'CH-7', 1);
+INSERT INTO item (id, catid, shopid, title, sku, clientid) VALUES (21, 0, 0, 'Chiller 5', 'CH-5', 1), (23, 0, 0, 'Chiller 7', 'CH-7', 1), (24, 0, 0, 'Chiller 9', 'CH-9', 1);
 -- Released: revision 2 of MKEY; not released: its superseded revision 1, the internal condition 6, the removed
 -- condition 3 and the other tenant's condition 4 although both were released.
 INSERT INTO itematrcondition (id, clientid, conditionkey, revision, supersedesid, kind, title, basis, parameters_json, created, createdby, deleted, published) VALUES
@@ -68,7 +71,9 @@ INSERT INTO itematrcondition (id, clientid, conditionkey, revision, supersedesid
   (2, 1, 'MKEY', 2, 1, 'sound_pressure', 'At 1 m', 'EN ISO 3744', '{"distance": "1"}', NOW(), 1, 0, 1),
   (3, 1, 'MDEL', 1, NULL, 'sound_pressure', 'Removed', NULL, '{}', NOW(), 1, 1, 1),
   (4, 2, 'MFOREIGN', 1, NULL, 'sound_pressure', 'Foreign', NULL, '{}', NOW(), 1, 0, 1),
-  (6, 1, 'MHIDDEN', 1, NULL, 'sound_pressure', 'Internal', NULL, '{"distance": "3"}', NOW(), 1, 0, 0);
+  (6, 1, 'MHIDDEN', 1, NULL, 'sound_pressure', 'Internal', NULL, '{"distance": "3"}', NOW(), 1, 0, 0),
+  (7, 1, 'MFAR', 1, NULL, 'sound_pressure', 'At 3 m', NULL, '{"distance": "3"}', NOW(), 1, 0, 1),
+  (8, 1, 'MLONG', 1, NULL, 'sound_pressure', 'At a measuring distance of ten metres in the free field', 'EN ISO 3744:2010', '{"distance": "10"}', NOW(), 1, 0, 1);
 INSERT INTO itematrset (id, parentid, title, ordering, clientid) VALUES (61, 21, 'Sound', 1, 1), (63, 23, 'Sound', 1, 1);
 INSERT INTO itematr (parentid, itemid, atrsetid, sku, title, value, description, attrkey, instancekey, datatype, unitcode, uom, conditionid, ordering, clientid) VALUES
   (21, 21, 61, NULL, 'Sound pressure', '45', '45 dB(A)', 'sound_pressure', NULL, 'number', 'dBA', 'dB(A)', 2, 1, 1),
@@ -82,7 +87,13 @@ INSERT INTO itematr (parentid, itemid, atrsetid, sku, title, value, description,
   (21, 21, 61, 'FORM_CALC', 'cooling_6', '6', 'form 6', NULL, NULL, NULL, NULL, '', NULL, 10, 1),
   (23, 23, 63, NULL, 'Sound pressure', '47', '47 dB(A)', 'sound_pressure', NULL, 'number', 'dBA', 'dB(A)', 2, 1, 1),
   (23, 23, 63, NULL, 'Verdichteranzahl', '1', '1', 'verdichteranzahl', NULL, 'number', NULL, '', 2, 2, 1),
-  (23, 23, 63, NULL, 'Kältekreisläufe', '1', '1', 'kaeltekreislaeufe', NULL, 'number', NULL, '', 2, 3, 1);
+  (23, 23, 63, NULL, 'Kältekreisläufe', '1', '1', 'kaeltekreislaeufe', NULL, 'number', NULL, '', 2, 3, 1),
+  (24, 24, 0, NULL, 'Sound pressure', '45', '45 dB(A)', 'sound_pressure', NULL, 'number', 'dBA', 'dB(A)', 2, 1, 1),
+  (24, 24, 0, NULL, 'Sound pressure', '41', '41 dB(A)', 'sound_pressure', 'far', 'number', 'dBA', 'dB(A)', 7, 2, 1),
+  (24, 24, 0, NULL, 'Sound pressure', '33', '33 dB(A)', 'sound_pressure', 'long', 'number', 'dBA', 'dB(A)', 8, 3, 1),
+  (24, 24, 0, NULL, 'Sound pressure', '7719', 'MHVALUE-c41a', 'sound_pressure', 'hidden', 'number', 'dBA', 'dB(A)', 6, 4, 1),
+  (24, 24, 0, NULL, 'Weight', '80', '80 kg', 'weight', NULL, 'number', 'kg', 'kg', NULL, 5, 1),
+  (24, 24, 0, NULL, 'Weight', '82', '82 kg', 'weight', '2', 'number', 'kg', 'kg', NULL, 6, 1);
 """)
 
     def probe():
@@ -98,12 +109,22 @@ INSERT INTO itematr (parentid, itemid, atrsetid, sku, title, value, description,
     check(read['formcalc'] == ['cooling_6=form 6'], 'Inquiry calculation reads a hidden value: %s' % read['formcalc'])
     check(read['bergcold'] == {'21': ['compressor_count'], '23': []}, 'Hidden count not reported as hidden: %s' % read['bergcold'])
     check(read['ebay'] == ['Sound pressure=45 dB(A)', 'Weight=80 kg', 'Kältekreisläufe=1', 'cooling_6=form 6'], 'eBay reads wrong values: %s' % read['ebay'])
+    # eBay names a value with the wording of its released condition (VM-94): item specifics keep values of one title at
+    # different conditions apart, take a name only once and leave out names over 65 characters; the description table
+    # shows every value with its condition.
+    check(read['ebay_conditions'] == ['At 1 m (EN ISO 3744)', None, None, None], 'eBay condition wording wrong: %s' % read['ebay_conditions'])
+    check(read['ebay_specifics'] == {'Sound pressure (At 1 m (EN ISO 3744))': '45 dB(A)', 'Sound pressure (At 3 m)': '41 dB(A)', 'Weight': '80 kg'}, 'eBay item specifics wrong: %s' % read['ebay_specifics'])
+    table = read['ebay_table']
+    check('<td>Sound pressure (At 1 m (EN ISO 3744))</td><td>45 dB(A)</td>' in table and '<td>Sound pressure (At 3 m)</td><td>41 dB(A)</td>' in table
+          and '<td>Sound pressure (At a measuring distance of ten metres in the free field (EN ISO 3744:2010))</td><td>33 dB(A)</td>' in table
+          and table.count('<td>Weight</td>') == 2 and '<td>Sound pressure</td>' not in table, 'eBay description table wrong: %s' % table)
 
     # A withdrawn release takes effect on the next read, in every reader.
     site.sql('UPDATE itematrcondition SET published = 0 WHERE id = 2')
     read = probe()
     check('45 dB(A)' not in json.dumps(read) and '47 dB(A)' not in json.dumps(read), 'Withdrawn release still read: %s' % read)
     check(read['inquiry'] == [] and read['bergcold']['23'] == ['compressor_count', 'circuit_count'], 'Withdrawn release still counted: %s' % read)
+    check(read['ebay_specifics'] == {'Sound pressure (At 3 m)': '41 dB(A)', 'Weight': '80 kg'}, 'eBay keeps a withdrawn condition: %s' % read['ebay_specifics'])
     print('PASS: condition-public-readers-db, %d checks' % checks)
 finally:
     site.close()
