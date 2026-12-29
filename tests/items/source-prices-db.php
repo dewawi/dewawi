@@ -249,7 +249,7 @@ check(array_column($rows, 'manufacturersku') === ['MX-14', 'MX-40'] && array_col
 // held back as decimal_thousands before; now a rule naming decimal comma and thousands point takes it as 1250.00, and the
 // price list import gets the plain amount. Without a format it stays held back (above, decimal_unformatted); forms that
 // do not fit exactly or are ambiguous stay held back with their reason, and nothing is guessed.
-$amounts = static function(array $number, array $cells) use ($column, $cell, $rule): array {
+$amounts = static function(?array $number, array $cells) use ($column, $cell, $rule): array {
 	$rows = [];
 	foreach (array_values($cells) as $index => $text) $rows[] = ['row' => $index + 1, 'page' => 4, 'cells' => [$cell(0, 'N-' . ($index + 1)), $cell(1, $text)]];
 	[$taken, $held] = Items_Service_SourcePrices::rows([['table' => 1, 'pages' => [4], 'continued' => false, 'columns' => [$column(0, 'Codice'), $column(1, 'Listino 2028')], 'rows' => $rows]],
@@ -260,10 +260,17 @@ $german = $amounts(['decimal' => ',', 'thousands' => '.'], ['1.250,00', '12.345.
 check($german === ['N-1' => '1250.00', 'N-2' => '12345678.90', 'N-3' => '980.50', 'N-4' => '300', 'N-5' => '1250.5', 'N-6' => 'decimal_ambiguous', 'N-7' => 'decimal_ambiguous', 'N-8' => 'decimal_format',
 	'N-9' => 'decimal_format', 'N-10' => 'decimal_format', 'N-11' => 'decimal_format', 'N-12' => 'decimal_format', 'N-13' => 'decimal_currency', 'N-14' => 'decimal', 'N-15' => 'price_negative', 'N-16' => 'decimal'],
 	'Amounts under decimal comma and thousands point: exact groups with decimals are taken, the rest held back with its reason: ' . json_encode($german));
-$swiss = $amounts(['decimal' => '.', 'thousands' => "'"], ["1'250.00", "1\u{2019}250.00", '980.50', '980,50', "1'250", "1'25.00"]);
-$spaced = $amounts(['decimal' => ',', 'thousands' => ' '], ["1 250,00", "1\u{a0}250,00", "1\u{202f}250,00", '1.250,00']);
-check($swiss === ['N-1' => '1250.00', 'N-2' => '1250.00', 'N-3' => '980.50', 'N-4' => 'decimal_format', 'N-5' => 'decimal_format', 'N-6' => 'decimal_format']
-	&& $spaced === ['N-1' => '1250.00', 'N-2' => '1250.00', 'N-3' => '1250.00', 'N-4' => 'decimal_format'], 'Apostrophe and space as thousands sign, also typographic and no-break: ' . json_encode([$swiss, $spaced]));
+// A rule that names the apostrophe or the space as thousands sign also groups whole amounts with it, strictly in threes
+// (KO 29.12., E-7 F2: prices too); under any other rule or none such a number stays held back, without a rule as no
+// number or one with an unnamed thousands sign.
+$swiss = $amounts(['decimal' => '.', 'thousands' => "'"], ["1'250.00", "1\u{2019}250.00", '980.50', '980,50', "1'250", "1'25.00", "12'50"]);
+$spaced = $amounts(['decimal' => ',', 'thousands' => ' '], ["1 250,00", "1\u{a0}250,00", "1\u{202f}250,00", '1.250,00', '1 250', '1 2500']);
+$other = $amounts(['decimal' => '.', 'thousands' => ','], ["1'250", '1 250']);
+$none = $amounts(null, ["1'250", '1 250']);
+check($swiss === ['N-1' => '1250.00', 'N-2' => '1250.00', 'N-3' => '980.50', 'N-5' => '1250', 'N-4' => 'decimal_format', 'N-6' => 'decimal_format', 'N-7' => 'decimal_format']
+	&& $spaced === ['N-1' => '1250.00', 'N-2' => '1250.00', 'N-3' => '1250.00', 'N-5' => '1250', 'N-4' => 'decimal_format', 'N-6' => 'decimal_format']
+	&& $other === ['N-1' => 'decimal_format', 'N-2' => 'decimal_format'] && $none === ['N-1' => 'decimal', 'N-2' => 'decimal_unformatted'],
+	'Apostrophe and space as thousands sign, also typographic, no-break and in whole amounts, only under a rule naming them: ' . json_encode([$swiss, $spaced, $other, $none]));
 
 // Every reason a row is held back for has its text in every language.
 foreach (['de_DE', 'en_US'] as $language) {
