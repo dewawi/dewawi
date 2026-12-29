@@ -1,7 +1,7 @@
 <?php
 // Manufacturer documents of the item import (partials/source-page.phtml, Items_Service_Source, Items_Service_SourceUpload).
 return array(
-	'ITEMS_SOURCE_PAGE' => 'Herstellerunterlagen',
+	'ITEMS_SOURCE_HEADING' => 'Herstellerunterlagen',
 	'ITEMS_SOURCE_INTRO' => 'Kataloge, Preislisten und Datenblätter eines Herstellers als PDF hochladen. DEWAWI liest ihre Tabellen im Hintergrund; danach lassen sich Preise, Artikelfelder und technische Werte prüfen und übernehmen.',
 	'ITEMS_SOURCE_MANUFACTURER_LABEL' => 'Hersteller',
 	'ITEMS_SOURCE_SHOW' => 'Anzeigen',

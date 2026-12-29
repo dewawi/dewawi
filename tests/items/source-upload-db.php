@@ -179,6 +179,14 @@ symlink($work . '/fremd', $folder . '/' . str_repeat('a', 32));
 $worker->uploads();
 check(scandir($work . '/fremd') === ['.', '..'] && is_link($folder . '/' . str_repeat('a', 32)), 'A linked upload folder is never entered');
 
+// --- The texts of the page override no key of another catalog of the items (all load into one domain) ----------------------
+foreach (['de_DE', 'en_US'] as $locale) {
+	$own = array_keys(require $root . '/languages/' . $locale . '/items/source.php');
+	foreach (glob($root . '/languages/' . $locale . '/items/*.php') as $catalog) {
+		if (basename($catalog) !== 'source.php') check(!array_intersect($own, array_keys(require $catalog)), "$locale: source.php and " . basename($catalog) . ' share no key');
+	}
+}
+
 // --- No request reads or stores a document --------------------------------------------------------------------------------
 foreach (['SourceUpload', 'SourcePage'] as $class) {
 	$code = implode('', array_map(fn($token) => is_array($token) ? (in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true) ? '' : $token[1]) : $token, token_get_all(file_get_contents($root . '/application/modules/items/services/' . $class . '.php'))));

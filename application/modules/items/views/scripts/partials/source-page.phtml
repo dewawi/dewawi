@@ -1,7 +1,7 @@
 <?php
 // Manufacturer documents (Items_Service_SourcePage): the manufacturer, the upload of several PDFs and the files of its
 // open case with how far they are read. js/item-sources.js sends the files in parts and refreshes the list.
-$this->title = $this->translate('ITEMS_SOURCE_PAGE');
+$this->title = $this->translate('ITEMS_SOURCE_HEADING');
 $this->headTitle($this->title);
 $this->headScript()->appendFile($this->baseUrl('/js/item-sources.js') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../js/item-sources.js'), 0, 12));
 echo $this->Messages();
