@@ -224,7 +224,8 @@
 - Artikel › Import: Betroffene Artikel lassen sich ohne Änderung finden: Die Tabelle `productimportlog` nennt Zeit,
   Konto und Listenmodi jedes ändernden Imports der Produktdatendatei, `productimportitem` dessen Artikel (die
   Importseite zeigt nur die letzten zehn Einträge mit Zählern und Artikelzahl). An diesen Artikeln steht der bisherige
-  Wert mit allen Angaben als gelöschter Verlauf (`itematr.deleted = 1`) neben dem neu geschriebenen ohne sie.
+  Wert mit allen Angaben als gelöschter Verlauf (`itematr.deleted = 1`) neben dem neu geschriebenen ohne sie. Eine
+  Abfrage nur zum Lesen listet solche Kandidaten je Mandant ([Prüfabfrage](docs/product-data/import-check-vm124.md)).
   <!-- betrieb -->
 - E-Mail › KI: Betreiber können für ein Unternehmen auswerten, welche Übertragungen an den KI-Anbieter vor 1.3.2
   Einmalcodes oder Kennwörter enthielten, die die heutige Erkennung findet. Das Werkzeug

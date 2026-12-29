@@ -815,4 +815,41 @@ $html = $presentation->view->render('attribute/import.phtml');
 checkImport(str_contains($html, '<dt>ITEMS_EXCEL_COUNT_movedAttributes</dt><dd>2</dd>') && !str_contains($html, 'ITEMS_EXCEL_COUNT_changedAttributes'), 'VM-122 preview does not show the moved count');
 $presentation->view->workbookPreview = null;
 
+// The read-only check of docs/product-data/import-check-vm124.md (VM-124): after a logged replacing import it lists a
+// value written without the fields of its deleted predecessor, only in the tenant it names; a replace that keeps the
+// fields, the same pattern without such a log entry and another tenant's case give nothing.
+preg_match('/```sql\n(.*?)```/s', (string)file_get_contents($root.'/docs/product-data/import-check-vm124.md'), $checkQuery);
+checkImport(isset($checkQuery[1]) && substr_count($checkQuery[1], 'FROM (SELECT 0 AS clientid) p') === 1 && !preg_match('/\b(INSERT|UPDATE|DELETE|REPLACE|CREATE|DROP|ALTER|SET|CALL|INTO)\b/i', preg_replace("/'[^']*'/", "''", $checkQuery[1])), 'VM-124 check query not read-only or without its tenant literal');
+$lost = static fn(int $tenant): array => array_map(static fn(array $row): string => implode('|', [$row['sku'], $row['title'], $row['mode'], $row['lost_visibility'], $row['lost_attrkey'], $row['lost_instancekey'], $row['lost_datatype'], $row['lost_unitcode'], $row['lost_conditionid']]),
+	$adapter->fetchAll(str_replace('FROM (SELECT 0 AS clientid) p', 'FROM (SELECT '.$tenant.' AS clientid) p', $checkQuery[1])));
+$logged = static function(int $tenant, array $items, string $mode, ?string $created = null) use ($adapter): void {
+	$adapter->insert('productimportlog', ['clientid' => $tenant, 'created' => $created ?? date('Y-m-d H:i:s'), 'createdby' => 1, 'sha256' => str_repeat('a', 64), 'format' => 'xlsx', 'areas' => 'item,attribute', 'modes' => json_encode(['attributes' => $mode, 'options' => 'add']), 'counts' => '{}']);
+	$log = (int)$adapter->lastInsertId();
+	foreach($items as $item) $adapter->insert('productimportitem', ['clientid' => $tenant, 'logid' => $log, 'itemid' => $item]);
+};
+foreach([7, 8] as $tenant) if(!$adapter->fetchOne('SELECT id FROM client WHERE id = ?', [$tenant])) $adapter->insert('client', ['id' => $tenant]);
+foreach([[41, 7, 'CHK-A'], [42, 7, 'CHK-B'], [43, 8, 'CHK-C']] as [$id, $tenant, $sku]) $adapter->insert('item', ['id' => $id, 'catid' => 0, 'sku' => $sku, 'title' => $sku, 'shopid' => 0, 'clientid' => $tenant]);
+foreach([[41, 'Farbe', 'rot', null, null], [42, 'Leistung', '5', 'power', 'public'], [42, 'Gewicht', '3', 'weight', 'internal']] as $index => [$item, $title, $value, $key, $level])
+	$adapter->insert('itematr', ['parentid' => $item, 'itemid' => $item, 'atrsetid' => 0, 'sku' => $item === 41 ? 'CHK-A' : 'CHK-B', 'title' => $title, 'value' => $value, 'attrkey' => $key, 'datatype' => $key ? 'number' : null, 'unitcode' => $key ? 'kg' : null,
+		'visibility' => $level, 'conditionid' => $key === 'weight' ? 76 : null, 'ordering' => $index + 1, 'clientid' => 7, 'created' => '2026-12-27 10:00:00']);
+$changed = exchangeImport("sku;title;value\nCHK-A;Farbe;blau\nCHK-B;Leistung;6\nCHK-B;Gewicht;4\n", 'replace');
+$logged(7, [41, 42], 'replace');
+checkImport($changed['result']['created'] === 3 && $adapter->fetchOne("SELECT COUNT(*) FROM itematr WHERE clientid = 7 AND parentid = 42 AND deleted = 0 AND attrkey IS NOT NULL AND visibility IS NOT NULL") === '2' && $lost(7) === [],
+	'VM-124 check lists a replace that kept the fields: '.json_encode([$changed, $lost(7)]));
+// The damage of 1.3.1/1.3.2 as it stays in the database: the stored value deleted with its fields, the new one without.
+$damage = static function(int $tenant, int $item, string $sku) use ($adapter): void {
+	$adapter->update('itematr', ['deleted' => 1], ['clientid = ?' => $tenant, 'parentid = ?' => $item, 'title = ?' => 'Geheim', 'deleted = ?' => 0]);
+	$adapter->insert('itematr', ['parentid' => $item, 'itemid' => $item, 'atrsetid' => 0, 'sku' => $sku, 'title' => 'Geheim', 'value' => '9', 'attrkey' => 'secret', 'instancekey' => '2', 'datatype' => 'number', 'unitcode' => 'kW',
+		'visibility' => 'internal', 'conditionid' => $tenant === 7 ? 76 : 72, 'ordering' => 9, 'clientid' => $tenant, 'created' => '2026-12-27 10:00:00', 'deleted' => 1]);
+	$adapter->insert('itematr', ['parentid' => $item, 'itemid' => $item, 'atrsetid' => 0, 'sku' => $sku, 'title' => 'Geheim', 'value' => '9', 'ordering' => 9, 'clientid' => $tenant, 'created' => '2026-12-28 12:00:00']);
+};
+$damage(7, 42, 'CHK-B');
+checkImport($lost(7) === [], 'VM-124 check lists a value without a logged replacing import after it');
+$logged(7, [42], 'add', '2026-12-28 12:30:00');
+checkImport($lost(7) === [], 'VM-124 check lists an adding import');
+$logged(7, [42], 'clear', '2026-12-28 12:30:00');
+$damage(8, 43, 'CHK-C');
+$logged(8, [43], 'replace', '2026-12-28 12:30:00');
+checkImport($lost(7) === ['CHK-B|Geheim|clear|1|1|1|1|1|1'] && $lost(8) === ['CHK-C|Geheim|replace|1|1|1|1|1|1'] && $lost(9) === [], 'VM-124 check misses a lost value or crosses tenants: '.json_encode([$lost(7), $lost(8)]));
+
 echo "PASS: $checks attribute import, rollback, tenant, decimal, public Inquiry, concurrency and P1 identity checks\n";
