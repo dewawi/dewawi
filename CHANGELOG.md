@@ -106,6 +106,10 @@
   Artikelfelder mit Änderungen, Konflikten und zurückgehaltenen Zeilen. Eine Bestätigung übernimmt alle gewählten
   Bereiche; jeder wird dabei erneut gelesen und nur übernommen, wenn er der gezeigten Vorschau entspricht. Einkaufs-
   und Verkaufspreise ändern sich nicht; der Link zur Excel-Preisliste des Herstellers bleibt auf der Seite.
+  Formatregeln entstehen auf derselben Seite aus den gelesenen Spalten: Je Spaltenkopf mit Beispielwerten wird die
+  Bedeutung gewählt (Artikelfeld, Preis oder technisches Merkmal mit Einheit und Bezugsbedingung, bei Modellen in
+  Spalten je Zeile), dazu Zahlenformat, Währung und Preiseinheit; gespeichert ist die Regel geprüft und gewählt, eine
+  Änderung wird ihre nächste Revision. Ein neuer Hersteller braucht so keine vorbereiteten Regeln mehr.
 - Artikel › Import › Preisliste: Italienische Herstellerlisten werden ohne Umbenennen gelesen, etwa *Codice
   articolo*, *Descrizione* und *Listino*, auch wenn die Preisspalte die Version der Liste trägt („Listino 2027“). Ein
   Entsorgungsbeitrag wie RAEE oder WEEE wird als eigener Preis neben dem Listenpreis übernommen und in Vorschau und

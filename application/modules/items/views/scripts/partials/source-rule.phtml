@@ -1,0 +1,93 @@
+<?php
+// The format rule of one area built from the tables of a read manufacturer document (Items_Service_SourceRuleForm): each
+// column head (with models as columns each row label) with examples and the meaning the user gives it, and the settings
+// of the area. Saving stores the rule as reviewed and chooses it for the take-over.
+$editor = $this->editor;
+$area = $editor['area'];
+$start = $editor['start'];
+$e = fn($value): string => $this->escape((string)$value);
+$titles = ['attribute' => 'ITEMS_SOURCE_ATTRIBUTES', 'item' => 'ITEMS_SOURCE_ITEMS', 'pricelist' => 'ITEMS_SOURCE_PRICES'];
+$catalog = $editor['catalog'];
+$option = fn(string $value, string $label, bool $selected): string => '<option value="'.$e($value).'"'.($selected ? ' selected' : '').'>'.$e($label).'</option>';
+$units = array_map(static fn(string $code) => [$code, Items_Service_AttributeUnits::symbol($code) ?: $code], array_keys(Items_Service_AttributeUnits::UNITS));
+$number = $start['number'];
+?>
+<section aria-labelledby="source-rule-title" class="dw-filter-card dw-filter-card__body">
+	<h3 id="source-rule-title"><?php echo $e($this->translate('ITEMS_SOURCE_RULE_EDIT', [$this->translate($titles[$area])])); ?></h3>
+	<p><?php echo $this->translate('ITEMS_SOURCE_RULE_EDIT_HINT'); ?></p>
+	<?php if($area === 'attribute'): // Where the values stand changes the heads offered, so it is chosen first. ?>
+	<form method="get" action="<?php echo $e($this->base); ?>">
+		<?php echo $this->keepGet; ?>
+		<input type="hidden" name="step" value="rule"><input type="hidden" name="area" value="attribute">
+		<div class="dw-form-row">
+			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-models"><?php echo $this->translate('ITEMS_SOURCE_RULE_MODELS'); ?></label>
+				<select class="dw-select" id="source-rule-models" name="models">
+					<?php echo $option('', $this->translate('ITEMS_SOURCE_RULE_MODELS_ROWS'), $editor['models'] === null);
+					foreach(range(0, 5) as $row) echo $option((string)$row, $this->translate($row === 0 ? 'ITEMS_SOURCE_RULE_MODELS_HEAD' : 'ITEMS_SOURCE_RULE_MODELS_ROW', [$row]), $editor['models'] === $row); ?>
+				</select></div>
+		</div>
+		<div class="dw-toolbar__main"><button class="dw-btn" type="submit"><?php echo $this->translate('ITEMS_SOURCE_RULE_SHOW'); ?></button></div>
+	</form>
+	<?php endif; ?>
+	<form method="post" action="<?php echo $e($this->action); ?>">
+		<?php echo $this->keepPost; ?>
+		<input type="hidden" name="area" value="<?php echo $area; ?>">
+		<?php if($area === 'attribute'): ?><input type="hidden" name="models" value="<?php echo $editor['models'] === null ? '' : (int)$editor['models']; ?>"><?php endif; ?>
+		<div class="dw-form-row">
+			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-name"><?php echo $this->translate('ITEMS_SOURCE_RULE_NAME_LABEL'); ?></label>
+				<input class="dw-input" id="source-rule-name" name="name" value="<?php echo $e($editor['name'] ?? $editor['manufacturer'].' – '.$this->translate($titles[$area])); ?>" maxlength="128" required></div>
+		</div>
+		<?php if(!$editor['heads']): ?><p role="note"><?php echo $this->translate('ITEMS_SOURCE_RULE_NO_HEADS'); ?></p>
+		<?php else: $title = $this->translate($editor['models'] === null ? 'ITEMS_SOURCE_RULE_HEAD' : 'ITEMS_SOURCE_RULE_LABEL');
+		// Per head its examples beside its choices, stacked on narrow screens (css/item-sources.css); unit and condition only
+		// for a head that names an attribute (js/item-source-takeover.js).
+		$field = fn(string $name, int $index, string $label, string $options, bool $hidden = false): string => '<div'.($name === 'meaning' ? '' : ' data-source-rule-attribute'.($hidden ? ' hidden' : '')).'>'
+			.'<label class="dw-label" for="source-rule-'.$name.'-'.$index.'">'.$e($label).'</label><select class="dw-select" id="source-rule-'.$name.'-'.$index.'" name="'.$name.'['.$index.']"'.($name === 'meaning' ? ' data-source-rule-meaning' : '').'>'.$options.'</select></div>'; ?>
+		<ul class="dw-source-rule-heads" aria-label="<?php echo $e($title); ?>">
+		<?php foreach($editor['heads'] as $index => $head): [$meaning, $unit, $condition] = $start['meanings'][Items_Service_SourceFormat::same($head['text'])] ?? ['', null, null]; $named = str_starts_with($meaning, 'attr:'); ?>
+			<li>
+				<div><input type="hidden" name="head[<?php echo $index; ?>]" value="<?php echo $e($head['text']); ?>"><strong><?php echo $e($head['text']); ?></strong>
+					<?php if($head['examples']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_RULE_EXAMPLES').': '.implode(' · ', $head['examples'])); ?></small><?php endif; ?>
+					<br><small><?php echo $e($this->translate('ITEMS_SOURCE_RULE_TABLES', [implode(', ', $head['tables'])])); ?></small></div>
+				<div class="dw-source-rule-choices">
+					<?php $options = $option('', $this->translate('ITEMS_SOURCE_RULE_IGNORE'), $meaning === '');
+					foreach($editor['fields'] as $key => $label) $options .= $option($key, $this->translate($label), $meaning === $key);
+					if($catalog) foreach($catalog['attributes'] as $key => $attribute) $options .= $option('attr:'.$key, $attribute['title'].(($symbol = isset(Items_Service_AttributeUnits::UNITS[$attribute['unit'] ?? '']) ? Items_Service_AttributeUnits::symbol($attribute['unit']) : '') === '' ? '' : ' ('.$symbol.')'), $meaning === 'attr:'.$key);
+					echo $field('meaning', $index, $this->translate('ITEMS_SOURCE_RULE_MEANING'), $options);
+					if($area === 'attribute') {
+						$options = $option('', $this->translate('ITEMS_SOURCE_RULE_UNIT_NONE'), $unit === null);
+						foreach($units as [$code, $symbol]) $options .= $option($code, $symbol, $unit === $code);
+						echo $field('unit', $index, $this->translate('ITEMS_SOURCE_RULE_UNIT_LABEL'), $options, !$named);
+						$options = $option('', $this->translate('ITEMS_SOURCE_RULE_CONDITION_NONE'), $condition === null);
+						foreach($catalog['conditions'] as $reference => $label) $options .= $option($reference, $label, $condition === $reference);
+						echo $field('condition', $index, $this->translate('ITEMS_SOURCE_RULE_CONDITION'), $options, !$named);
+					} ?>
+				</div>
+			</li>
+		<?php endforeach; ?>
+		</ul>
+		<?php endif; ?>
+		<div class="dw-form-row">
+			<?php if($area === 'item'): foreach(Items_Service_SourceItems::UNITS as $kind => $codes): ?>
+			<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-rule-unit-<?php echo $kind; ?>"><?php echo $this->translate('ITEMS_SOURCE_RULE_UNITS_'.$kind); ?></label>
+				<select class="dw-select" id="source-rule-unit-<?php echo $kind; ?>" name="units[<?php echo $kind; ?>]"><?php foreach(array_keys($codes) as $code) echo $option($code, $code, ($start['units'][$kind] ?? null) === $code); ?></select></div>
+			<?php endforeach; endif; ?>
+			<?php if($area === 'pricelist'): ?>
+			<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-rule-currency"><?php echo $this->translate('ITEMS_PRICELIST_FIELD_CURRENCY'); ?></label>
+				<select class="dw-select" id="source-rule-currency" name="currency"><?php echo $option('', $this->translate('ITEMS_SOURCE_RULE_CURRENCY_PREVIEW'), $start['currency'] === null);
+				foreach($this->currencies as $currency) echo $option($currency, $currency, $start['currency'] === $currency); ?></select></div>
+			<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-rule-priceunit"><?php echo $this->translate('ITEMS_SOURCE_RULE_PRICEUNIT'); ?></label>
+				<select class="dw-select" id="source-rule-priceunit" name="priceunit"><?php foreach(Items_Service_PriceList::UNITS as $unit) echo $option((string)$unit, (string)$unit, (int)$start['priceunit'] === $unit); ?></select></div>
+			<?php endif; ?>
+			<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-rule-decimal"><?php echo $this->translate('ITEMS_SOURCE_RULE_DECIMAL'); ?></label>
+				<select class="dw-select" id="source-rule-decimal" name="decimal"><?php echo $option('', $this->translate('ITEMS_SOURCE_RULE_DECIMAL_PLAIN'), $number === null);
+				foreach(Items_Service_SourceFormat::DECIMALS as $sign) echo $option($sign, $this->translate('ITEMS_SOURCE_RULE_SIGN_'.($sign === ',' ? 'comma' : 'point')), ($number['decimal'] ?? null) === $sign); ?></select></div>
+			<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-rule-thousands"><?php echo $this->translate('ITEMS_SOURCE_RULE_THOUSANDS'); ?></label>
+				<select class="dw-select" id="source-rule-thousands" name="thousands"><?php foreach(['.' => 'point', ',' => 'comma', ' ' => 'space', "'" => 'apostrophe'] as $sign => $name) echo $option($sign, $this->translate('ITEMS_SOURCE_RULE_SIGN_'.$name), ($number['thousands'] ?? '.') === $sign); ?></select></div>
+		</div>
+		<div class="dw-toolbar__main">
+			<button class="dw-btn dw-btn--primary" type="submit" name="step" value="rule"><?php echo $this->translate('ITEMS_SOURCE_RULE_SAVE'); ?></button>
+			<a class="dw-btn" href="<?php echo $e($this->back); ?>"><?php echo $this->translate('ITEMS_EXCEL_CANCEL'); ?></a>
+		</div>
+	</form>
+</section>

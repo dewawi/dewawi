@@ -35,9 +35,31 @@ final class Items_Service_SourceTakeoverPage
 			$rules = $this->rules($formats, $file);
 			foreach($rules as $area => $list) if(in_array($state['reviewed'], array_column($list, 'id'), true)) $chosen[$area] = $state['reviewed'];
 		}
+		$takeover = ['file' => $file, 'rules' => $rules, 'chosen' => $chosen, 'price' => $price, 'currencies' => Items_Service_PriceList::allowed() ? (new Items_Service_PriceList())->currencies() : [],
+			'usemanufacturersku' => $useSku, 'editable' => ['attribute' => Items_Service_SourceItems::allowed(), 'pricelist' => Items_Service_PriceList::allowed(), 'item' => Items_Service_SourceItems::allowed()]] + $state;
+		// The rule editor of an area: asked for, or kept open with what was entered when its rule was refused.
+		$area = (string)$request->getParam('area', '');
+		if(in_array($area, self::AREAS, true) && ($request->getParam('step') === 'rule' && !isset($state['reviewed']))) {
+			$view->sourceTakeover = $takeover + ['editor' => $this->editor($area, $file, $rules, $chosen, $request)];
+			return;
+		}
 		[$sections, $newItems] = $this->previews($file, $chosen, $price, $useSku);
-		$view->sourceTakeover = ['file' => $file, 'rules' => $rules, 'chosen' => $chosen, 'price' => $price, 'currencies' => Items_Service_PriceList::allowed() ? (new Items_Service_PriceList())->currencies() : [],
-			'usemanufacturersku' => $useSku, 'sections' => $sections, 'newItems' => $newItems] + $state;
+		$view->sourceTakeover = $takeover + ['sections' => $sections, 'newItems' => $newItems];
+	}
+
+	// The heads of the file's tables with the meaning a rule of the area gives them: the one asked for (from), else the
+	// chosen or latest rule of the area; after a refused save what was entered.
+	private function editor(string $area, array $file, array $rules, array $chosen, Zend_Controller_Request_Http $request): array
+	{
+		$from = (int)$request->getParam('from') ?: ($chosen[$area] ?? ($rules[$area][0]['id'] ?? 0));
+		$base = current(array_filter($rules[$area], static fn(array $rule) => $rule['id'] === $from)) ?: null;
+		$start = Items_Service_SourceRuleForm::start($request->isPost() ? Items_Service_SourceRuleForm::rule($area, $request->getPost()) : $base['rule'] ?? null);
+		$raw = $request->getParam('models');
+		$models = $area !== 'attribute' ? null : ($raw === null ? $start['models'] : ($raw === '' ? null : max(0, (int)$raw)));
+		$items = new Items_Model_DbTable_Item();
+		return ['area' => $area, 'name' => $request->isPost() ? trim((string)$request->getPost('name', '')) : $base['name'] ?? null, 'manufacturer' => $file['manufacturer'],
+			'heads' => Items_Service_SourceRuleForm::heads((new Items_Service_Source())->result($file['id'])['tables'], $models), 'models' => $models,
+			'fields' => Items_Service_SourceRuleForm::fields($area), 'catalog' => $area === 'attribute' ? Items_Service_SourceRuleForm::catalog($items->getAdapter(), $items->getClientId()) : null, 'start' => $start];
 	}
 
 	// The rules of the file's manufacturer the user may use, per area, latest revision first.
@@ -45,7 +67,7 @@ final class Items_Service_SourceTakeoverPage
 	{
 		$rules = array_fill_keys(self::AREAS, []);
 		foreach($formats->rules($file['manufacturerid']) as $rule) $rules[$rule['rule']['area']][] = ['id' => (int)$rule['id'], 'name' => $rule['name'], 'revision' => (int)$rule['revision'],
-			'reviewed' => $rule['reviewed'] !== null, 'currency' => $rule['rule']['currency'] ?? null];
+			'reviewed' => $rule['reviewed'] !== null, 'currency' => $rule['rule']['currency'] ?? null, 'rule' => $rule['rule']];
 		return $rules;
 	}
 
@@ -138,6 +160,16 @@ final class Items_Service_SourceTakeoverPage
 				if(!$own) throw new DomainException('ITEMS_SOURCE_RULE_NOT_FOUND');
 				$formats->review($id);
 				return ['reviewed' => $id];
+			});
+		}
+		if($step === 'rule') {
+			// A rule built on the page is stored and reviewed in one step: the user has just looked at every column.
+			$area = (string)($data['area'] ?? '');
+			if(!in_array($area, self::AREAS, true)) return ['error' => 'ITEMS_EXCEL_EXPIRED'];
+			return self::attempt(static function() use ($formats, $file, $area, $data) {
+				$id = $formats->save($file['manufacturerid'], is_string($data['name'] ?? null) ? $data['name'] : '', Items_Service_SourceRuleForm::rule($area, $data));
+				$formats->review($id);
+				return ['reviewed' => $id, 'saved' => true];
 			});
 		}
 		if($step === 'new') {

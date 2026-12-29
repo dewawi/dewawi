@@ -311,6 +311,24 @@ $formats->review($sheetRule);
 // One rule reads one form of table: the models as columns of the second table need their own rule.
 $modelRule = $formats->save(3, 'Modelli 3', ['columns' => ['manufacturersku' => ['Modell']], 'models' => ['row' => 0]] + $attributeRule);
 $formats->review($modelRule);
+// The rule editor of the take-over page (Items_Service_SourceRuleForm): the heads of the read tables, or with models as
+// columns the row labels, and the rules built from the meanings given there.
+$sheetTables = (new Items_Service_Source())->result($sheetFile)['tables'];
+$headTexts = static fn(?int $models): array => array_map(static fn(array $head): string => $head['text'] . ' [' . implode(',', $head['tables']) . '] ' . implode('|', $head['examples']), Items_Service_SourceRuleForm::heads($sheetTables, $models));
+check($headTexts(null) === ['Codice [1] MX-10|MX-12|MX-14', 'Peso kg [1] 96|98|50', 'Potenza W A7/W35 [1] 9.500|10500|8000', 'Refrigerante [1] R32|R290|R744', 'Modell [2] Potenza W A7/W35|Peso kg', 'MX-20 [2] 7000|60', 'MX-22 [2] 7500|61', 'MX-98 [2] 8000|62'],
+	'The column heads with examples: ' . json_encode($headTexts(null)));
+check($headTexts(0) === ['Codice [1] Peso kg|Potenza W A7/W35|Refrigerante', 'MX-10 [1] 96|9.500', 'MX-12 [1] 98|10500|R32', 'MX-14 [1] 50|8000|R290', 'MX-16 [1] 1.250,5|R744', 'MX-18 [1] 0,7', 'MX-99 [1] 5', 'Modell [2] MX-20|MX-22|MX-98', 'Potenza W A7/W35 [2] 7000|7500|8000', 'Peso kg [2] 60|61|62'],
+	'With the models in the heads the row labels: ' . json_encode($headTexts(0)));
+$form = ['head' => ['Codice', 'Peso kg', 'Potenza W A7/W35', 'Refrigerante', 'Modell'], 'meaning' => ['manufacturersku', 'attr:weight', 'attr:heating_capacity', 'attr:refrigerant', ''], 'unit' => ['', 'kg', 'W', '', ''],
+	'condition' => ['', '', 'a7_w35@1', '', ''], 'decimal' => ',', 'thousands' => '.', 'models' => ''];
+check(Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('attribute', $form)) === Items_Service_SourceFormat::check($attributeRule), 'The editor builds the attribute rule: ' . json_encode(Items_Service_SourceRuleForm::rule('attribute', $form)));
+check(Items_Service_SourceRuleForm::start($attributeRule)['meanings'][Items_Service_SourceFormat::same('Potenza W A7/W35')] === ['attr:heating_capacity', 'W', 'a7_w35@1'] && Items_Service_SourceRuleForm::start($attributeRule)['number'] === ['decimal' => ',', 'thousands' => '.'],
+	'A stored rule gives the editor its meanings back');
+check(Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('attribute', ['head' => ['Modell', 'Peso kg'], 'meaning' => ['manufacturersku', 'attr:weight'], 'unit' => ['', 'kg'], 'models' => '0'] + $form))['models'] === ['row' => 0]
+	&& Items_Service_SourceRuleForm::rule('item', ['head' => ['Codice', 'Peso kg', 'Descrizione'], 'meaning' => ['manufacturersku', 'weight', ''], 'units' => ['weight' => 'kg', 'length' => 'mm']])['units'] === ['weight' => 'kg'],
+	'Models as columns and the units of the item fields used');
+check(array_keys(Items_Service_SourceRuleForm::catalog($db, 7)['attributes']) === ['weight', 'heating_capacity', 'refrigerant'] && Items_Service_SourceRuleForm::catalog($db, 7)['conditions'] === ['a7_w35@1' => 'A7/W35'] && Items_Service_SourceRuleForm::catalog($db, 8)['attributes'] === [],
+	'The attributes and conditions offered are those of the tenant: ' . json_encode(Items_Service_SourceRuleForm::catalog($db, 7)));
 $takeover = new Items_Service_SourceAttributeImport();
 $before = [$attributeRows(), $money(), $prices()];
 $sheetPreview = $takeover->preview($sheetFile, $sheetRule);

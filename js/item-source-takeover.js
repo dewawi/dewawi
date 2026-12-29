@@ -6,3 +6,11 @@ $(document).on('change', '[data-source-new-refresh]', function() {
 	form.elements.usemanufacturersku.value = this.checked ? '1' : '';
 	form.submit();
 });
+
+// The rule editor (partials/source-rule.phtml): unit and condition only for a column head that names an attribute.
+$(document).on('change', '[data-source-rule-meaning]', function() {
+	var named = this.value.indexOf('attr:') === 0;
+	this.closest('li').querySelectorAll('[data-source-rule-attribute]').forEach(function(field) {
+		field.hidden = !named;
+	});
+});

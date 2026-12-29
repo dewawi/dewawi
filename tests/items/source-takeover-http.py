@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The take-over of a manufacturer document through the real front controller with an isolated MariaDB and site copy: a
 price list uploaded on the page of manufacturer documents and read by the background step, its link to the take-over,
-the item rule chosen by itself, the review of the price rule, the price header, a new item for a row without one, and
-item fields and list prices taken over with one confirmation (purchase and sales prices unchanged), in Chromium at
-1280/390 px in German. Synthetic data only."""
+the format rules of a manufacturer without any built there from the columns read (item fields, list prices, technical
+values), the price header, a new item for a row without one, and technical values, item fields and list prices taken
+over with one confirmation (purchase and sales prices unchanged), in Chromium at 1280/390 px in German. Synthetic data
+only."""
 
 from pathlib import Path
 import atexit
@@ -187,17 +188,16 @@ sql(f"INSERT INTO item (clientid, catid, shopid, sku, title, manufacturerid, man
 sql(f"INSERT INTO category (clientid, shopid, title, type, parentid, ordering, activated, deleted) VALUES ({client_id}, 0, 'Kuehler', 'item', 0, 1, 1, 0)")
 category = int(sql("SELECT MAX(id) FROM category"))
 tax = int(sql(f"SELECT MIN(id) FROM taxrate WHERE clientid = {client_id}"))
-# The rules of the manufacturer as the rule page stores them: the item rule reviewed, the price rule not yet.
-for name, rule, reviewed in [("Liste Artikel", {"version": 1, "area": "item", "units": [], "number": None, "columns": {"manufacturersku": ["Codice"], "title": ["Descrizione"]}}, True),
-                             ("Liste Preise", {"version": 1, "area": "pricelist", "basis": "net", "currency": "EUR", "priceunit": 1, "number": None, "columns": {"manufacturersku": ["Codice"], "listprice": ["Listino"]}}, False)]:
-    text = json.dumps(rule, separators=(",", ":"), ensure_ascii=False)
-    digest = __import__("hashlib").sha256(text.encode()).hexdigest()
-    sql(f"INSERT INTO sourceformat (clientid, manufacturerid, name, kind, revision, mapping_json, mapping_sha256, reviewed, reviewedby, created, createdby, modified, modifiedby) VALUES ({client_id}, {manufacturer}, '{name}', 'table', 1, '{text}', '{digest}', "
-        + ("NOW(), 1" if reviewed else "NULL, NULL") + ", NOW(), 1, NOW(), 1)")
+# The technical group of both items with the weight in its attribute template; the manufacturer has no format rule yet.
+sql(f"INSERT INTO category (clientid, shopid, title, type, parentid, ordering, activated, deleted) VALUES ({client_id}, 0, 'Kuehler technisch', 'technical', 0, 1, 1, 0)")
+group = int(sql("SELECT MAX(id) FROM category"))
+sql(f"INSERT INTO itematrtemplate (clientid, categoryid, title, created, createdby) VALUES ({client_id}, {group}, 'Vorlage', NOW(), 1)")
+sql(f"INSERT INTO itematrtemplateline (clientid, templateid, attrkey, settitle, title, datatype, unitcode, ordering, created, createdby) VALUES ({client_id}, (SELECT MAX(id) FROM itematrtemplate), 'weight', 'Abmessungen', 'Gewicht', 'number', 'kg', 1, NOW(), 1)")
+sql(f"UPDATE item SET techgroupid = {group} WHERE clientid = {client_id} AND sku IN ('A-1', 'A-2')")
 files = work / "upload"
 files.mkdir()
 subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
-                + "file_put_contents($argv[1] . '/Listino 2028.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Listino 2028 Kaelte Nord']], PdfTableFixtures::table([20, 60, 120], 40, [['Codice', 'Descrizione', 'Listino'], ['MX-10', 'Kuehler A', '120.50'], ['MX-12', 'Alt 2', '99.00'], ['MX-30', 'Kuehler C', '50.00']]))]));",
+                + "file_put_contents($argv[1] . '/Listino 2028.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Listino 2028 Kaelte Nord']], PdfTableFixtures::table([20, 60, 110, 150], 40, [['Codice', 'Descrizione', 'Listino', 'Peso kg'], ['MX-10', 'Kuehler A', '120.50', '96'], ['MX-12', 'Alt 2', '99.00', '98'], ['MX-30', 'Kuehler C', '50.00', '40']]))]));",
                 str(files)], check=True, cwd=repository)
 (root / "cron/cli").mkdir(parents=True)
 shutil.copy(repository / "application/cli/source-worker.php", root / "cron/cli/source-worker.php")
@@ -238,6 +238,28 @@ def submit(selector):
     driver.execute(f"document.querySelector({json.dumps(selector)}).click();")
 
 
+editor = """return {overflow: document.documentElement.scrollWidth - innerWidth, raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText), errors: window.dwTestErrors,
+    name: document.querySelector('#source-rule-name').value, heads: [...document.querySelectorAll('input[name^=head]')].map(i => i.value),
+    meanings: [...document.querySelector('select[name^=meaning]').options].map(o => o.text), text: document.body.innerText};"""
+
+
+def rule(area, meanings, settings=""):
+    """Builds the rule of an area on the page: the link of the area, a meaning per column head, saved and chosen."""
+    submit(f"[data-source-rules] a[href*='area={area}']")
+    loaded("!!document.querySelector('#source-rule-name')")
+    opened = driver.execute(editor)
+    verify(opened["heads"] == ["Codice", "Descrizione", "Listino", "Peso kg"] and opened["name"].startswith("Kaelte Nord – ") and not opened["raw"] and not opened["errors"] and opened["overflow"] <= 1, f"The rule editor of {area}: {opened}")
+    driver.execute("var m = " + json.dumps(meanings) + "; document.querySelectorAll('input[name^=head]').forEach(head => { if (head.value in m) { var s = head.closest('li').querySelector('select[name^=meaning]'); s.value = m[head.value]; s.dispatchEvent(new Event('change', {bubbles: true})); } });" + settings)
+    driver.execute("document.querySelector('#source-rule-name').scrollIntoView();")
+    shot(f"rule-{area}-{driver.execute('return innerWidth;')}")
+    submit("button[name=step][value=rule]")
+    loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('gespeichert und gewählt') >= 0)")
+    saved = driver.execute(page)
+    # The prices need their date before their preview: the only hint once the price rule is chosen.
+    verify(all("Preisstand" in alert for alert in saved["alerts"]) and not saved["raw"] and not saved["errors"], f"The rule of {area} saved: {saved}")
+    return opened, saved
+
+
 try:
     driver = browser.WebDriver()
     try:
@@ -255,15 +277,21 @@ try:
         worker()
         wait("return [...document.querySelectorAll('[data-source-state=done] a')].length === 1", 30)
         checks += 1
-        # The file read leads to its take-over; the only reviewed rule is chosen, the price rule waits for its review.
+        # The file read leads to its take-over; a manufacturer without rules is offered one per area, built from its columns.
         submit("[data-source-state=done] a")
         loaded("!!document.querySelector('[data-source-rules]')")
-        first = driver.execute(page)
+        empty = driver.execute(page)
         file_id = int(sql("SELECT MAX(id) FROM sourcejobfile"))
-        verify(first["rules"] == {"rule[item]": sql("SELECT id FROM sourceformat WHERE name = 'Liste Artikel'")} and "1 Formatregeln noch nicht geprüft" in first["text"]
-               and "Listino 2028.pdf" in first["text"] and not first["raw"] and not first["errors"] and first["overflow"] <= 1, f"The take-over opened: {first}")
+        verify(empty["rules"] == {} and all(f"Formatregel für {title} anlegen" in empty["text"] for title in ["Artikelfelder aus der Unterlage", "Listenpreise", "Technische Merkmale aus der Unterlage"])
+               and "Listino 2028.pdf" in empty["text"] and not empty["raw"] and not empty["errors"] and empty["overflow"] <= 1, f"The take-over without rules: {empty}")
+        checks += 1
+        shot("takeover-empty-1280")
+        opened, first = rule("item", {"Codice": "manufacturersku", "Descrizione": "title"})
+        verify("MX-10 · MX-12 · MX-30" in opened["text"] and "Kuehler A" in opened["text"] and len(opened["meanings"]) > 3, f"Heads with examples and meanings: {opened}")
+        item_rule = sql("SELECT MAX(id) FROM sourceformat")
+        verify(first["rules"].get("rule[item]") == item_rule and sql(f"SELECT COUNT(*) FROM sourceformat WHERE id = {item_rule} AND reviewed IS NOT NULL") == "1", f"The item rule stored as reviewed and chosen: {first['rules']}")
         verify("Kuehler A" in first["text"] and "1 Zeilen ohne Vorschlag" in first["text"] and "neue Artikel vorgeschlagen" not in first["text"], f"Item fields and new items: {first['text'][:2000]}")
-        checks += 2
+        checks += 3
         shot("takeover-open-1280")
         # Manufacturer numbers become item numbers only by choice: the page reads the proposals again with the rules chosen.
         driver.execute("var box = document.querySelector('[data-source-new-refresh]'); box.checked = true; box.dispatchEvent(new Event('change', {bubbles: true}));")
@@ -271,14 +299,18 @@ try:
         chosen = driver.execute(page)
         verify("1 neue Artikel vorgeschlagen" in chosen["text"] and chosen["rules"] == first["rules"] and not chosen["errors"], f"The proposals with manufacturer numbers: {chosen}")
         checks += 1
-        # Reviewing the price rule chooses it; the prices need their date first.
-        driver.execute("document.querySelector('details').open = true;")
-        submit("button[value=review]")
-        loaded("!!document.querySelector('#source-price-date')")
-        reviewed = driver.execute(page)
-        verify("Die Formatregel ist freigegeben und gewählt." in reviewed["status"] and any("Preisdatum" in alert or "Datum" in alert for alert in reviewed["alerts"]), f"After the review: {reviewed}")
-        verify(sql("SELECT COUNT(*) FROM sourceformat WHERE reviewed IS NOT NULL") == "2", "The price rule is reviewed")
+        # The price rule in euro and the rule of technical values from the same table; the prices need their date first.
+        verify(not first["alerts"], f"No hint before a price rule: {first['alerts']}")
+        priced = rule("pricelist", {"Codice": "manufacturersku", "Listino": "listprice"}, "document.querySelector('#source-rule-currency').value = 'EUR';")[1]
+        verify(any("Preisstand" in alert for alert in priced["alerts"]), f"The price date is asked for: {priced['alerts']}")
+        # The unit is the one the document names (Peso kg); the template's unit is never assumed for a column.
+        opened, valued = rule("attribute", {"Codice": "manufacturersku", "Peso kg": "attr:weight"}, "var unit = document.querySelector('input[value=\"Peso kg\"]').closest('li').querySelector('select[name^=unit]'); if (unit.closest('[hidden]')) throw new Error('unit hidden'); unit.value = 'kg';")
+        verify("Gewicht (kg)" in opened["meanings"] and set(valued["rules"]) == {"rule[item]", "rule[pricelist]", "rule[attribute]"} and valued["rules"]["rule[item]"] == item_rule
+               and sql("SELECT COUNT(*) FROM sourceformat WHERE reviewed IS NOT NULL") == "3", f"Three rules chosen: {valued['rules']}")
+        held = driver.execute("return [...document.querySelectorAll('details')].map(d => { d.open = true; return d.innerText; }).join('\\n');")
+        verify("Gewicht" in valued["text"] and "96" in valued["text"] and sql("SELECT COUNT(*) FROM itematr") == "0", f"The technical values in the preview: {valued['text'][-2500:]}\n{held}")
         checks += 2
+        shot("takeover-rules-1280")
         driver.execute("document.querySelector('#source-price-date').value = '2028-01-01'; document.querySelector('#source-price-version').value = '2028';")
         submit("[data-source-rules] button[type=submit]")
         loaded("document.querySelector('#source-price-date').value === '2028-01-01' && !!document.querySelector('button[value=confirm]')")
@@ -289,7 +321,7 @@ try:
         driver.execute(f"document.querySelector('#source-new-catid').value = '{category}'; document.querySelector('#source-new-taxid').value = '{tax}';"
                        "document.querySelectorAll('input[name=\"new[take][]\"]').forEach(box => box.checked = true);")
         submit("button[value=new]")
-        loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('neue Artikel angelegt') >= 0)")
+        loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('Neue Artikel angelegt: 1') >= 0)")
         created = driver.execute(page)
         verify(sql(f"SELECT COUNT(*) FROM item WHERE clientid = {client_id} AND manufacturersku = 'MX-30' AND deleted = 0") == "1" and not created["raw"] and not created["errors"], f"The new item: {created}")
         checks += 1
@@ -298,7 +330,11 @@ try:
         submit("button[value=confirm]")
         loaded("!!document.querySelector('ul[role=status]')")
         done = driver.execute(page)
-        verify(any("Felder übernommen" in s and "Listenpreise gespeichert" in s for s in done["status"]) and not done["alerts"] and not done["raw"], f"The take-over: {done}")
+        verify(any("übernommene Werte: 2" in s and "übernommene Felder" in s and "gespeicherte Listenpreise" in s for s in done["status"]) and not done["alerts"] and not done["raw"], f"The take-over: {done}")
+        verify(sql(f"SELECT GROUP_CONCAT(CONCAT(i.sku, '=', a.value, a.unitcode) ORDER BY i.sku) FROM itematr a JOIN item i ON i.id = a.parentid WHERE a.deleted = 0 AND a.attrkey = 'weight' AND a.origin = 'document'") == "A-1=96kg,A-2=98kg", "The technical values stored: " + sql("SELECT GROUP_CONCAT(CONCAT(parentid, '=', value, IFNULL(unitcode, ''), '/', origin)) FROM itematr"))
+        # Prices already taken over are not taken again by default (DES F1).
+        verify(driver.execute("var box = document.querySelector('input[name=\"take[pricelist]\"]'); return !box || !box.checked;"), "The prices taken over are not chosen again")
+        checks += 2
         verify(sql(f"SELECT title FROM item WHERE clientid = {client_id} AND sku = 'A-1'") == "Kuehler A" and sql("SELECT COUNT(*) FROM pricelist") == "1"
                and sql("SELECT COUNT(*) FROM itemprice WHERE deleted = 0") == "3", "Fields and prices stored: " + sql("SELECT COUNT(*) FROM itemprice"))
         verify(sql(f"SELECT GROUP_CONCAT(CONCAT(cost, '/', price) ORDER BY sku) FROM item WHERE clientid = {client_id} AND sku IN ('A-1', 'A-2')") == "50.0000/90.0000,60.0000/110.0000", "Purchase and sales prices unchanged (E-2)")
@@ -312,6 +348,18 @@ try:
         verify(narrow["overflow"] <= 1 and not narrow["raw"] and not narrow["errors"], f"The page at 390 px: {narrow}")
         checks += 1
         shot("takeover-390")
+        # The editor at 390 px starts from the stored rule: its meanings, unit and settings are chosen again.
+        submit("[data-source-rules] a[href*='area=attribute']")
+        loaded("!!document.querySelector('#source-rule-name')")
+        small = driver.execute(editor)
+        chosen_meanings = driver.execute("return [...document.querySelectorAll('select[name^=meaning]')].map(s => s.value);")
+        # Every choice stays in view without scrolling sideways (DES R1).
+        hidden = driver.execute("return [...document.querySelectorAll('.dw-source-rule-heads select')].filter(s => s.offsetParent && s.getBoundingClientRect().right > innerWidth + 1).map(s => s.name);")
+        shown = driver.execute("return [...document.querySelectorAll('.dw-source-rule-heads select')].filter(s => s.offsetParent).map(s => s.name);")
+        verify(small["overflow"] <= 1 and not small["raw"] and not small["errors"] and chosen_meanings == ["manufacturersku", "", "", "attr:weight"] and not hidden and shown == ["meaning[0]", "meaning[1]", "meaning[2]", "meaning[3]", "unit[3]", "condition[3]"], f"The editor at 390 px: {small} {chosen_meanings} {hidden} {shown}")
+        checks += 1
+        driver.execute("document.querySelector('#source-rule-name').scrollIntoView();")
+        shot("rule-attribute-390")
     finally:
         driver.close()
 finally:
@@ -325,4 +373,4 @@ finally:
     server_log.close()
     (root / "session" / ("sess_" + session_id)).unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP and Chromium checks of the take-over of a manufacturer document (link, rules, review, prices, new item, confirmation, E-2, 1280/390px)")
+print(f"PASS: {checks} real HTTP and Chromium checks of the take-over of a manufacturer document (link, rules built on the page, prices, technical values, new item, confirmation, E-2, 1280/390px)")

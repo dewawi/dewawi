@@ -25,6 +25,39 @@
 	color: var(--dw-color-danger-text);
 }
 
+/* The rule editor of the take-over (partials/source-rule.phtml): per column head its examples beside its choices,
+   one under the other on narrow screens. */
+.dw-source-rule-heads {
+	margin: 12px 0;
+	padding: 0;
+	list-style: none;
+}
+
+.dw-source-rule-heads > li {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+	gap: 8px 16px;
+	padding: 12px 0;
+	border-top: 1px solid var(--dw-color-border);
+	overflow-wrap: anywhere;
+}
+
+.dw-source-rule-choices {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+	gap: 8px;
+}
+
+.dw-source-rule-choices > [hidden] {
+	display: none;
+}
+
+@media (max-width: 767px) {
+	.dw-source-rule-heads > li {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
 /* From tablet width the file name takes the room; state and pages stay narrow. */
 @media (min-width: 768px) {
 	.dw-source-files th:first-child {

@@ -33,7 +33,7 @@ $title = $this->translate('ITEMS_SOURCE_ATTRIBUTES');
 	<?php if($preview['changes']): ?>
 	<?php if(count($preview['changes']) >= Items_Service_SourceAttributeImport::SHOWN): ?><p><small><?php echo $this->translate('ITEMS_PRICELIST_BOUNDED', [Items_Service_SourceAttributeImport::SHOWN]); ?></small></p><?php endif; ?>
 	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">
-		<thead><tr><?php foreach(['ITEMS_PRICELIST_ITEM', 'ITEMS_SOURCE_ATTRIBUTE', 'ITEMS_PRICELIST_OLD', 'ITEMS_PRICELIST_NEW', 'ITEMS_PRICELIST_NOTES'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
+		<thead><tr><?php foreach(['ITEMS_PRICELIST_ITEM', 'ITEMS_SOURCE_ATTRIBUTE', 'ITEMS_PRICELIST_NEW', 'ITEMS_PRICELIST_OLD', 'ITEMS_PRICELIST_NOTES'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
 		<?php // One body per item, so the item heads each of its values; unchanged values are only counted. ?>
 		<?php foreach($preview['changes'] as $entry): $values = array_values(array_filter($entry['values'], static fn(array $value): bool => $value['state'] !== 'same')); ?>
 		<tbody>
@@ -41,8 +41,8 @@ $title = $this->translate('ITEMS_SOURCE_ATTRIBUTES');
 		<tr>
 			<?php if($index === 0): ?><th scope="rowgroup" rowspan="<?php echo count($values); ?>"><a href="<?php echo $e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $entry['itemid']], null, true)); ?>"><?php echo $e($entry['sku']); ?></a><br><small><?php echo $e($entry['title']); ?></small></th><?php endif; ?>
 			<td><?php echo $e($value['title']); ?><?php if($value['condition'] !== null): ?><br><small><?php echo $e($value['condition']); ?></small><?php endif; ?></td>
-			<td><?php echo $e($show($value['old'], $value['datatype'])); ?></td>
 			<td><?php echo $e($show($value['new'], $value['datatype'])); ?><?php if($value['read'] !== null): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_ATTRIBUTE_READ', [$show($value['read'], $value['datatype'])])); ?></small><?php endif; ?></td>
+			<td><?php echo $e($show($value['old'], $value['datatype'])); ?></td>
 			<td><span class="dw-badge dw-badge--<?php echo $tones[$value['state']]; ?>"><?php echo $this->translate('ITEMS_SOURCE_ATTRIBUTE_STATE_'.$value['state']); ?></span>
 				<?php if($value['conflict'] !== null): ?><br><small><?php echo $this->translate('ITEMS_SOURCE_ATTRIBUTE_CONFLICT_'.$value['conflict']); ?></small><?php endif; ?>
 				<br><small><?php echo $e($place((int)$value['page'], $value['cell'])); ?></small></td>

@@ -26,7 +26,7 @@ $title = $this->translate('ITEMS_SOURCE_ITEMS');
 	<?php if($preview['changes']): ?>
 	<?php if(count($preview['changes']) >= Items_Service_SourceItems::SHOWN): ?><p><small><?php echo $this->translate('ITEMS_PRICELIST_BOUNDED', [Items_Service_SourceItems::SHOWN]); ?></small></p><?php endif; ?>
 	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">
-		<thead><tr><?php foreach(['ITEMS_PRICELIST_ITEM', 'ITEMS_SOURCE_FIELD', 'ITEMS_PRICELIST_OLD', 'ITEMS_PRICELIST_NEW', 'ITEMS_PRICELIST_NOTES', 'ITEMS_PRICELIST_LINE'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
+		<thead><tr><?php foreach(['ITEMS_PRICELIST_ITEM', 'ITEMS_SOURCE_FIELD', 'ITEMS_PRICELIST_NEW', 'ITEMS_PRICELIST_OLD', 'ITEMS_PRICELIST_NOTES', 'ITEMS_PRICELIST_LINE'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
 		<?php // One body per item, so the item heads each of its fields. ?>
 		<?php foreach($preview['changes'] as $entry):
 			// Unchanged fields only when they carry a code hint.
@@ -40,8 +40,8 @@ $title = $this->translate('ITEMS_SOURCE_ITEMS');
 			<?php if($field === null): ?><td colspan="4"><?php echo $this->translate('ITEMS_SOURCE_STATE_same'); ?></td>
 			<?php else: ?>
 			<td><?php echo $this->translate('ITEMS_SOURCE_FIELD_'.$name); ?></td>
-			<td><?php echo $e($show($field['old'], $name)); ?></td>
 			<td><?php echo $e($show($field['new'], $name)); ?></td>
+			<td><?php echo $e($show($field['old'], $name)); ?></td>
 			<td><span class="dw-badge dw-badge--<?php echo $tones[$field['state']]; ?>"><?php echo $this->translate('ITEMS_SOURCE_STATE_'.$field['state']); ?></span>
 				<?php if($field['manual']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_MANUAL', [$show($field['last'], $name)])); ?></small><?php endif; ?>
 				<?php if($field['state'] === 'conflict'): ?><br><small><?php echo $this->translate('ITEMS_SOURCE_CONFLICT'); ?></small><?php endif; ?>
