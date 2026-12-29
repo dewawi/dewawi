@@ -69,6 +69,9 @@ $line(71, 7, 'note', 'Allgemein', 'Hinweis', 'text', null);
 $line(71, 7, 'frost', 'Allgemein', 'Frostschutz', 'boolean', null);
 $line(71, 7, 'old', 'Allgemein', 'Altwert', 'number', 'kg', null, '', null, 1);
 $line(72, 8, 'heating_capacity', 'Leistung', 'Heizleistung', 'number', 'kW', $air);
+// Overlapping names of the tenant (SEC-Q3a-1): one word and the same word twice are two template titles.
+$line(71, 7, 'zz_one', 'Allgemein', 'Zz', 'text', null);
+$line(71, 7, 'zz_two', 'Allgemein', 'Zz Zz', 'text', null);
 $condition = static function(int $client, string $key, int $revision, string $title, string $kind = 'rating_point_air_water', ?string $basis = null, int $deleted = 0) use ($adapter): int {
 	$adapter->insert('itematrcondition', ['clientid' => $client, 'conditionkey' => $key, 'revision' => $revision, 'kind' => $kind, 'title' => $title, 'basis' => $basis, 'parameters_json' => '{}', 'deleted' => $deleted, 'created' => '2026-12-28 10:00:00', 'createdby' => 1]);
 	return (int)$adapter->lastInsertId();
@@ -190,5 +193,12 @@ $result = $service->values($read['tables'][0], null, [1 => 1, 2 => 2]);
 check($short($result) === [[1, 'heating_capacity', 'a7_w35@1', '9.1', 'kW'], [1, 'heating_capacity', 'a2_w35@1', '7.4', 'kW'], [2, 'heating_capacity', 'a7_w35@1', '10.2', 'kW'], [2, 'heating_capacity', 'a2_w35@1', '8.0', 'kW']] && $result['unclear'] === [],
 	'Values from the PDF: ' . json_encode([$short($result), $result['unclear'], array_column($read['tables'][0]['columns'], 'header')]));
 check($result['values'][0]['source']['page'] === 1 && str_starts_with($result['values'][0]['source']['id'], 't1.r1.c'), 'PDF source: ' . json_encode($result['values'][0]['source']));
+
+// Overlapping names (SEC-Q3a-1): a header that splits in two ways or is longer than 16 words is unclear, and a long one
+// of the repeated word costs no exponential time; a header that names one of them as a whole stays clear.
+$started = microtime(true);
+$result = $service->values($table([['Modell'], ['Gewicht kg', 'Zz Zz Zz'], ['Gewicht kg', implode(' ', array_fill(0, 64, 'Zz'))], ['Gewicht', implode(' ', array_fill(0, 16, 'Zz')) . ' kg'], ['Zz Zz']], [['HP-1', '1', '2', '3', 'd']]), null, [1 => 1]);
+$elapsed = microtime(true) - $started;
+check(array_column($result['unclear'], 'reason') === ['header_unknown', 'header_unknown', 'header_unknown'] && $short($result) === [[1, 'zz_two', null, 'd', null]] && $elapsed < 2, 'Overlapping names: ' . json_encode([$reasons($result), $short($result), round($elapsed, 2)]));
 
 echo "PASS source-attributes-db ($checks checks)\n";

@@ -27,6 +27,10 @@ final class Items_Service_SourceAttributes
 	// The texts of a cell that state that there is no value.
 	private const NONE = ['', '-', '–', '—'];
 
+	// A header text of more words is not split into title, unit and condition (SEC-Q3a-1): it names something only as a
+	// whole.
+	private const HEADER_WORDS = 16;
+
 	private Zend_Db_Adapter_Abstract $db;
 	private int $clientId;
 
@@ -112,16 +116,21 @@ final class Items_Service_SourceAttributes
 			return $named ? ['title', $named] : ($unit !== null ? ['unit', $unit] : ['point', $point]);
 		};
 		// A text that names nothing as a whole may be a title followed by a unit or condition, e.g. "Heizleistung kW": split
-		// at a space only where both sides name something, and only if exactly one split does.
-		$split = static function(string $text) use (&$split, $name): ?array {
-			if($found = $name($text)) return [$found];
+		// at a space only where both sides name something, and only if exactly one split does. Each rest is split once, so
+		// overlapping names of the tenant cost polynomial time, not exponential.
+		$splits = [];
+		$split = static function(string $text) use (&$split, &$splits, $name): ?array {
+			if(array_key_exists($text, $splits)) return $splits[$text];
+			if($found = $name($text)) return $splits[$text] = [$found];
 			$ways = [];
-			foreach(array_keys(array_filter(mb_str_split($text), static fn(string $char): bool => $char === ' ')) as $at) {
+			$spaces = array_keys(array_filter(mb_str_split($text), static fn(string $char): bool => $char === ' '));
+			if(count($spaces) < self::HEADER_WORDS) foreach($spaces as $at) {
 				$left = $name(mb_substr($text, 0, $at));
 				$right = $left ? $split(mb_substr($text, $at + 1)) : null;
 				if($right) $ways[] = array_merge([$left], $right);
+				if(count($ways) > 1) break;
 			}
-			return count($ways) === 1 ? $ways[0] : null;
+			return $splits[$text] = count($ways) === 1 ? $ways[0] : null;
 		};
 		$titles = $units = $points = [];
 		$other = false;
