@@ -633,7 +633,8 @@ class Mail_Model_Inbox
 	 * "Wir warten" comes before an unconfirmed AI deadline, which stays a hint; peopleDue()). What people decided comes next and is never replaced by an AI result: waiting (3 once an answer arrived, else 5), a reply (3) or
 	 * internal work (4). Otherwise 2 urgent, 7 to check: a deadline the AI named without a certain day (vague, two days,
 	 * impossible) or had to leave out (unclarified(): until a person confirms or removes it), 3 a reply asked for and not
-	 * known to be sent, 4 work by the AI category, a request of a shared mailbox open or in progress, marked as important,
+	 * known to be sent (a written one or a call back by its kinds), 4 work by the AI category or by the kinds of the
+	 * response (another action, also after a reply was sent, or internal work without a written reply), a request of a shared mailbox open or in progress, marked as important,
 	 * or a deadline whose day is certain and later (no reason to hurry before its day; the list sorts it by that day within
 	 * its rank), 5 waiting: answered (a sent reply alone closes nothing) or a follow-up later, 6 a response to check: a
 	 * message of a known contact without an AI result and without an answer (missingReply()) that waited one working day
@@ -658,14 +659,20 @@ class Mail_Model_Inbox
 		// Mass mail is no request of a shared mailbox merely because it arrived there (open without anybody's action).
 		$mass = "($declared OR $advert)";
 		$people = "m.mark <=> 'keep' OR m.mark <=> 'important' OR " . implode(' OR ', $this->bound());
+		// The kinds of the response the AI read (since instruction version 5; none, as before it, ranks as before): a written
+		// reply or a call back waits for us (3); another action, or internal work without a written reply, is work (4), also
+		// after a reply was sent, which closes no action.
+		$kind = static fn(string $kind) => "FIND_IN_SET('$kind', ait.replykind) > 0";
+		$work = '(' . $kind('handlung') . ' OR ' . $kind('intern') . ' AND NOT ' . $kind('schriftlich') . ')';
+		$asked = "(COALESCE(ait.replykind, '') = '' OR " . $kind('schriftlich') . ' OR ' . $kind('rueckruf') . ')';
 		return "(CASE WHEN m.workstate = 'done' AND b.type = 'shared' OR m.mark = 'done' AND b.type = 'personal' OR " . $this->tidied() . ' THEN 0'
 			. " WHEN $advert AND NOT ($people) THEN 0"
 			. ' WHEN ' . $this->peopleDue($zone) . ' OR mf.need IS NULL AND ' . $this->deadline() . " <= $today THEN 1"
 			. " WHEN mf.need = 'waiting' THEN IF(" . $this->answered() . ', 3, 5)'
 			. " WHEN mf.need = 'reply' THEN 3 WHEN mf.need = 'internal' THEN 4"
 			. " WHEN $ai AND ait.priority = 'dringend' THEN 2 WHEN " . $this->unclarified() . ' THEN 7'
-			. " WHEN $ai AND ait.reply = 'ja' AND " . $this->replied() . " = '' THEN 3"
-			. " WHEN $ai AND $action OR b.type = 'shared' AND m.workstate IN ('open', 'progress') AND NOT ($mass AND m.workby IS NULL) OR m.mark = 'important' OR " . $this->deadline() . ' IS NOT NULL THEN 4'
+			. " WHEN $ai AND ait.reply = 'ja' AND $asked AND " . $this->replied() . " = '' THEN 3"
+			. " WHEN $ai AND ($action OR $work) OR b.type = 'shared' AND m.workstate IN ('open', 'progress') AND NOT ($mass AND m.workby IS NULL) OR m.mark = 'important' OR " . $this->deadline() . ' IS NOT NULL THEN 4'
 			. " WHEN $ai AND ait.reply = 'ja' OR " . self::followup() . ' IS NOT NULL THEN 5'
 			. ' WHEN ' . $this->response($zone) . ' THEN 6'
 			. ' WHEN ' . $this->aiExpected() . " AND ait.state IN ('failed', 'manual') AND ait.checked IS NULL THEN 7"
@@ -1513,7 +1520,7 @@ class Mail_Model_Inbox
 	{
 		$ids = $this->hinted($rows);
 		if (!$ids) return [];
-		return $this->db->fetchAssoc("SELECT mailmessageid, category, priority, reply, nextstep, deadline, duedate, omitted FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ') AND checked IS NOT NULL', [$this->clientId]);
+		return $this->db->fetchAssoc("SELECT mailmessageid, category, priority, reply, replykind, nextstep, deadline, duedate, omitted FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ') AND checked IS NOT NULL', [$this->clientId]);
 	}
 
 	/**
@@ -1555,7 +1562,7 @@ class Mail_Model_Inbox
 	public function hint(array $message): ?array
 	{
 		if (Mail_Service_Ai::mode($this->clientId, ['type' => $message['mailboxtype']] + $message) === 'off') return null;
-		$job = $this->db->fetchRow('SELECT state, origin, generation, error, category, priority, reply, summary, nextstep, deadline, omitted, truncated, requested, finished, checked FROM mailai WHERE clientid = ? AND mailmessageid = ?',
+		$job = $this->db->fetchRow('SELECT state, origin, generation, error, category, priority, reply, replykind, summary, nextstep, deadline, omitted, truncated, requested, finished, checked FROM mailai WHERE clientid = ? AND mailmessageid = ?',
 			[$this->clientId, (int)$message['id']]) ?: null;
 		$inbox = $message['folder'] === Mail_Service_Folders::INBOX || $message['folder'] === null && $message['mailboxtype'] === 'shared';
 		if (!$job && !$inbox) return null;

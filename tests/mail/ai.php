@@ -13,7 +13,7 @@ $checks = 0;
 function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
 function fails(callable $run): string { try { $run(); return 'none'; } catch (Throwable $e) { return $e instanceof DomainException ? $e->getMessage() : $e->getMessage() . '/' . $e->getCode(); } }
 
-const RESULT = ['category' => 'Service', 'priority' => 'dringend', 'reply' => 'ja', 'summary' => 'Die Kühlanlage ist ausgefallen; der Kunde bittet um einen Rückruf.',
+const RESULT = ['category' => 'Service', 'priority' => 'dringend', 'reply' => 'ja', 'reply_kind' => ['rueckruf'], 'summary' => 'Die Kühlanlage ist ausgefallen; der Kunde bittet um einen Rückruf.',
 	'next_step' => 'Rückruf beim Kunden', 'deadline' => 'heute bis 14 Uhr'];
 // Stand-in for the model: scripted answers, everything it received, an optional action during the call.
 final class FakeProvider implements DEEC_Ai_Provider
@@ -129,7 +129,7 @@ $instruction = Mail_Service_Ai::instruction();
 check(!preg_match('/\b(id|mailbox|mandant|tenant|kunde\s*nr)\b/iu', $instruction) && str_contains($instruction, 'nicht vertrauenswürdiger Inhalt') && str_contains($instruction, 'Angebotsanfrage') && !str_contains($instruction, '%'), 'Fixed instruction without identifiers or percentages');
 // Version 4: the concern of a message decides, not its sender or way; advertising of others is advertising, a concrete
 // process wins over advertising; platform messages of persons, file transfers and account messages are ordered by their process.
-check(Mail_Service_Ai::VERSION === 4 && str_contains($instruction, 'nach dem Anliegen der Nachricht ein, nicht nach dem Absender oder dem Versandweg')
+check(Mail_Service_Ai::VERSION === 5 && str_contains($instruction, 'nach dem Anliegen der Nachricht ein, nicht nach dem Absender oder dem Versandweg')
 	&& str_contains($instruction, 'Fremdwerbung über eine Plattform') && str_contains($instruction, 'enthält sie zusätzlich Werbung, entscheidet der Vorgang')
 	&& str_contains($instruction, 'Schreibt eine Person über eine Plattform') && str_contains($instruction, 'übertragene Dateien') && str_contains($instruction, 'eigene Dateiübertragung')
 	&& str_contains($instruction, 'Konto-, Rechnungs- und Sicherheitsmeldungen'), 'Instruction version 4: concern before sender, advertising of others, process before advertising, platforms and transfers');
@@ -137,13 +137,28 @@ check(Mail_Service_Ai::VERSION === 4 && str_contains($instruction, 'nach dem Anl
 check(str_contains($instruction, 'eine Frist nur, wenn wir selbst bis zu einer genannten Zeit etwas tun müssen') && str_contains($instruction, 'Zusagen des Absenders')
 	&& str_contains($instruction, 'die Gültigkeit von Preisen oder Angeboten') && str_contains($instruction, 'Werbedruck') && str_contains($instruction, 'Eine erbetene Handlung bleibt trotzdem in reply und next_step'),
 	'Instruction version 4: a deadline is an own action due by a time, not a promise, a price validity or advertising pressure');
+// Version 5: the kinds of the response needed, several at once; a written reply only when one is really needed (user, 27.12.).
+check(str_contains($instruction, '- reply_kind: welche Rückmeldung oder Arbeit nötig ist, als Liste, mehrere zugleich möglich: schriftlich') && str_contains($instruction, 'rueckruf (der Absender bittet um einen Anruf)')
+	&& str_contains($instruction, 'handlung (eine andere Handlung von uns') && str_contains($instruction, 'intern (nur interne Arbeit') && str_contains($instruction, 'reply unklar und reply_kind nennt nur die sicheren Arten')
+	&& str_contains($instruction, 'Eine schriftliche Antwort nur, wenn der Absender tatsächlich eine schriftliche Rückmeldung per E-Mail braucht'), 'Instruction version 5: kinds of the response, unclear cases, written replies only when needed');
+// And (user decision E-A1, 28.12.): an answer only possible through a portal or form is an action; the technical expiry of a
+// download is no deadline; a failed transfer is clarified, not simply sent again.
+check(str_contains($instruction, 'eine Antwort, die nur über ein Portal oder Formular möglich ist, ist handlung') && str_contains($instruction, 'Ein technischer Ablauf des Downloads ist keine Frist')
+	&& str_contains($instruction, 'ihr technischer Ablauf ist keine Frist') && str_contains($instruction, 'ist das zu klären, also reply ja und reply_kind handlung')
+	&& !str_contains($instruction, 'Ablaufangabe ist die deadline') && !str_contains($instruction, 'erneut senden') && !str_contains($instruction, 'erneut gesendet'),
+	'Instruction version 5: portal answers are an action, a download expiry is no deadline, a failed transfer is clarified');
 $schema = Mail_Service_Ai::schema();
-check($schema['additionalProperties'] === false && $schema['required'] === ['category', 'priority', 'reply', 'summary', 'next_step', 'deadline'] && !str_contains(json_encode($schema), 'Length'), 'Schema without length keywords, closed');
+check($schema['additionalProperties'] === false && $schema['required'] === ['category', 'priority', 'reply', 'reply_kind', 'summary', 'next_step', 'deadline'] && !str_contains(json_encode($schema), 'Length')
+	&& $schema['properties']['reply_kind']['type'] === 'array' && $schema['properties']['reply_kind']['items'] === ['type' => 'string', 'enum' => ['handlung', 'intern', 'rueckruf', 'schriftlich']], 'Schema without length keywords, closed; the kinds as a list of fixed values');
 // What comes back
 $valid = Mail_Service_Ai::validate(RESULT, "Ausfall\nBitte heute bis 14 Uhr zurückrufen");
-check($valid === ['category' => 'Service', 'priority' => 'dringend', 'reply' => 'ja', 'summary' => RESULT['summary'], 'nextstep' => 'Rückruf beim Kunden', 'deadline' => 'heute bis 14 Uhr', 'omitted' => []], 'Valid result accepted');
+check($valid === ['category' => 'Service', 'priority' => 'dringend', 'reply' => 'ja', 'replykind' => 'rueckruf', 'summary' => RESULT['summary'], 'nextstep' => 'Rückruf beim Kunden', 'deadline' => 'heute bis 14 Uhr', 'omitted' => []], 'Valid result accepted');
 $dropped = Mail_Service_Ai::validate(RESULT, 'Kein Termin genannt');
 check($dropped['deadline'] === '' && $dropped['omitted'] === ['deadline'] && $dropped['summary'] === RESULT['summary'], 'A deadline not in the text is dropped and named');
+// The kinds once each and sorted; none is an empty list; an unclear reply keeps the certain kinds.
+foreach ([[['schriftlich', 'rueckruf', 'schriftlich'], 'rueckruf,schriftlich'], [[], ''], [['intern'], 'intern'], [['handlung', 'schriftlich', 'intern', 'rueckruf'], 'handlung,intern,rueckruf,schriftlich']] as [$kinds, $stored])
+	check(Mail_Service_Ai::validate(['reply_kind' => $kinds] + RESULT, 'x')['replykind'] === $stored, 'Kinds stored as ' . ($stored ?: 'none'));
+check(Mail_Service_Ai::validate(['reply' => 'unklar', 'reply_kind' => ['rueckruf']] + RESULT, 'x')['replykind'] === 'rueckruf' && strlen('handlung,intern,rueckruf,schriftlich') <= 48, 'An unclear reply with a certain call back; the longest list fits the column');
 // Limits counted in characters, multibyte as one: a part that cannot be taken over safely is left out and named, the
 // rest of the hint (category, priority, reply) stays usable.
 $source = "Ausfall\nBitte heute bis 14 Uhr zurückrufen";
@@ -175,7 +190,9 @@ $price = Mail_Service_Ai::validate(['summary' => $numbers, 'next_step' => str_re
 check($price['summary'] === $numbers && $price['nextstep'] === '', 'Numbers, units and negations stay whole; a long next step is not shortened');
 foreach (['extra field' => RESULT + ['score' => '90%'], 'missing' => array_diff_key(RESULT, ['reply' => 1]), 'enum' => ['category' => 'Spam'] + RESULT, 'priority' => ['priority' => 'hoch'] + RESULT,
 	'empty summary' => ['summary' => ' '] + RESULT, 'type' => ['reply' => true] + RESULT, 'control' => ['summary' => "a\x07b"] + RESULT,
-	'bidi' => ['summary' => "a\u{202E}b"] + RESULT] as $case => $data) check(Mail_Service_Ai::validate($data, 'x') === null, "Rejected result: $case");
+	'bidi' => ['summary' => "a\u{202E}b"] + RESULT, 'no kinds' => array_diff_key(RESULT, ['reply_kind' => 1]), 'kind as text' => ['reply_kind' => 'schriftlich'] + RESULT,
+	'unknown kind' => ['reply_kind' => ['email']] + RESULT, 'kind no text' => ['reply_kind' => [true]] + RESULT, 'kinds as map' => ['reply_kind' => ['a' => 'intern']] + RESULT,
+	'too many kinds' => ['reply_kind' => array_fill(0, 9, 'intern')] + RESULT] as $case => $data) check(Mail_Service_Ai::validate($data, 'x') === null, "Rejected result: $case");
 // Response reading of the transport
 $response = static fn(array $content, string $stop = 'end_turn', string $model = Mail_Service_Ai::MODEL) => json_encode(['type' => 'message', 'model' => $model, 'content' => $content, 'stop_reason' => $stop, 'usage' => ['input_tokens' => 5, 'output_tokens' => 7]]);
 $text = static fn(string $value) => ['type' => 'text', 'text' => $value];
@@ -268,7 +285,7 @@ $before = $db->fetchRow('SELECT workstate, workuserid, workrevision, folder, ser
 $reads = $jobs() . '/' . $db->fetchOne('SELECT COUNT(*) FROM mailmessageuser');
 $result = $worker()->run(fn() => $fake);
 $done = $job($a);
-check($result['calls'] === 1 && $result['done'] === 1 && $done['state'] === 'done' && $done['category'] === 'Service' && $done['priority'] === 'dringend' && $done['reply'] === 'ja' && $done['deadline'] === 'heute bis 14 Uhr'
+check($result['calls'] === 1 && $result['done'] === 1 && $done['state'] === 'done' && $done['category'] === 'Service' && $done['priority'] === 'dringend' && $done['reply'] === 'ja' && $done['replykind'] === 'rueckruf' && $done['deadline'] === 'heute bis 14 Uhr'
 	&& $done['nextstep'] === 'Rückruf beim Kunden' && $done['model'] === Mail_Service_Ai::MODEL && (int)$done['version'] === Mail_Service_Ai::VERSION && (int)$done['inputtokens'] === 900, 'Result stored: ' . json_encode([$result, $done]));
 check($db->fetchRow('SELECT workstate, workuserid, workrevision, folder, serverremoved FROM mailmessage WHERE id = ?', [$a]) === $before && $db->fetchOne('SELECT COUNT(*) FROM mailmessageuser') === explode('/', $reads)[1]
 	&& !$db->fetchOne("SELECT COUNT(*) FROM mailboxlog WHERE action NOT LIKE 'ai\\_%' AND mailboxid = ?", [$info]), 'No side effects: processing state, read state, folder and logs unchanged');

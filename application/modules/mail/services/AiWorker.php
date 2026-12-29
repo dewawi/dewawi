@@ -238,7 +238,7 @@ final class Mail_Service_AiWorker
 			$skipped = $this->refused($job, 'running', $access);
 			$kept = $skipped === null && $this->finish($job, 'running', ['state' => 'done', 'error' => null, 'nextattempt' => null, 'checked' => gmdate('Y-m-d H:i:s'),
 				'category' => $hint['category'], 'priority' => $hint['priority'],
-				'reply' => $hint['reply'], 'summary' => $hint['summary'], 'nextstep' => $hint['nextstep'], 'deadline' => $hint['deadline'] !== '' ? $hint['deadline'] : null,
+				'reply' => $hint['reply'], 'replykind' => $hint['replykind'], 'summary' => $hint['summary'], 'nextstep' => $hint['nextstep'], 'deadline' => $hint['deadline'] !== '' ? $hint['deadline'] : null,
 				'omitted' => $hint['omitted'] ? implode(',', $hint['omitted']) : null,
 				'duedate' => $hint['deadline'] !== '' ? Mail_Service_Deadline::resolve($hint['deadline'], (string)$message['receivedutc'], Mail_Service_Deadline::zone($this->db, $client)) : null,
 				'truncated' => $input['truncated'] ? 1 : 0, 'model' => $provider->model(), 'version' => Mail_Service_Ai::VERSION,

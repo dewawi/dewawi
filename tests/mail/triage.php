@@ -23,7 +23,7 @@ final class CountingProvider implements DEEC_Ai_Provider
 	public function structured(string $instruction, string $content, array $schema, int $maxTokens): array
 	{
 		self::$calls++;
-		return ['status' => 'ok', 'data' => ['category' => 'Sonstiges', 'priority' => 'normal', 'reply' => 'nein', 'summary' => 'Test', 'next_step' => '', 'deadline' => ''], 'usage' => ['input' => 10, 'output' => 5]];
+		return ['status' => 'ok', 'data' => ['category' => 'Sonstiges', 'priority' => 'normal', 'reply' => 'nein', 'reply_kind' => [], 'summary' => 'Test', 'next_step' => '', 'deadline' => ''], 'usage' => ['input' => 10, 'output' => 5]];
 	}
 	public function model(): string { return Mail_Service_Ai::MODEL; }
 }

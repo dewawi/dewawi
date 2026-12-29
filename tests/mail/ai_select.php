@@ -13,7 +13,7 @@ $checks = 0;
 function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
 function fails(callable $run): string { try { $run(); return 'none'; } catch (Throwable $e) { return $e instanceof DomainException ? $e->getMessage() : $e->getMessage() . '/' . $e->getCode(); } }
 
-const VALID = ['category' => 'Angebotsanfrage', 'priority' => 'normal', 'reply' => 'ja', 'summary' => 'Anfrage nach Preis und Lieferzeit.', 'next_step' => 'Angebot prüfen', 'deadline' => ''];
+const VALID = ['category' => 'Angebotsanfrage', 'priority' => 'normal', 'reply' => 'ja', 'reply_kind' => ['schriftlich'], 'summary' => 'Anfrage nach Preis und Lieferzeit.', 'next_step' => 'Angebot prüfen', 'deadline' => ''];
 // Stand-in for the model: scripted answers (then a valid one; a closure runs during the call and gives the answer), the contents it received.
 final class ScriptedProvider implements DEEC_Ai_Provider
 {

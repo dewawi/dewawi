@@ -14,11 +14,13 @@ final class Mail_Service_Ai
 {
 	public const MODEL = 'claude-haiku-5-5';
 	// Version of instruction, schema and content preparation stored with each result; a change never reprocesses old results.
-	public const VERSION = 4;
+	public const VERSION = 5;
 	public const MODES = ['off', 'manual', 'auto'];
 	public const CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation', 'Lieferung', 'Buchhaltung', 'Werbung', 'Sonstiges', 'Unklar'];
 	public const PRIORITIES = ['normal', 'dringend', 'unklar'];
 	public const REPLIES = ['ja', 'nein', 'unklar'];
+	// Kinds of the response needed (since version 5), stored sorted in mailai.replykind; of them only schriftlich prepares a draft.
+	public const REPLY_KINDS = ['handlung', 'intern', 'rueckruf', 'schriftlich'];
 	public const FILTERS = ['urgent', 'reply'];
 	public const SUBJECT = 250;
 	public const TEXT = 6000;
@@ -28,6 +30,8 @@ final class Mail_Service_Ai
 	// Credential purpose of the own key (DEEC_Mail_Credentials::PURPOSES).
 	public const PURPOSE = 'anthropic';
 	public const DAILY = [50, 1, 5000];
+	// The fields of a result, in the order of the schema.
+	private const FIELDS = ['category', 'priority', 'reply', 'reply_kind', 'summary', 'next_step', 'deadline'];
 	// A check of existing messages (Mail_Model_Inbox::bulkStart()) takes at most this many messages per start.
 	public const BULK_MAX = 5000;
 	private const RUN = [5, 1, 50];
@@ -221,6 +225,7 @@ Felder:
 - category: Angebotsanfrage, Bestellung, Service, Reklamation, Lieferung, Buchhaltung, Werbung, Sonstiges oder Unklar.
 - priority: dringend nur bei erkennbarem Handlungsgrund wie Ausfall, Stillstand oder ausdrücklicher Eile; sonst normal; bei fehlenden Angaben unklar.
 - reply: ja, wenn der Absender eine Antwort, einen Rückruf oder eine Handlung erbittet; nein, wenn erkennbar keine Rückmeldung nötig ist; bei Unsicherheit unklar, nie eine ungesicherte Verneinung.
+- reply_kind: welche Rückmeldung oder Arbeit nötig ist, als Liste, mehrere zugleich möglich: schriftlich (eine schriftliche Antwort an den Absender), rueckruf (der Absender bittet um einen Anruf), handlung (eine andere Handlung von uns, etwa Unterlagen herunterladen, eine fehlgeschlagene Übertragung klären, einen Termin wahrnehmen, ein Konto prüfen oder über ein Portal oder Formular antworten), intern (nur interne Arbeit, keine Rückmeldung an den Absender). Leer, wenn nichts nötig ist. Ist unklar, ob oder welche Rückmeldung nötig ist, ist reply unklar und reply_kind nennt nur die sicheren Arten. Eine schriftliche Antwort nur, wenn der Absender tatsächlich eine schriftliche Rückmeldung per E-Mail braucht, nicht für einen bloßen Rückruf oder eine Handlung; eine Antwort, die nur über ein Portal oder Formular möglich ist, ist handlung.
 - summary: sachliche Zusammenfassung auf Deutsch in ein bis zwei Sätzen, nie leer, ohne Kontaktdaten. Ziel höchstens 200 Zeichen; mehr als 300 Zeichen machen das Ergebnis unbrauchbar.
 - next_step: ein interner nächster Schritt auf Deutsch, Ziel höchstens 100 Zeichen (nie mehr als 160), oder leer. Keine Zusagen, Termine, Preise oder Antworttexte erfinden.
 - deadline: eine Frist nur, wenn wir selbst bis zu einer genannten Zeit etwas tun müssen, als kurzes wörtliches Fragment aus der E-Mail (z. B. "heute bis 14 Uhr"), höchstens 60 Zeichen, sonst leer. Keine Frist sind Zusagen des Absenders ("wir liefern bis Freitag"), die Gültigkeit von Preisen oder Angeboten ("Preis gilt nur heute") und Werbedruck ("nur bis Sonntag"); sie gehören höchstens in die Zusammenfassung. Eine erbetene Handlung bleibt trotzdem in reply und next_step. Relative Angaben nicht in Kalenderdaten umrechnen.
@@ -233,8 +238,8 @@ Ordne nach dem Anliegen der Nachricht ein, nicht nach dem Absender oder dem Vers
 - Werbung ist jede Nachricht, deren Anliegen Absatz, Vermarktung oder Information über Angebote ist: Werbung und Newsletter des Absenders selbst, Fremdwerbung über eine Plattform, einen Versanddienst, einen Verband oder Partner (Partner- und Sponsorenangebote, Empfehlungen) und Werbung einer Plattform wie Premiumangebote, Profilaufrufe, Rundschreiben und Veranstaltungshinweise. Daraus folgt keine Änderung an Werbesperren oder Abmeldungen.
 - Keine Werbung ist eine Nachricht über einen konkreten Vorgang, der das Unternehmen betrifft, auch wenn sie automatisch versandt wird: die Nachricht, Frage, Anfrage oder Bewertung einer Person, eine Buchung oder Bestellung, eine Dateiübertragung, eine Konto-, Rechnungs- oder Sicherheitsmeldung. Ordne sie nach diesem Vorgang ein; enthält sie zusätzlich Werbung, entscheidet der Vorgang.
 - Schreibt eine Person über eine Plattform (persönliche Nachricht, Frage etwa zu Öffnungszeiten, Anfrage, Bewertung), ordne nach ihrem Anliegen ein, etwa Angebotsanfrage oder Service; bittet sie um Antwort, ist reply ja.
-- Stehen an uns übertragene Dateien zum Herunterladen bereit, ist das keine Werbung; eine Ablaufangabe ist die deadline, wörtlich; reply nein, außer es wird um etwas gebeten.
-- Wurde eine eigene Dateiübertragung heruntergeladen, ist das eine Information (Sonstiges, reply nein); läuft sie ab, ist die Ablaufangabe die deadline; ist sie fehlgeschlagen oder abgelehnt, muss sie erneut gesendet werden, also reply ja.
+- Stehen an uns übertragene Dateien zum Herunterladen bereit, ist das keine Werbung; reply_kind handlung, next_step etwa "prüfen, ob die Dateien schon vorliegen"; reply nein, außer es wird um etwas gebeten. Ein technischer Ablauf des Downloads ist keine Frist und gehört höchstens in die Zusammenfassung.
+- Wurde eine eigene Dateiübertragung heruntergeladen, ist das eine Information (Sonstiges, reply nein); ihr technischer Ablauf ist keine Frist; ist sie fehlgeschlagen oder abgelehnt, ist das zu klären, also reply ja und reply_kind handlung.
 - Konto-, Rechnungs- und Sicherheitsmeldungen einer Plattform sind Buchhaltung oder Sonstiges, mit Frist oder Handlung wie oben.
 TEXT;
 	}
@@ -242,8 +247,9 @@ TEXT;
 	public static function schema(): array
 	{
 		$text = static fn(string $description) => ['type' => 'string', 'description' => $description];
-		return ['type' => 'object', 'additionalProperties' => false, 'required' => ['category', 'priority', 'reply', 'summary', 'next_step', 'deadline'], 'properties' => [
+		return ['type' => 'object', 'additionalProperties' => false, 'required' => self::FIELDS, 'properties' => [
 			'category' => ['type' => 'string', 'enum' => self::CATEGORIES], 'priority' => ['type' => 'string', 'enum' => self::PRIORITIES], 'reply' => ['type' => 'string', 'enum' => self::REPLIES],
+			'reply_kind' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => self::REPLY_KINDS], 'description' => 'Arten der nötigen Rückmeldung oder Arbeit, mehrere möglich, oder leer'],
 			'summary' => $text('Ein bis zwei Sätze, Ziel höchstens 200 Zeichen, nie mehr als 300, nie leer'), 'next_step' => $text('Ziel höchstens 100 Zeichen, nie mehr als 160, oder leer'),
 			'deadline' => $text('Wörtliches Fragment einer Frist für eine eigene Handlung aus der E-Mail, höchstens 60 Zeichen, oder leer')]];
 	}
@@ -468,21 +474,27 @@ TEXT;
 	/**
 	 * Checks a model result against the contract; null when anything is missing, extra, of another type or value or not
 	 * valid text, or the summary is empty or too long, with $reason fields (missing or extra), type (no string or not valid
-	 * text), value (category, priority or reply outside their values) or summary_empty. Results stored before carry the
+	 * text; reply_kind no list of strings), value (category, priority, reply or a kind outside their values) or summary_empty. Results stored before carry the
 	 * former reasons length and summary_long. A part that cannot be taken over safely is left out, never shortened, and
 	 * named in omitted, so the hint asks for a look at the original while category, priority and reply stay usable: a
 	 * summary longer than 300 characters (summary), a next step longer than 160 characters (nextstep), a deadline longer
 	 * than 160 characters or not found literally in the sent text (deadline).
-	 * @return array{category: string, priority: string, reply: string, summary: string, nextstep: string, deadline: string, omitted: list<string>}|null
+	 * The kinds of reply_kind come back once each, sorted and joined by commas (replykind; empty for none).
+	 * @return array{category: string, priority: string, reply: string, replykind: string, summary: string, nextstep: string, deadline: string, omitted: list<string>}|null
 	 */
 	public static function validate(array $data, string $source, ?string &$reason = null): ?array
 	{
 		$reason = null;
-		$fields = ['category', 'priority', 'reply', 'summary', 'next_step', 'deadline'];
-		if (array_keys($data) != $fields && (count($data) !== 6 || array_diff($fields, array_keys($data)))) { $reason = 'fields'; return null; }
-		foreach ($fields as $field) if (!is_string($data[$field]) || !mb_check_encoding($data[$field], 'UTF-8') || preg_match('/[\p{Cc}\p{Cf}]/u', $data[$field])) { $reason = 'type'; return null; }
+		if (array_keys($data) != self::FIELDS && (count($data) !== count(self::FIELDS) || array_diff(self::FIELDS, array_keys($data)))) { $reason = 'fields'; return null; }
+		$kinds = $data['reply_kind'];
+		unset($data['reply_kind']);
+		if (!is_array($kinds) || !array_is_list($kinds) || count($kinds) > 2 * count(self::REPLY_KINDS) || array_filter($kinds, static fn($kind) => !is_string($kind))) { $reason = 'type'; return null; }
+		foreach ($data as $text) if (!is_string($text) || !mb_check_encoding($text, 'UTF-8') || preg_match('/[\p{Cc}\p{Cf}]/u', $text)) { $reason = 'type'; return null; }
 		$value = array_map(static fn(string $text) => trim(preg_replace('/\s+/u', ' ', $text) ?? ''), $data);
-		if (!in_array($value['category'], self::CATEGORIES, true) || !in_array($value['priority'], self::PRIORITIES, true) || !in_array($value['reply'], self::REPLIES, true)) { $reason = 'value'; return null; }
+		if (!in_array($value['category'], self::CATEGORIES, true) || !in_array($value['priority'], self::PRIORITIES, true) || !in_array($value['reply'], self::REPLIES, true)
+			|| array_diff($kinds, self::REPLY_KINDS)) { $reason = 'value'; return null; }
+		$kinds = array_values(array_unique($kinds));
+		sort($kinds);
 		if ($value['summary'] === '') { $reason = 'summary_empty'; return null; }
 		$normal = static fn(string $text) => mb_strtolower(trim(preg_replace('/\s+/u', ' ', $text) ?? ''), 'UTF-8');
 		$omitted = [];
@@ -492,7 +504,7 @@ TEXT;
 		if (mb_strlen($nextstep, 'UTF-8') > 160) [$nextstep, $omitted[]] = ['', 'nextstep'];
 		$deadline = $value['deadline'];
 		if ($deadline !== '' && (mb_strlen($deadline, 'UTF-8') > 160 || !str_contains($normal($source), $normal($deadline)))) [$deadline, $omitted[]] = ['', 'deadline'];
-		return ['category' => $value['category'], 'priority' => $value['priority'], 'reply' => $value['reply'], 'summary' => $summary, 'nextstep' => $nextstep, 'deadline' => $deadline,
+		return ['category' => $value['category'], 'priority' => $value['priority'], 'reply' => $value['reply'], 'replykind' => implode(',', $kinds), 'summary' => $summary, 'nextstep' => $nextstep, 'deadline' => $deadline,
 			'omitted' => $omitted];
 	}
 }

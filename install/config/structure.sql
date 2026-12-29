@@ -4302,6 +4302,7 @@ CREATE TABLE `mailai` (
   `started` datetime DEFAULT NULL,
   `finished` datetime DEFAULT NULL,
   `checked` datetime DEFAULT NULL,
+  `replykind` varchar(48) CHARACTER SET ascii DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `mailbox_message` (`clientid`, `mailboxid`, `mailmessageid`),
   UNIQUE KEY `client_message` (`clientid`, `mailmessageid`),

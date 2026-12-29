@@ -128,6 +128,14 @@ for locale in ['de_DE', 'en_US']:
         check(status == 200 and got == expected[key], f'{locale} {key}: section and emphasized reply per case: ' + json.dumps(got))
     check(('Antwort erbeten' if locale == 'de_DE' else 'Reply requested') in re.search(r'data-mail-row="%d".*?</tr>' % ids['own']['3'], page, re.S).group(0), f'{locale}: the reason of (3) names the requested reply')
     check('nach der Prüfung' in re.search(r'data-mail-row="%d".*?</tr>' % ids['own']['6b'], page, re.S).group(0), f'{locale}: the deadline of (6b) in its words, to confirm')
+# The kinds of the response the AI read (instruction version 5, user decision E-A1): answering stays the emphasized main
+# action only with a written reply among them; a call back alone stays in "Antwort nötig" without it, another action or
+# internal work is work. A result without kinds (as above) is unchanged.
+for kinds, section in [('rueckruf,schriftlich', ('reply', 'primary')), ('rueckruf', ('reply', 'ghost')), ('handlung', ('work', 'ghost')), ('intern', ('work', 'ghost'))]:
+    php(f"$db->update('mailai', ['replykind' => '{kinds}'], ['mailmessageid = ?' => {ids['own']['3']}]); echo 1;")
+    status, page = Session(5713).get('/mail/index?view=open')
+    check(status == 200 and listed(page).get(ids['own']['3']) == section, f'Kinds {kinds}: ' + json.dumps(listed(page).get(ids['own']['3'])))
+php(f"$db->update('mailai', ['replykind' => null], ['mailmessageid = ?' => {ids['own']['3']}]); echo 1;")
 status, page = Session(5712).get('/mail/index?view=open')
 rows = listed(page)
 check(status == 200 and all(rows.get(ident, ('', None))[1] is None for ident in ids['team'].values()), 'The reader sees no reply action: ' + json.dumps({case: rows.get(ident) for case, ident in ids['team'].items()}))

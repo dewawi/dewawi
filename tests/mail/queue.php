@@ -22,7 +22,7 @@ final class QueueProvider implements DEEC_Ai_Provider
 		$suggest = in_array('missing', $schema['required'], true);
 		self::$log[] = [$this->client, $suggest ? 'suggest' : 'check'];
 		return ['status' => 'ok', 'usage' => ['input' => 800, 'output' => 60], 'data' => $suggest ? ['reply' => "Guten Tag,\n\nvielen Dank. [Lieferzeit]\n\nMit freundlichen Grüßen", 'missing' => 'Lieferzeit']
-			: ['category' => 'Angebotsanfrage', 'priority' => 'normal', 'reply' => 'ja', 'summary' => 'Bittet um ein Angebot.', 'next_step' => '', 'deadline' => '']];
+			: ['category' => 'Angebotsanfrage', 'priority' => 'normal', 'reply' => 'ja', 'reply_kind' => ['schriftlich'], 'summary' => 'Bittet um ein Angebot.', 'next_step' => '', 'deadline' => '']];
 	}
 	public function model(): string { return Mail_Service_Ai::MODEL; }
 }

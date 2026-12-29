@@ -1638,6 +1638,22 @@ advertising with a deadline or an unclear field is to check); there is no new ca
 stay as they are and are never requested again on their own; only a check a person starts gives a new result.
 Results since this change carry version 4.
 
+**Kind of response (instruction version 5, user decision of 27.12.2026).** Beside `reply` (ja, nein, unklar) the
+AI names the kinds of the response needed, several at once: *schriftlich* (a written reply), *rueckruf* (a call
+back asked for), *handlung* (another action of ours, such as downloading files, clarifying a failed transfer, keeping
+an appointment, checking an account or answering through a portal or form) and *intern* (internal work only). They
+are stored once each, sorted and joined by commas in `mailai.replykind` (migration `1.3.1-1.3.3/007`): empty when none
+is needed, NULL for results of earlier versions, which are not checked again. The technical expiry of
+a download is no deadline; the next step says to check whether the files are already there. When it is unclear whether or which response is needed,
+`reply` is *unklar* and the list holds only the certain kinds. The list and the message page show the kinds (*Rückruf
+· schriftlich antworten*); an earlier result still says *Rückmeldung nötig*. A reply is prepared without a request
+only for *schriftlich* and, as before, for an earlier result (below); written replies a person asks for stay possible for every message, and nothing is
+ever sent automatically. The kinds decide the open rank, its reason and whether *Antworten* is the row's main action
+(*Was ist offen?*, ranks 3 and 4); people's decisions and results without kinds rank as before. Holds and doubts still
+go by `reply`. A suggestion (version 7) never states a result still to be found out (a check, a measurement,
+availability or a release) as certain and names it as missing, and asks which value applies when the mail names two
+for the same detail.
+
 **What is stored.** `mailai` holds one row per message: state, the result fields, the time of
 the valid result (`checked`; a message has a result exactly when it is set, also while it is
 checked again), the
@@ -2307,9 +2323,14 @@ filtering and paging request no AI check and change nothing on the mail server.
      unknown. A sent answer alone never closes a matter. Where the user may answer, the row's main
      action is *Antworten* (the existing draft, nothing is sent) – also for a due or urgent matter
      (ranks 1 and 2) that waits for our reply by the hint or by people's decision.
+     By the kinds of the response (instruction version 5, below) only a written reply asked for keeps
+     this; a call back asked for without a written reply is *Rückruf erbeten* (badge *Rückruf*), and
+     *Antworten* is not emphasized.
   4. *Bearbeiten* – people decided so (*Interne Bearbeitung*), a request category (Angebotsanfrage,
      Bestellung, Service, Reklamation), an open or taken request of a shared mailbox, a message marked
-     important, or a certain deadline after today. Read messages stay: reading is not finishing.
+     important, or a certain deadline after today; also another action the AI read (*Handlung offen*, such
+     as an answer only possible through a portal), still after a reply was sent, and internal work without
+     a written reply (*intern zu erledigen*). Read messages stay: reading is not finishing.
   5. *Wir warten* – people decided that we wait for the customer, the supplier or an internal answer,
      an answered request, or a follow-up that is not due yet.
   6. *Rückmeldung prüfen* – a message from a contact or contact person of the tenant (an active
@@ -2866,7 +2887,9 @@ under way stays counted and its text is dropped.
   for the one user clearly responsible: in a shared mailbox the employee who took the message or was
   assigned it and is still an active editor with the send right, in a personal mailbox its owner. A
   message nobody took gets none. It starts right after the AI check read that the message needs a
-  reply (not for advertising, mass or automatic mail, nor once answered or done, nor where people decided
+  written reply (*schriftlich* among the kinds of the response, since instruction version 5; a call
+  back, another action or internal work alone prepares none, a person can still ask for one; a
+  result of an earlier version without kinds prepares as before) (not for advertising, mass or automatic mail, nor once answered or done, nor where people decided
   internal work or waiting for it: the matter's need, `Mail_Service_Follow`) and after taking or
   assigning it later, never for what was checked or taken before the switches were turned on
   (`Mail_Service_Suggest::candidates()`, from stored fields only; nothing in a web request starts

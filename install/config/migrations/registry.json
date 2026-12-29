@@ -115,7 +115,8 @@
                 {"file": "003-mail-delivery-report.sql", "depends": ["1.3.1-1.3.3/002-attribute-condition-identity.sql"]},
                 {"file": "004-source-values.sql", "depends": ["1.3.1-1.3.3/003-mail-delivery-report.sql"]},
                 {"file": "005-condition-public.sql", "depends": ["1.3.1-1.3.3/004-source-values.sql"]},
-                {"file": "006-item-attribute-parent-index.sql", "depends": ["1.3.1-1.3.3/005-condition-public.sql"]}
+                {"file": "006-item-attribute-parent-index.sql", "depends": ["1.3.1-1.3.3/005-condition-public.sql"]},
+                {"file": "007-mail-reply-kind.sql", "depends": ["1.3.1-1.3.3/006-item-attribute-parent-index.sql"]}
             ]
         }
     ]

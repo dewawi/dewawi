@@ -130,6 +130,32 @@ $rows = $open(2901, $own);
 check((int)$rows[$overdue]['openrank'] === 1 && (int)$rows[$dueToday]['openrank'] === 1 && (int)$rows[$vague]['openrank'] === 7 && (int)$rows[$question]['openrank'] === 3 && !isset($rows[$advert])
 	&& (int)$rows[$answered]['openrank'] === 5, 'Overdue and due today first, a vague deadline to check until confirmed, a reply needed, advertising not open, answered: waiting: ' . json_encode(array_map(fn($r) => (int)$r['openrank'], $rows)));
 check(array_keys($rows)[0] === $overdue && array_keys($rows)[1] === $dueToday && $rows[$overdue]['duedate'] === $day(-1) && $rows[$vague]['duedate'] === null, 'Within a rank the earliest day first; no day for vague words');
+// The kinds of the response the AI read decide rank and reason (instruction version 5, user decision E-A1): a written
+// reply or a call back waits for us (3), another action or internal work without a written reply is work (4), also after
+// a reply was sent; a result without kinds ranks as before, and people's decisions still come first.
+$kinded = static function (string $subject, string $category, string $reply, ?string $kinds) use ($import, $result, $db, $own): int {
+	$id = $import($own, $subject);
+	$result($id, $category, 'normal', $reply);
+	$db->update('mailai', ['replykind' => $kinds], ['mailmessageid = ?' => $id]);
+	return $id;
+};
+$kindCases = [
+	'written' => [$kinded('Art schriftlich', 'Sonstiges', 'ja', 'schriftlich'), 3, 5], 'call back' => [$kinded('Art Rückruf', 'Sonstiges', 'ja', 'rueckruf'), 3, 5],
+	'action and written' => [$kinded('Art Handlung und Antwort', 'Sonstiges', 'ja', 'handlung,schriftlich'), 3, 4], 'action' => [$kinded('Art Handlung', 'Sonstiges', 'ja', 'handlung'), 4, 4],
+	'internal, no reply' => [$kinded('Art intern', 'Sonstiges', 'nein', 'intern'), 4, 4], 'internal and written' => [$kinded('Art intern und Antwort', 'Sonstiges', 'ja', 'intern,schriftlich'), 3, 5],
+	'action, no reply' => [$kinded('Art Download', 'Sonstiges', 'nein', 'handlung'), 4, 4], 'none needed' => [$kinded('Art keine', 'Sonstiges', 'nein', ''), 0, 0],
+	'earlier result' => [$kinded('Art früher', 'Sonstiges', 'ja', null), 3, 5], 'earlier, empty list' => [$kinded('Art leer', 'Sonstiges', 'ja', ''), 3, 5],
+];
+$ranks = static fn() => array_map(static fn(array $case) => $rank(2901, $case[0]), $kindCases);
+check($ranks() === array_map(static fn(array $case) => $case[1], $kindCases), 'Before a reply: ranks by the kinds of the response: ' . json_encode($ranks()));
+$sent = 0;
+foreach ($kindCases as [$id]) $db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $own, 'sourcekey' => hash('sha256', 'follow-kind-' . ++$sent), 'source' => 'imap', 'folder' => 'Sent', 'fromaddress' => 'termine@follow.test',
+	'subject' => 'AW: Art', 'inreplyto' => $db->fetchOne('SELECT messageid FROM mailmessage WHERE id = ?', [$id]), 'messageid' => "<follow-kind-$sent@follow.test>", 'receivedutc' => gmdate('Y-m-d H:i:s', time() - 300),
+	'parsestatus' => 'complete', 'rawpath' => 'files/mail/x', 'rawsize' => 1, 'rawsha256' => str_repeat('c', 64), 'bulkkind' => '', 'created' => $now]);
+check($ranks() === array_map(static fn(array $case) => $case[2], $kindCases), 'After a sent reply: an action stays work, a written reply or a call back waits: ' . json_encode($ranks()));
+check($change(2901, $kindCases['action'][0], 'need', 'waiting', 0, 'customer') === 'follow_need' && $rank(2901, $kindCases['action'][0]) === 5, 'People decided waiting: the AI\'s action does not replace it');
+// Done again (the owner's mark), so the later checks of this suite count as before.
+$db->query("UPDATE mailmessage SET mark = 'done' WHERE clientid = 1 AND id IN (" . implode(',', array_map(static fn(array $case) => (int)$case[0], $kindCases)) . ')');
 // Critical cases stand out among read messages as well.
 $inbox(2901)->mark($overdue, true);
 check($rank(2901, $overdue) === 1, 'A read overdue matter stays first');
@@ -318,7 +344,7 @@ final class DeadlineProvider implements DEEC_Ai_Provider
 {
 	public function structured(string $instruction, string $content, array $schema, int $maxTokens): array
 	{
-		return ['status' => 'ok', 'data' => ['category' => 'Lieferung', 'priority' => 'normal', 'reply' => 'ja', 'summary' => 'Liefertermin bestätigen', 'next_step' => '', 'deadline' => 'bis morgen'], 'usage' => ['input' => 9, 'output' => 9]];
+		return ['status' => 'ok', 'data' => ['category' => 'Lieferung', 'priority' => 'normal', 'reply' => 'ja', 'reply_kind' => ['schriftlich'], 'summary' => 'Liefertermin bestätigen', 'next_step' => '', 'deadline' => 'bis morgen'], 'usage' => ['input' => 9, 'output' => 9]];
 	}
 	public function model(): string { return Mail_Service_Ai::MODEL; }
 }

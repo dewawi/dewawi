@@ -101,7 +101,8 @@ $filterChips = array_filter([
 	'aicategory' => $filter['aicategory'] !== '' ? $this->translate('MAIL_AI_FILTER_CATEGORY') . ': ' . $this->translate('MAIL_AI_CATEGORY_' . strtoupper($filter['aicategory'])) : null,
 	'aistate' => $filter['aistate'] !== '' ? $this->translate('MAIL_AI_FILTER_STATE_' . strtoupper($filter['aistate'])) : null,
 ]);
-// AI hint of a listed message, shown quietly beside the subject: category, urgency and a needed reply, nothing else; and a
+// AI hint of a listed message, shown quietly beside the subject: category, urgency and a needed reply with its kinds (a
+// result before instruction version 5 has none and says "Rückmeldung nötig"), nothing else; and a
 // check that waits, runs or failed (a previous result stays shown beside it).
 $hint = function (array $row) use ($e): string {
 	$hint = $this->hints[(int)$row['id']] ?? null;
@@ -114,7 +115,7 @@ $hint = function (array $row) use ($e): string {
 	if ($prepared) $state .= '<span class="dw-mail-ai-tag" data-mail-reply-prepared="' . $e($prepared) . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . $this->translate('MAIL_SUGGEST_LIST_' . strtoupper($prepared))) . '</span>';
 	if (!$hint) return $state;
 	$parts = array_filter([$this->translate('MAIL_AI_CATEGORY_' . strtoupper($hint['category'])), $hint['priority'] === 'dringend' ? $this->translate('MAIL_AI_PRIORITY_DRINGEND') : null,
-		$hint['reply'] === 'ja' ? $this->translate('MAIL_AI_REPLY_JA') : null]);
+		...($hint['replykind'] ?? '') !== '' ? array_map(fn(string $kind) => $this->translate('MAIL_AI_KIND_' . strtoupper($kind)), explode(',', $hint['replykind'])) : [$hint['reply'] === 'ja' ? $this->translate('MAIL_AI_REPLY_JA') : null]]);
 	return '<span class="dw-mail-ai-tag' . ($hint['priority'] === 'dringend' ? ' is-urgent' : '') . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . implode(' · ', $parts)) . '</span>' . $state;
 };
 // Why a message is open and what to do next (column "Handlungsbedarf" of the open view and the first matters): first what
@@ -129,8 +130,12 @@ $today = (new DateTimeImmutable('now', $this->zone))->format('Y-m-d');
 $dayWeek = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $this->zone->getName(), null, 'EEE, ' . $dayFormat->getPattern());
 $day = fn(string $value) => $dayWeek->format(new DateTimeImmutable($value, $this->zone));
 $due = fn(string $value) => $value < $today ? ' <strong class="dw-mail-reason__due">' . $e($this->translate('MAIL_FOLLOW_OVERDUE')) . '</strong>' : ($value === $today ? ' <strong class="dw-mail-reason__due">' . $e($this->translate('MAIL_FOLLOW_TODAY')) . '</strong>' : '');
-$reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $url, $placeParam): string {
+// The kinds of the response the AI read for a message whose need people did not decide (instruction version 5), or null
+// (none read: a result before it, or a decision of people): a written reply, a call back, another action, internal work.
+$kinds = fn(array $row): ?array => $row['need'] === null && ($kind = (string)($this->hints[(int)$row['id']]['replykind'] ?? '')) !== '' ? explode(',', $kind) : null;
+$reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $url, $placeParam, $kinds): string {
 	$hint = $this->hints[(int)$row['id']] ?? null;
+	$kind = $kinds($row);
 	$parts = $ai = [];
 	$words = $hint && $hint['deadline'] !== null && $hint['deadline'] !== '' && !(int)$row['deadlineset'] ? $hint['deadline'] : null;
 	$mailDay = $dayFormat->format(new DateTimeImmutable($row['receivedutc'], new DateTimeZone('UTC')));
@@ -147,8 +152,12 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 	if ($row['answerid'] !== null) $parts[] = '<a class="dw-mail-reason__answer" href="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['answerid']], 'default', true)) . '"><strong>'
 		. $e($this->translate('MAIL_OPEN_ANSWERED')) . '</strong></a>';
 	// What people decided replaces the reply the AI read.
-	if ($hint && $hint['reply'] === 'ja' && in_array($row['need'], [null, 'reply'], true)) $ai[] = $e((string)$row['replied'] !== '' ? sprintf($this->translate('MAIL_OPEN_REPLIED'), $formatter->format(new DateTimeImmutable($row['replied'], new DateTimeZone('UTC'))))
+	// A written reply asked for (or a reply of a result without kinds), and what else the kinds name: a call back, an action
+	// that stays open after a reply was sent, internal work (Mail_Model_Inbox::rank()).
+	if ($hint && $hint['reply'] === 'ja' && in_array($row['need'], [null, 'reply'], true) && ($kind === null || in_array('schriftlich', $kind, true)))
+		$ai[] = $e((string)$row['replied'] !== '' ? sprintf($this->translate('MAIL_OPEN_REPLIED'), $formatter->format(new DateTimeImmutable($row['replied'], new DateTimeZone('UTC'))))
 		: $this->translate('MAIL_OPEN_REPLY_UNKNOWN'));
+	foreach (array_diff($kind ?? [], ['schriftlich']) as $other) $ai[] = $e($this->translate('MAIL_OPEN_KIND_' . strtoupper($other)));
 	if ($row['mark'] === 'important') $parts[] = $e($this->translate('MAIL_OPEN_IMPORTANT'));
 	$rankName = Mail_Model_Inbox::OPEN_RANKS[(int)$row['openrank']] ?? '';
 	// A known contact waited one working day without an answer and without an AI result (Mail_Model_Inbox::responseSince()).
@@ -597,8 +606,10 @@ $head = function (?bool $pick = null, string $form = 'mail-pick', bool $need = f
 			</thead>
 <?php };
 // What makes a first matter come first: overdue or due today, urgent, a reply.
-$badge = function (array $row) use ($e, $today): string {
-	$key = match ((int)$row['openrank']) { 1 => $row['opendue'] !== null && $row['opendue'] < $today ? 'OVERDUE' : 'TODAY', 2 => 'URGENT', default => 'REPLY' };
+$badge = function (array $row) use ($e, $today, $kinds): string {
+	$kind = $kinds($row);
+	$key = match ((int)$row['openrank']) { 1 => $row['opendue'] !== null && $row['opendue'] < $today ? 'OVERDUE' : 'TODAY', 2 => 'URGENT',
+		default => $kind !== null && !in_array('schriftlich', $kind, true) && in_array('rueckruf', $kind, true) ? 'CALLBACK' : 'REPLY' };
 	return '<span class="dw-mail-first__badge dw-mail-first__badge--' . strtolower($key) . '">' . $e($this->translate('MAIL_FIRST_' . $key)) . '</span>';
 };
 // A line of the message's own text under the subject and, when there is more, a longer calm preview on hover, focus or
@@ -619,7 +630,7 @@ $preview = function (array $row) use ($e): string {
 // customer's current message (the existing draft of the editor; only with a usable sender), and moving it on the mail
 // server to the archive, spam or trash (only with the move permission and an existing target, from the location shown).
 // The rank's main action (a reply) is emphasized. Each is its own form, so no ticked neighbour goes along.
-$acts = function (array $row) use ($e, $placeParam, $state, $pageState, $outgoing): string {
+$acts = function (array $row) use ($e, $placeParam, $state, $pageState, $outgoing, $kinds): string {
 	$id = (int)$row['id'];
 	$subject = trim((string)$row['subject']) !== '' ? (string)$row['subject'] : $this->translate('MAIL_NO_SUBJECT');
 	$icon = static fn(string $name) => '<svg class="dw-btn__icon" aria-hidden="true" focusable="false"><use href="#mail-icon-' . $name . '"></use></svg>';
@@ -628,8 +639,11 @@ $acts = function (array $row) use ($e, $placeParam, $state, $pageState, $outgoin
 	if (!$tidying && !$outgoing && !$row['serverremoved'] && !$row['serverdeleted'] && ($this->replyable[(int)$row['mailboxid']] ?? false)) {
 		$rank = (int)($row['openrank'] ?? 0);
 		$hint = $this->hints[$id] ?? null;
-		// A matter that waits for our reply, also when it is due or urgent; after an answer while we waited, that answer.
-		$main = $rank === 3 || in_array($rank, [1, 2], true) && ($row['need'] === 'reply' || $row['need'] === null && $hint && $hint['reply'] === 'ja' && (string)$row['replied'] === '');
+		// A matter that waits for our reply, also when it is due or urgent; after an answer while we waited, that answer. Not
+		// when the AI read no written reply among the kinds (a call back or another action only).
+		$kind = $kinds($row);
+		$main = ($kind === null || in_array('schriftlich', $kind, true))
+			&& ($rank === 3 || in_array($rank, [1, 2], true) && ($row['need'] === 'reply' || $row['need'] === null && $hint && $hint['reply'] === 'ja' && (string)$row['replied'] === ''));
 		$label = $this->translate('MAIL_COMPOSE_REPLY');
 		$html .= '<a class="dw-btn dw-btn--control dw-btn--' . ($main ? 'primary' : 'ghost') . ' dw-btn--icon dw-mail-act" href="' . $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit'], 'default', true)
 			. '?' . http_build_query(['kind' => 'reply', 'source' => (int)($row['answerid'] ?? $id)])) . '" title="' . $e($label) . '" aria-label="' . $e($label . ': ' . $subject) . '" data-mail-act="reply">' . $icon('reply') . '<span class="dw-mail-sr">' . $e($label) . '</span></a>';

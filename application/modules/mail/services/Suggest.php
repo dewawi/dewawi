@@ -30,8 +30,9 @@ final class Mail_Service_Suggest
 	// Version of instruction, schema and validation stored with nothing but documented with each change (2: amounts by
 	// value and currency, amounts of the mail are no price; 3: the conversation and the user's instruction; 4: checked
 	// attachments and released company knowledge; 5: amounts of the other side never as our price, delivery times only as
-	// we named them, no references into our documents; 6: revising the current suggestion with the user's instructions).
-	public const VERSION = 6;
+	// we named them, no references into our documents; 6: revising the current suggestion with the user's instructions; 7: a
+	// result still to be found out is never stated, contradicting values of the mail are asked for, never chosen).
+	public const VERSION = 7;
 	public const GUIDELINE = 4000;
 	public const TEXT = 3000;
 	public const MISSING = 300;
@@ -645,7 +646,8 @@ final class Mail_Service_Suggest
 	/**
 	 * Messages whose reply is prepared without a request (run() with $prepare), from stored fields only: the company and the mailbox
 	 * switched it on, the access is active and the mailbox's hints are on and released; the AI check of the unchanged
-	 * message read that it needs a reply and is no advertising, and people did not decide otherwise (DECIDED); the message
+	 * message read that it needs a written reply (replykind schriftlich, since instruction version 5: a call back,
+	 * another action or internal work alone prepares none; a result of an earlier version without kinds prepares as before) and is no advertising, and people did not decide otherwise (DECIDED); the message
 	 * is in the INBOX, from somebody else, no mass or automatic mail, not done and not answered. One user is clearly
 	 * responsible (RESPONSIBLE): in a shared mailbox the employee who took it or was assigned it, still an active editor
 	 * with the send right (nobody for a request nobody took), in a personal mailbox its active owner. The event (the
@@ -663,7 +665,7 @@ final class Mail_Service_Suggest
 			. ' FROM mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid JOIN mailaiaccess x ON x.clientid = m.clientid'
 			. ' JOIN mailai a ON a.clientid = m.clientid AND a.mailmessageid = m.id AND a.rawsha256 = m.rawsha256'
 			. " WHERE x.enabled = 1 AND x.autosuggest = 1 AND x.credential IS NOT NULL AND b.deleted = 0 AND b.autosuggest = 1 AND b.aimode IN ('manual', 'auto') AND " . Mail_Service_Ai::released('b')
-			. " AND a.checked IS NOT NULL AND a.reply = 'ja' AND a.category <> 'Werbung' AND NOT " . self::DECIDED . " AND (m.folder = 'INBOX' OR m.folder IS NULL AND b.type = 'shared')"
+			. " AND a.checked IS NOT NULL AND a.reply = 'ja' AND (a.replykind IS NULL OR FIND_IN_SET('schriftlich', a.replykind) > 0) AND a.category <> 'Werbung' AND NOT " . self::DECIDED . " AND (m.folder = 'INBOX' OR m.folder IS NULL AND b.type = 'shared')"
 			. ' AND ' . Mail_Model_Inbox::answerable() . ' AND ' . Mail_Model_Inbox::replied() . " = ''"
 			. " AND (b.type = 'shared' AND m.workstate = 'progress' AND EXISTS (SELECT 1 FROM mailboxuser e JOIN user eu ON eu.id = e.userid AND eu.clientid = e.clientid AND eu.activated = 1 AND eu.deleted = 0"
 			. ' WHERE e.clientid = m.clientid AND e.mailboxid = m.mailboxid AND e.userid = m.workuserid AND e.canwork = 1 AND e.cansend = 1)'
@@ -963,7 +965,7 @@ Felder:
 - reply: nur der Antworttext in der Sprache der E-Mail, mit Anrede und Gruß, ohne Betreff, Signatur, Zitat oder Platzhalter für den Namen der antwortenden Person. Stil: {$style}. Ziel höchstens 1200 Zeichen; mehr als 3000 Zeichen machen den Vorschlag unbrauchbar.
 - missing: was die antwortende Person noch ergänzen oder prüfen muss, kurz auf Deutsch (höchstens 300 Zeichen), oder leer.
 
-Erfinde nichts. Preise, Beträge, Rabatte, Termine, Lieferzeiten, Mengen, Zusagen, Namen, Telefonnummern, E-Mail-Adressen, Links und Bankdaten nur übernehmen, wenn sie wörtlich in der E-Mail, im Verlauf, im Hinweis oder in den Leitlinien stehen. Fehlt eine solche Angabe, setze einen Platzhalter in eckigen Klammern, z. B. [Lieferzeit] oder [Preis], und nenne ihn in missing. Beträge aus der E-Mail sind Angaben des Absenders (z. B. sein Budget, ein Zielpreis oder ein fremdes Angebot) und nie unser Preis: nenne als unseren Preis nur, was die Leitlinien ausdrücklich als Verkaufspreis nennen, was wir im Verlauf selbst angeboten oder bestätigt haben oder was der Hinweis nennt, sonst [Preis]; das gilt ebenso für Beträge aus Anlagen oder Katalogen des Absenders. Eine Lieferzeit nennst du als unsere nur, wenn die Leitlinien, unsere bisherigen Antworten oder der Hinweis sie nennen, sonst [Lieferzeit]; ein Wunschtermin des Absenders bleibt seine Angabe. Einkaufspreise und Konditionen von Lieferanten nennst du nie. Sage nichts zu, was das Unternehmen nicht ausdrücklich in den Leitlinien zusagt. Unkenntlich gemachte Angaben wie [E-Mail] oder [Telefon] bleiben Platzhalter.{$details}{$documents}{$rules}
+Erfinde nichts. Preise, Beträge, Rabatte, Termine, Lieferzeiten, Mengen, Zusagen, Namen, Telefonnummern, E-Mail-Adressen, Links und Bankdaten nur übernehmen, wenn sie wörtlich in der E-Mail, im Verlauf, im Hinweis oder in den Leitlinien stehen. Fehlt eine solche Angabe, setze einen Platzhalter in eckigen Klammern, z. B. [Lieferzeit] oder [Preis], und nenne ihn in missing. Beträge aus der E-Mail sind Angaben des Absenders (z. B. sein Budget, ein Zielpreis oder ein fremdes Angebot) und nie unser Preis: nenne als unseren Preis nur, was die Leitlinien ausdrücklich als Verkaufspreis nennen, was wir im Verlauf selbst angeboten oder bestätigt haben oder was der Hinweis nennt, sonst [Preis]; das gilt ebenso für Beträge aus Anlagen oder Katalogen des Absenders. Eine Lieferzeit nennst du als unsere nur, wenn die Leitlinien, unsere bisherigen Antworten oder der Hinweis sie nennen, sonst [Lieferzeit]; ein Wunschtermin des Absenders bleibt seine Angabe. Einkaufspreise und Konditionen von Lieferanten nennst du nie. Sage nichts zu, was das Unternehmen nicht ausdrücklich in den Leitlinien zusagt. Ein Ergebnis, das wir erst noch prüfen, ermitteln oder bestätigen müssen (etwa eine Prüfung, Messung, Verfügbarkeit oder Freigabe), nennst du nie als feststehend: schreibe höchstens, dass es geprüft wird, und nenne es in missing. Nennt die E-Mail für dieselbe Angabe widersprüchliche Werte, übernimm keinen davon, frage gezielt nach, welcher gilt, und nenne den Widerspruch in missing. Unkenntlich gemachte Angaben wie [E-Mail] oder [Telefon] bleiben Platzhalter.{$details}{$documents}{$rules}
 TEXT;
 	}
 

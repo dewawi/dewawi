@@ -244,6 +244,21 @@ check('<p class="dw-mail-preview dw-mail-muted">Vorschau ausgeblendet: Zugangsda
       and php(f"echo json_encode($db->fetchOne('SELECT bodytext FROM mailmessage WHERE id = {ids['later']}'));") == code, 'A code: preview hidden, said so; the stored text unchanged')
 check('<p class="dw-mail-preview">Die Lieferung kommt am Freitag.</p>' in row(body, ids['waiting']) and 'tracker' not in row(body, ids['waiting']) and 'color' not in row(body, ids['waiting']), 'HTML source as plain text: its visible text')
 check(reads() == before, 'And no read state either')
+# The kinds of the response beside the subject (instruction version 5); a result before it says "Rückmeldung nötig".
+php(f"$db->update('mailai', ['replykind' => 'rueckruf,schriftlich'], ['mailmessageid = ?' => {ids['request']}]); echo 1;")
+status, body, _ = owner.get('/mail/index')
+check('KI · Angebotsanfrage · Rückruf · schriftlich antworten<' in row(body, ids['request']) and 'Rückmeldung nötig' not in row(body, ids['request'])
+      and 'KI · Sonstiges · Rückmeldung nötig<' in row(body, ids['reply']), 'List: the kinds of the response, "Rückmeldung nötig" for an earlier result')
+# The kinds decide the reason (user decision E-A1): a call back alone is "Rückruf erbeten", another action or internal
+# work is work to do; a written reply among them keeps "Antwort erbeten" (the row actions: actions_flow.py).
+openbody = owner.get('/mail/index?view=open')[1]
+check('Antwort erbeten' in row(openbody, ids['request']) and 'Rückruf erbeten' in row(openbody, ids['request']), 'Call back and written reply: both named')
+for kinds, reason in [('rueckruf', 'Rückruf erbeten'), ('handlung', 'Handlung offen'), ('intern', 'intern zu erledigen')]:
+    php(f"$db->update('mailai', ['replykind' => '{kinds}'], ['mailmessageid = ?' => {ids['request']}]); echo 1;")
+    openbody = owner.get('/mail/index?view=open')[1]
+    check(reason in row(openbody, ids['request']) and 'Antwort erbeten' not in row(openbody, ids['request']), f'Only {kinds}: "{reason}", no reply asked for')
+php(f"$db->update('mailai', ['replykind' => 'rueckruf,schriftlich'], ['mailmessageid = ?' => {ids['request']}]); echo 1;")
+status, body, _ = owner.get('/mail/index')
 acts = re.findall(r'data-mail-act="([a-z]+)"', row(body, ids['overdue']))
 at = re.search(r'name="at" value="([0-9a-f]{32})"', row(body, ids['overdue']))
 check(acts == ['archive', 'junk', 'trash'] and at and 'name="all" value="1"' in row(body, ids['overdue']), f'The row of all inboxes offers its moves from the location shown: {acts}')

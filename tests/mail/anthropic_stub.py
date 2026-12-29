@@ -14,7 +14,7 @@ from pathlib import Path
 
 directory = Path(sys.argv[1])
 cert = sys.argv[2]
-RESULT = {'category': 'Angebotsanfrage', 'priority': 'normal', 'reply': 'ja', 'summary': 'Der Absender bittet um Preis und Lieferzeit für zwei Pumpen.',
+RESULT = {'category': 'Angebotsanfrage', 'priority': 'normal', 'reply': 'ja', 'reply_kind': ['schriftlich'], 'summary': 'Der Absender bittet um Preis und Lieferzeit für zwei Pumpen.',
           'next_step': 'Angebot vorbereiten', 'deadline': ''}
 
 

@@ -14,7 +14,7 @@ $checks = 0;
 function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
 function fails(callable $run): string { try { $run(); return 'none'; } catch (Throwable $e) { return $e instanceof DomainException ? $e->getMessage() : $e->getMessage() . '/' . $e->getCode(); } }
 
-const RESULT = ['category' => 'Angebotsanfrage', 'priority' => 'normal', 'reply' => 'ja', 'summary' => 'Anfrage nach Preis und Lieferzeit.', 'next_step' => 'Angebot erstellen', 'deadline' => ''];
+const RESULT = ['category' => 'Angebotsanfrage', 'priority' => 'normal', 'reply' => 'ja', 'reply_kind' => ['schriftlich'], 'summary' => 'Anfrage nach Preis und Lieferzeit.', 'next_step' => 'Angebot erstellen', 'deadline' => ''];
 final class FakeProvider implements DEEC_Ai_Provider
 {
 	public array $sent = [];

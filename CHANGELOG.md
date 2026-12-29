@@ -17,6 +17,16 @@
   Versandstatus, die Zuordnung und der Vorgang bleiben unverändert; erkannt wird nur am Inhalt des Berichts, nie am
   Anhangstyp, Absender oder Betreff. Gilt für neu abgerufene Berichte.
   [Details](docs/mail-inbox.md#message-page)
+- E-Mail › KI-Hinweise: Die KI nennt bei neuen Prüfungen, welche Rückmeldung nötig ist, auch mehrere zugleich:
+  schriftlich antworten, Rückruf, eine andere Handlung (etwa eine Antwort über ein Portal) oder interne Arbeit. Liste
+  und Nachricht zeigen das statt nur „Rückmeldung nötig“; unter *Was ist offen?* steht ein erbetener Rückruf als
+  *Rückruf erbeten* ohne hervorgehobenes *Antworten*, eine Handlung oder interne Arbeit als zu bearbeiten, auch nachdem
+  eine Antwort gesendet wurde. Ein technischer Ablauf eines Downloads ist keine Frist mehr. **Geändertes Verhalten:**
+  Antworten ohne Anfrage werden nur noch vorbereitet, wenn eine schriftliche Antwort nötig ist; ältere KI-Ergebnisse
+  ohne diese Angabe bereiten wie bisher vor und werden nicht automatisch neu geprüft. Antwortvorschläge nennen
+  ein Ergebnis, das erst noch zu prüfen ist, nie als feststehend und fragen bei widersprüchlichen Angaben nach.
+  Antwortvorschläge auf Anfrage bleiben für jede Nachricht möglich; nichts wird automatisch gesendet. Datenbank-Update
+  007. [Details](docs/mail-inbox.md#ai-hints-e41)
 - E-Mail: Fristen, Antwort- und Weiterleitungszeilen, Grußformeln und Anreden werden neben Deutsch und Englisch auch auf
   Türkisch erkannt (etwa *cumaya kadar*, *yarın*, *Saygılarımla*, *Kimden:*), mit den Endungen, die das Türkische
   anhängt, und keinen anderen: *pazarlama* nennt keinen Sonntag; unklare Angaben ergeben weiterhin keinen Tag. Weitere Sprachen lassen sich an einer Stelle ergänzen. Gilt für neu geprüfte Nachrichten sofort.
@@ -254,7 +264,7 @@
 
 ### Datenbank und Migrationen
 
-Sechs Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Sieben Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -265,6 +275,7 @@ Sechs Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migration
 | 004 | neue Tabelle `sourcejobvalue` (Nachweis je aus einer Herstellerunterlage übernommenem Artikelfeld: Wert, Vorgang, Datei, Seite, Zeitpunkt und bestätigendes Konto; damit erkennt die Übernahme spätere Handkorrekturen) | keine; die Tabelle ist leer |
 | 005 | Kennzeichen „öffentlich“ je Revision einer Bezugsbedingung (`itematrcondition.published`, Vorgabe 0 = intern): ein Wert an einem Betriebspunkt erscheint öffentlich nur, wenn seine Bezugsbedingung freigegeben ist | keine; alle bestehenden Bezugsbedingungen bleiben intern, nichts wird automatisch veröffentlicht |
 | 006 | Index `client_parent` (Mandant, Artikel, gelöscht) in `itematr`: Produkt- und Kategorieseiten, Filter und Vergleich lesen die Merkmale eines Artikels, ohne die ganze Tabelle zu durchsuchen | keine |
+| 007 | neue Spalte `mailai.replykind`: welche Rückmeldung die KI für eine Nachricht gelesen hat (schriftlich, Rückruf, Handlung, intern) | keine; frühere KI-Ergebnisse bleiben ohne Angabe und werden nicht neu geprüft |
 
 - Upgrade 001: Der Schritt legt nur vier leere Tabellen an und läuft in der Regel über die Update-Seite, ohne
   Tabellenumbau.
@@ -285,6 +296,8 @@ Sechs Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migration
   Bezugsbedingungen freigegeben ist.
 - Upgrade 006: **Terminal** nach einer Datenbanksicherung. Der Schritt legt nur einen Index auf den Artikelmerkmalen
   (`itematr`) an, gemessen 1,6–4,7 s bei 2 Millionen Merkmalszeilen; Lesen und Schreiben warten dabei nicht.
+- Upgrade 007: Der Schritt ergänzt nur eine leere Spalte am Ende von `mailai`, ohne Tabellenumbau und ohne
+  Datenänderung.
 
 ## 1.3.2 – 28.12.2026
 

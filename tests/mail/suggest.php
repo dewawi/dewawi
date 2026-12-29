@@ -102,6 +102,11 @@ check(Mail_Service_Suggest::html("Hallo <b>Welt</b> & \"x\"\nZeile\n\nAbsatz") =
 $instruction = Mail_Service_Suggest::instruction('Wir duzen nie. Lieferung ab Lager in 5 Tagen.', 'short');
 check(str_contains($instruction, 'Wir duzen nie. Lieferung ab Lager in 5 Tagen.') && str_contains($instruction, 'höchstens drei Sätze') && str_contains($instruction, 'Erfinde nichts')
 	&& !str_contains(Mail_Service_Suggest::instruction('', 'standard'), 'Leitlinien des Unternehmens'), 'Guidelines and tone in the instruction; none without guidelines');
+// Version 7 (user decision E-A5): a result still to be found out is never stated as certain, and contradicting values are
+// asked for, in every suggestion (not only with known details of the conversation).
+check(Mail_Service_Suggest::VERSION === 7 && str_contains($standard = Mail_Service_Suggest::instruction('', 'standard'), 'Ein Ergebnis, das wir erst noch prüfen, ermitteln oder bestätigen müssen')
+	&& str_contains($standard, 'nennst du nie als feststehend') && str_contains($standard, 'widersprüchliche Werte, übernimm keinen davon, frage gezielt nach'),
+	'Instruction version 7: pending results never stated, contradicting values asked for');
 check(Mail_Service_Suggest::schema()['required'] === ['reply', 'missing'] && Mail_Service_Suggest::schema()['additionalProperties'] === false, 'Schema of the answer');
 
 // --- Accounts, mailboxes, messages --------------------------------------------------------------------------------------
@@ -490,7 +495,7 @@ check($result['calls'] === 1 && $result['suggested']['calls'] === 1 && $result['
 	&& $row($second)['state'] === 'done' && $db->fetchOne('SELECT state FROM mailai WHERE mailmessageid = ?', [$second]) === 'waiting' && count($provider->sent) === $count + 1,
 	'A requested suggestion before a check, within the calls per run; unreadable message ended without a call');
 $settings("[ai]\ncalls_per_run = 5\n");
-$provider->answers = [['status' => 'ok', 'data' => ['category' => 'Angebotsanfrage', 'priority' => 'normal', 'reply' => 'ja', 'summary' => 'Bittet um einen Preis.', 'next_step' => '', 'deadline' => ''],
+$provider->answers = [['status' => 'ok', 'data' => ['category' => 'Angebotsanfrage', 'priority' => 'normal', 'reply' => 'ja', 'reply_kind' => ['schriftlich'], 'summary' => 'Bittet um einen Preis.', 'next_step' => '', 'deadline' => ''],
 	'usage' => ['input' => 300, 'output' => 40]]];
 $result = (new Mail_Service_AiWorker($db))->run($providers);
 check($result['suggested']['calls'] === 0 && $result['calls'] === 1 && $db->fetchOne('SELECT state FROM mailai WHERE mailmessageid = ?', [$second]) === 'done', 'Then the check');
@@ -520,12 +525,13 @@ $prepare = static function (int $budget = 5, ?callable $with = null) use ($db, $
 	$blocked = [];
 	try { return Mail_Service_Suggest::run($db, $with ?? $providers, $budget, $blocked, true); } finally { $provider->answers = []; }
 };
-$checked = static function (int $id, ?string $at = null, string $reply = 'ja', string $category = 'Angebotsanfrage') use ($db): void {
+// $kinds: the kinds of the response (version 5); null for a result of an earlier version, which prepares as before.
+$checked = static function (int $id, ?string $at = null, string $reply = 'ja', string $category = 'Angebotsanfrage', ?string $kinds = 'schriftlich') use ($db): void {
 	$at ??= gmdate('Y-m-d H:i:s');
 	$m = $db->fetchRow('SELECT mailboxid, rawsha256 FROM mailmessage WHERE id = ?', [$id]);
 	$db->query('DELETE FROM mailai WHERE mailmessageid = ?', [$id]);
 	$db->insert('mailai', ['clientid' => 1, 'mailboxid' => (int)$m['mailboxid'], 'mailmessageid' => $id, 'rawsha256' => $m['rawsha256'], 'origin' => 'auto', 'state' => 'done', 'category' => $category,
-		'priority' => 'normal', 'reply' => $reply, 'summary' => 'Bittet um ein Angebot.', 'created' => $at, 'requested' => $at, 'finished' => $at, 'checked' => $at]);
+		'priority' => 'normal', 'reply' => $reply, 'replykind' => $reply === 'ja' ? $kinds : '', 'summary' => 'Bittet um ein Angebot.', 'created' => $at, 'requested' => $at, 'finished' => $at, 'checked' => $at]);
 };
 $work = static function (int $user, int $id, string $action, ?int $target = null) use ($db): void {
 	mailActor($user, 1);
@@ -597,14 +603,34 @@ $checked($ad, null, 'ja', 'Werbung');
 $work(3201, $ad, 'take');
 $mine = $import($private, 'Rückfrage', 'Können Sie mir bitte ein Angebot schicken?');
 $checked($mine);
-check($prepare()['calls'] === 0 && $row($open) === null && $row($no) === null && $row($ad) === null && $row($mine, 3205) === null, 'Nobody responsible, no reply needed, advertising; a personal mailbox not switched on');
+// Since version 5 only a written reply is drafted: a call back, another action or internal work alone, or no kind, prepares none.
+$call = $import($team, 'Bitte um Rückruf', 'Rufen Sie mich bitte zurück.');
+$checked($call, null, 'ja', 'Service', 'handlung,rueckruf');
+$work(3201, $call, 'take');
+$inner = $import($team, 'Interne Klärung', 'Bitte intern klären.');
+$checked($inner, null, 'ja', 'Service', 'intern');
+$work(3201, $inner, 'take');
+$none = $import($team, 'Ohne Art', 'Bitte um Rückmeldung.');
+$checked($none, null, 'ja', 'Service', '');
+$work(3201, $none, 'take');
+check($prepare()['calls'] === 0 && $row($open) === null && $row($no) === null && $row($ad) === null && $row($mine, 3205) === null && $row($call) === null && $row($inner) === null && $row($none) === null,
+	'Nobody responsible, no reply needed, advertising, only a call back, an action or internal work, no kind; a personal mailbox not switched on');
+// A result of an earlier version (no kinds) prepares as before the kinds.
+$older = $import($team, 'Ältere Prüfung', 'Bitte um ein Angebot für Ventile.');
+$checked($older, null, 'ja', 'Angebotsanfrage', null);
+$work(3201, $older, 'take');
+$result = $prepare();
+check($result['calls'] === 1 && $row($older)['state'] === 'done' && $row($older)['origin'] === 'review' && $row($call) === null && $row($inner) === null && $row($none) === null,
+	'A result before version 5: prepared as before');
+$work(3201, $older, 'done');
 mailActor(3201, 1);
 check(in_array(fails(fn() => (new Mail_Service_Mailbox())->reply($private, true)), ['MAIL_DENIED/403', 'MAIL_NOT_FOUND/404'], true), 'Not by another user');
 mailActor(3205, 1);
 (new Mail_Service_Mailbox())->reply($private, true);
-$checked($mine);
+$checked($mine, null, 'ja', 'Angebotsanfrage', 'rueckruf,schriftlich');
 $result = $prepare();
-check($result['calls'] === 1 && $row($mine, 3205)['state'] === 'done' && $row($mine, 3205)['origin'] === 'review' && $row($open) === null, 'Switched on by its owner: prepared for the owner after the check');
+check($result['calls'] === 1 && $row($mine, 3205)['state'] === 'done' && $row($mine, 3205)['origin'] === 'review' && $row($open) === null && $row($call) === null && $row($none) === null,
+	'Switched on by its owner: prepared for the owner after the check (a written reply beside a call back)');
 
 // Taken or assigned anew between queueing and the call: dropped with its reason, never written for the earlier user.
 $noKey = static fn(int $client, array $access): ?DEEC_Ai_Provider => null;
@@ -762,7 +788,7 @@ $db->query("UPDATE mailaiusage SET calls = 0 WHERE clientid = 1");
 $db->query('DELETE FROM mailai WHERE mailmessageid = ?', [$limit]);
 $db->insert('mailai', ['clientid' => 1, 'mailboxid' => $team, 'mailmessageid' => $limit, 'rawsha256' => $db->fetchOne('SELECT rawsha256 FROM mailmessage WHERE id = ?', [$limit]), 'origin' => 'manual',
 	'requestedby' => 3201, 'state' => 'waiting', 'created' => gmdate('Y-m-d H:i:s'), 'requested' => gmdate('Y-m-d H:i:s')]);
-$provider->answers = [['status' => 'ok', 'data' => ['category' => 'Angebotsanfrage', 'priority' => 'normal', 'reply' => 'ja', 'summary' => 'Bittet um ein Angebot.', 'next_step' => '', 'deadline' => ''],
+$provider->answers = [['status' => 'ok', 'data' => ['category' => 'Angebotsanfrage', 'priority' => 'normal', 'reply' => 'ja', 'reply_kind' => ['schriftlich'], 'summary' => 'Bittet um ein Angebot.', 'next_step' => '', 'deadline' => ''],
 	'usage' => ['input' => 300, 'output' => 40]], $auto];
 $count = count($provider->sent);
 $result = (new Mail_Service_AiWorker($db))->run($providers);

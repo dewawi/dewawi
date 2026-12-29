@@ -447,6 +447,13 @@ contains:
   `002`, the step runs in the terminal after a database backup, because `itematr` has an indexed
   virtual column; the index is built in about 1.6–4.7 s at 2 million attribute values (MariaDB 10.11
   and 10.5), and reads and writes do not wait.
+- `007` adds `mailai.replykind`, the kinds of response the AI read for a message (instruction version
+  5): a sorted comma list of `schriftlich` (a written reply), `rueckruf` (a call back), `handlung`
+  (another action asked for) and `intern` (internal work only), empty when none is needed. It decides
+  the open rank and the reason shown, and only `schriftlich` lets a reply be prepared without a request
+  (see the [AI hints](../../../docs/mail-inbox.md)). Existing results keep NULL and are not checked
+  again; they rank, show and prepare replies as before. A column at the end
+  of `mailai` without index; it changes no data.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

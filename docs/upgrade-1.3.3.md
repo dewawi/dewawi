@@ -15,6 +15,7 @@ anlegt, beschreibt der [Migrationskatalog](../install/config/migrations/README.m
 | `004` | Nachweis der aus Herstellerunterlagen übernommenen Artikelfelder |
 | `005` | Kennzeichen „öffentlich“ für Bezugsbedingungen; Werte an Betriebspunkten erscheinen öffentlich erst nach Freigabe ihrer Bedingung |
 | `006` | Index für das Lesen der Merkmale eines Artikels (schnellere Produkt- und Kategorieseiten); **Terminal** |
+| `007` | E-Mail: Art der nötigen Rückmeldung (schriftlich, Rückruf, Handlung, intern) |
 
 ## 1. Voraussetzungen
 
@@ -25,8 +26,8 @@ anlegt, beschreibt der [Migrationskatalog](../install/config/migrations/README.m
 - **Dauer** auf einem Testserver: für `002` etwa 1 Sekunde je 100 000 Merkmalszeilen (MariaDB 10.11 und 10.5); so lange
   warten Änderungen an Merkmalen, Lesezugriffe nicht. `003` braucht etwa 20 Sekunden (MariaDB 10.11) bis
   25 Sekunden (10.5) je GB der Tabelle `mailmessage`; so lange warten E-Mail-Abruf und -Synchronisation, Lesen geht
-  weiter. `006` braucht 1,6–4,7 Sekunden bei 2 Millionen Merkmalszeilen; Lesen und Schreiben warten dabei nicht.
-  `001` und `004` brauchen Sekundenbruchteile.
+  bis auf kurze Momente weiter. `006` braucht 1,6–4,7 Sekunden bei 2 Millionen Merkmalszeilen; Lesen und Schreiben
+  warten dabei nicht. `001`, `004` und `007` brauchen Sekundenbruchteile.
 - **Speicherplatz**: Auf dem Datenbankserver muss mindestens so viel Platz frei sein, wie `itematr` und `mailmessage`
   zusammen belegen.
 
@@ -70,3 +71,8 @@ einem Betriebspunkt zugeordnet; ein Merkmal kann ab jetzt je Bezugsbedingung ein
 Vorhandene E-Mails bleiben unverändert. Zustellberichte, die nach dem Update abgerufen werden, nennen ihr Ergebnis und
 die betroffene Nachricht; früher abgerufene Berichte bleiben ohne diesen Hinweis. Versandstatus, Zuordnung und
 Vorgang einer Nachricht ändern sich nie durch einen Bericht.
+
+KI-Hinweise, die nach dem Update entstehen, nennen die Art der nötigen Rückmeldung (schriftlich antworten, Rückruf,
+eine andere Handlung, interne Arbeit). Frühere Hinweise bleiben ohne diese Angabe und werden nicht neu geprüft; sie
+erscheinen und bereiten Antworten vor wie bisher. Antwortvorschläge auf Anfrage bleiben
+möglich, nichts wird automatisch gesendet.

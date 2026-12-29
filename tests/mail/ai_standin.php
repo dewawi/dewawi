@@ -46,7 +46,7 @@ final class MailAiStandIn implements DEEC_Ai_Provider
 		$status = $answer['status'] ?? 'ok';
 		if ($status !== 'ok') return ['status' => $status, 'usage' => null] + ($status === 'invalid' ? ['reason' => 'schema'] : []);
 		$data = $answer['data'] ?? ($kind === 'suggest' ? ['reply' => "Guten Tag,\n\nvielen Dank für Ihre Nachricht. Wir melden uns mit dem Termin [Datum].\n\nMit freundlichen Grüßen", 'missing' => 'Termin eintragen']
-			: ['category' => 'Service', 'priority' => 'normal', 'reply' => 'ja', 'summary' => 'Der Absender bittet um einen Termin.', 'next_step' => 'Termin abstimmen', 'deadline' => '']);
+			: ['category' => 'Service', 'priority' => 'normal', 'reply' => 'ja', 'reply_kind' => ['schriftlich'], 'summary' => 'Der Absender bittet um einen Termin.', 'next_step' => 'Termin abstimmen', 'deadline' => '']);
 		return ['status' => 'ok', 'data' => $data, 'usage' => ['input' => 400, 'output' => 60]];
 	}
 

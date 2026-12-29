@@ -377,8 +377,8 @@ admin_page = admin.get('/admin/ai/index')[1]
 check('Antworten werden in den Postfächern vorbereitet, die es einschalten.' in admin_page and 'data-ai-autosuggest' in admin_page and 'Antworten automatisch vorbereiten eingeschaltet' in admin_page,
       'The company page names it and logs it')
 check('Es wirkt erst, wenn' not in admin.get(f'/mail/mailbox/view/id/{BOX}')[1], 'The mailbox no longer warns once the company allows it')
-# Taken by the editor after a check that reads a reply is needed: shown as being prepared, then ready on opening.
-php(f"$now = gmdate('Y-m-d H:i:s'); $db->update('mailai', ['checked' => $now, 'reply' => 'ja', 'category' => 'Service'], ['mailmessageid = ?' => {MESSAGE}]);"
+# Taken by the editor after a check that reads a written reply is needed: shown as being prepared, then ready on opening.
+php(f"$now = gmdate('Y-m-d H:i:s'); $db->update('mailai', ['checked' => $now, 'reply' => 'ja', 'replykind' => 'schriftlich', 'category' => 'Service'], ['mailmessageid = ?' => {MESSAGE}]);"
     f" $db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 3411, 'workby' => 3411, 'workchanged' => $now], ['id = ?' => {MESSAGE}]); echo 'null';")
 body = section(page(editor))
 listing = editor.get(f'/mail/index?mailbox={BOX}')[1]

@@ -76,6 +76,7 @@
     'UPDATES_MIGRATION_SOURCE_VALUES' => 'Artikel: Nachweis der aus Herstellerunterlagen übernommenen Artikelfelder',
     'UPDATES_MIGRATION_CONDITION_PUBLIC' => 'Artikel: Werte an Bezugsbedingungen öffentlich erst nach Freigabe der Bedingung',
     'UPDATES_MIGRATION_ITEM_ATTRIBUTE_PARENT_INDEX' => 'Artikel: schnelleres Lesen der Merkmale eines Artikels (Index)',
+    'UPDATES_MIGRATION_MAIL_REPLY_KIND' => 'E-Mail-Posteingang: Art der nötigen Rückmeldung (schriftlich, Rückruf, Handlung, intern)',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',
