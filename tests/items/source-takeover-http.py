@@ -242,6 +242,7 @@ def submit(selector):
     driver.execute(f"document.querySelector({json.dumps(selector)}).click();")
 
 
+saved_rules = []
 editor = """return {overflow: document.documentElement.scrollWidth - innerWidth, raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText), errors: window.dwTestErrors,
     name: document.querySelector('#source-rule-name').value, heads: [...document.querySelectorAll('.dw-source-rule-heads > li strong')].map(i => i.innerText),
     meanings: [...document.querySelector('select[name^=meaning]').options].map(o => o.text), text: document.body.innerText};"""
@@ -253,8 +254,9 @@ spacing = """var cards = [...document.querySelectorAll('.dw-source-takeover .dw-
     return {cards: gaps, bars: [...document.querySelectorAll('.dw-source-takeover .dw-form-row + .dw-toolbar__main')].filter(b => b.offsetParent).map(b => Math.round(b.getBoundingClientRect().top - b.previousElementSibling.getBoundingClientRect().bottom))};"""
 
 
-def rule(area, meanings, settings=""):
-    """Builds the rule of an area on the page: the link of the area, a meaning per column head, saved and chosen."""
+def rule(area, meanings, settings="", clash=False):
+    """Builds the rule of an area on the page: the link of the area, a meaning per column head, saved and chosen. With
+    clash first the same sign for decimals and thousands, refused with its own message and the choices kept."""
     submit(f"[data-source-rules] a[href*='area={area}']")
     loaded("!!document.querySelector('#source-rule-name')")
     opened = driver.execute(editor)
@@ -262,8 +264,16 @@ def rule(area, meanings, settings=""):
     driver.execute("var m = " + json.dumps(meanings) + "; document.querySelectorAll('.dw-source-rule-heads > li').forEach(li => { var head = li.querySelector('strong').innerText; if (head in m) { var s = li.querySelector('select[name^=meaning]'); s.value = m[head]; s.dispatchEvent(new Event('change', {bubbles: true})); } });" + settings)
     driver.execute("document.querySelector('#source-rule-name').scrollIntoView();")
     shot(f"rule-{area}-{driver.execute('return innerWidth;')}")
+    if clash:
+        driver.execute("document.querySelector('#source-rule-decimal').value = ','; document.querySelector('#source-rule-thousands').value = ',';")
+        submit("button[name=step][value=rule]")
+        loaded("[...document.querySelectorAll('[role=alert]')].some(a => a.innerText.indexOf('verschieden') >= 0) && !!document.querySelector('#source-rule-name')")
+        kept = driver.execute("return [document.querySelector('#source-rule-decimal').value, document.querySelector('#source-rule-thousands').value, [...document.querySelectorAll('select[name^=meaning]')].map(s => s.value)];")
+        verify(kept[:2] == [",", ","] and [value for value in kept[2] if value] == list(meanings.values()) and sql("SELECT COUNT(*) FROM sourceformat") == str(len(saved_rules)), f"The clash refused with the choices kept: {kept}")
+        driver.execute("document.querySelector('#source-rule-decimal').value = '';" + settings)
     submit("button[name=step][value=rule]")
     loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('gespeichert und gewählt') >= 0)")
+    saved_rules.append(area)
     saved = driver.execute(page)
     # The prices need their date before their preview: the only hint once the price rule is chosen.
     verify(all("Preisstand" in alert for alert in saved["alerts"]) and not saved["raw"] and not saved["errors"], f"The rule of {area} saved: {saved}")
@@ -311,7 +321,7 @@ try:
         checks += 1
         # The price rule in euro and the rule of technical values from the same table; the prices need their date first.
         verify(not first["alerts"], f"No hint before a price rule: {first['alerts']}")
-        priced = rule("pricelist", {"Codice": "manufacturersku", "Listino": "listprice"}, "document.querySelector('#source-rule-currency').value = 'EUR';")[1]
+        priced = rule("pricelist", {"Codice": "manufacturersku", "Listino": "listprice"}, "document.querySelector('#source-rule-currency').value = 'EUR';", clash=True)[1]
         verify(any("Preisstand" in alert for alert in priced["alerts"]), f"The price date is asked for: {priced['alerts']}")
         # The unit is the one the document names (Peso kg); the template's unit is never assumed for a column.
         opened, valued = rule("attribute", {"Codice": "manufacturersku", "Peso kg": "attr:weight"}, "var unit = [...document.querySelectorAll('.dw-source-rule-heads > li')].find(li => li.querySelector('strong').innerText === 'Peso kg').querySelector('select[name^=unit]'); if (unit.closest('[hidden]')) throw new Error('unit hidden'); unit.value = 'kg';")

@@ -191,7 +191,10 @@ final class Items_Service_SourceTakeoverPage
 				$base = current(array_filter($formats->rules($file['manufacturerid']), static fn(array $rule) => (int)$rule['id'] === $from && $rule['rule']['area'] === $area)) ?: null;
 				$name = is_string($data['name'] ?? null) ? $data['name'] : '';
 				$same = $base && trim($name) === $base['name'] && ($base['rule']['models']['row'] ?? null) === $models;
-				$id = $formats->save($file['manufacturerid'], $name, Items_Service_SourceRuleForm::rule($area, $data, $heads, $same ? $base['rule'] : null));
+				$rule = Items_Service_SourceRuleForm::rule($area, $data, $heads, $same ? $base['rule'] : null);
+				// The one choice of the page the rule check only refuses in general: say which (KO VM-136).
+				if($rule['number'] !== null && $rule['number']['decimal'] === $rule['number']['thousands']) throw new DomainException('ITEMS_SOURCE_RULE_SIGNS');
+				$id = $formats->save($file['manufacturerid'], $name, $rule);
 				$formats->review($id);
 				return ['reviewed' => $id, 'saved' => true];
 			});

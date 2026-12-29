@@ -730,6 +730,7 @@
 	'ITEMS_SOURCE_RULE_DECIMAL' => 'Decimal sign',
 	'ITEMS_SOURCE_RULE_DECIMAL_PLAIN' => 'Plain numbers only',
 	'ITEMS_SOURCE_RULE_THOUSANDS' => 'Thousands separator',
+	'ITEMS_SOURCE_RULE_SIGNS' => 'The decimal sign and the thousands separator must differ. Please change one of them to match the example values.',
 	'ITEMS_SOURCE_RULE_SIGN_comma' => 'Comma',
 	'ITEMS_SOURCE_RULE_SIGN_point' => 'Point',
 	'ITEMS_SOURCE_RULE_SIGN_space' => 'Space',

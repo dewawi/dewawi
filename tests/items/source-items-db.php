@@ -355,6 +355,8 @@ check($states($sheetPreview) === [
 	[2, [['weight', null, '98 kg', 'new', null], ['heating_capacity', '9.5 kW', '10.5 kW', 'conflict', 'source'], ['refrigerant', null, 'r32', 'new', null]]],
 	[3, [['weight', '55 kg', '50 kg', 'conflict', 'checked'], ['heating_capacity', null, '8 kW', 'new', null], ['refrigerant', null, 'r290', 'new', null]]],
 	[4, [['weight', '1200 kg', '1250.5 kg', 'change', null]]]], 'The values per item: ' . json_encode($states($sheetPreview)));
+check($sheetPreview['changes'][1]['values'][2]['new']['label'] === 'R32' && $sheetPreview['changes'][2]['values'][2]['new']['label'] === 'R290' && $sheetPreview['changes'][1]['values'][0]['new']['label'] === null,
+	'A choice is shown by its label in the template, a number has none (VM-135)');
 check($sheetPreview['changes'][1]['values'][1]['read'] === ['value' => '10500', 'unit' => 'W', 'text' => ''] && $sheetPreview['changes'][1]['values'][1]['condition'] === 'A7/W35' && $sheetPreview['changes'][1]['values'][0]['read'] === null, 'The value as read beside the one in the unit of the template');
 check(array_map(static fn(array $row): array => [$row['page'], $row['identifier'], $row['reason']], $sheetPreview['held']) === [[1, 'A-1', 'decimal_ambiguous'], [1, 'A-4', 'choice'], [1, 'MX-99', 'missing']] && $sheetPreview['heldcount'] === 3,
 	'Held back: ' . json_encode($sheetPreview['held']));

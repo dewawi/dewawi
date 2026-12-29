@@ -135,12 +135,15 @@ final class Items_Service_SourceAttributeImport
 		foreach($validation->report()['errors'] as $error) $refused[$error['record']] ??= $error['reason'];
 		$stored = $this->stored(array_keys($attributes), $lock);
 		$conditions = $this->conditions(array_filter(array_column($read, 'conditionid')));
+		$choices = $this->choices(array_keys($attributes));
 		$summary = ['values' => count($read), 'items' => 0, 'new' => 0, 'changed' => 0, 'unchanged' => 0, 'conflicts' => 0, 'held' => 0, 'missing' => 0];
 		$changes = []; $written = 0;
 		foreach($attributes as $itemId => &$list) {
 			$entry = ['itemid' => $itemId, 'sku' => (string)$found[$itemId]['sku'], 'title' => (string)$found[$itemId]['title'], 'values' => []];
 			foreach($list as &$row) {
 				$value = $read[$row['_line'] - 1];
+				// A choice is shown by its label in the item's template, as on the item page; the code stays the value.
+				$label = static fn(array $shown): array => $shown + ['label' => $value['datatype'] === 'enum' ? (($choices[$itemId][$value['attrkey']] ?? [])[$shown['value']] ?? null) : null];
 				$old = isset($row['_stored']) ? $stored[$row['_stored']] : null;
 				// What the import stores: a field the row does not give stays as stored (mode add).
 				$after = static fn(string $field) => array_key_exists($field, $row) ? $row[$field] : ($old[$field] ?? null);
@@ -153,7 +156,7 @@ final class Items_Service_SourceAttributeImport
 				$summary[['new' => 'new', 'change' => 'changed', 'same' => 'unchanged', 'conflict' => 'conflicts'][$state]]++;
 				$entry['values'][] = ['line' => $row['_line'], 'page' => $value['source']['page'], 'cell' => $value['source']['id'], 'attrkey' => $value['attrkey'], 'set' => $value['set'], 'title' => $value['title'],
 					'condition' => $value['conditionid'] === null ? null : ($conditions[$value['conditionid']] ?? $value['condition']), 'datatype' => $incoming['datatype'],
-					'old' => $old ? self::show($old['value'], $old['unitcode'], $old['description']) : null, 'new' => self::show($incoming['value'], $incoming['unitcode']),
+					'old' => $old ? $label(self::show($old['value'], $old['unitcode'], $old['description'])) : null, 'new' => $label(self::show($incoming['value'], $incoming['unitcode'])),
 					'read' => $value['unitcode'] !== $incoming['unitcode'] ? self::show($value['value'], $value['unitcode']) : null, 'state' => $state, 'conflict' => $conflict];
 				if(!$old || $state === 'change') { $written++; continue; }
 				// An unchanged or contradicting value stays exactly as stored: the row names the stored one only, so the import
@@ -214,6 +217,18 @@ final class Items_Service_SourceAttributeImport
 	}
 
 	// A value as the preview shows it: value, the symbol of its unit and its display text.
+	// The labels of the choices of the template lines of the items' technical groups: item id => attrkey => code => label.
+	private function choices(array $itemIds): array
+	{
+		$itemIds = array_values(array_unique(array_map('intval', $itemIds)));
+		if(!$itemIds) return [];
+		$choices = [];
+		foreach($this->db->fetchAll("SELECT i.id, l.attrkey, l.allowed_json FROM item i JOIN itematrtemplate t ON t.clientid = i.clientid AND t.categoryid = i.techgroupid AND t.deleted = 0"
+			. " JOIN itematrtemplateline l ON l.clientid = t.clientid AND l.templateid = t.id AND l.deleted = 0 AND l.datatype = 'enum' AND l.allowed_json IS NOT NULL"
+			. ' WHERE i.clientid = ? AND ' . $this->db->quoteInto('i.id IN (?)', $itemIds), [$this->clientId]) as $row) $choices[(int)$row['id']][$row['attrkey']] = array_map('strval', (array)json_decode($row['allowed_json'], true));
+		return $choices;
+	}
+
 	private static function show(?string $value, ?string $unit, ?string $description = null): array
 	{
 		return ['value' => trim((string)$value), 'unit' => $unit !== null && Items_Service_AttributeUnits::known($unit) ? Items_Service_AttributeUnits::symbol($unit) : '', 'text' => trim((string)$description)];

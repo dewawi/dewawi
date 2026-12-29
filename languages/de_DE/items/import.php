@@ -731,6 +731,7 @@
 	'ITEMS_SOURCE_RULE_DECIMAL' => 'Dezimalzeichen',
 	'ITEMS_SOURCE_RULE_DECIMAL_PLAIN' => 'Nur einfache Zahlen',
 	'ITEMS_SOURCE_RULE_THOUSANDS' => 'Tausendertrennzeichen',
+	'ITEMS_SOURCE_RULE_SIGNS' => 'Dezimalzeichen und Tausendertrennzeichen müssen verschieden sein. Bitte eines von beiden ändern, wie es in den Beispielwerten steht.',
 	'ITEMS_SOURCE_RULE_SIGN_comma' => 'Komma',
 	'ITEMS_SOURCE_RULE_SIGN_point' => 'Punkt',
 	'ITEMS_SOURCE_RULE_SIGN_space' => 'Leerzeichen',

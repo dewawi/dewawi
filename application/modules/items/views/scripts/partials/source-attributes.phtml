@@ -12,10 +12,11 @@ $place = function(int $page, string $cell): string {
 	if(preg_match('/^t(\d+)\.r(\d+)(?:\.c(\d+))?/', $cell, $match)) return $text.', '.(isset($match[3]) ? $this->translate('ITEMS_SOURCE_TABLE_CELL', [(int)$match[1], (int)$match[2], (int)$match[3] + 1]) : $this->translate('ITEMS_SOURCE_TABLE_ROW', [(int)$match[1], (int)$match[2]]));
 	return $text;
 };
-// A value with its unit, a number in the user's locale; without a value its display text.
+// A value with its unit, a number in the user's locale, a choice by its label; without a value its display text.
 $show = function(?array $value, string $datatype): string {
 	if($value === null || $value['value'] === '' && $value['text'] === '') return '–';
 	if($value['value'] === '') return mb_strimwidth($value['text'], 0, 200, '…');
+	if(($value['label'] ?? null) !== null) return mb_strimwidth($value['label'], 0, 200, '…');
 	$number = $datatype === 'number' && preg_match(Items_Service_AttributeIdentity::NUMBER, $value['value']);
 	$text = $number ? Zend_Locale_Format::toNumber((float)$value['value'], ['locale' => Zend_Registry::get('Zend_Locale'), 'precision' => strlen(explode('.', $value['value'].'.')[1])]) : mb_strimwidth($value['value'], 0, 200, '…');
 	return trim($text.' '.$value['unit']);
