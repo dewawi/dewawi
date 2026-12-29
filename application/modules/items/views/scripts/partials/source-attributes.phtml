@@ -58,10 +58,10 @@ $title = $this->translate('ITEMS_SOURCE_ATTRIBUTES');
 		<summary><?php echo $e($label); ?></summary>
 		<?php if($preview['heldcount'] > count($preview['held'])): ?><p><small><?php echo $this->translate('ITEMS_PRICELIST_BOUNDED', [Items_Service_SourceAttributeImport::SHOWN]); ?></small></p><?php endif; ?>
 		<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($label); ?>"><table class="dw-table">
-			<thead><tr><?php foreach(['ITEMS_SOURCE_PLACE', 'ITEMS_IMPORT_REPORT_IDENTIFIER', 'ITEMS_SOURCE_REASON'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
+			<thead><tr><?php foreach(['ITEMS_SOURCE_PLACE', 'ITEMS_SOURCE_HELD_NUMBER', 'ITEMS_SOURCE_REASON'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
 			<tbody>
 			<?php foreach($preview['held'] as $row): ?>
-			<tr><td><?php echo $e($place((int)$row['page'], $row['cell'])); ?></td><td><?php echo $e($row['identifier']); ?></td><td><?php echo $e($this->translate('ITEMS_SOURCE_ATTRIBUTE_REASON_'.$row['reason'])); ?></td></tr>
+			<tr><td><?php echo $e($place((int)$row['page'], $row['cell'])); ?></td><td><span class="dw-source-held-number"><?php echo $e($row['identifier']); ?></span><?php if(($row['sku'] ?? '') !== '' && $row['sku'] !== $row['identifier']): ?> · <span class="dw-source-held-number"><?php echo $e($this->translate('ITEMS_SOURCE_HELD_SKU', [$row['sku']])); ?></span><?php endif; ?></td><td><?php echo $e($this->translate('ITEMS_SOURCE_ATTRIBUTE_REASON_'.$row['reason'])); ?></td></tr>
 			<?php endforeach; ?>
 			</tbody>
 		</table></div>

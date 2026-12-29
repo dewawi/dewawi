@@ -646,6 +646,8 @@
 	'ITEMS_SOURCE_ATTRIBUTE_CONFLICT_manual' => 'The stored value was entered by hand and stays. Change it on the item if needed.',
 	'ITEMS_SOURCE_ATTRIBUTE_READ' => 'in the document: %s',
 	'ITEMS_SOURCE_ATTRIBUTE_HELD' => 'Values and numbers held back (%d)',
+	'ITEMS_SOURCE_HELD_NUMBER' => 'Number in the document / item no.',
+	'ITEMS_SOURCE_HELD_SKU' => 'Item no. %s',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_unclear' => 'The cell of the number was not read reliably.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_identifier' => 'No item or manufacturer number.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_missing' => 'No item with this number.',

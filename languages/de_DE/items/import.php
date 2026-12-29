@@ -647,6 +647,8 @@
 	'ITEMS_SOURCE_ATTRIBUTE_CONFLICT_manual' => 'Der gespeicherte Wert wurde von Hand eingetragen und bleibt. Bei Bedarf am Artikel ändern.',
 	'ITEMS_SOURCE_ATTRIBUTE_READ' => 'in der Unterlage: %s',
 	'ITEMS_SOURCE_ATTRIBUTE_HELD' => 'Zurückgestellte Werte und Nummern (%d)',
+	'ITEMS_SOURCE_HELD_NUMBER' => 'Nummer in der Unterlage / Art.-Nr.',
+	'ITEMS_SOURCE_HELD_SKU' => 'Art.-Nr. %s',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_unclear' => 'Die Zelle der Nummer ist nicht sicher gelesen.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_identifier' => 'Keine Artikel- oder Herstellernummer.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_missing' => 'Kein Artikel mit dieser Nummer.',

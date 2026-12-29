@@ -82,3 +82,8 @@
 		min-height: 44px;
 	}
 }
+
+/* A number of a held value is not broken at its hyphens; the document number and the item number wrap between them. */
+.dw-source-held-number {
+	white-space: nowrap;
+}

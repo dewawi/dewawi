@@ -454,15 +454,17 @@ try:
         verify(stored["models"] == {"row": 0} and stored["columns"] == {"manufacturersku": ["Modello"]} and [entry["headers"] for entry in stored["attributes"]] == [["Parametro 250"]]
                and sql("SELECT name FROM sourceformat ORDER BY id DESC LIMIT 1") == "Kaelte Nord – Datenblatt", f"The rule of the data sheet: {stored}")
         checks += 2
-        # A value held back names its item by the number in the document (MX-12), not by the item number A-2 (VM-132).
+        # A value held back names its item by the number in the document (MX-12) and the item number A-2 (VM-132).
         held_rows = "return [...document.querySelectorAll('details')].filter(d => { d.open = true; return d.querySelector('tbody'); }).flatMap(d => [...d.querySelectorAll('tbody tr')].map(tr => [...tr.cells].map(c => c.innerText)));"
         rows = driver.execute(held_rows)
-        verify(any(row[1] == "MX-12" for row in rows) and not any(row[1] == "A-2" for row in rows), f"Held back by the number of the document: {rows}")
+        heading = driver.execute("return [...document.querySelectorAll('details thead th')].map(th => th.innerText);")
+        verify(any(row[1] == "MX-12 · Art.-Nr. A-2" for row in rows) and "Nummer in der Unterlage / Art.-Nr." in heading, f"Held back by the number of the document and the item number: {rows} {heading}")
         driver.execute("document.querySelector('details[open] tbody').scrollIntoView();")
         shot("held-1280")
         driver.emulate_viewport(390)
         narrow = driver.execute(page)
-        verify(narrow["overflow"] <= 1 and not narrow["errors"] and any(row[1] == "MX-12" for row in driver.execute(held_rows)), f"The held values at 390 px: {narrow['overflow']}")
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and any(row[1] == "MX-12 · Art.-Nr. A-2" for row in driver.execute(held_rows))
+               and driver.execute("return [...document.querySelectorAll('.dw-source-held-number')].every(n => n.getClientRects().length === 1);"), f"The held values at 390 px, each number on one line: {narrow['overflow']}")
         driver.execute("document.querySelector('details[open] tbody').scrollIntoView();")
         shot("held-390")
         driver.emulate_viewport(1280)
