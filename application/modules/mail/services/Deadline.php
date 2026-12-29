@@ -5,12 +5,16 @@
  * that message in the tenant time zone: "heute", "morgen", "übermorgen", a weekday ("bis Freitag": the next such day after
  * the message), a date with or without year, or a day and a month name, in the languages of Mail_Service_Language. Only
  * one unambiguous day counts: no day, several different days, vague periods ("Ende der Woche", "KW 52", "zeitnah"),
- * "nächsten Freitag", the weekday of the message itself, a date without year before the message, and words that name a
- * start rather than a deadline ("nicht vor", "ab", "frühestens") give none; the hint then shows the words with the date of
- * the message and a person confirms the day. Nothing is guessed.
+ * "nächsten Freitag", the weekday of the message itself, and words that name a start rather than a deadline ("nicht vor",
+ * "ab", "frühestens") give none; the hint then shows the words with the date of the message and a person confirms the day.
+ * A date without year before the day of the message counts in the next year when that lies at most NEXT_YEAR days after
+ * the message ("bis 5. Januar" on 29 December), otherwise it gives none too. Nothing else is guessed.
  */
 class Mail_Service_Deadline
 {
+	/** Days after the message within which a date without year before the message day counts in the next year. */
+	private const NEXT_YEAR = 92;
+
 	/** The time zone of the tenant, in which a deadline counts. */
 	public static function zone(Zend_Db_Adapter_Abstract $db, int $client): DateTimeZone
 	{
@@ -51,12 +55,12 @@ class Mail_Service_Deadline
 			foreach ($matches as $match) $explicit[] = [(int)$match[2], $month($match[1]), isset($match[3]) && $match[3] !== '' ? (int)$match[3] : null];
 		}
 		foreach ($explicit as [$day, $month, $year]) {
-			$guessed = $year === null;
-			$year ??= (int)$received->format('Y');
+			// Without a year a day before the day of the message names the next year, if that is close enough.
+			$next = $year === null && sprintf('%02d-%02d', $month, $day) < $received->format('m-d');
+			$year ??= (int)$received->format('Y') + ($next ? 1 : 0);
 			if (!checkdate($month, $day, $year)) return null;
 			$date = $received->setDate($year, $month, $day);
-			// Without a year a day before the message may mean this or next year.
-			if ($guessed && $date < $received) return null;
+			if ($next && $date > $received->modify('+' . self::NEXT_YEAR . ' days')) return null;
 			$days[] = $date;
 		}
 		$distinct = array_unique(array_map(static fn(DateTimeImmutable $day) => $day->format('Y-m-d'), $days));

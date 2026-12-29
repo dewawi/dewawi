@@ -19,19 +19,19 @@ $berlin = new DateTimeZone('Europe/Berlin');
 $wednesday = '2026-12-16 09:00:00';
 foreach ([
 	'heute bis 14 Uhr' => '2026-12-16', 'Heute Morgen' => '2026-12-16', 'morgen früh' => '2026-12-17', 'übermorgen' => '2026-12-18', 'bis Freitag' => '2026-12-18',
-	'Freitag, 18.12.' => '2026-12-18', 'bis 18.12.2026' => '2026-12-18', '18.12.26' => '2026-12-18', '2027-01-08' => '2027-01-08', 'January 8th, 2027' => '2027-01-08', 'by tomorrow' => '2026-12-17',
+	'Freitag, 18.12.' => '2026-12-18', 'bis 18.12.2026' => '2026-12-18', '18.12.26' => '2026-12-18', '2027-01-08' => '2027-01-08', 'January 8th, 2027' => '2027-01-08', '8. Januar' => '2027-01-08', 'by tomorrow' => '2026-12-17',
 	'Lieferung 1.240,00 EUR bis 20.12.' => '2026-12-20', '18. Dezember' => '2026-12-18',
 	// Nothing guessed: a weekday that contradicts the date, the weekday of the message, "nächsten", a day without year before
-	// the message, vague periods, a start instead of a deadline, two days, an impossible date, no day at all.
-	'Freitag, 19.12.' => null, 'bis Mittwoch' => null, 'nächsten Freitag' => null, 'bis 15.12.' => null, '8. Januar' => null, 'Ende der Woche' => null, 'KW 52' => null,
+	// the message and more than 92 days into the next year, vague periods, a start instead of a deadline, two days, an impossible date, no day at all.
+	'Freitag, 19.12.' => null, 'bis Mittwoch' => null, 'nächsten Freitag' => null, 'bis 15.12.' => null, 'Ende der Woche' => null, 'KW 52' => null,
 	'zeitnah' => null, 'nicht vor dem 3. März 2027' => null, 'ab Montag' => null, 'bis 20.12. oder 21.12.' => null, '31.02.2027' => null, '12,5 kg' => null, 'Dezember 2026' => null, '' => null,
 	// English "the day after tomorrow" is a day, not a start ("after") with tomorrow.
 	'the day after tomorrow' => '2026-12-18',
 	// Turkish with the endings the language attaches, in capitals (dotless and dotted i) and next to the weekday it begins.
 	'bugün' => '2026-12-16', 'yarına kadar' => '2026-12-17', 'YARIN' => '2026-12-17', 'yarından sonra' => '2026-12-18', 'öbür gün' => '2026-12-18', 'cumaya kadar' => '2026-12-18',
 	'Cumartesiye kadar' => '2026-12-19', 'pazartesi' => '2026-12-21', 'SALI' => '2026-12-22', 'CUMARTESİ' => '2026-12-19', "18 Aralık'a kadar" => '2026-12-18', '8 Ocak 2027' => '2027-01-08',
-	'15 Mayıs 2027' => '2027-05-15', '18.12.2026 tarihine kadar' => '2026-12-18',
-	'Çarşamba' => null, '8 Ocak' => null, 'gelecek cuma' => null, 'haftaya cuma' => null, 'ay sonu' => null, 'hafta sonuna kadar' => null, 'cumadan önce' => null,
+	'15 Mayıs 2027' => '2027-05-15', '18.12.2026 tarihine kadar' => '2026-12-18', '8 Ocak' => '2027-01-08',
+	'Çarşamba' => null, 'gelecek cuma' => null, 'haftaya cuma' => null, 'ay sonu' => null, 'hafta sonuna kadar' => null, 'cumadan önce' => null,
 	'pazartesiden itibaren' => null, 'en kısa sürede' => null, 'yakında' => null, 'cuma veya pazartesi' => null,
 	// Only the endings Turkish attaches (after an apostrophe, a possessive, with joining y or n), never other letters: a word
 	// that begins with a day, a month or a vague word is another word, and an unambiguous date next to it still counts.
@@ -48,6 +48,15 @@ foreach ([
 // Relative to the message in the tenant time zone: 23:30 UTC is already the next day in Berlin.
 check(Mail_Service_Deadline::resolve('morgen', '2026-12-16 23:30:00', $berlin) === '2026-12-18' && Mail_Service_Deadline::resolve('morgen', '2026-12-16 23:30:00', new DateTimeZone('UTC')) === '2026-12-17',
 	'"morgen" counts from the day of the message in the tenant time zone');
+// Across the year end: a date without year before the day of the message counts in the next year within 92 days of it.
+$december = '2026-12-29 09:00:00';
+foreach ([['bis 5. Januar', $december, '2027-01-05'], ['bis zum 5.1.', $december, '2027-01-05'], ['by January 5', $december, '2027-01-05'], ['bis Freitag', $december, '2027-01-01'],
+	['bis Montag', $december, '2027-01-04'], ['bis 29.12.', $december, '2026-12-29'], ['bis 5. Januar oder Freitag', $december, null], ['nächste Woche', $december, null],
+	['bis 28.12.', $december, null], ['bis 10.3.', '2027-03-15 09:00:00', null], ['bis 10.12.', '2027-03-15 09:00:00', '2027-12-10'], ['bis 15.1.', '2026-11-30 09:00:00', '2027-01-15'],
+	['bis 3.3.', '2026-12-01 09:00:00', '2027-03-03'], ['bis 4.3.', '2026-12-01 09:00:00', null], ['bis 29.2.', '2027-12-10 09:00:00', '2028-02-29'], ['bis 29.2.', '2026-12-10 09:00:00', null],
+	['morgen', '2026-12-31 10:00:00', '2027-01-01'], ['heute', '2026-12-31 23:30:00', '2027-01-01'], ['bis 2.1.', '2026-12-31 23:30:00', '2027-01-02']] as [$words, $received, $day]) {
+	check(Mail_Service_Deadline::resolve($words, $received, $berlin) === $day, "Deadline \"$words\" on $received: " . var_export(Mail_Service_Deadline::resolve($words, $received, $berlin), true));
+}
 
 // --- Accounts, mailboxes, messages ----------------------------------------------------------------------------------
 // 2901 owns "Termine" and edits the shared "Vertrieb"; 2902 edits, 2903 reads "Vertrieb"; 2904 belongs to tenant 2;

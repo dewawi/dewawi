@@ -228,6 +228,11 @@
 - Listen: Der Zeitraumfilter „Letzter Monat“ zeigte am Monatsende den laufenden Monat, etwa am 31.12. den Dezember
   statt des Novembers (ebenso am 29.–31.03., 31.05., 31.07. und 31.10.). Er nennt jetzt immer den Vormonat; die
   Umsatzgrafik der Startseite zeigt am Monatsende wieder die vollen zwölf Monate.
+- E-Mail › KI-Hinweise: Eine Frist ohne Jahr, deren Tag vor dem Eingangstag liegt, gilt als Tag im Folgejahr, wenn
+  er höchstens 92 Tage nach der Nachricht liegt: „bis 5. Januar“ am 29. Dezember ergibt den 5. Januar des neuen
+  Jahres statt keines Tages. Weiter zurückliegende Tage ergeben wie bisher keinen Tag. Gilt für neue Prüfungen;
+  bestehende Hinweise erfasst die Neuberechnung der Fristen (`mail-maintenance.php --task=deadlines`).
+  [Details](docs/mail-inbox.md#vorgang-und-wiedervorlage)
 - Artikel › Herstellerunterlagen: Listenpreise im deutschen oder italienischen Format wie „1.250,00“ werden aus
   gelesenen Unterlagen übernommen, wenn die Formatregel des Herstellers Dezimal- und Tausenderzeichen nennt und der
   Betrag genau dazu passt (Dreiergruppen, Nachkommastellen). Mehrdeutige Beträge wie „1.250“ ohne Nachkommastellen,

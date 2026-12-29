@@ -2658,7 +2658,9 @@ change. Nothing here sends, moves or closes a message, and no reminder leaves DE
   `Mail_Service_Language` holds the words of each language, so a language is added there). Ranges and
   vague words (*nicht vor*, *ab*, *nach*, *bis Ende*, *nächste Woche*, *KW*, *zeitnah*, *asap*, *haftaya*,
   *ay sonu*, *-den önce*, *-den itibaren*), more than one day, a day before the message or more than a
-  year later give no day. Hints stored before migration 027 have no day until they are checked again;
+  year later give no day; a date without year before the day of the message counts in the next year
+  when that is at most 92 days after the message (*bis 5. Januar* on 29 December), otherwise it gives
+  none either. Hints stored before migration 027 have no day until they are checked again;
   their words stay. The same words of each language end the sender's own text (reply and forward
   lines, *Kimden:*/*Gönderildi:* blocks, closing formulas such as *Saygılarımla*) and leave greetings
   out of the preview.
