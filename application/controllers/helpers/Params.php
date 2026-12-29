@@ -102,49 +102,25 @@ class Application_Controller_Action_Helper_Params extends Zend_Controller_Action
 		return [];
 	}
 
-	public function getDateRange($dateRange)
+	// The from/to dates of a named period, counted from today or from the timestamp $now. Calendar months use 'first/last
+	// day of', because strtotime('-1 month') overflows at month ends (31.12. would give December).
+	public function getDateRange($dateRange, ?int $now = null)
 	{
-		switch ($dateRange) {
-			case 'today':
-				$from = date('Y-m-d');
-				$to = date('Y-m-d');
-				break;
-			case 'yesterday':
-				$from = date('Y-m-d', strtotime('-1 day'));
-				$to = date('Y-m-d', strtotime('-1 day'));
-				break;
-			case 'last7days':
-				$from = date('Y-m-d', strtotime('-7 days'));
-				$to = date('Y-m-d');
-				break;
-			case 'last14days':
-				$from = date('Y-m-d', strtotime('-14 days'));
-				$to = date('Y-m-d');
-				break;
-			case 'last30days':
-				$from = date('Y-m-d', strtotime('-30 days'));
-				$to = date('Y-m-d');
-				break;
-			case 'thisMonth':
-				$from = date('Y-m-01');
-				$to = date('Y-m-t');
-				break;
-			case 'lastMonth':
-				$from = date('Y-m-01', strtotime('-1 month'));
-				$to = date('Y-m-t', strtotime('-1 month'));
-				break;
-			case 'thisYear':
-				$from = date('Y-01-01');
-				$to = date('Y-12-31');
-				break;
-			case 'lastYear':
-				$from = date('Y-01-01', strtotime('-1 year'));
-				$to = date('Y-12-31', strtotime('-1 year'));
-				break;
-			default:
-				$from = date('Y-m-d', strtotime('-1 month'));
-				$to = date('Y-m-d');
-		}
+		$now ??= time();
+		$day = static fn(string $format, string $relative = 'today'): string => date($format, strtotime($relative, $now));
+		[$from, $to] = match ($dateRange) {
+			'today' => [$day('Y-m-d'), $day('Y-m-d')],
+			'yesterday' => [$day('Y-m-d', '-1 day'), $day('Y-m-d', '-1 day')],
+			'last7days' => [$day('Y-m-d', '-7 days'), $day('Y-m-d')],
+			'last14days' => [$day('Y-m-d', '-14 days'), $day('Y-m-d')],
+			'last30days' => [$day('Y-m-d', '-30 days'), $day('Y-m-d')],
+			'thisMonth' => [$day('Y-m-01'), $day('Y-m-t')],
+			'lastMonth' => [$day('Y-m-d', 'first day of last month'), $day('Y-m-d', 'last day of last month')],
+			'last12Months' => [$day('Y-m-d', 'first day of -11 months'), $day('Y-m-d')],
+			'thisYear' => [$day('Y-01-01'), $day('Y-12-31')],
+			'lastYear' => [$day('Y-01-01', '-1 year'), $day('Y-12-31', '-1 year')],
+			default => [$day('Y-m-d', '-1 month'), $day('Y-m-d')],
+		};
 
 		return [
 			'from' => $from,

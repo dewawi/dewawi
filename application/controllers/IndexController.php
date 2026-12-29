@@ -48,8 +48,7 @@ class IndexController extends Zend_Controller_Action
 
 		if($this->view->canViewTurnover) {
 			$params['daterange'] = 'custom';
-			$params['from'] = date('Y-m-01', strtotime('-11 months'));
-			$params['to'] = date('Y-m-d');
+			$params = array_merge($params, $this->_helper->Params->getDateRange('last12Months'));
 
 			$charts = new Statistics_Model_Turnover();
 			$charts->createCharts(750, 400, $this->view->translate('STATISTICS_UNCATEGORIZED'), $this->view->translate('STATISTICS_NO_DATA'), $params, $options);
