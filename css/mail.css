@@ -492,9 +492,11 @@
 .dw-mail-acts { display: flex; align-items: center; gap: 2px; margin: var(--dw-space-1) 0 0 calc(-1 * var(--dw-space-2)); }
 .dw-mail-acts__form { display: contents; }
 .dw-mail-acts .dw-btn--control.dw-btn--icon { --dw-btn-height: 36px; --dw-btn-icon-size: 18px; }
-.dw-mail-acts .dw-mail-act--call { --dw-btn-height: 36px; --dw-btn-icon-size: 18px; white-space: nowrap; }
-/* The number of a call back is wider than the icons: the other actions of the row move below it, never out of the cell. */
+.dw-mail-acts .dw-mail-act--call { --dw-btn-height: 36px; --dw-btn-icon-size: 18px; white-space: normal; }
+/* The number of a call back is wider than the icons: the other actions of the row move below it, never out of the cell,
+   the received column of a list with one is wider, and a number longer still breaks inside its button, never over its edge. */
 .dw-mail-acts:has(.dw-mail-act--call) { flex-wrap: wrap; row-gap: var(--dw-space-1); }
+@media (min-width: 768px) { .dw-mail-list:has(.dw-mail-act--call) .dw-mail-list__date { width: 12.5rem; } }
 .dw-mail-list tr.is-leaving { opacity: .45; }
 .dw-mail-toasts { position: fixed; z-index: 1000; bottom: var(--dw-space-3); left: 50%; display: flex; flex-direction: column; gap: var(--dw-space-2); width: max-content; max-width: calc(100vw - 2 * var(--dw-space-3)); transform: translateX(-50%); }
 .dw-mail-toast { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-1) var(--dw-space-3); padding: var(--dw-space-2) var(--dw-space-3); border-radius: var(--dw-radius-sm); background: #1f2937; color: #fff; box-shadow: 0 6px 20px rgba(15, 23, 42, .25); }

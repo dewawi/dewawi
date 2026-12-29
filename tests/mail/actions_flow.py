@@ -205,13 +205,16 @@ chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disabl
 
 def shoot(name, path, width, row, act='reply'):
     """A screenshot of the open view, checked for horizontal overflow, the emphasized action of a row inside the width and
-    every action of the row inside its cell (inside the row on phones, where the cell has no box of its own)."""
+    every action of the row inside its cell (inside the row on phones, where the cell has no box of its own) and the text of the
+    emphasized action (its text, not its box, which may shrink below it) inside its button, its padding kept."""
     page = work/'browser.html'
     page.write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{border:0;display:block}</style><iframe id="f" style="width:%dpx;height:100vh" src="%s"></iframe>'
                     '<script>document.getElementById("f").onload=function(){const d=this.contentDocument;const w=this.clientWidth;'
                     'const b=d.querySelector(\'[data-mail-row="%d"] .dw-btn--primary[data-mail-act="%s"]\');const r=b&&b.getBoundingClientRect();'
                     'let c=b&&b.closest("td");if(c&&!c.getBoundingClientRect().width)c=c.closest("tr");const cell=c&&c.getBoundingClientRect();const out=b?[...b.closest(".dw-mail-acts").querySelectorAll("[data-mail-act]")].some(a=>{const x=a.getBoundingClientRect();return !x.width||x.left<cell.left-1||x.right>cell.right+1}):true;'
-                    'document.title=(d.documentElement.scrollWidth>w+1?"OVERFLOW":!r||r.width<24||r.right>w+1?"BUTTON":out?"ACTIONS":"FIT")}</script>' % (width, path, row, act))
+                    'const l=b&&b.querySelector(".dw-btn__label"),s=b&&getComputedStyle(b),g=d.createRange();l&&g.selectNodeContents(l);const lr=l&&g.getBoundingClientRect();'
+                    'const cut=lr&&(lr.left<r.left+parseFloat(s.paddingLeft)-1||lr.right>r.right-parseFloat(s.paddingRight)+1||b.scrollWidth>b.clientWidth+1);'
+                    'document.title=(d.documentElement.scrollWidth>w+1?"OVERFLOW":!r||r.width<24||r.right>w+1?"BUTTON":out?"ACTIONS":cut?"LABEL":"FIT")}</script>' % (width, path, row, act))
     target = shots/f'{name}-{width}.png'
     subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1100 if width > 500 else 1800}', '--screenshot='+str(target),
                                '--user-data-dir='+str(work/f'chromium-actions-{width}'), address+'/'+page.name], capture_output=True, timeout=60)
@@ -227,6 +230,11 @@ for locale in ['de_DE', 'en_US']:
 php(f"$db->update('mailai', ['replykind' => 'rueckruf'], ['mailmessageid = ?' => {ids['own']['3']}]); $db->update('email', ['deleted' => 0], ['parentid = ?' => {contacts['first']}]); echo 1;")
 for width in [1280, 390]:
     shoot('actions-call-own-de', '/mail/index?view=open&actor=5713&tenant=1&locale=de_DE', width, ids['own']['3'], 'call')
+# A long number with an extension breaks inside its button, never over its edge or out of the cell.
+php(f"$db->update('phone', ['phone' => '+49 (0)171 123 45 67 89 - 1234'], ['parentid = ?' => {contacts['first']}, 'type = ?' => 'mobile']); echo 1;")
+for width in [1280, 390]:
+    shoot('actions-call-long-de', '/mail/index?view=open&actor=5713&tenant=1&locale=de_DE', width, ids['own']['3'], 'call')
+php(f"$db->update('phone', ['phone' => '+49 (0)171 123 45 6'], ['parentid = ?' => {contacts['first']}, 'type = ?' => 'mobile']); echo 1;")
 php(f"$db->update('email', ['deleted' => 1], ['parentid = ?' => {contacts['first']}]); $db->update('mailai', ['replykind' => null], ['mailmessageid = ?' => {ids['own']['3']}]); echo 1;")
 check(state() == seed['before'], 'Showing changed no AI result, used no call, prepared and sent nothing')
 php("$db->query('DELETE FROM mailaiaccess WHERE clientid = 1'); $db->query(\"UPDATE mailbox SET aimode = 'off' WHERE address IN ('werkstatt@mail.test', 'auftrag@mail.test')\"); echo 'null';")
