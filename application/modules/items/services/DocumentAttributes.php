@@ -9,7 +9,8 @@ class Items_Service_DocumentAttributes
 {
 	// The attribute groups of item $itemId read through $setsDb and $attributesDb (the tenant's item models, or the site's
 	// for a shop quote), as [title, description, attributes]; each attribute carries 'condition', the public wording of its
-	// released reference condition or null without one. A group whose attributes are all hidden is left out; values without
+	// released reference condition or null without one. A group whose attributes are all hidden is left out, and a group
+	// without attributes prints its title and description only at a level documents show (PIM-132 VM-126); values without
 	// group follow under 'Sonstiges'.
 	public static function groups(int $itemId, $setsDb, $attributesDb): array
 	{
@@ -17,7 +18,7 @@ class Items_Service_DocumentAttributes
 		foreach($setsDb->getPositionSets($itemId) as $set) {
 			$attributes = $attributesDb->getDocumentPositions($itemId, (int)$set['id']);
 			$shown = Items_Service_AttributeVisibility::filter('documents', $attributes, ['visibility' => $set['visibility'] ?? null]);
-			if(!$attributes || $shown) $groups[] = ['title' => $set['title'], 'description' => $set['description'], 'attributes' => $shown];
+			if($attributes ? $shown : Items_Service_AttributeVisibility::visible('documents', [], ['visibility' => $set['visibility'] ?? null])) $groups[] = ['title' => $set['title'], 'description' => $set['description'], 'attributes' => $shown];
 		}
 		$other = Items_Service_AttributeVisibility::filter('documents', $attributesDb->getDocumentPositions($itemId, 0));
 		if($other) $groups[] = ['title' => 'Sonstiges', 'description' => '', 'attributes' => $other];

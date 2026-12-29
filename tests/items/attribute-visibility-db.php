@@ -273,8 +273,10 @@ check(!empty($copy['ok']) && (int)$copy['id'] !== 61 && array_map(static fn(arra
 check($adapter->fetchOne('SELECT COUNT(*) FROM itematr WHERE parentid = 11 AND atrsetid = 61 AND deleted = 0') === '3', 'A group copy changed the copied group');
 
 // Customer documents: attributes and groups of level documents appear, internal ones not; a group whose attributes are
-// all hidden is left out, an empty group stays as before, and no "Sonstiges" group is made of hidden attributes only.
-foreach([[51, 'Technik', null, 1], [52, 'Intern', 'internal', 2], [53, 'Leer', null, 3], [54, 'Nur Belege', 'documents', 4]] as [$id, $title, $level, $ordering]) {
+// all hidden is left out, an empty group stays as before unless its level is internal (PIM-132 VM-126), and no
+// "Sonstiges" group is made of hidden attributes only.
+foreach([[51, 'Technik', null, 1], [52, 'Intern', 'internal', 2], [53, 'Leer', null, 3], [54, 'Nur Belege', 'documents', 4], [55, 'Leer intern', 'internal', 5], [56, 'Leer Belege', 'documents', 6],
+	[57, 'Leer öffentlich', 'public', 7]] as [$id, $title, $level, $ordering]) {
 	$adapter->insert('itematrset', ['id' => $id, 'parentid' => 10, 'title' => $title, 'ordering' => $ordering, 'clientid' => 7, 'visibility' => $level]);
 }
 foreach([[51, 'Leistung', null], [51, 'Garantie', 'documents'], [51, 'Einkauf', 'internal'], [52, 'Wartung', 'public'], [54, 'Anschluss', null], [0, 'Lager', 'internal']] as $index => [$set, $title, $level]) {
@@ -284,6 +286,6 @@ $payload = new class extends Sales_Service_DocumentPayloadService {
 	public function groups(int $itemId): array { return $this->getAttributeGroups($itemId, new Items_Model_DbTable_Itematrset(), new Items_Model_DbTable_Itematr()); }
 };
 $groups = array_map(static fn(array $group): string => $group['title'] . ':' . implode(',', array_map(static fn($attribute): string => $attribute['title'], $group['attributes'])), $payload->groups(10));
-check($groups === ['Technik:Leistung,Garantie', 'Leer:', 'Nur Belege:Anschluss'], 'Customer documents show other attributes: ' . json_encode($groups));
+check($groups === ['Technik:Leistung,Garantie', 'Leer:', 'Nur Belege:Anschluss', 'Leer Belege:', 'Leer öffentlich:'], 'Customer documents show other attributes: ' . json_encode($groups));
 
 echo "PASS attribute-visibility-db ({$checks} checks)\n";

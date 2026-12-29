@@ -204,6 +204,10 @@
 
 ### Sicherheit
 
+- Belege: In 1.3.1 und 1.3.2 erschien eine Merkmalgruppe der Stufe *intern* ohne Merkmale mit Titel und Beschreibung
+  in Belegen aus Verkauf, Einkauf und Vorgängen, in Angeboten aus Shop-Anfragen und im Artikeldatenblatt. Sie
+  erscheint dort jetzt nicht mehr; leere Gruppen ohne Stufe oder der Stufen *öffentlich* und *Belege* bleiben wie
+  bisher. Bereits ausgestellte Belege behalten ihr archiviertes Original.
 - Artikel › Import: In 1.3.1 und 1.3.2 konnte ein Merkmalsimport im Modus *Ersetzen* oder *Leeren* mit mehreren
   Artikeln bei späteren Artikeln der Datei die gespeicherten Angaben der Merkmale verlieren, für die die Datei keine
   Spalte hatte (Sichtbarkeitsstufe, Schlüssel, Instanz, Datentyp, Einheit, Bezugsbedingung). Interne Werte konnten so
