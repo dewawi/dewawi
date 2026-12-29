@@ -155,12 +155,18 @@ foreach($channels as $channel) {
 	if($channel === 'feed') $expected = array_values(array_filter($expected, static fn(int $id): bool => $adapter->fetchOne('SELECT visibility FROM itematr WHERE id = ?', [$id]) === 'public'));
 	check($decide($channel) === $expected, "Values at conditions in channel $channel: " . json_encode($decide($channel)));
 }
+// publicConditions() decides for bare condition ids (rows of an import file) as conditionPublic() for the values at them:
+// released, not removed and of the tenant asked for; unknown ids and repeats change nothing.
+$named = static function() use ($adapter): array { $ids = array_keys(Items_Service_AttributeVisibility::publicConditions($adapter, 7, [1, 2, 3, 4, 99, 2])); sort($ids); return $ids; };
+$byValues = static fn(): array => array_values(array_unique(array_map(static fn(array $row): int => (int)$row['conditionid'], array_filter($released(), static fn(array $row): bool => (int)$row[Items_Service_AttributeVisibility::CONDITION_FIELD] === 1))));
+check($named() === [2] && $byValues() === [2] && Items_Service_AttributeVisibility::publicConditions($adapter, 7, []) === [] && array_keys(Items_Service_AttributeVisibility::publicConditions($adapter, 8, [4, 2])) === [4],
+	'publicConditions() differs from conditionPublic(): ' . json_encode([$named(), $byValues()]));
 // Marking a condition internal again or removing it takes effect at once; marking one public shows its values.
 $adapter->update('itematrcondition', ['published' => 0], 'id = 2');
 $adapter->update('itematrcondition', ['published' => 1], 'id = 1');
-check($decide('website') === $withCondition([null, 1]), 'A released condition changed without effect');
+check($decide('website') === $withCondition([null, 1]) && $named() === [1], 'A released condition changed without effect');
 $adapter->update('itematrcondition', ['deleted' => 1], 'id = 1');
-check($decide('inquiry') === $withCondition([null]) && $decide('documents') === array_keys($atCondition), 'A removed condition still released');
+check($decide('inquiry') === $withCondition([null]) && $decide('documents') === array_keys($atCondition) && $named() === [], 'A removed condition still released');
 check(Items_Service_AttributeVisibility::CONDITION_EXEMPT === ['exchange'], 'Channels without the release rule changed');
 // Only the product data export reads the exchange channel; website, shop, search, inquiry, offers, eBay and feeds never:
 // no code, view or script outside the two names the channel as a string.

@@ -103,6 +103,10 @@
   Bezugsbedingung, mit Bearbeitungsrecht mit einem Link zur Freigabe. Interne Seiten, Kundendokumente und die
   Produktdaten-Exporte *Vollständig*, *Allgemein*, *Maße, Gewichte und Merkmale* und *Preise* enthalten die Werte
   unverändert; Daten, Verlauf und Quellen bleiben, wie sie sind.
+- Artikel › Import: Beim Zurückspielen einer Datei für externe KI liest der Import die Freigabe der Bezugsbedingungen
+  der gespeicherten Werte und der Dateizeilen, und eine Zeile ohne Betriebspunkt gehört zum gespeicherten Wert ohne
+  Betriebspunkt desselben Merkmals. Damit kann der KI-Export freigegebene Betriebspunkte neben diesem Wert aufnehmen;
+  bis dahin ändert sich nichts. <!-- intern -->
 - Artikel › Merkmale: Die Anzeigetexte „W/W“ und „kW/kW“, wie sie Hersteller bei COP und EER schreiben, gelten als
   Einheit *Verhältnis*; der Einheitenvorschlag bietet sie für solche Zahlen zur Bestätigung an.
 - Herstellerunterlagen: Grundlage, um technische Werte aus Tabellen mit Merkmal, Einheit, Betriebspunkt und Fundstelle

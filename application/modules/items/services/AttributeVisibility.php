@@ -55,6 +55,16 @@ class Items_Service_AttributeVisibility
 			. ' AND dw_released.deleted = 0 AND dw_released.published = 1)';
 	}
 
+	// The ids among $ids of the reference conditions of tenant $clientId that are released, decided by conditionPublic(),
+	// for rows that only name a condition, such as the rows of an import file.
+	public static function publicConditions(Zend_Db_Adapter_Abstract $db, int $clientId, array $ids): array
+	{
+		$ids = array_values(array_unique(array_map('intval', $ids)));
+		if(!$ids) return [];
+		$named = '(SELECT id AS conditionid, clientid FROM itematrcondition WHERE clientid = ? AND ' . $db->quoteInto('id IN (?)', $ids) . ')';
+		return array_fill_keys(array_map('intval', $db->fetchCol('SELECT dw_named.conditionid FROM ' . $named . ' dw_named WHERE ' . self::conditionPublic('dw_named'), [$clientId])), true);
+	}
+
 	// A public channel shows a value at a reference condition only with the release read; other channels always.
 	private static function conditionShown(string $channel, array $attribute): bool
 	{

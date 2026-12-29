@@ -576,8 +576,23 @@ $aiReplaced = exchangeImport("sku;title;value;attrkey\nP1-L;Farbe;rot;\nP1-L;Gew
 $weight = $adapter->fetchRow("SELECT value, origin FROM itematr WHERE clientid = 7 AND parentid = 36 AND attrkey = 'weight' AND deleted = 0");
 checkImport(count($hidden) === 1 && $omittedRow() === $hidden && $weight === ['value' => '13', 'origin' => 'ai'], 'VM-114 replacing from an AI file removed a value it leaves out: '.json_encode([$aiReplaced, $hidden, $omittedRow(), $weight]));
 foreach(['replace', 'add'] as $mode) foreach(["sku;set;title;value;attrkey;condition\nP1-L;Technik;Kälteleistung;10;power;a7_w35@1\n", "sku;set;title;value;attrkey;condition\nP1-L;Technik;Kälteleistung;10;power;\n",
-	"sku;set;title;value\nP1-L;Technik;Kälteleistung;10\n", "sku;set;title;value;attrkey;condition\nP1-L;Leistung;Wert;10;capacity;a2_w35@1\n"] as $csv) exchangeRefused($csv, ['attribute_ai_omitted'], $mode, true);
+	"sku;set;title;value\nP1-L;Technik;Kälteleistung;10\n", "sku;set;title;value;attrkey;condition\nP1-L;Leistung;Wert;10;capacity;a2_w35@1\n",
+	// A refused row is not read further, also not a value that reads two ways (PIM-132 L10).
+	"sku;set;title;value;attrkey;condition;datatype;unitcode\nP1-L;Leistung;Wert;7.444;capacity;a2_w35@1;number;kW\n"] as $csv) exchangeRefused($csv, ['attribute_ai_omitted'], $mode, true);
 checkImport($omittedRow() === $hidden, 'VM-114 a refused AI row changed the value it names');
+// The stored rows of an AI file carry the release of their condition, by which aiOmitted() decides (PIM-132 E-5, KO
+// 07a0143); other files read none.
+$point = (int)$hidden[0]['conditionid'];
+$stored = static function(bool $ai) use ($model): array {
+	$model->prepareImport([], null, new Items_Service_ImportValidation(), false, 'replace', [], $ai);
+	$rows = (new ReflectionMethod($model, 'importStored'))->invoke($model, [36])[0][36];
+	return array_column($rows, Items_Service_AttributeVisibility::CONDITION_FIELD, 'id');
+};
+$adapter->update('itematrcondition', ['published' => 1], ['id = ?' => $point]);
+$public = $stored(true);
+$adapter->update('itematrcondition', ['published' => 0], ['id = ?' => $point]);
+checkImport($public[$hidden[0]['id']] === 1 && count(array_filter($public, static fn(int $flag): bool => $flag === 0)) === count($public) - 1 && $stored(true)[$hidden[0]['id']] === 0 && $stored(false) === [],
+	'Stored rows of an AI file without the release of their condition: '.json_encode([$public, $stored(false)]));
 // Emptying the list (list mode clear) from an AI file keeps it as well; a technical file replaces it.
 $cleared = Items_Service_CsvImport::transaction($adapter, 7, ['itematr', 'itematrset'], static function() use ($model): array {
 	$model->prepareImport([], null, new Items_Service_ImportValidation(), false, 'replace', [], true);

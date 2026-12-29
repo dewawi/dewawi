@@ -225,8 +225,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	private function resolveImportIdentities(array &$attributes, array $sources, Items_Service_ImportValidation $validation, string $mode): void
 	{
 		$ids = array_values(array_filter(array_keys($attributes), static fn($id): bool => $id > 0));
-		$stored = $ids ? Items_Service_CsvImport::positions($this->getAdapter(), $this->getClientId(), 'itematr', $ids) : [];
-		$storedSets = $ids ? Items_Service_CsvImport::positions($this->getAdapter(), $this->getClientId(), 'itematrset', $ids) : [];
+		[$stored, $storedSets] = $ids ? $this->importStored($ids) : [[], []];
 		$lower = static fn($title): string => mb_strtolower(trim((string)$title), 'UTF-8');
 		$exactTitles = array_map($lower, Items_Service_BergcoldAttributes::EXACT_TITLES);
 		$exactGroups = array_map($lower, Items_Service_BergcoldAttributes::EXACT_GROUP_TITLES);
@@ -235,19 +234,22 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$conditionIds = [];
 		foreach([...array_merge([], ...array_values($stored)), ...array_merge([], ...array_values($attributes))] as $row) if(isset($row['conditionid'])) $conditionIds[(int)$row['conditionid']] = (int)$row['conditionid'];
 		$conditionKeys = $conditionIds ? $this->getAdapter()->fetchPairs('SELECT id, conditionkey FROM itematrcondition WHERE clientid = ? AND ' . $this->getAdapter()->quoteInto('id IN (?)', array_values($conditionIds)), [$this->getClientId()]) : [];
+		$released = $this->importAi ? Items_Service_AttributeVisibility::publicConditions($this->getAdapter(), $this->getClientId(), $conditionIds) : [];
 		foreach($attributes as $itemId => &$rows) {
 			if($itemId === 0) continue;
 			$fail = static function(int $index, string $field, string $reason) use ($validation, $sources, $itemId): void { $validation->add($sources[$itemId][$index], $field, $reason); };
 			$titles = array_column($storedSets[$itemId] ?? [], 'title', 'id');
-			$byId = $byIdentity = $byPair = $byUnit = $used = $omittedPairs = $omittedUnits = [];
-			// File rows take negative ids, so that a row at a point of its own counts as well.
+			$byId = $byIdentity = $byPair = $byUnit = $used = $omittedUnits = [];
+			// File rows take negative ids, so that a row at a point of its own counts as well; the release of the condition
+			// it names decides for it as for a stored value (importStored()).
 			$omitted = $this->importAi ? Items_Service_ProductProfiles::aiOmitted([...$stored[$itemId] ?? [], ...array_map(static fn(int $index, array $row): array => ['id' => -1 - $index, 'parentid' => $itemId,
-				'attrkey' => $row['attrkey'] ?? null, 'instancekey' => $row['instancekey'] ?? null, 'conditionid' => $row['conditionid'] ?? null], array_keys($rows), $rows)]) : [];
+				'attrkey' => $row['attrkey'] ?? null, 'instancekey' => $row['instancekey'] ?? null, 'conditionid' => $row['conditionid'] ?? null,
+				Items_Service_AttributeVisibility::CONDITION_FIELD => isset($released[(int)($row['conditionid'] ?? 0)]) ? 1 : 0], array_keys($rows), $rows)]) : [];
 			foreach($stored[$itemId] ?? [] as $row) {
 				$row['_group'] = (int)$row['atrsetid'] === 0 ? '' : (string)($titles[$row['atrsetid']] ?? '');
 				$byId[(int)$row['id']] = $row;
 				$byUnit[$unit($row['_group'], $row['title'])][] = $row;
-				if(isset($omitted[(int)$row['id']])) $omittedUnits[$unit($row['_group'], $row['title'])] = $omittedPairs[$pair($row)] = true;
+				if(isset($omitted[(int)$row['id']])) $omittedUnits[$unit($row['_group'], $row['title'])] = true;
 				if($row['attrkey'] === null) continue;
 				$byIdentity[self::importKey($row)] = $row;
 				$byPair[$pair($row)][] = $row;
@@ -278,7 +280,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				if(count($keyed) < count($indexes)) { foreach(array_diff($indexes, $keyed) as $index) $fail($index, 'attrkey', 'attribute_key_mixed'); continue; }
 				foreach($keyed as $index) {
 					$row = $rows[$index];
-					if(isset($omitted[-1 - $index]) || isset($omittedPairs[$pair($row)])) { $fail($index, 'attrkey', 'attribute_ai_omitted'); continue; }
+					if(isset($omitted[-1 - $index])) { $fail($index, 'attrkey', 'attribute_ai_omitted'); continue; }
 					$identity = self::importKey($row);
 					if(isset($identities[$identity])) { $fail($index, 'attrkey', 'attribute_identity_duplicate'); continue; }
 					$identities[$identity] = true;
@@ -290,6 +292,15 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 						if($revision && !isset($byIdentity[$identity])) { $fail($index, 'condition', 'attribute_condition_revision'); continue; }
 						// A stored value of the key without condition takes it, as on the item page; others are other points.
 						$match = $byIdentity[$identity] ?? array_values(array_filter($candidates, static fn(array $stored): bool => $stored['conditionid'] === null && !isset($claimed[$stored['id']])))[0] ?? null;
+					} elseif($this->importAi) {
+						// An AI file names the released points of a key beside its value without one (KO 07a0143): its row without
+						// a point takes the stored value without one that the file does not leave out. Beside only values it leaves
+						// out, the row names one of them.
+						$open = array_filter($candidates, static fn(array $stored): bool => !isset($omitted[(int)$stored['id']]));
+						$plain = array_values(array_filter($open, static fn(array $stored): bool => $stored['conditionid'] === null));
+						if($candidates && !$open) { $fail($index, 'attrkey', 'attribute_ai_omitted'); continue; }
+						if(count($plain) > 1 || (!$plain && $candidates)) { $fail($index, 'condition', 'attribute_condition_ambiguous'); continue; }
+						$match = $plain[0] ?? null;
 					} else {
 						if(isset($pointed[$pair($row)]) || count($candidates) > 1) { $fail($index, 'condition', 'attribute_condition_ambiguous'); continue; }
 						$match = $candidates[0] ?? null;
@@ -338,6 +349,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				}
 			}
 			foreach($rows as $index => $row) {
+				// A refused row is not read further: its value is neither checked nor written.
+				if($validation->rowFailed($sources[$itemId][$index])) continue;
 				$match = isset($row['_stored']) ? $byId[$row['_stored']] : null;
 				// Only a keyed value names its reference condition or source data set, as on the item page.
 				if(($row['attrkey'] ?? $match['attrkey'] ?? null) === null && ($unkeyed = array_keys(array_filter(self::REFERENCES, static fn(string $field): bool => isset($row[$field]))))) {
@@ -466,9 +479,17 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	}
 
 	// Stored rows and groups of the items of one import step in one read (see Items_Service_CsvImport::positions()).
+	// An AI export file reads the release of the reference conditions of the stored values (CONDITION_FIELD), by which
+	// Items_Service_ProductProfiles::aiOmitted() decides what the file leaves out; without it a value counts as internal.
 	protected function importStored(array $itemIds): array
 	{
-		return [Items_Service_CsvImport::positions($this->getAdapter(), $this->getClientId(), 'itematr', $itemIds), Items_Service_CsvImport::positions($this->getAdapter(), $this->getClientId(), 'itematrset', $itemIds)];
+		$rows = Items_Service_CsvImport::positions($this->getAdapter(), $this->getClientId(), 'itematr', $itemIds);
+		if($this->importAi) {
+			$released = Items_Service_AttributeVisibility::publicConditions($this->getAdapter(), $this->getClientId(), array_filter(array_column(array_merge([], ...array_values($rows)), 'conditionid')));
+			foreach($rows as &$list) foreach($list as &$row) $row[Items_Service_AttributeVisibility::CONDITION_FIELD] = isset($released[(int)$row['conditionid']]) ? 1 : 0;
+			unset($list, $row);
+		}
+		return [$rows, Items_Service_CsvImport::positions($this->getAdapter(), $this->getClientId(), 'itematrset', $itemIds)];
 	}
 
 	private static function spelling(string $title): string { return mb_strtolower(preg_replace('/\s+/u', ' ', trim($title)), 'UTF-8'); }
