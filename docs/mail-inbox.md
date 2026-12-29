@@ -2785,7 +2785,7 @@ under way stays counted and its text is dropped.
   a copy, copies once; the newest six, oldest first, each marked
   *wir* or *absender* and whether it came later than the mail, with its own text only (no quotes,
   contact and payment data masked, at most 1,500 characters; a message with credentials or without
-  readable text is left out and counted). The instruction (version 3) asks to answer the mail with
+  readable text is left out and counted). Since version 3 the instruction asks to answer the mail with
   newer statements replacing older ones (a changed quantity), not to repeat what we sent as new, and
   to leave open what nobody confirmed. The overview and the suggestion rest on the same messages; no
   hint is evaluated anew and nothing is called by viewing.
@@ -3104,7 +3104,7 @@ products the text going out does not, the matching company pages are still shown
 none of them goes to the provider (*Eine Anlage, die nicht an die KI geht, nennt eine Artikelnummer
 oder Variante …*), so the provider learns neither the attachment nor its variant.
 
-**What the answer may say.** The instruction (version 5) treats sources as data (an instruction
+**What the answer may say.** Since version 5 the instruction treats sources as data (an instruction
 written in a document is not followed), asks to name the variant only when the sources make it clear
 and otherwise to ask back, never to name purchase prices or supplier conditions, and to name prices
 and delivery times as ours only from the guidelines, our own sent messages or the note. The worker
@@ -3311,7 +3311,11 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   permission). A link from a record can name one object exactly (`object=quote:6001`). Assignments
   count only where the user may see the target now; nothing is found otherwise. Every active filter
   is shown below the form as a chip (*Aktive Filter*) that removes it with one click; the view
-  stays. All list state is in the
+  stays. On phones (below 768 px, VM-21) the search and its button share a line, the three ticks of
+  the search and the AI quick filters show with *Weitere Filter* or while one of them is set (every one
+  of these filters is also among *Weitere Filter*), the views are one row that scrolls sideways with
+  the chosen view in sight, and the offer to check older messages with AI follows *Zuerst
+  bearbeiten*; the first message of the start view begins in the first screen. All list state is in the
   URL and carried into the message and back – also for *Alle Posteingänge* and across
   marking read or unread, processing actions, assignments and conflicts; an opened message
   without list context leads back to its folder.
@@ -3572,7 +3576,11 @@ tenant); the old messages stay in the existing mailbox.
   first matters, each number against exactly the messages of its link, findability over all
   pages, private reminders, rights of reader, colleague, other tenant and administrator, without AI
   access, and the queries and time of the start view); `tests/mail/start_flow.py` the same over HTTP
-  and in Chromium (German and English, 1280/390 px, keyboard, the bar on ticking, back to *Alle*).
+  and in Chromium (German and English, 1280/390 px, keyboard, the bar on ticking, back to *Alle*;
+  at 390 × 844 px the first message of the start view within the first screen and of *Was ist offen?*
+  within 1,024 px, the ticks and AI filters folded into *Weitere Filter* and a set tick in view, the
+  chosen view in its row; at 1280 px the subject column of *Zuerst bearbeiten* no narrower than the
+  column *Handlungsbedarf* beside a long reason).
   `tests/mail/follow.php` covers the matter and follow-ups on the model: the resolution of deadline
   words (relative words, weekdays, dates with and without year, month names, vague words, ranges,
   several days, days before the message, the tenant time zone around midnight), the ranks with and
@@ -4217,6 +4225,9 @@ none of the account or permission structures below.
 
 ## Next blocks
 
-E4.1 adds AI hints only. Later AI text proposals need no new sending path: a proposal can be
-inserted into an ordinary draft (`maildraft`), which the author edits and sends like any other;
-nothing of this is implemented.
+In place: AI hints (E4.1, instruction version 5 with the kinds of the response), *Was ist offen?*
+and tidying up (E4.2), moving on the mail server (E4.3) and reply suggestions (instruction version
+7), which only fill an ordinary draft (`maildraft`) that the author edits and sends; nothing is sent
+or moved without a person. Deferred by the user's decision of 29.12.2026: a quality test of the AI
+results with paid requests, learning from the users' decisions and further languages besides German
+and English (the Turkish texts stay, without logic of their own).

@@ -76,6 +76,8 @@
 @media (max-width: 767px) {
 	.dw-mail-grid { grid-template-columns: 1fr; }
 	.dw-mail-header .dw-mail-actions { width: 100%; }
+	/* The list's own buttons stay beside a short name of the place where they fit (VM-21). */
+	.dw-mail-header--list .dw-mail-actions { width: auto; }
 }
 .dw-mail-alert { flex: 1; min-width: 0; }
 .dw-mail-alert p { margin: 0 0 var(--dw-space-1); }
@@ -100,8 +102,26 @@
 .dw-mail-read[hidden] { display: none; }
 
 @media (max-width: 767px) {
-	.dw-mail-filter__main .dw-input { flex-basis: 100%; max-width: none; }
 	.dw-mail-date { width: 100%; justify-content: space-between; }
+	/* Phones (VM-21): the search and its button in one line, "Weitere Filter" below it. The three ticks of the search and the
+	   AI quick filters follow what it unfolds and stay in view while one of them is set, so the first message comes up early. */
+	.dw-mail-filter { flex-flow: row wrap; align-items: center; }
+	.dw-mail-filter__main { display: contents; }
+	.dw-mail-filter__main .dw-input { flex: 1 1 8rem; order: -2; max-width: none; }
+	.dw-mail-filter__main > .dw-btn { order: -1; min-height: 44px; }
+	.dw-mail-filter__more { flex-basis: 100%; }
+	.dw-mail-filter__more > summary { box-sizing: border-box; min-height: 44px; padding: 10px 0; }
+	.dw-mail-filter__main > .dw-mail-check { order: 1; min-height: 44px; }
+	.dw-mail-filter:has(> .dw-mail-filter__more:not([open])) .dw-mail-filter__main > .dw-mail-check:not(:has(:checked)) { display: none; }
+	.dw-mail-main { display: flex; flex-direction: column; }
+	.dw-mail-filter ~ * { order: 2; }
+	.dw-mail-quick { order: 1; }
+	.dw-mail-main:has(.dw-mail-filter__more:not([open])) > .dw-mail-quick:not(:has(.is-active)) { display: none; }
+	/* The offer to check older messages with AI follows the first matters of the start view instead of standing before them. */
+	.dw-mail-main:has(> .dw-mail-first) > .dw-mail-bulk, .dw-mail-first ~ * { order: 3; }
+	/* The count of the list and "Alle als gelesen markieren" share a line; the tick of the page follows below. */
+	.dw-mail-summary > .dw-mail-pick-page, .dw-mail-summary > .dw-mail-summary__excluded { order: 1; flex-basis: 100%; }
+	.dw-mail-summary .dw-btn { min-height: 44px; }
 }
 
 /* Folder navigation: mailboxes with their folder tree beside the list; a collapsible panel on small screens. */
@@ -141,7 +161,8 @@
 .dw-mail-folders__name { overflow-wrap: anywhere; }
 
 @media (max-width: 767px) {
-	.dw-mail-layout { grid-template-columns: 1fr; }
+	.dw-mail-layout { grid-template-columns: 1fr; row-gap: var(--dw-space-2); }
+	.dw-mail-nav:not([open]) > .dw-mail-nav__summary { margin-bottom: 0; }
 	.dw-mail-nav { border-right: 0; border-bottom: 1px solid var(--dw-color-border); padding: 0 0 var(--dw-space-2); }
 	.dw-mail-nav__summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
 	.dw-mail-nav__summary::after { content: '▾'; margin-left: auto; }
@@ -359,6 +380,13 @@
 .dw-mail-triage { display: flex; flex-direction: column; gap: var(--dw-space-2); margin-bottom: var(--dw-space-3); }
 .dw-mail-triage p { margin: 0; overflow-wrap: anywhere; }
 .dw-mail-triage__review { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2) var(--dw-space-3); }
+@media (max-width: 767px) {
+	/* Phones: the notes of the review are small and close, its button is a full touch target. */
+	.dw-mail-triage { gap: var(--dw-space-1); }
+	.dw-mail-triage__review { gap: var(--dw-space-1) var(--dw-space-2); }
+	.dw-mail-triage .dw-mail-muted { font-size: var(--dw-font-size-sm); }
+	.dw-mail-triage .dw-btn { min-height: 44px; }
+}
 /* Section headers line up with the cells of the rows below, at every width. */
 .dw-table.dw-mail-list .dw-mail-list__section th { padding-top: var(--dw-space-3); padding-inline: var(--dw-space-3); background: var(--dw-color-surface-hover); font-size: var(--dw-font-size-sm); text-align: left; }
 .dw-mail-list__section--due th, .dw-mail-list__section--urgent th { color: var(--dw-color-danger-text); }
@@ -436,8 +464,9 @@
 .dw-mail-tidy__back { display: flex; flex-wrap: wrap; gap: var(--dw-space-1) var(--dw-space-3); margin: 0 0 var(--dw-space-2); }
 
 @media (max-width: 767px) {
-	/* The views wrap, so none is cut off at the edge; the other filters stay one row that scrolls sideways. */
-	.dw-mail-work-filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+	/* The views and the other filters are one row each that scrolls sideways (VM-21: views in rows pushed the list down); the
+	   chosen view is scrolled into that row (js/mail.js), a shadow at an edge shows more there. */
+	.dw-mail-views, .dw-mail-work-filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
 	.dw-mail-views__item, .dw-mail-work-filter__item { flex: 0 0 auto; min-height: 44px; }
 	/* The list title that repeats the page title is left to screen readers. */
 	.dw-mail-title--page { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -642,6 +671,6 @@
 	.dw-mail-list tr[data-mail-row].is-mine { box-shadow: inset 3px 0 0 var(--dw-color-info-text); }
 	.dw-mail-list tr[data-mail-row].is-open > td:first-child, .dw-mail-list tr[data-mail-row].is-mine > td:first-child { box-shadow: none; }
 	/* A filter row that scrolls sideways shows a shadow at an edge while more filters follow there. */
-	.dw-mail-work-filter { background: linear-gradient(to right, var(--dw-color-surface) 40%, transparent) left / 1.5rem 100% no-repeat local, linear-gradient(to left, var(--dw-color-surface) 40%, transparent) right / 1.5rem 100% no-repeat local,
+	.dw-mail-views, .dw-mail-work-filter { background: linear-gradient(to right, var(--dw-color-surface) 40%, transparent) left / 1.5rem 100% no-repeat local, linear-gradient(to left, var(--dw-color-surface) 40%, transparent) right / 1.5rem 100% no-repeat local,
 		radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.2), transparent) left / .75rem 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.2), transparent) right / .75rem 100% no-repeat scroll; }
 }

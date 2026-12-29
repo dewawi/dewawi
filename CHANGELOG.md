@@ -4,6 +4,10 @@
 
 ### Verbesserungen
 
+- E-Mail › Posteingang auf dem Smartphone: Suche und *Suchen* stehen in einer Zeile, die Häkchen der Suche und die
+  KI-Schnellfilter erscheinen mit *Weitere Filter* oder solange einer gesetzt ist, und die Ansichten stehen in einer
+  seitlich verschiebbaren Zeile mit der gewählten Ansicht im Blick. Die erste Nachricht beginnt so schon im ersten
+  Bildschirm. [Details](docs/mail-inbox.md#read-state-search-and-filters)
 - Artikel › Import › Produktdaten exportieren: Der KI-Export nennt bei Merkmalswerten unter einer veröffentlichten
   Bezugsbedingung diese als `Schlüssel@Revision` und mit dem Text, den die Website zeigt (Spalte `conditiontext`, nur
   zum Lesen). Werte ohne Bezugsbedingung erscheinen auch neben einem internen Betriebspunkt, und das Zurückspielen ordnet

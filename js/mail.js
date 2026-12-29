@@ -210,6 +210,16 @@ $(function () {
 		});
 	};
 	previews($(document));
+	// Phones: the views are one row that scrolls sideways; the chosen one is brought into that row, also when a list is shown anew.
+	var viewsInView = function ($scope) {
+		$scope.find('[data-mail-views]').each(function () {
+			var active = this.querySelector('.is-active');
+			if (!active || this.scrollWidth <= this.clientWidth) return;
+			var box = this.getBoundingClientRect(), item = active.getBoundingClientRect();
+			this.scrollLeft += item.left - box.left - (box.width - item.width) / 2;
+		});
+	};
+	viewsInView($(document));
 	if (window.matchMedia('(hover: hover)').matches) {
 		$(document).on('mouseenter', '.dw-mail-list__subject', function () {
 			var $cell = $(this);
@@ -552,6 +562,7 @@ $(function () {
 				$main.find('input[name="pick[]"]').filter(function () { return !this.disabled && ticked.indexOf(this.value) >= 0; }).prop('checked', true);
 				pickForms();
 				previews($main);
+				viewsInView($main);
 				$main.find('[data-mail-expand]').prop('hidden', false);
 				$main.removeClass('is-loading').removeAttr('aria-busy');
 				window.history.replaceState(window.history.state, '', url);

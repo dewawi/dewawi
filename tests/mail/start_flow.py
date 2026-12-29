@@ -285,7 +285,27 @@ script = r'''
  const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;const small=frame.clientWidth<768;
  const tall=(el)=>el&&el.getBoundingClientRect().height>=(small?44:30);const visible=(el)=>el&&el.getClientRects().length>0;
  try {
+  // Where the first message starts, measured from the top of the page (VM-21: at 390 px without scrolling).
+  const first=()=>Math.round(doc().querySelector('[data-mail-row]').getBoundingClientRect().top+frame.contentWindow.scrollY);
+  await load(()=>frame.src='/mail/index?view=open&actor=4501&tenant=1&locale=LOCALE','open');
+  const open=first();
   await load(()=>frame.src='/mail/index?mailbox=SALES&actor=4501&tenant=1&locale=LOCALE','start');
+  const start=first();
+  // On a phone (390 × 844) the first message of the start view begins in the first screen; "Was ist offen?" carries the review
+  // and the tick of the page above its list and stays within about a screen and a quarter.
+  check(!small||start<844&&open<1024,'First message near the top: '+start+' px (start), '+open+' px (open)');
+  if(small){
+   // The ticks of the search and the AI quick filters wait in "Weitere Filter"; its summary and the buttons are full targets.
+   const more=doc().querySelector('.dw-mail-filter__more'),summary=more.querySelector('summary'),ticks=[...doc().querySelectorAll('.dw-mail-filter__main > .dw-mail-check')],quick=doc().querySelector('.dw-mail-quick');
+   check(!more.open&&ticks.length===3&&ticks.every(t=>!visible(t))&&quick&&!visible(quick),'Ticks and AI filters folded');
+   check([summary,doc().querySelector('.dw-mail-filter__main > .dw-btn'),...doc().querySelectorAll('.dw-mail-summary .dw-btn')].every(tall),'Full targets');
+   summary.focus();summary.click();
+   check(more.open&&doc().activeElement===summary&&ticks.every(t=>visible(t)&&tall(t))&&visible(quick)&&!overflow(),'Shown with "Weitere Filter"');
+   summary.click();
+   await load(()=>frame.src='/mail/index?mailbox=SALES&unanswered=1&actor=4501&tenant=1&locale=LOCALE','unanswered');
+   check(visible(doc().querySelector('.dw-mail-filter__main input[name=unanswered]').closest('label'))&&!visible(doc().querySelector('.dw-mail-filter__main input[name=unread]').closest('label')),'A set tick stays in view');
+   await load(()=>frame.src='/mail/index?mailbox=SALES&actor=4501&tenant=1&locale=LOCALE','start');
+  }
   const chips=[...doc().querySelectorAll('.dw-mail-views__item')];
   check(chips.length>=6&&chips.every(tall)&&!overflow(),'Numbers as buttons');
   check(doc().querySelector('[data-mail-first] h3').textContent===T.first&&doc().querySelectorAll('[data-mail-first] [data-mail-row]').length===2,'First matters');
@@ -300,9 +320,21 @@ script = r'''
   check(doc().activeElement===chips[0],'Keyboard reaches the numbers');
   const reply=chips.find(a=>a.dataset.mailView==='reply');const number=parseInt(reply.querySelector('strong').textContent,10);
   await load(()=>reply.click(),'reply');
+  const views=doc().querySelector('[data-mail-views]').getBoundingClientRect(),chosen=doc().querySelector('.dw-mail-views__item.is-active').getBoundingClientRect();
+  check(chosen.left>=views.left-1&&chosen.right<=views.right+1,'The chosen view in its row');
   check(doc().querySelector('.dw-mail-views__item.is-active').dataset.mailView==='reply'&&doc().querySelectorAll('.dw-mail-list tbody tr[data-mail-row]').length===number&&!doc().querySelector('[data-mail-first]'),'Exactly the replies counted');
   await load(()=>doc().querySelector('.dw-mail-views__item[data-mail-view=""]').click(),'all');
   check(doc().querySelector('[data-mail-first]')&&!overflow(),'Back to the start view');
+  let widths='';
+  if(!small){
+   // VM-52: in the first matters of all inboxes (with the column of the processing) the subject keeps at least the width of
+   // "Handlungsbedarf" beside a long reason; the columns share the room, the reason does not push the subject together.
+   await load(()=>frame.src='/mail/index?actor=4501&tenant=1&locale=LOCALE','all inboxes');
+   const cell=n=>doc().querySelector('[data-mail-first] tr[data-mail-row] td.dw-mail-list__'+n).getBoundingClientRect().width,subject=cell('subject'),need=cell('need');
+   check(doc().querySelector('[data-mail-first] th.dw-mail-list__work')&&subject>=150&&subject>=need-1,'Subject column '+subject+' px beside '+need+' px');
+   widths='; subject '+Math.round(subject)+' px beside '+Math.round(need)+' px';
+   await load(()=>frame.src='/mail/index?mailbox=SALES&actor=4501&tenant=1&locale=LOCALE','start');
+  }
   // The longer preview: on focus without moving the list, Escape closes it; "Mehr" opens it in the row (touch).
   const peek=doc().getElementById('mail-peek-LONG'),row=peek.closest('tr'),link=row.querySelector('.dw-mail-list__subject > a'),next=row.nextElementSibling;
   const gap=()=>next.getBoundingClientRect().top-row.getBoundingClientRect().top,top=gap(),address=frame.contentWindow.location.href;
@@ -318,7 +350,7 @@ script = r'''
   check(!peek.hidden&&peek.classList.contains('is-inline')&&more.getAttribute('aria-expanded')==='true','Opened in the row');
   more.click();
   check(peek.hidden&&frame.contentWindow.location.href===address,'Closed again; the message was not opened');
-  result.textContent='PASS: numbers, first matters, bar on a tick, keyboard, one number and back, preview on focus and with "Mehr"';
+  result.textContent='PASS: numbers, first matters, bar on a tick, keyboard, one number and back, preview on focus and with "Mehr"; first message at '+start+' px (start), '+open+' px (open)'+(small?'; ticks and AI filters in "Weitere Filter", the chosen view in its row':widths);
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
@@ -344,6 +376,7 @@ for locale, text in texts.items():
         q = f'actor=4501&tenant=1&locale={locale}'
         shoot(f'start-all-{lang}', f'/mail/index?{q}', width)
         shoot(f'start-mailbox-{lang}', f'/mail/index?mailbox={sales}&{q}', width)
+        shoot(f'start-open-{lang}', f'/mail/index?view=open&{q}', width)
         shoot(f'start-reply-{lang}', f'/mail/index?view=open&rank=reply&{q}', width)
         shoot(f'start-response-{lang}', f'/mail/index?view=open&rank=response&{q}', width)
         shoot(f'start-days-{lang}', f'/mail/index?mailbox={sales}&unanswered=1&{q}', width)

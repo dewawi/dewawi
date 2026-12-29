@@ -275,7 +275,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 	return $html;
 };
 ?>
-<div class="dw-mail-header">
+<div class="dw-mail-header dw-mail-header--list">
 	<div>
 		<h2 class="dw-mail-title<?php echo $title === $this->translate('MAIL_INBOX') ? ' dw-mail-title--page' : ''; ?>"><?php echo $e($title); ?></h2>
 		<?php if ($current && $multiple): ?><span class="dw-mail-muted"><?php echo $e($current['name']); ?></span><?php endif; ?>
