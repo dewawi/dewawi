@@ -145,7 +145,7 @@ check(status == 200 and json.loads(body)['seen'] is True and isinstance(json.loa
 check(colleague.post('/mail/index/read', {'id': fault})[0] == 404 and outsider.post('/mail/index/read', {'id': offer})[0] == 404 and seen(42, fault) is None and seen(8, offer) is None, 'Foreign messages cannot be marked')
 check(reader.post('/mail/index/read', {'id': 'abc'})[0] == 404, 'Invalid id')
 present, missing = nobody.post('/mail/index/read', {'id': offer}), nobody.post('/mail/index/read', {'id': 999999})
-check(present[0] == missing[0] == 403 and present[1] == missing[1] and seen(9, offer) is None
+check(present[0] == missing[0] == 403 and 'keinen Zugriff auf den Posteingang' in present[1] and present[1] == missing[1] and seen(9, offer) is None
       and php('echo json_encode((int)$db->fetchOne("SELECT COUNT(*) FROM mailmessageuser WHERE userid = 9"));') == 0, 'Without mail context the same refusal for an existing and a missing message')
 status, body, headers = reader.post('/mail/index/readall', {'q': 'Störung', 'mailbox': service})
 check(status == 302 and 'q=St%C3%B6rung' in headers['Location'] and 'notice=readall' in headers['Location'] and seen(41, fault) == '1', 'Mark search results read keeps the list state')
