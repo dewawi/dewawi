@@ -178,7 +178,7 @@ check(array_column($result['unclear'], 'reason') === ['condition_unknown', 'cond
 $fails = static function(callable $run): string { try { $run(); return 'none'; } catch(Throwable $error) { return $error->getMessage(); } };
 $stored = ['version' => 1, 'area' => 'attribute', 'columns' => ['manufacturersku' => [' Modello ']], 'attributes' => [...array_slice($rule['attributes'], 0, 6), ['headers' => ['Gewicht'], 'attrkey' => 'weight_net']]];
 $checked = Items_Service_SourceFormat::check($stored);
-check($checked === ['version' => 1, 'area' => 'attribute', 'columns' => ['manufacturersku' => ['Modello']], 'attributes' => [...array_slice($rule['attributes'], 0, 6), ['headers' => ['Gewicht'], 'attrkey' => 'weight_net', 'unit' => null, 'condition' => null]], 'models' => null]
+check($checked === ['version' => 1, 'area' => 'attribute', 'number' => null, 'columns' => ['manufacturersku' => ['Modello']], 'attributes' => [...array_slice($rule['attributes'], 0, 6), ['headers' => ['Gewicht'], 'attrkey' => 'weight_net', 'unit' => null, 'condition' => null]], 'models' => null]
 	&& in_array('attribute', Items_Service_SourceFormat::AREAS, true), 'The checked attribute rule: ' . json_encode($checked));
 check($short($service->values($ruled, $checked, [1 => 1])) === [[1, 'heating_capacity', 'a7_w35@1', '72.7', 'kW'], [1, 'cop', 'a7_w35@1', '4.1', 'ratio'], [1, 'weight', null, '610', 'kg']]
 	&& Items_Service_SourceFormat::check(['models' => ['row' => 0]] + $stored)['models'] === ['row' => 0], 'Values by the checked rule');
@@ -191,11 +191,24 @@ foreach([['attributes' => []], ['attributes' => ['a' => $entry]], ['attributes' 
 	['attributes' => [['condition' => 'a7_w35'] + $entry]], ['attributes' => [['condition' => 'a7_w35@0'] + $entry]], ['attributes' => [['condition' => 'A7@1'] + $entry]], ['attributes' => [['condition' => 3] + $entry]],
 	// One header text names one thing; one attribute at one point once, also with another unit.
 	['attributes' => [['headers' => ['MODELLO']] + $entry]], ['attributes' => [$entry, ['headers' => ['peso ']] + $entry]], ['attributes' => [$entry, ['headers' => ['Peso g'], 'unit' => 'g'] + $entry]],
-	['columns' => ['manufacturersku' => ['Modello'], 'title' => ['Nome']]], ['columns' => ['title' => ['Nome']]], ['columns' => []], ['number' => ['decimal' => ',', 'thousands' => '.']], ['units' => []], ['version' => 2],
+	['columns' => ['manufacturersku' => ['Modello'], 'title' => ['Nome']]], ['columns' => ['title' => ['Nome']]], ['columns' => []], ['number' => ['decimal' => ',', 'thousands' => ',']], ['number' => ['decimal' => ',']], ['units' => []], ['version' => 2],
 	['models' => ['row' => -1]], ['models' => ['row' => '0']], ['models' => ['row' => 0, 'column' => 1]], ['models' => 0]] as $change) {
 	check($fails(static fn() => Items_Service_SourceFormat::check(array_merge($stored, $change))) === 'ITEMS_SOURCE_RULE', 'Refused attribute rule ' . json_encode($change));
 }
 check(count(Items_Service_SourceFormat::check(['attributes' => [$entry, ['headers' => ['Peso A7'], 'condition' => 'a7_w35@1'] + $entry]] + $stored)['attributes']) === 2, 'One attribute at two points');
+// The number format of an attribute rule (IMP Q3b): thousands signs only in its signs; 1.250 stays unclear with or without
+// it, and a rule without a format reads as before.
+$german = Items_Service_SourceFormat::check(['number' => ['decimal' => ',', 'thousands' => '.']] + $stored);
+check(array_keys($german) === ['version', 'area', 'number', 'columns', 'attributes', 'models'] && $german['number'] === ['decimal' => ',', 'thousands' => '.'], 'The number format of an attribute rule: ' . json_encode($german));
+$formatted = [$table([['Modello'], ['Peso']], [['0270', '1.250,5'], ['0280', '1.250'], ['0290', '1.250,5 kg']]), $table([['Modello'], ['Peso']], [['0270', '12,5'], ['0280', '1,250.5']])];
+$read = static fn(array $rule): array => [$service->values($formatted[0], $rule, [1 => 1, 2 => 2, 3 => 3]), $service->values($formatted[1], $rule, [1 => 1, 2 => 2])];
+$values = static fn(array $results): array => array_merge(...array_map(static fn(array $result): array => array_map(static fn(array $v): array => [$v['item'], $v['value'], $v['unitcode'], $v['lineunit']], $result['values']), $results));
+$unclear = static fn(array $results): array => array_merge(...array_map($reasons, $results));
+$results = $read($german);
+check($values($results) === [[1, '1250.5', 'kg', 'kg'], [3, '1250.5', 'kg', 'kg'], [1, '12.5', 'kg', 'kg']] && $unclear($results) === [[2, 't1.r2.c1', 'decimal_ambiguous'], [2, 't1.r2.c1', 'decimal_format']],
+	'Numbers under the format of the rule: ' . json_encode([$values($results), $unclear($results)]));
+$results = $read($checked);
+check($values($results) === [[1, '12.5', 'kg', 'kg']] && array_column($unclear($results), 2) === ['number', 'number_thousands', 'number', 'number'], 'Numbers without a format: ' . json_encode($unclear($results)));
 
 // Models as columns: one model per column, the attribute from the row label; a row without label takes nothing.
 $models = $table([['Modello'], ['0270'], ['0280'], ['0290']], [['Potenza termica A7/W35', '72,7', '78,5', '84,4'], ['Peso', '610', null, '640'], [null, '1', '2', '3'], ['Rumore', '80', '81', '82']]);

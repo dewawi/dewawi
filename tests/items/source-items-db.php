@@ -253,12 +253,133 @@ $as(81);
 check(fails(static fn() => (new Items_Service_SourceItems())->preview($file, $first)) === 'ITEMS_SOURCE_RULE_NOT_FOUND', 'Another tenant uses no rule of the tenant');
 check($db->fetchOne('SELECT title FROM item WHERE id = 10') === 'Artikel 10', 'The item of another tenant with the same number stays');
 
+// --- Technical attributes from a data sheet (PIM-132 Q3): a rule of area attribute, the attribute import in mode add ----
+$as(71);
+$db->insert('category', ['id' => 40, 'parentid' => 0, 'shopid' => 0, 'title' => 'Kühler', 'type' => 'technical', 'clientid' => 7] + $required('category'));
+$db->insert('itematrtemplate', ['id' => 41, 'clientid' => 7, 'categoryid' => 40, 'title' => 'Vorlage', 'created' => '2026-12-28 10:00:00', 'createdby' => 71] + $required('itematrtemplate'));
+foreach ([['weight', 'Abmessungen', 'Gewicht', 'number', 'kg', null, null], ['heating_capacity', 'Leistung', 'Heizleistung', 'number', 'kW', 'rating_point_air_water', null],
+	['refrigerant', 'Allgemein', 'Kältemittel', 'enum', null, null, ['r290' => 'R290', 'r32' => 'R32']]] as $index => [$key, $set, $title, $type, $unit, $kind, $allowed]) {
+	$db->insert('itematrtemplateline', ['clientid' => 7, 'templateid' => 41, 'attrkey' => $key, 'settitle' => $set, 'title' => $title, 'datatype' => $type, 'unitcode' => $unit, 'conditionkind' => $kind, 'conditionkey' => '',
+		'allowed_json' => $allowed === null ? null : json_encode($allowed), 'ordering' => $index + 1, 'created' => '2026-12-28 10:00:00', 'createdby' => 71] + $required('itematrtemplateline'));
+}
+$db->insert('itematrcondition', ['clientid' => 7, 'conditionkey' => 'a7_w35', 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'A7/W35', 'parameters_json' => '{}', 'created' => '2026-12-28 10:00:00', 'createdby' => 71] + $required('itematrcondition'));
+$a7 = (int)$db->lastInsertId();
+$db->query('UPDATE item SET techgroupid = 40 WHERE clientid = 7 AND id BETWEEN 1 AND 7');
+$sheetVersion = (int)$db->fetchOne('SELECT versionid FROM sourcejobfile WHERE id = ?', [$file]);
+// Stored before: 1 by hand, 2 from another document at A7/W35, 3 checked, 4 and 5 from an import.
+$stored = static function (int $item, string $key, string $title, string $value, ?string $unit, string $origin, array $values = []) use ($db, $required): int {
+	$row = $values + ['clientid' => 7, 'parentid' => $item, 'itemid' => $item, 'sku' => 'A-' . $item, 'atrsetid' => 0, 'title' => $title, 'value' => $value, 'attrkey' => $key, 'datatype' => 'number', 'unitcode' => $unit, 'origin' => $origin, 'ordering' => 1];
+	$db->insert('itematr', $row + $required('itematr'));
+	return (int)$db->lastInsertId();
+};
+$hand = $stored(1, 'weight', 'Gewicht', '95', 'kg', 'manual');
+$other = $stored(2, 'heating_capacity', 'Heizleistung', '9.5', 'kW', 'document', ['conditionid' => $a7, 'sourceclientid' => 7, 'sourceversionid' => $sheetVersion, 'sourcepage' => 2]);
+$checkedRow = $stored(3, 'weight', 'Gewicht', '55', 'kg', 'import');
+$checkedHash = Items_Service_AttributeReview::hash($db->fetchRow('SELECT * FROM itematr WHERE id = ?', [$checkedRow]));
+$db->update('itematr', ['reviewed' => '2026-01-01 10:00:00', 'reviewedby' => 71, 'reviewhash' => $checkedHash], ['id = ?' => $checkedRow]);
+// 4 names a data set: its value from a document names none.
+$db->insert('technicaldataset', ['clientid' => 7, 'dataset_key' => 'q3b-ds', 'revision' => 1, 'dataset_type' => 'compressor', 'schema_version' => 1, 'source_json' => '{}', 'payload_json' => '{}', 'payload_sha256' => str_repeat('a', 64),
+	'status' => 'approved', 'created' => '2026-01-01 00:00:00', 'createdby' => 71] + $required('technicaldataset'));
+$imported = $stored(4, 'weight', 'Gewicht', '1200', 'kg', 'import', ['description' => 'ca. 1200 kg', 'sourcedatasetid' => (int)$db->lastInsertId()]);
+$same = $stored(5, 'weight', 'Gewicht', '0.70', 'kg', 'import');
+$attributeRows = static fn(): array => $db->fetchAll('SELECT id, parentid, attrkey, value, unitcode, conditionid, origin, sourceclientid, sourceversionid, sourcepage, sourcedatasetid, description, reviewed, deleted FROM itematr ORDER BY id');
+$sheet = PdfTableFixtures::pdf([
+	array_merge([[15, 20, 'Prestazioni 2028']], PdfTableFixtures::table([15, 45, 75, 125], 40, [['Codice', 'Peso kg', 'Potenza W A7/W35', 'Refrigerante'], ['MX-10', '96', '9.500', null], ['MX-12', '98', '10500', 'R32'],
+		['MX-14', '50', '8000', 'R290'], ['MX-16', '1.250,5', null, 'R744'], ['MX-18', '0,7', null, null], ['MX-99', '5', null, null]])),
+	PdfTableFixtures::table([15, 60, 90, 120], 40, [['Modell', 'MX-20', 'MX-22', 'MX-98'], ['Potenza W A7/W35', '7000', '7500', '8000'], ['Peso kg', '60', '61', '62']]),
+]);
+$db->query('INSERT INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $sheet), strlen($sheet), 'application/pdf']);
+$path = DEEC_Storage::library(7, hash('sha256', $sheet));
+if (!is_dir(dirname(BASE_PATH . '/' . $path))) mkdir(dirname(BASE_PATH . '/' . $path), 0770, true);
+file_put_contents(BASE_PATH . '/' . $path, $sheet);
+$db->insert('librarydocument', ['clientid' => 7, 'title' => 'Prestazioni', 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
+$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => 'prestazioni.pdf', 'contenttype' => 'application/pdf', 'size' => strlen($sheet), 'sha256' => hash('sha256', $sheet), 'status' => 'ok',
+	'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
+$version = (int)$db->lastInsertId();
+$sheetFile = $source->capture($job, $version);
+check((new Items_Service_SourceWorker($db))->run(60)['done'] === 1, 'The worker read the data sheet');
+$attributeRule = ['version' => 1, 'area' => 'attribute', 'number' => ['decimal' => ',', 'thousands' => '.'], 'columns' => ['manufacturersku' => ['Codice']], 'attributes' => [
+	['headers' => ['Peso kg'], 'attrkey' => 'weight', 'unit' => 'kg'], ['headers' => ['Potenza W A7/W35'], 'attrkey' => 'heating_capacity', 'unit' => 'W', 'condition' => 'a7_w35@1'],
+	['headers' => ['Refrigerante'], 'attrkey' => 'refrigerant']]];
+$sheetRule = $formats->save(3, 'Prestazioni 3', $attributeRule);
+$formats->review($sheetRule);
+// One rule reads one form of table: the models as columns of the second table need their own rule.
+$modelRule = $formats->save(3, 'Modelli 3', ['columns' => ['manufacturersku' => ['Modell']], 'models' => ['row' => 0]] + $attributeRule);
+$formats->review($modelRule);
+$takeover = new Items_Service_SourceAttributeImport();
+$before = [$attributeRows(), $money(), $prices()];
+$sheetPreview = $takeover->preview($sheetFile, $sheetRule);
+check($sheetPreview['tables'] === [['table' => 1, 'pages' => [1], 'state' => 'used'], ['table' => 2, 'pages' => [2], 'state' => 'columns']] && !isset($sheetPreview['attributes'], $sheetPreview['import'], $sheetPreview['written']), 'Tables by the rows: ' . json_encode($sheetPreview['tables']));
+$shown = static fn(?array $value): ?string => $value === null ? null : trim($value['value'] . ' ' . $value['unit']);
+$states = static fn(array $preview): array => array_map(static fn(array $entry): array => [$entry['itemid'], array_map(static fn(array $value): array => [$value['attrkey'], $shown($value['old']), $shown($value['new']), $value['state'], $value['conflict']], $entry['values'])], $preview['changes']);
+check($states($sheetPreview) === [
+	[1, [['weight', '95 kg', '96 kg', 'conflict', 'manual']]],
+	[2, [['weight', null, '98 kg', 'new', null], ['heating_capacity', '9.5 kW', '10.5 kW', 'conflict', 'source'], ['refrigerant', null, 'r32', 'new', null]]],
+	[3, [['weight', '55 kg', '50 kg', 'conflict', 'checked'], ['heating_capacity', null, '8 kW', 'new', null], ['refrigerant', null, 'r290', 'new', null]]],
+	[4, [['weight', '1200 kg', '1250.5 kg', 'change', null]]]], 'The values per item: ' . json_encode($states($sheetPreview)));
+check($sheetPreview['changes'][1]['values'][1]['read'] === ['value' => '10500', 'unit' => 'W', 'text' => ''] && $sheetPreview['changes'][1]['values'][1]['condition'] === 'A7/W35' && $sheetPreview['changes'][1]['values'][0]['read'] === null, 'The value as read beside the one in the unit of the template');
+check(array_map(static fn(array $row): array => [$row['page'], $row['identifier'], $row['reason']], $sheetPreview['held']) === [[1, 'A-1', 'decimal_ambiguous'], [1, 'A-4', 'choice'], [1, 'MX-99', 'missing']] && $sheetPreview['heldcount'] === 3,
+	'Held back: ' . json_encode($sheetPreview['held']));
+check($sheetPreview['summary'] === ['values' => 9, 'items' => 5, 'new' => 4, 'changed' => 1, 'unchanged' => 1, 'conflicts' => 3, 'held' => 3, 'missing' => 1], 'Summary of the attributes: ' . json_encode($sheetPreview['summary']));
+check([$attributeRows(), $money(), $prices()] === $before, 'The preview of attributes wrote something');
+$view->sourceAttributes = $sheetPreview;
+$html = $view->render('partials/source-attributes.phtml');
+check(!preg_match('/ITEMS_[A-Z_]+/', $html) && str_contains($html, 'Neue Werte: 4') && str_contains($html, 'in der Unterlage: 10.500 W') && str_contains($html, '<td>9,5 kW</td>') && str_contains($html, '1.250,5 kg') && str_contains($html, 'Zurückgestellte Werte und Nummern (3)') && str_contains($html, 'Seite 1, Tabelle 1, Zeile 1, Spalte 3')
+	&& str_contains($html, 'von Hand eingetragen') && substr_count($html, '<tbody>') === 5 && str_contains($html, 'Formatregel „Prestazioni 3“, Revision 1'), 'The attribute preview page: ' . $html);
+if (isset($argv[3])) file_put_contents($argv[3], $html);
+// Saving: the same reading under the lock; a value changed in between is another preview.
+$db->update('itematr', ['value' => '1201'], ['id = ?' => $imported]);
+check(fails(static fn() => $takeover->save($sheetFile, $sheetRule, $sheetPreview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED' && $db->fetchOne('SELECT value FROM itematr WHERE id = ?', [$imported]) === '1201', 'A preview from before a change of a value');
+$db->update('itematr', ['value' => '1200'], ['id = ?' => $imported]);
+$saved = $takeover->save($sheetFile, $sheetRule, $sheetPreview['fingerprint']);
+check($saved['new'] === 4 && $saved['changed'] === 1, 'The counts of the attribute take-over: ' . json_encode($saved));
+// The models as columns: one model without its item is held back, the others are read.
+$modelPreview = $takeover->preview($sheetFile, $modelRule);
+check($modelPreview['tables'] === [['table' => 1, 'pages' => [1], 'state' => 'columns'], ['table' => 2, 'pages' => [2], 'state' => 'used']] && $states($modelPreview) === [
+	[6, [['heating_capacity', null, '7 kW', 'new', null], ['weight', null, '60 kg', 'new', null]]], [7, [['heating_capacity', null, '7.5 kW', 'new', null], ['weight', null, '61 kg', 'new', null]]]]
+	&& array_map(static fn(array $row): array => [$row['page'], $row['cell'], $row['identifier'], $row['reason']], $modelPreview['held']) === [[2, 't2.h.c3', 'MX-98', 'missing']], 'Models as columns: ' . json_encode([$states($modelPreview), $modelPreview['held']]));
+$view->sourceAttributes = $modelPreview;
+check(str_contains($view->render('partials/source-attributes.phtml'), 'Seite 2, Tabelle 2, Kopfzeile, Spalte 4'), 'The place of a model number');
+check($takeover->save($sheetFile, $modelRule, $modelPreview['fingerprint'])['new'] === 4, 'The models taken over');
+$after = $attributeRows();
+$byId = array_column($after, null, 'id');
+check(array_map(static fn(int $id): array => [$byId[$id]['value'], $byId[$id]['origin'], $byId[$id]['deleted']], [$hand, $other, $checkedRow, $same]) === [['95', 'manual', '0'], ['9.5', 'document', '0'], ['55', 'import', '0'], ['0.70', 'import', '0']]
+	&& Items_Service_AttributeReview::state($db->fetchRow('SELECT * FROM itematr WHERE id = ?', [$checkedRow])) === 'checked' && (int)$byId[$other]['sourceversionid'] === $sheetVersion, 'Conflicts and unchanged values stay as stored');
+check($byId[$imported]['deleted'] === '1' && $byId[$imported]['description'] === 'ca. 1200 kg' && $byId[$imported]['sourcedatasetid'] !== null, 'The replaced value stays as history');
+$written = array_values(array_filter($after, static fn(array $row): bool => (int)$row['id'] > $same));
+check(array_map(static fn(array $row): array => [(int)$row['parentid'], $row['attrkey'], $row['value'], $row['unitcode'], $row['conditionid'] === null ? null : (int)$row['conditionid'], (int)$row['sourcepage']], $written) === [
+	[2, 'weight', '98', 'kg', null, 1], [2, 'refrigerant', 'r32', null, null, 1], [3, 'heating_capacity', '8', 'kW', $a7, 1], [3, 'refrigerant', 'r290', null, null, 1], [4, 'weight', '1250.5', 'kg', null, 1],
+	[6, 'heating_capacity', '7', 'kW', $a7, 2], [6, 'weight', '60', 'kg', null, 2], [7, 'heating_capacity', '7.5', 'kW', $a7, 2], [7, 'weight', '61', 'kg', null, 2]]
+	&& !array_filter($written, static fn(array $row): bool => [$row['origin'], (int)$row['sourceclientid'], (int)$row['sourceversionid'], $row['sourcedatasetid'], $row['reviewed'], $row['deleted'], (string)$row['description']] !== ['document', 7, $version, null, null, '0', '']),
+	'The values written, of origin document with version and page: ' . json_encode($written));
+check($money() === $before[1] && $prices() === [0, 0, 0], 'A take-over of attributes changed a price');
+// A value of this document read again from the same version and page is no contradiction of its source (PRO).
+$sixWeight = (int)$db->fetchOne("SELECT id FROM itematr WHERE parentid = 6 AND attrkey = 'weight' AND deleted = 0");
+$db->update('itematr', ['value' => '59'], ['id = ?' => $sixWeight]);
+check(array_column($takeover->preview($sheetFile, $modelRule)['changes'][0]['values'], 'state', 'attrkey') === ['heating_capacity' => 'same', 'weight' => 'change'], 'The same source again is no conflict');
+$db->update('itematr', ['value' => '60'], ['id = ?' => $sixWeight]);
+check(fails(static fn() => $takeover->save($sheetFile, $sheetRule, $sheetPreview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED', 'The same attribute preview saved twice');
+$again = $takeover->preview($sheetFile, $sheetRule);
+check($again['summary']['new'] === 0 && $again['summary']['changed'] === 0 && $again['summary']['unchanged'] === 6 && $again['summary']['conflicts'] === 3 && fails(static fn() => $takeover->save($sheetFile, $sheetRule, $again['fingerprint'])) === 'ITEMS_SOURCE_NOTHING'
+	&& $attributeRows() === $after, 'The same data sheet again changes nothing: ' . json_encode($again['summary']));
+// The rights, the tenant and the area.
+check(fails(static fn() => $takeover->preview($sheetFile, $first)) === 'ITEMS_SOURCE_RULE_NOT_FOUND' && fails(static fn() => $sources->preview($sheetFile, $sheetRule)) === 'ITEMS_SOURCE_RULE_NOT_FOUND', 'An attribute rule gives no item fields and an item rule no attributes');
+$as(73);
+check(fails(static fn() => (new Items_Service_SourceAttributeImport())->preview($sheetFile, $sheetRule)) === 'ITEMS_SOURCE_NOT_FOUND', 'Staff who do not read the data sheet get no attributes');
+$as(77);
+check(fails(static fn() => (new Items_Service_SourceAttributeImport())->preview($sheetFile, $sheetRule)) === 'MESSAGES_ACCESS_DENIED' && fails(static fn() => (new Items_Service_SourceAttributeImport())->save($sheetFile, $sheetRule, $again['fingerprint'])) === 'MESSAGES_ACCESS_DENIED', 'Attributes without the right to edit items');
+$as(81);
+check(fails(static fn() => (new Items_Service_SourceAttributeImport())->preview($sheetFile, $sheetRule)) === 'ITEMS_SOURCE_RULE_NOT_FOUND' && $attributeRows() === $after, 'Another tenant uses no attribute rule of the tenant');
+$as(71);
+
 // Every reason and field has its text in every language.
 foreach (['de_DE', 'en_US'] as $language) {
 	$texts = require $root . '/languages/' . $language . '/items/import.php';
 	$keys = [...array_map(static fn($reason) => 'ITEMS_IMPORT_REASON_' . $reason, Items_Service_SourceItems::REASONS), ...array_map(static fn($state) => 'ITEMS_SOURCE_STATE_' . $state, Items_Service_SourceItems::STATES),
-		...array_map(static fn($field) => 'ITEMS_SOURCE_FIELD_' . $field, array_diff(Items_Service_SourceItems::FIELDS, ['sku', 'manufacturersku'])), 'ITEMS_SOURCE_RULE_UNIT', 'ITEMS_SOURCE_NOTHING'];
+		...array_map(static fn($field) => 'ITEMS_SOURCE_FIELD_' . $field, array_diff(Items_Service_SourceItems::FIELDS, ['sku', 'manufacturersku'])), 'ITEMS_SOURCE_RULE_UNIT', 'ITEMS_SOURCE_NOTHING',
+		...array_map(static fn($reason) => 'ITEMS_SOURCE_ATTRIBUTE_REASON_' . $reason, Items_Service_SourceAttributeImport::REASONS), ...array_map(static fn($state) => 'ITEMS_SOURCE_ATTRIBUTE_STATE_' . $state, Items_Service_SourceAttributeImport::STATES),
+		...array_map(static fn($conflict) => 'ITEMS_SOURCE_ATTRIBUTE_CONFLICT_' . $conflict, Items_Service_SourceAttributeImport::CONFLICTS)];
 	check(!array_diff($keys, array_keys($texts)), "Texts missing in $language: " . implode(', ', array_diff($keys, array_keys($texts))));
 }
 
-echo 'PASS: ' . $checks . " source item checks on isolated MariaDB (rule and units, rights, tables, held rows, preview, R9 corrections and conflicts, saving, public item, E-2)\n";
+echo 'PASS: ' . $checks . " source item checks on isolated MariaDB (rule and units, rights, tables, held rows, preview, R9 corrections and conflicts, saving, public item, E-2, technical attributes)\n";

@@ -1,0 +1,249 @@
+<?php
+
+// Technical attribute values from the tables of a manufacturer document read on the source path (PIM-132 Q3): a reviewed
+// format rule of area attribute (Items_Service_SourceFormat) names the column or row of the item numbers and the
+// attributes, and Items_Service_SourceAttributes reads the values of clear cells. Only values of existing items of the
+// rule's manufacturer change, after the preview and its confirmation, through the attribute import in mode add
+// (Items_Model_DbTable_Itematr): other attributes and other operating points of an item stay; no item, condition,
+// template line or price is created or changed.
+// - Items are found like the rows of a price list (Items_Service_ItemIdentity): by the number column of each row, or with
+//   models as columns (rule models) by the model numbers in the column titles (row 0) or in the cells of that row. A
+//   number without a unique item and every cell the reader finds unclear is held back with its reason.
+// - A number is converted to the unit of its template line; the import pairs each value with the stored one
+//   (resolveImportIdentities()) and refuses what it cannot pair, which is held back. A value equal to the stored one changes
+//   nothing. A value that would replace a checked value, a value from another document or data set
+//   (Items_Service_AttributeReview::conflict()) or a value someone entered by hand is a conflict and held back: it is
+//   changed on the item page only.
+// - A value written is of origin document with the version and page it comes from, unchecked; its display text is empty,
+//   and the replaced row stays as history.
+// - The file must be read, its version readable by the user, not withdrawn and not followed by a later version (document()).
+final class Items_Service_SourceAttributeImport
+{
+	// Why a value or a number is held back; each has its text ITEMS_SOURCE_ATTRIBUTE_REASON_<reason>, an import refusal
+	// (reason import) the text of the import (ITEMS_IMPORT_REASON_<code>).
+	public const REASONS = ['unclear', 'identifier', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'import', 'point_twice', 'item_group', 'cell_unclear', 'header_unknown',
+		'attribute_ambiguous', 'unit_ambiguous', 'condition_ambiguous', 'condition_unknown', 'unit_unknown', 'attribute_not_in_template', 'condition_line', 'condition_missing', 'condition_kind',
+		'datatype', 'unit_mismatch', 'unit_missing', 'text_long', 'choice', 'number', 'unit_cell', 'number_thousands', 'decimal_ambiguous', 'decimal_format'];
+	// What the value does: new (no stored value), change, same (already stored) or conflict (checked, source, manual).
+	public const STATES = ['new', 'change', 'same', 'conflict'];
+	public const CONFLICTS = ['checked', 'source', 'manual'];
+	public const SHOWN = 200;
+	private const IDENTIFIERS = ['sku', 'manufacturersku'];
+	private const TABLES = ['client', 'item', 'itemalias', 'itematr', 'itematrset', 'itematrcondition'];
+
+	private Zend_Db_Adapter_Abstract $db;
+	private int $clientId;
+
+	public function __construct()
+	{
+		$items = new Items_Model_DbTable_Item();
+		$this->db = $items->getAdapter();
+		$this->clientId = $items->getClientId();
+	}
+
+	/**
+	 * The preview of file $fileId under rule $formatId; nothing is written: summary, changes (per item its values with
+	 * attribute, point, old and new value, the value as read, state and conflict), held (page, cell, identifier, reason, code
+	 * of an import refusal), heldcount, elsewhere (manufacturers of unmatched numbers), tables, partial, rule and fingerprint.
+	 */
+	public function preview(int $fileId, int $formatId): array
+	{
+		return array_diff_key($this->plan($fileId, $formatId, ''), ['attributes' => true, 'import' => true, 'written' => true]);
+	}
+
+	/**
+	 * Takes over the reviewed preview: the same reading and plan under the import lock must give $fingerprint. Writes the new
+	 * and changed values through the attribute import. Returns the counts of the summary.
+	 */
+	public function save(int $fileId, int $formatId, string $fingerprint): array
+	{
+		self::require();
+		return Items_Service_CsvImport::transaction($this->db, $this->clientId, self::TABLES, function() use ($fileId, $formatId, $fingerprint) {
+			$this->db->fetchOne('SELECT id FROM client WHERE id = ? FOR UPDATE', [$this->clientId]);
+			$plan = $this->plan($fileId, $formatId, ' FOR UPDATE');
+			if(!hash_equals($plan['fingerprint'], $fingerprint)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
+			if(!$plan['written']) throw new InvalidArgumentException('ITEMS_SOURCE_NOTHING');
+			$plan['import']->saveImport($plan['attributes'], [], 'add');
+			return $plan['summary'];
+		});
+	}
+
+	private function plan(int $fileId, int $formatId, string $lock): array
+	{
+		self::require();
+		$formats = new Items_Service_SourceFormat();
+		$format = $formats->rule($formatId, 'attribute');
+		$document = $formats->document($fileId, $format);
+		$document['sourceclientid'] = (int)$this->db->fetchOne('SELECT sourceclientid FROM sourcejobfile WHERE clientid = ? AND id = ?', [$this->clientId, $document['fileid']]);
+		$rule = $format['rule'];
+		$held = []; $entries = []; $tables = [];
+		foreach($document['tables'] as $table) {
+			[$state, $numbers] = self::numbers($table, $rule);
+			$tables[] = ['table' => (int)$table['table'], 'pages' => $table['pages'], 'state' => $state];
+			foreach($numbers as $number) {
+				$identifier = $number['sku'] !== '' ? $number['sku'] : $number['manufacturersku'];
+				$reason = $number['unclear'] ? 'unclear' : ($identifier === '' ? 'identifier' : null);
+				$row = ['page' => $number['page'], 'cell' => $number['cell'], 'identifier' => mb_substr($identifier, 0, 255)];
+				if($reason !== null) $held[] = $row + ['reason' => $reason];
+				else $entries[] = $row + ['table' => (int)$table['table'], 'place' => $number['place'], 'sku' => $number['sku'], 'manufacturersku' => $number['manufacturersku'], 'gtin' => ''];
+			}
+		}
+		if(!array_filter($tables, static fn(array $table): bool => $table['state'] === 'used')) throw new DomainException('ITEMS_SOURCE_NO_TABLE');
+		$identity = new Items_Service_ItemIdentity($this->db, $this->clientId);
+		['results' => $matches, 'items' => $found, 'keys' => $keys] = $identity->resolve($entries, $format['manufacturerid'], $lock);
+		// A model column without its item stays a model column (null): its cells are no row label.
+		$places = []; $missing = [];
+		foreach($entries as $index => $entry) {
+			$match = $matches[$index];
+			$places[$entry['table']][$entry['place']] = $match['state'] === 'unique' ? (int)$match['itemid'] : null;
+			if($match['state'] === 'unique') continue;
+			$reason = ['new' => 'missing', 'ambiguous' => 'ambiguous'][$match['state']] ?? $match['reason'];
+			$held[] = array_intersect_key($entry, array_flip(['page', 'cell', 'identifier'])) + ['reason' => $reason];
+			if($reason === 'missing' && $entry['manufacturersku'] !== '') $missing[] = $entry['manufacturersku'];
+		}
+		// The values of each table for its items; one point of an item in two tables decides in neither.
+		$reader = new Items_Service_SourceAttributes();
+		$values = [];
+		foreach($document['tables'] as $table) {
+			if(!isset($places[(int)$table['table']])) continue;
+			$result = $reader->values($table, $rule, $rule['models'] === null ? array_filter($places[(int)$table['table']]) : $places[(int)$table['table']]);
+			foreach($result['unclear'] as $cell) $held[] = ['page' => $cell['page'], 'cell' => $cell['id'], 'identifier' => (string)$found[$cell['item']]['sku'], 'reason' => $cell['reason']];
+			foreach($result['values'] as $value) $values[$value['item'] . ':' . $value['attrkey'] . ':' . $value['conditionid']][] = $value;
+		}
+		$read = [];
+		foreach($values as $list) {
+			if(count($list) === 1) { $read[] = $list[0]; continue; }
+			foreach($list as $value) $held[] = ['page' => $value['source']['page'], 'cell' => $value['source']['id'], 'identifier' => (string)$found[$value['item']]['sku'], 'reason' => 'point_twice'];
+		}
+		// The rows of the attribute import, a number in the unit of its template line; the import pairs them with the stored
+		// values, refuses what it cannot pair and gives each value the stored form of its data type.
+		$rows = [];
+		foreach($read as $index => $value) {
+			[$number, $unit] = [$value['value'], $value['unitcode']];
+			if($value['datatype'] === 'number' && $value['lineunit'] !== null && $unit !== $value['lineunit']) [$number, $unit] = [Items_Service_AttributeUnits::convert($number, $unit, $value['lineunit']), $value['lineunit']];
+			// A value written replaces the display text of the stored one (description, uom).
+			$rows[] = ['_line' => $index + 1, '_page' => $value['source']['page'], 'sku' => (string)$found[$value['item']]['sku'], 'set' => $value['set'], 'title' => $value['title'], 'value' => $number,
+				'description' => '', 'uom' => '', 'attrkey' => $value['attrkey'], 'datatype' => $value['datatype'], 'unitcode' => (string)$unit, 'condition' => (string)$value['condition']];
+		}
+		$items = [];
+		foreach(array_unique(array_column($read, 'item')) as $id) $items[(string)$found[$id]['sku']] = ['id' => $id, 'sku' => (string)$found[$id]['sku']];
+		$import = new Items_Model_DbTable_Itematr();
+		$import->importDocument($document['sourceclientid'], $document['versionid']);
+		$validation = (new Items_Service_ImportValidation())->defer();
+		$attributes = $rows ? $import->prepareImport($rows, $items, $validation, false, 'add') : [];
+		$refused = [];
+		foreach($validation->report()['errors'] as $error) $refused[$error['record']] ??= $error['reason'];
+		$stored = $this->stored(array_keys($attributes), $lock);
+		$conditions = $this->conditions(array_filter(array_column($read, 'conditionid')));
+		$summary = ['values' => count($read), 'items' => 0, 'new' => 0, 'changed' => 0, 'unchanged' => 0, 'conflicts' => 0, 'held' => 0, 'missing' => 0];
+		$changes = []; $written = 0;
+		foreach($attributes as $itemId => &$list) {
+			$entry = ['itemid' => $itemId, 'sku' => (string)$found[$itemId]['sku'], 'title' => (string)$found[$itemId]['title'], 'values' => []];
+			foreach($list as &$row) {
+				$value = $read[$row['_line'] - 1];
+				$old = isset($row['_stored']) ? $stored[$row['_stored']] : null;
+				// What the import stores: a field the row does not give stays as stored (mode add).
+				$after = static fn(string $field) => array_key_exists($field, $row) ? $row[$field] : ($old[$field] ?? null);
+				$incoming = ['value' => $after('value'), 'unitcode' => $after('unitcode'), 'datatype' => $after('datatype'), 'conditionid' => $after('conditionid'), 'origin' => 'document',
+					'sourceclientid' => $document['sourceclientid'], 'sourceversionid' => $document['versionid'], 'sourcepage' => $value['source']['page']];
+				$same = $old && $old['datatype'] === $incoming['datatype'] && (string)$old['unitcode'] === (string)$incoming['unitcode'] && (int)$old['conditionid'] === (int)$incoming['conditionid']
+					&& ($incoming['datatype'] === 'number' ? self::number((string)$old['value']) === self::number((string)$incoming['value']) : (string)$old['value'] === (string)$incoming['value']);
+				$conflict = $same || !$old ? null : (Items_Service_AttributeReview::conflict($old, $incoming) ?? ($old['origin'] === 'manual' ? 'manual' : null));
+				$state = $same ? 'same' : ($conflict ? 'conflict' : ($old ? 'change' : 'new'));
+				$summary[['new' => 'new', 'change' => 'changed', 'same' => 'unchanged', 'conflict' => 'conflicts'][$state]]++;
+				$entry['values'][] = ['line' => $row['_line'], 'page' => $value['source']['page'], 'cell' => $value['source']['id'], 'attrkey' => $value['attrkey'], 'set' => $value['set'], 'title' => $value['title'],
+					'condition' => $value['conditionid'] === null ? null : ($conditions[$value['conditionid']] ?? $value['condition']), 'datatype' => $incoming['datatype'],
+					'old' => $old ? self::show($old['value'], $old['unitcode'], $old['description']) : null, 'new' => self::show($incoming['value'], $incoming['unitcode']),
+					'read' => $value['unitcode'] !== $incoming['unitcode'] ? self::show($value['value'], $value['unitcode']) : null, 'state' => $state, 'conflict' => $conflict];
+				if(!$old || $state === 'change') { $written++; continue; }
+				// An unchanged or contradicting value stays exactly as stored: the row names the stored one only, so the import
+				// keeps it without a write.
+				$row = array_intersect_key($row, array_flip(['sku', 'parentid', 'itemid', '_stored', '_line', '_page'])) + ['set' => $old['settitle'], 'title' => $old['title'], 'attrkey' => $old['attrkey'], 'instancekey' => $old['instancekey'], 'conditionid' => $old['conditionid']];
+			}
+			unset($row);
+			$summary['items']++;
+			if(count($changes) < self::SHOWN && array_filter($entry['values'], static fn(array $value): bool => $value['state'] !== 'same')) $changes[] = $entry;
+		}
+		unset($list);
+		foreach($rows as $row) if(isset($refused[$row['_line']])) {
+			$value = $read[$row['_line'] - 1];
+			$held[] = ['page' => $value['source']['page'], 'cell' => $value['source']['id'], 'identifier' => $row['sku'], 'reason' => 'import', 'code' => $refused[$row['_line']]];
+		}
+		usort($held, static fn(array $a, array $b): int => [$a['page'], $a['cell']] <=> [$b['page'], $b['cell']]);
+		$summary['held'] = count($held);
+		$summary['missing'] = count(array_filter($held, static fn(array $row): bool => $row['reason'] === 'missing'));
+		$elsewhere = $missing ? $identity->elsewhere($missing, $format['manufacturerid']) : [];
+		$context = ['format' => [$format['id'], $format['sha256']], 'version' => $document['versionid'], 'file' => $document['fileid'], 'partial' => $document['partial']];
+		$fingerprint = hash('sha256', json_encode([$context, $tables, $read, $attributes, $held, $summary, $stored, $found, ...$keys], JSON_THROW_ON_ERROR));
+		return ['summary' => $summary, 'changes' => $changes, 'held' => array_slice($held, 0, self::SHOWN), 'heldcount' => count($held), 'elsewhere' => $elsewhere, 'tables' => $tables, 'partial' => $document['partial'],
+			'rule' => ['id' => $format['id'], 'name' => $format['name'], 'revision' => $format['revision']], 'fingerprint' => $fingerprint, 'attributes' => $attributes, 'import' => $import, 'written' => $written];
+	}
+
+	/**
+	 * The item numbers of a table under the rule: [state used|columns|ambiguous, numbers (place, page, cell, sku,
+	 * manufacturersku, unclear)]. Without models every row is a place, its number from the column whose header is a number
+	 * header of the rule; with models every column is a place, its number in the column title (row 0) or in its cell of the
+	 * models row, beside the title or cell that is a number header. Each number header names one column or cell only.
+	 */
+	private static function numbers(array $table, array $rule): array
+	{
+		$texts = [];
+		foreach($rule['columns'] as $field => $headers) foreach($headers as $text) $texts[Items_Service_SourceFormat::same($text)] = $field;
+		$numbers = [];
+		$entry = static fn($place, int $page, string $cell, string $field, string $text, bool $unclear): array
+			=> ['place' => $place, 'page' => $page, 'cell' => $cell, 'sku' => '', 'manufacturersku' => '', 'unclear' => $unclear, $field => trim($text)];
+		if($rule['models'] === null) {
+			[$lines, $used] = Items_Service_SourceFormat::lines([$table], ['columns' => $rule['columns']], static fn(array $columns): bool => (bool)$columns);
+			foreach($lines as $line) {
+				[$sku, $number] = [trim($line['values']['sku'] ?? ''), trim($line['values']['manufacturersku'] ?? '')];
+				$cells = array_values(array_filter($table['rows'], static fn(array $row): bool => (int)$row['row'] === $line['row']))[0]['cells'];
+				$cell = array_values(array_filter($cells, static fn(array $cell): bool => trim((string)$cell['text']) === ($sku !== '' ? $sku : $number)))[0]['id'] ?? 't' . (int)$table['table'] . '.r' . $line['row'];
+				$numbers[] = ['place' => $line['row'], 'page' => $line['page'], 'cell' => (string)$cell, 'sku' => $sku, 'manufacturersku' => $number, 'unclear' => $line['unclear']];
+			}
+			return [$used[0]['state'], $numbers];
+		}
+		$row = $rule['models']['row'];
+		if($row === 0) $labels = array_map(static fn(array $column): array => ['column' => $column['column'], 'text' => (string)$column['title'], 'state' => 'ok', 'page' => (int)$table['pages'][0], 'id' => 't' . (int)$table['table'] . '.h.c' . $column['column']], $table['columns']);
+		else $labels = array_values(array_filter(array_values(array_filter($table['rows'], static fn(array $line): bool => (int)$line['row'] === $row))[0]['cells'] ?? [], static fn(array $cell): bool => $cell['column'] !== null));
+		$named = array_values(array_filter($labels, static fn(array $label): bool => isset($texts[Items_Service_SourceFormat::same($label['text'])])));
+		if(!$named) return ['columns', []];
+		if(count($named) > 1) return ['ambiguous', []];
+		$field = $texts[Items_Service_SourceFormat::same($named[0]['text'])];
+		foreach($labels as $label) if($label['column'] !== $named[0]['column'] && trim($label['text']) !== '') $numbers[] = $entry($label['column'], (int)$label['page'], (string)$label['id'], $field, $label['text'], $label['state'] !== 'ok');
+		return ['used', $numbers];
+	}
+
+	// A value as the preview shows it: value, the symbol of its unit and its display text.
+	private static function show(?string $value, ?string $unit, ?string $description = null): array
+	{
+		return ['value' => trim((string)$value), 'unit' => $unit !== null && Items_Service_AttributeUnits::known($unit) ? Items_Service_AttributeUnits::symbol($unit) : '', 'text' => trim((string)$description)];
+	}
+
+	// A stored number without trailing zeros, as numbers are compared.
+	private static function number(string $value): string
+	{
+		return str_contains($value, '.') ? rtrim(rtrim($value, '0'), '.') : $value;
+	}
+
+	// The stored values of the items, the import pairs with (id => row with the title of its group).
+	private function stored(array $itemIds, string $lock): array
+	{
+		$itemIds = array_values(array_filter(array_map('intval', $itemIds)));
+		if(!$itemIds) return [];
+		return $this->db->fetchAssoc('SELECT a.id, a.parentid, a.value, a.description, a.datatype, a.unitcode, a.attrkey, a.instancekey, a.conditionid, a.sourcedatasetid, a.sourceclientid, a.sourceversionid, a.sourcepage,'
+			. " a.origin, a.reviewed, a.reviewhash, a.title, a.uom, COALESCE(s.title, '') AS settitle FROM itematr a LEFT JOIN itematrset s ON s.clientid = a.clientid AND s.id = a.atrsetid AND a.atrsetid <> 0"
+			. ' WHERE a.clientid = ? AND a.deleted = 0 AND ' . $this->db->quoteInto('a.parentid IN (?)', $itemIds) . ' ORDER BY a.id' . $lock, [$this->clientId]);
+	}
+
+	// The titles of the conditions named (id => title).
+	private function conditions(array $ids): array
+	{
+		$ids = array_values(array_unique(array_map('intval', $ids)));
+		return $ids ? $this->db->fetchPairs('SELECT id, title FROM itematrcondition WHERE clientid = ? AND ' . $this->db->quoteInto('id IN (?)', $ids), [$this->clientId]) : [];
+	}
+
+	private static function require(): void
+	{
+		if(!Items_Service_SourceItems::allowed()) throw new DomainException('MESSAGES_ACCESS_DENIED');
+	}
+}

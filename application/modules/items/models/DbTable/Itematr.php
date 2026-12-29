@@ -9,6 +9,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	private array $importGroups = [];
 	// Whether the running import stores new and changed values as from AI (an AI export file, see prepareImport()).
 	private bool $importAi = false;
+	// The document version the running import reads its values from, see importDocument().
+	private ?array $importDocument = null;
 
 	// Stored attribute values an import writes; columns missing in the import are stored as NULL.
 	const IMPORT_FIELDS = ['sku', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku',
@@ -71,6 +73,14 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			$data['instancekey'] = Items_Service_AttributeIdentity::nextInstance($this->getAdapter(), $this->getClientId(), (int)$data['parentid'], $data['attrkey']);
 		}
 		return $data;
+	}
+
+	// Values read from a document version of the tables of a manufacturer document (PIM-132 Q3): the values the import writes
+	// anew are of origin document with that version and the page of their row ('_page'), and from no data set. Unchanged
+	// values keep their row, origin and check.
+	public function importDocument(int $sourceClientId, int $versionId): void
+	{
+		$this->importDocument = ['sourceclientid' => $sourceClientId, 'sourceversionid' => $versionId];
 	}
 
 	// Without $resolvePlaceholders (a DEWAWI export file) #placeholders# are text and stay as they are.
@@ -145,8 +155,10 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				$seen[$key] = $source;
 				$row['parentid'] = $itemId;
 				$row['itemid'] = $itemId;
-				// The line of the file names a changed value in the preview; importPlan() takes it off the row.
+				// The line of the file names a changed value in the preview; importPlan() takes it off the row, as the page of a
+				// value from a document.
 				$row['_line'] = $line;
+				if($this->importDocument) $row['_page'] = $source['_page'] ?? null;
 				$attributes[$itemId][] = $row;
 				$sources[$itemId][] = $source;
 			} catch(Items_Service_ImportValueError $e) {
@@ -585,8 +597,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			// (PE-7a). A kept row keeps its stored origin and check.
 			$row['origin'] = Items_Service_AttributeReview::imported($paired, $this->importAi);
 			if(isset($row['setvisibility']) && $title !== '') $levels[$title] = $row['setvisibility'];
-			$line = (int)($row['_line'] ?? 0);
-			unset($row['_stored'], $row['setvisibility'], $row['_line']);
+			[$line, $page] = [(int)($row['_line'] ?? 0), $row['_page'] ?? null];
+			unset($row['_stored'], $row['setvisibility'], $row['_line'], $row['_page']);
 			if($title !== '' && !isset($sets[$title])) {
 				$stored = $byTitle[$title] ?? null;
 				// Added groups follow the stored ones; 'replace' numbers the groups in file order, a stored group keeping its
@@ -607,6 +619,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				$fill = $byId[(int)$paired['id']]['_fill'] + $keyed;
 				if($this->importIdentity($fill + $paired, $title) === $key && ($match = $take((int)$paired['id']))) $match['_fill'] = $fill;
 			}
+			// A value written anew from a document is of origin document with its version and page, from no data set.
+			if($this->importDocument && !$match) $row = ['origin' => 'document', 'sourcedatasetid' => null, 'sourcepage' => $page] + $this->importDocument + $row;
 			$orderings[$title] ??= [0, 0];
 			$row['ordering'] = $place($orderings[$title], $match, $taken['rows'][$title] ?? []);
 			if($paired) $pairs[count($rows)] = (int)$paired['id'];

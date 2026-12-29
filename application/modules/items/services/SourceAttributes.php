@@ -17,10 +17,13 @@
  *   without condition kind.
  * - A cell gives a value only when the reader found it clear: a number with a decimal comma or point and at most the
  *   unit of its column; empty and '-' give none, never 0. A possible thousands separator, two numbers, another unit or a
- *   choice the line does not offer is unclear. One point of an item named twice in a table is unclear in both places.
+ *   choice the line does not offer is unclear. Under the number format of a rule a number reads as
+ *   Items_Service_SourceFormat::plain() reads it, with thousands signs in that format only. One point of an item named
+ *   twice in a table is unclear in both places.
  * - Models as columns (rule 'models'): every column with an item is one model and the attribute of a row comes from its
  *   label, the cells of the columns without item; a row never takes the label or a value of another row.
- * Every value keeps its page, box and cell id as its source.
+ * Every value keeps its page, box and cell id as its source, and the unit of its template line (lineunit) beside the unit
+ * it is read in.
  */
 final class Items_Service_SourceAttributes
 {
@@ -42,7 +45,8 @@ final class Items_Service_SourceAttributes
 
 	/**
 	 * The values of $table (a table of Items_Service_Source::result(), or a sheet in its shape) for $items: row number =>
-	 * item id, or with models as columns column => item id. $rule is the 'attribute' area of a reviewed format rule or null.
+	 * item id, or with models as columns column => item id or null (a model without its item, whose cells are no label).
+	 * $rule is the 'attribute' area of a reviewed format rule or null.
 	 * @return array{values: list<array>, unclear: list<array>}
 	 */
 	public function values(array $table, ?array $rule, array $items): array
@@ -52,6 +56,7 @@ final class Items_Service_SourceAttributes
 		$lines = $this->lines(array_values(array_unique(array_filter($groups))));
 		$conditions = $this->conditions();
 		$values = $unclear = [];
+		$number = $rule['number'] ?? null;
 		$add = static function(int $item, array $cell, array $meaning, array $value) use (&$values, &$unclear): void {
 			$source = ['page' => $cell['page'], 'box' => $cell['box'], 'id' => $cell['id']];
 			if(isset($value['unclear'])) $unclear[] = ['item' => $item, 'reason' => $value['unclear']] + $source;
@@ -70,12 +75,12 @@ final class Items_Service_SourceAttributes
 		};
 		if(isset($rule['models'])) {
 			foreach($table['rows'] as $row) {
-				$label = self::fold(implode(' ', array_map(static fn(array $cell): string => $cell['text'], array_filter($row['cells'], static fn(array $cell): bool => $cell['column'] !== null && !isset($items[$cell['column']])))));
+				$label = self::fold(implode(' ', array_map(static fn(array $cell): string => $cell['text'], array_filter($row['cells'], static fn(array $cell): bool => $cell['column'] !== null && !array_key_exists($cell['column'], $items)))));
 				foreach($row['cells'] as $cell) {
 					$item = $cell['column'] === null ? null : ($items[$cell['column']] ?? null);
 					if($item === null || !$grouped($item, $cell, 'column:' . $cell['column'])) continue;
 					$found = $meaning($item, 'label:' . $label, fn(array $lines) => $this->byRule($rule, $label, $lines, $conditions));
-					if($found !== null) $add($item, $cell, is_array($found) ? $found : [], is_array($found) ? self::cell($cell, $found) : ['unclear' => $found]);
+					if($found !== null) $add($item, $cell, is_array($found) ? $found : [], is_array($found) ? self::cell($cell, $found, $number) : ['unclear' => $found]);
 				}
 			}
 		} else {
@@ -88,7 +93,7 @@ final class Items_Service_SourceAttributes
 					if($cell['column'] === null) { $unclear[] = ['item' => $item, 'reason' => 'cell_unclear', 'page' => $cell['page'], 'box' => $cell['box'], 'id' => $cell['id']]; continue; }
 					$header = $columns[$cell['column']]['header'] ?? [];
 					$found = $meaning($item, 'column:' . $cell['column'], fn(array $lines) => $rule === null ? $this->byHeader($header, $lines, $conditions) : $this->byRule($rule, self::fold(implode(' ', $header)), $lines, $conditions));
-					if($found !== null) $add($item, $cell, is_array($found) ? $found : [], is_array($found) ? self::cell($cell, $found) : ['unclear' => $found]);
+					if($found !== null) $add($item, $cell, is_array($found) ? $found : [], is_array($found) ? self::cell($cell, $found, $number) : ['unclear' => $found]);
 				}
 			}
 		}
@@ -189,12 +194,13 @@ final class Items_Service_SourceAttributes
 			if($unit === null) return 'unit_missing';
 			if(!Items_Service_AttributeUnits::convertible($unit, $line['unitcode'])) return 'unit_mismatch';
 		}
-		return ['attrkey' => $attrkey, 'set' => $line['settitle'], 'title' => $line['title'], 'datatype' => $line['datatype'], 'unitcode' => $unit,
+		return ['attrkey' => $attrkey, 'set' => $line['settitle'], 'title' => $line['title'], 'datatype' => $line['datatype'], 'unitcode' => $unit, 'lineunit' => $line['unitcode'],
 			'condition' => $condition ? $condition['conditionkey'] . '@' . $condition['revision'] : null, 'conditionid' => $condition ? (int)$condition['id'] : null, 'allowed' => $line['allowed']];
 	}
 
-	// The value of a clear cell for its meaning: ['value' => text], ['none' => true] or ['unclear' => reason].
-	private static function cell(array $cell, array $meaning): array
+	// The value of a clear cell for its meaning: ['value' => text], ['none' => true] or ['unclear' => reason]; numbers under
+	// the number format $number of the rule, if any.
+	private static function cell(array $cell, array $meaning, ?array $number): array
 	{
 		if($cell['state'] !== 'ok') return ['unclear' => 'cell_unclear'];
 		$text = trim((string)preg_replace('/\s+/u', ' ', (string)$cell['text']));
@@ -204,20 +210,29 @@ final class Items_Service_SourceAttributes
 			foreach((array)$meaning['allowed'] as $code => $label) if(self::fold((string)$code) === self::fold($text) || self::fold((string)$label) === self::fold($text)) return ['value' => (string)$code];
 			return ['unclear' => 'choice'];
 		}
-		$number = self::number($text);
-		if($number !== null) return $number;
+		$read = self::number($text, $number);
+		if($read !== null) return $read;
 		// A number with its unit in the cell, only the unit of its column.
 		if(!preg_match('/^(\S+) (\S+)$/u', $text, $match)) return ['unclear' => 'number'];
 		$unit = Items_Service_AttributeUnits::fromText($match[2]);
 		if($unit === null) return ['unclear' => 'number'];
 		if($unit !== $meaning['unitcode']) return ['unclear' => 'unit_cell'];
-		return self::number($match[1]) ?? ['unclear' => 'number'];
+		return self::number($match[1], $number) ?? ['unclear' => 'number'];
 	}
 
-	// A plain decimal number as text with a point, or null; 1.500 or 1,500 may be a thousand and is unclear.
-	private static function number(string $text): ?array
+	// A plain decimal number as text with a point, or null; 1.500 or 1,500 may be a thousand and is unclear. Under a number
+	// format the reading of Items_Service_SourceFormat::plain(), its reason when it holds a number back.
+	private static function number(string $text, ?array $format = null): ?array
 	{
 		$text = str_replace('−', '-', $text);
+		if($format !== null) {
+			try {
+				$plain = Items_Service_SourceFormat::plain($text, $format, 0, 'value');
+			} catch(Items_Service_ImportValueError $error) {
+				return in_array($error->reason, ['decimal_ambiguous', 'decimal_format'], true) ? ['unclear' => $error->reason] : null;
+			}
+			return preg_match('/^[+-]?\d+(?:\.\d+)?$/D', $plain) ? ['value' => ltrim($plain, '+')] : null;
+		}
 		if(!preg_match('/^([+-]?)(\d+)(?:([.,])(\d+))?$/', $text, $match)) return null;
 		if(isset($match[3]) && strlen($match[4]) === 3 && $match[2] !== '0') return ['unclear' => 'number_thousands'];
 		return ['value' => ($match[1] === '-' ? '-' : '') . $match[2] . (isset($match[3]) ? '.' . $match[4] : '')];

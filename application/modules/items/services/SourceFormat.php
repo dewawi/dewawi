@@ -16,7 +16,7 @@ final class Items_Service_SourceFormat
 	private const LENGTH = 255;
 	private const NAME = 128;
 	private const KEYS = ['pricelist' => ['version', 'area', 'basis', 'currency', 'priceunit', 'number', 'columns'], 'item' => ['version', 'area', 'units', 'number', 'columns'],
-		'attribute' => ['version', 'area', 'columns', 'attributes', 'models']];
+		'attribute' => ['version', 'area', 'number', 'columns', 'attributes', 'models']];
 	// The attributes an attribute rule names at most, and the fields of each.
 	public const ATTRIBUTES = 200;
 	private const ATTRIBUTE = ['headers', 'attrkey', 'unit', 'condition'];
@@ -50,6 +50,7 @@ final class Items_Service_SourceFormat
 	 *   labels when models are columns), its key, a catalog unit or none and a reference condition key@revision or none;
 	 *   one attribute at one point once. Whether key and condition exist for the items is decided when reading.
 	 *   models: none, or the row of the model numbers when every model is a column (row, from 0).
+	 *   number: the number format of the values, like a price list rule.
 	 */
 	public static function check(array $rule): array
 	{
@@ -79,6 +80,9 @@ final class Items_Service_SourceFormat
 		};
 		$columns = [];
 		foreach($fields as $field) if(isset($rule['columns'][$field])) $columns[$field] = $headers($rule['columns'][$field]);
+		$number = $rule['number'] ?? null;
+		if($number !== null && (!is_array($number) || array_keys($number) !== ['decimal', 'thousands'] || !in_array($number['decimal'], self::DECIMALS, true)
+			|| !is_string($number['thousands']) || !isset(self::THOUSANDS[$number['thousands']]) || $number['thousands'] === $number['decimal'])) throw new DomainException('ITEMS_SOURCE_RULE');
 		if($area === 'attribute') {
 			$attributes = $points = [];
 			foreach($rule['attributes'] as $entry) {
@@ -96,11 +100,8 @@ final class Items_Service_SourceFormat
 			}
 			$models = $rule['models'] ?? null;
 			if($models !== null && (!is_array($models) || array_keys($models) !== ['row'] || !is_int($models['row']) || $models['row'] < 0)) throw new DomainException('ITEMS_SOURCE_RULE');
-			return ['version' => self::VERSION, 'area' => $area, 'columns' => $columns, 'attributes' => $attributes, 'models' => $models];
+			return ['version' => self::VERSION, 'area' => $area, 'number' => $number, 'columns' => $columns, 'attributes' => $attributes, 'models' => $models];
 		}
-		$number = $rule['number'] ?? null;
-		if($number !== null && (!is_array($number) || array_keys($number) !== ['decimal', 'thousands'] || !in_array($number['decimal'], self::DECIMALS, true)
-			|| !is_string($number['thousands']) || !isset(self::THOUSANDS[$number['thousands']]) || $number['thousands'] === $number['decimal'])) throw new DomainException('ITEMS_SOURCE_RULE');
 		if($area === 'pricelist') return ['version' => self::VERSION, 'area' => $area, 'basis' => 'net', 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'], 'number' => $number, 'columns' => $columns];
 		// The units the read lengths and weights are given in: exactly those of the kinds read.
 		$units = $rule['units'] ?? [];

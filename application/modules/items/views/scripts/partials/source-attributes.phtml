@@ -1,0 +1,69 @@
+<?php
+// Technical attribute values from a manufacturer document (Items_Service_SourceAttributeImport::preview()): what the
+// take-over adds and changes, which values contradict a checked, documented or hand-entered value and which cells and
+// numbers are held back. The page around it asks for the confirmation.
+$preview = $this->sourceAttributes;
+$summary = $preview['summary'];
+$e = fn($value): string => $this->escape((string)$value);
+// Where a value stands in the document: page, table, row and column as the reader numbers them.
+$place = function(int $page, string $cell): string {
+	$text = $this->translate('ITEMS_SOURCE_PAGE').' '.$page;
+	if(preg_match('/^t(\d+)\.h\.c(\d+)$/D', $cell, $match)) return $text.', '.$this->translate('ITEMS_SOURCE_TABLE_HEAD', [(int)$match[1], (int)$match[2] + 1]);
+	if(preg_match('/^t(\d+)\.r(\d+)(?:\.c(\d+))?/', $cell, $match)) return $text.', '.(isset($match[3]) ? $this->translate('ITEMS_SOURCE_TABLE_CELL', [(int)$match[1], (int)$match[2], (int)$match[3] + 1]) : $this->translate('ITEMS_SOURCE_TABLE_ROW', [(int)$match[1], (int)$match[2]]));
+	return $text;
+};
+// A value with its unit, a number in the user's locale; without a value its display text.
+$show = function(?array $value, string $datatype): string {
+	if($value === null || $value['value'] === '' && $value['text'] === '') return '–';
+	if($value['value'] === '') return mb_strimwidth($value['text'], 0, 200, '…');
+	$number = $datatype === 'number' && preg_match(Items_Service_AttributeIdentity::NUMBER, $value['value']);
+	$text = $number ? Zend_Locale_Format::toNumber((float)$value['value'], ['locale' => Zend_Registry::get('Zend_Locale'), 'precision' => strlen(explode('.', $value['value'].'.')[1])]) : mb_strimwidth($value['value'], 0, 200, '…');
+	return trim($text.' '.$value['unit']);
+};
+$tones = ['new' => 'info', 'change' => 'info', 'same' => 'default', 'conflict' => 'warning'];
+$title = $this->translate('ITEMS_SOURCE_ATTRIBUTES');
+?>
+<section aria-labelledby="source-attributes">
+	<h3 id="source-attributes"><?php echo $e($title); ?></h3>
+	<p><small><?php echo $e($this->translate('ITEMS_SOURCE_RULE_REVISION', [$preview['rule']['name'], (int)$preview['rule']['revision']])); ?></small></p>
+	<p><?php foreach(['new' => 'info', 'changed' => 'info', 'unchanged' => 'default', 'conflicts' => 'warning', 'held' => 'warning'] as $key => $tone): if(!$summary[$key]) continue; ?><span class="dw-badge dw-badge--<?php echo $tone; ?>"><?php echo $this->translate('ITEMS_SOURCE_ATTRIBUTE_COUNT_'.$key, [(int)$summary[$key]]); ?></span> <?php endforeach; ?></p>
+	<?php if($preview['partial']): ?><p role="note"><?php echo $this->translate('ITEMS_SOURCE_PARTIAL'); ?></p><?php endif; ?>
+	<?php if($preview['elsewhere']): ?><p role="note"><strong><?php echo $this->translate('ITEMS_PRICELIST_ELSEWHERE_TITLE'); ?></strong> <?php echo $e($this->translate('ITEMS_PRICELIST_ELSEWHERE', [implode(', ', $preview['elsewhere'])])); ?></p><?php endif; ?>
+	<p><?php echo $this->translate('ITEMS_SOURCE_ATTRIBUTE_SCOPE'); ?></p>
+	<?php if($preview['changes']): ?>
+	<?php if(count($preview['changes']) >= Items_Service_SourceAttributeImport::SHOWN): ?><p><small><?php echo $this->translate('ITEMS_PRICELIST_BOUNDED', [Items_Service_SourceAttributeImport::SHOWN]); ?></small></p><?php endif; ?>
+	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">
+		<thead><tr><?php foreach(['ITEMS_PRICELIST_ITEM', 'ITEMS_SOURCE_ATTRIBUTE', 'ITEMS_PRICELIST_OLD', 'ITEMS_PRICELIST_NEW', 'ITEMS_PRICELIST_NOTES'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
+		<?php // One body per item, so the item heads each of its values; unchanged values are only counted. ?>
+		<?php foreach($preview['changes'] as $entry): $values = array_values(array_filter($entry['values'], static fn(array $value): bool => $value['state'] !== 'same')); ?>
+		<tbody>
+		<?php foreach($values as $index => $value): ?>
+		<tr>
+			<?php if($index === 0): ?><th scope="rowgroup" rowspan="<?php echo count($values); ?>"><a href="<?php echo $e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $entry['itemid']], null, true)); ?>"><?php echo $e($entry['sku']); ?></a><br><small><?php echo $e($entry['title']); ?></small></th><?php endif; ?>
+			<td><?php echo $e($value['title']); ?><?php if($value['condition'] !== null): ?><br><small><?php echo $e($value['condition']); ?></small><?php endif; ?></td>
+			<td><?php echo $e($show($value['old'], $value['datatype'])); ?></td>
+			<td><?php echo $e($show($value['new'], $value['datatype'])); ?><?php if($value['read'] !== null): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_ATTRIBUTE_READ', [$show($value['read'], $value['datatype'])])); ?></small><?php endif; ?></td>
+			<td><span class="dw-badge dw-badge--<?php echo $tones[$value['state']]; ?>"><?php echo $this->translate('ITEMS_SOURCE_ATTRIBUTE_STATE_'.$value['state']); ?></span>
+				<?php if($value['conflict'] !== null): ?><br><small><?php echo $this->translate('ITEMS_SOURCE_ATTRIBUTE_CONFLICT_'.$value['conflict']); ?></small><?php endif; ?>
+				<br><small><?php echo $e($place((int)$value['page'], $value['cell'])); ?></small></td>
+		</tr>
+		<?php endforeach; ?>
+		</tbody>
+		<?php endforeach; ?>
+	</table></div>
+	<?php endif; ?>
+	<?php if($preview['held']): $label = $this->translate('ITEMS_SOURCE_ATTRIBUTE_HELD', [(int)$preview['heldcount']]); ?>
+	<details>
+		<summary><?php echo $e($label); ?></summary>
+		<?php if($preview['heldcount'] > count($preview['held'])): ?><p><small><?php echo $this->translate('ITEMS_PRICELIST_BOUNDED', [Items_Service_SourceAttributeImport::SHOWN]); ?></small></p><?php endif; ?>
+		<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($label); ?>"><table class="dw-table">
+			<thead><tr><?php foreach(['ITEMS_SOURCE_PLACE', 'ITEMS_IMPORT_REPORT_IDENTIFIER', 'ITEMS_SOURCE_REASON'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
+			<tbody>
+			<?php foreach($preview['held'] as $row): ?>
+			<tr><td><?php echo $e($place((int)$row['page'], $row['cell'])); ?></td><td><?php echo $e($row['identifier']); ?></td><td><?php echo $e($this->translate('ITEMS_SOURCE_ATTRIBUTE_REASON_'.$row['reason'])); ?></td></tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table></div>
+	</details>
+	<?php endif; ?>
+</section>

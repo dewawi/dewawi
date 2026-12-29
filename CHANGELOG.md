@@ -152,6 +152,13 @@
   Shop-Angaben ändern sich nicht. Jeder übernommene Wert wird festgehalten: Wurde ein Feld seither von Hand geändert,
   bleibt die Korrektur bei unverändertem Herstellerwert, und ein neuer Herstellerwert wird als Konflikt zurückgehalten.
   Grundlage für die Oberfläche des Quellenwegs. <!-- intern -->
+- Artikel › Herstellerunterlagen: Technische Merkmalswerte lassen sich aus Tabellen gelesener Unterlagen übernehmen,
+  zeilenweise je Artikel- oder Herstellernummer oder mit Modellen als Spalten, nur bei vorhandenen Artikeln des
+  Herstellers und nach Vorschau und Bestätigung. Zahlen werden in die Einheit der Merkmalsvorlage umgerechnet und als
+  ungeprüfte Werte mit Unterlage und Seite gespeichert; andere Merkmale und Betriebspunkte bleiben. Ein Wert, der einem
+  geprüften, einem von Hand eingetragenen oder einem Wert aus einer anderen Unterlage widerspricht, wird als Konflikt
+  zurückgehalten. Formatregeln für Merkmale können das Zahlenformat der Unterlage nennen. Grundlage für die Oberfläche
+  des Quellenwegs. <!-- intern -->
 - Website und Shop: Ein Wert an einer freigegebenen Bezugsbedingung erscheint auf Produkt- und Archivseite und in der
   Kategorieliste mit dem Wortlaut der Bedingung unter dem Wert (Titel, Grundlage in Klammern, etwa „1 m, Freifeld
   (EN ISO 3744)“). Filter und Produktvergleich führen solche Werte als eigene Zeile je Wortlaut; Werte an verschiedenen
