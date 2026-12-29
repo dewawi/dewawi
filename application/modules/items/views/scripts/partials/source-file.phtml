@@ -1,0 +1,128 @@
+<?php
+// The take-over of one read manufacturer document (Items_Service_SourceTakeoverPage): the format rules chosen per area,
+// new items for rows without an item, and the technical values, item fields and list prices with one confirmation.
+$t = $this->sourceTakeover;
+$file = $t['file'];
+$e = fn($value): string => $this->escape((string)$value);
+$base = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'import'], null, true);
+$this->headScript()->appendFile($this->baseUrl('/js/item-source-takeover.js').'?v='.substr(hash_file('sha256', APPLICATION_PATH.'/../js/item-source-takeover.js'), 0, 12));
+// The choices of the page, carried by every form so that a step reads the document as shown.
+$keep = function() use ($t, $e): string {
+	$html = '';
+	foreach($t['chosen'] as $area => $id) $html .= '<input type="hidden" name="rule['.$area.']" value="'.($id === null ? '' : (int)$id).'">';
+	foreach($t['price'] as $key => $value) $html .= '<input type="hidden" name="price['.$key.']" value="'.$e($value).'">';
+	return $html.'<input type="hidden" name="usemanufacturersku" value="'.($t['usemanufacturersku'] ? '1' : '').'">';
+};
+$sections = $t['sections'];
+$titles = ['attribute' => 'ITEMS_SOURCE_ATTRIBUTES', 'item' => 'ITEMS_SOURCE_ITEMS', 'pricelist' => 'ITEMS_SOURCE_PRICES'];
+// An area can be taken over when its preview would write something.
+$takeable = array_filter(array_map(static fn(array $section) => isset($section['preview']) ? $section['preview'] : null, $sections), static fn(?array $preview) => $preview !== null);
+$takeable = array_filter($takeable, static fn(array $preview, string $area) => match($area) {
+	'attribute' => $preview['summary']['new'] + $preview['summary']['changed'] > 0,
+	'item' => $preview['summary']['fields'] + $preview['summary']['kept'] > 0,
+	'pricelist' => (bool)$preview['prices'],
+}, ARRAY_FILTER_USE_BOTH);
+$hasRules = (bool)array_filter($t['rules']);
+?>
+<p><a href="<?php echo $e($base.'?format=source&manufacturerid='.(int)$file['manufacturerid']); ?>"><?php echo $e($this->translate('ITEMS_SOURCE_TAKEOVER_BACK', [$file['manufacturer']])); ?></a></p>
+<h3><?php echo $e($file['name']); ?></h3>
+<p><?php echo $e(implode(' · ', array_filter([$file['manufacturer'], $file['pages'] !== null ? $this->translate('ITEMS_SOURCE_TAKEOVER_PAGES', [min($file['read'], $file['pages']), $file['pages']]) : null]))); ?></p>
+<?php if($file['state'] === 'partial'): ?><p role="note"><?php echo $this->translate('ITEMS_SOURCE_PARTIAL'); ?></p><?php endif; ?>
+<?php if($t['error']): ?><p role="alert"><?php echo $e($this->translate($t['error'])); ?></p><?php endif; ?>
+<?php if(!empty($t['reviewed'])): ?><p role="status"><?php echo $this->translate('ITEMS_SOURCE_TAKEOVER_REVIEWED'); ?></p><?php endif; ?>
+<?php if($created = $t['created']): ?><p role="status"><?php echo $e($this->translate('ITEMS_SOURCE_TAKEOVER_CREATED', [(int)$created['created']])); ?></p><?php endif; ?>
+<?php if($t['result']): ?>
+<ul role="status">
+	<?php foreach($t['result'] as $area => $result): $saved = $result['saved'] ?? null; ?>
+	<li><?php echo $e($this->translate($titles[$area]).': '.($saved === null ? $this->translate($result['error'])
+		: $this->translate('ITEMS_SOURCE_TAKEOVER_SAVED_'.$area, [(int)match($area) { 'attribute' => $saved['new'] + $saved['changed'], 'item' => $saved['fields'], 'pricelist' => $saved['new'] + $saved['changed'] + $saved['unchanged'] }]))); ?></li>
+	<?php endforeach; ?>
+</ul>
+<?php endif; ?>
+
+<?php // The rules: one per area, chosen from the reviewed revisions of the manufacturer; the price header for the prices. ?>
+<form method="get" action="<?php echo $base; ?>" class="dw-filter-card dw-filter-card__body" data-source-rules>
+	<input type="hidden" name="format" value="source">
+	<input type="hidden" name="file" value="<?php echo (int)$file['id']; ?>">
+	<input type="hidden" name="usemanufacturersku" value="<?php echo $t['usemanufacturersku'] ? '1' : ''; ?>">
+	<?php if(!$hasRules): ?><p role="note"><?php echo $this->translate('ITEMS_SOURCE_TAKEOVER_NO_RULES'); ?></p><?php endif; ?>
+	<div class="dw-form-row">
+	<?php foreach($t['rules'] as $area => $rules): $reviewed = array_filter($rules, static fn(array $rule) => $rule['reviewed']); if(!$reviewed) continue; ?>
+		<div class="dw-field dw-field--col-4">
+			<label class="dw-label" for="source-rule-<?php echo $area; ?>"><?php echo $this->translate($titles[$area]); ?></label>
+			<select class="dw-select" id="source-rule-<?php echo $area; ?>" name="rule[<?php echo $area; ?>]">
+				<option value=""><?php echo $this->translate('ITEMS_SOURCE_TAKEOVER_NONE'); ?></option>
+				<?php foreach($reviewed as $rule): ?><option value="<?php echo (int)$rule['id']; ?>"<?php echo $rule['id'] === $t['chosen'][$area] ? ' selected' : ''; ?>><?php echo $e($this->translate('ITEMS_SOURCE_TAKEOVER_RULE', [$rule['name'], $rule['revision']])); ?></option><?php endforeach; ?>
+			</select>
+		</div>
+	<?php endforeach; ?>
+	</div>
+	<?php if($t['chosen']['pricelist'] !== null): $rule = current(array_filter($t['rules']['pricelist'], static fn(array $rule) => $rule['id'] === $t['chosen']['pricelist'])); ?>
+	<div class="dw-form-row">
+		<div class="dw-field dw-field--col-4"><label class="dw-label" for="source-price-title"><?php echo $this->translate('ITEMS_PRICELIST_FIELD_TITLE'); ?></label><input class="dw-input" id="source-price-title" name="price[title]" value="<?php echo $e($t['price']['title']); ?>" maxlength="255"></div>
+		<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-price-version"><?php echo $this->translate('ITEMS_PRICELIST_FIELD_VERSION'); ?></label><input class="dw-input" id="source-price-version" name="price[version]" value="<?php echo $e($t['price']['version']); ?>" maxlength="64"></div>
+		<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-price-date"><?php echo $this->translate('ITEMS_PRICELIST_FIELD_DATE'); ?></label><input class="dw-input" type="date" id="source-price-date" name="price[pricedate]" value="<?php echo $e($t['price']['pricedate']); ?>"></div>
+		<?php if($rule && $rule['currency'] === null): ?>
+		<div class="dw-field dw-field--col-2"><label class="dw-label" for="source-price-currency"><?php echo $this->translate('ITEMS_PRICELIST_FIELD_CURRENCY'); ?></label>
+			<select class="dw-select" id="source-price-currency" name="price[currency]"><option value=""><?php echo $this->translate('ITEMS_PRICELIST_SELECT'); ?></option>
+			<?php foreach($t['currencies'] as $currency): ?><option value="<?php echo $e($currency); ?>"<?php echo $currency === $t['price']['currency'] ? ' selected' : ''; ?>><?php echo $e($currency); ?></option><?php endforeach; ?></select></div>
+		<?php endif; ?>
+	</div>
+	<?php endif; ?>
+	<?php if($hasRules): ?><div class="dw-toolbar__main"><button class="dw-btn<?php echo $sections ? '' : ' dw-btn--primary'; ?>" type="submit"><?php echo $this->translate('ITEMS_EXCEL_PREVIEW'); ?></button></div><?php endif; ?>
+	<p><a href="<?php echo $e($base.'?format=pricelist&manufacturerid='.(int)$file['manufacturerid']); ?>"><?php echo $this->translate('ITEMS_SOURCE_EXCEL'); ?></a></p>
+</form>
+<?php // Rules not reviewed yet are not used; whoever may use them can review them here. ?>
+<?php $open = array_merge(...array_values(array_map(static fn(array $rules) => array_values(array_filter($rules, static fn(array $rule) => !$rule['reviewed'])), $t['rules'])));
+if($open): ?>
+<details>
+	<summary><?php echo $e($this->translate('ITEMS_SOURCE_TAKEOVER_UNREVIEWED', [count($open)])); ?></summary>
+	<ul>
+	<?php foreach($open as $rule): ?>
+		<li><form method="post" action=""><?php echo $keep(); ?><input type="hidden" name="formatid" value="<?php echo (int)$rule['id']; ?>">
+			<?php echo $e($this->translate('ITEMS_SOURCE_TAKEOVER_RULE', [$rule['name'], $rule['revision']])); ?>
+			<button class="dw-btn" type="submit" name="step" value="review"><?php echo $this->translate('ITEMS_SOURCE_TAKEOVER_REVIEW'); ?></button></form></li>
+	<?php endforeach; ?>
+	</ul>
+</details>
+<?php endif; ?>
+
+<?php // New items first: once created, the previews below take their values and prices as for any other item. ?>
+<?php if($new = $t['newItems']): ?>
+<?php if(isset($new['error'])): ?><p role="alert"><?php echo $e($this->translate('ITEMS_SOURCE_NEW').': '.$this->translate($new['error'])); ?></p>
+<?php else: ?>
+<form method="post" action="" class="dw-filter-card dw-filter-card__body">
+	<?php echo $keep(); ?>
+	<?php echo $this->partial('partials/source-new-items.phtml', ['newItems' => $new['preview']]); ?>
+	<?php if($new['preview']['proposals']): ?><div class="dw-toolbar__main"><button class="dw-btn" type="submit" name="step" value="new"><?php echo $this->translate('ITEMS_SOURCE_TAKEOVER_CREATE'); ?></button></div><?php endif; ?>
+</form>
+<?php endif; ?>
+<?php endif; ?>
+
+<?php if($sections): ?>
+<form method="post" action="">
+	<?php echo $keep(); ?>
+	<?php foreach(Items_Service_SourceTakeoverPage::AREAS as $area): if(!isset($sections[$area])) continue; $section = $sections[$area]; ?>
+	<div class="dw-filter-card dw-filter-card__body">
+		<?php if(isset($section['error'])): ?>
+		<h3><?php echo $this->translate($titles[$area]); ?></h3>
+		<p role="alert"><?php echo $e($this->translate($section['error'])); ?></p>
+		<?php else: $preview = $section['preview']; ?>
+		<?php if(isset($takeable[$area])): ?>
+		<input type="hidden" name="fingerprint[<?php echo $area; ?>]" value="<?php echo $e($preview['fingerprint']); ?>">
+		<p><label><input type="checkbox" name="take[<?php echo $area; ?>]" value="1" checked> <?php echo $e($this->translate('ITEMS_SOURCE_TAKEOVER_TAKE', [$this->translate($titles[$area])])); ?></label></p>
+		<?php endif; ?>
+		<?php if($area === 'attribute'): echo $this->partial('partials/source-attributes.phtml', ['sourceAttributes' => $preview]);
+		elseif($area === 'item'): echo $this->partial('partials/source-items.phtml', ['sourceItems' => $preview]);
+		else: ?><section aria-labelledby="source-prices"><h3 id="source-prices"><?php echo $this->translate($titles[$area]); ?></h3><?php echo $this->partial('partials/source-prices.phtml', ['sourcePrices' => $preview]); ?></section><?php endif; ?>
+		<?php endif; ?>
+	</div>
+	<?php endforeach; ?>
+	<?php if($takeable): ?>
+	<p><?php echo $this->translate('ITEMS_SOURCE_TAKEOVER_SCOPE'); ?></p>
+	<div class="dw-toolbar__main"><button class="dw-btn dw-btn--primary" type="submit" name="step" value="confirm"><?php echo $this->translate('ITEMS_SOURCE_TAKEOVER_CONFIRM'); ?></button></div>
+	<?php else: ?>
+	<p role="status"><?php echo $this->translate('ITEMS_SOURCE_TAKEOVER_NOTHING'); ?></p>
+	<?php endif; ?>
+</form>
+<?php endif; ?>

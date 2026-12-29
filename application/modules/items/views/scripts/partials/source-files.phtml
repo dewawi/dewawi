@@ -13,7 +13,10 @@ if(!$this->files): ?>
 	$state = in_array($file['state'], ['pending', 'running', 'done', 'partial', 'failed'], true) ? $file['state'] : 'failed';
 	$tone = ['pending' => 'default', 'running' => 'info', 'done' => 'completed', 'partial' => 'warning', 'failed' => 'danger'][$state]; ?>
 	<tr data-source-state="<?php echo $state; ?>">
-		<td><?php echo $file['visible'] ? $name($file['name'] ?? '') : '<em>'.$this->translate('ITEMS_SOURCE_FILE_HIDDEN').'</em>'; ?></td>
+		<td><?php if(!$file['visible']): echo '<em>'.$this->translate('ITEMS_SOURCE_FILE_HIDDEN').'</em>';
+			// A file read in full or in part opens its take-over.
+			elseif(in_array($state, ['done', 'partial'], true)): ?><a href="<?php echo $e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'import'], null, true).'?format=source&file='.(int)$file['id']); ?>"><?php echo $name($file['name'] ?? ''); ?></a>
+			<?php else: echo $name($file['name'] ?? ''); endif; ?></td>
 		<td><span class="dw-badge dw-badge--<?php echo $tone; ?>"><?php echo $this->translate('ITEMS_SOURCE_FILE_'.strtoupper($state)); ?></span>
 			<?php if($file['visible'] && $file['error'] !== null && in_array($file['error'], Items_Service_Source::ERRORS, true)): ?><br><small><?php echo $this->translate('ITEMS_SOURCE_ERROR_'.strtoupper($file['error'])); ?></small><?php endif; ?></td>
 		<td><?php echo $file['visible'] ? ($file['pages'] !== null ? $this->translate('ITEMS_SOURCE_PAGES_OF', [min($file['read'], $file['pages']), $file['pages']]) : (int)$file['read']) : '–'; ?></td>

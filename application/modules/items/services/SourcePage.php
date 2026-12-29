@@ -16,6 +16,9 @@ final class Items_Service_SourcePage
 		$view = $this->controller->view;
 		$view->sourcePage = true;
 		$request = $this->controller->getRequest();
+		// One read file: its take-over (Items_Service_SourceTakeoverPage), also for its form steps.
+		$file = (int)$request->getParam('file');
+		if ($file > 0) { (new Items_Service_SourceTakeoverPage($this->controller))->run($file); return; }
 		if ($request->isPost()) { $this->json($request); return; }
 		if (!Items_Service_Source::allowed()) { $view->importError = 'MESSAGES_ACCESS_DENIED'; return; }
 		$manufacturers = self::manufacturers();

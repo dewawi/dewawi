@@ -1,0 +1,24 @@
+<?php
+// List prices from a manufacturer document (Items_Service_SourcePrices::preview()): the price list preview under the header
+// entered, the rows held back with their reason and where they stand. The page around it asks for the confirmation.
+$preview = $this->sourcePrices;
+$e = fn($value): string => $this->escape((string)$value);
+?>
+<p><small><?php echo $e($this->translate('ITEMS_SOURCE_RULE_REVISION', [$preview['rule']['name'], (int)$preview['rule']['revision']])); ?></small></p>
+<?php if($preview['partial']): ?><p role="note"><?php echo $this->translate('ITEMS_SOURCE_PARTIAL'); ?></p><?php endif; ?>
+<?php if($preview['gross']): ?><p role="note"><?php echo $this->translate('ITEMS_SOURCE_TAKEOVER_GROSS'); ?></p><?php endif; ?>
+<?php echo $this->partial('partials/pricelist-preview.phtml', ['priceListPreview' => $preview, 'priceListHeader' => $preview['header']]); ?>
+<?php if($preview['held']): $label = $this->translate('ITEMS_SOURCE_HELD', [(int)$preview['heldcount']]); ?>
+<details>
+	<summary><?php echo $e($label); ?></summary>
+	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($label); ?>"><table class="dw-table">
+		<thead><tr><?php foreach(['ITEMS_PRICELIST_LINE', 'ITEMS_IMPORT_REPORT_IDENTIFIER', 'ITEMS_SOURCE_REASON'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
+		<tbody>
+		<?php foreach($preview['held'] as $row): ?>
+		<tr><td><?php echo (int)$row['line']; ?><?php if($row['page']): ?><br><small><?php echo $this->translate('ITEMS_SOURCE_PAGE').' '.(int)$row['page']; ?></small><?php endif; ?></td><td><?php echo $e($row['identifier']); ?></td>
+			<td><?php echo $e($this->translate('ITEMS_IMPORT_REASON_'.$row['reason'])); ?></td></tr>
+		<?php endforeach; ?>
+		</tbody>
+	</table></div>
+</details>
+<?php endif; ?>

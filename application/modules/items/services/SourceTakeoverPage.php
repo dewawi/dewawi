@@ -1,0 +1,168 @@
+<?php
+
+/**
+ * One read file of a manufacturer's open processing case on the page "Herstellerunterlagen"
+ * (items/item/import?format=source&file=<id>, Items_Service_SourcePage): the reviewed format rules of the manufacturer
+ * per area, the proposals of new items, and the previews of technical values, item fields and list prices with one
+ * confirmation for all of them. GET only reads; every POST is checked by the CSRF plugin and takes ids only from the
+ * request. Each area is read again under its lock and must give the fingerprint of the preview shown.
+ */
+final class Items_Service_SourceTakeoverPage
+{
+	// The areas in the order they are taken over: item fields last, since their titles and numbers are part of what the
+	// previews of values and prices show and check.
+	public const AREAS = ['attribute', 'pricelist', 'item'];
+
+	public function __construct(private Zend_Controller_Action $controller) {}
+
+	public function run(int $fileId): void
+	{
+		$view = $this->controller->view;
+		$view->sourcePage = true;
+		if(!Items_Service_Source::allowed()) { $view->importError = 'MESSAGES_ACCESS_DENIED'; return; }
+		$file = $this->file($fileId);
+		if(!$file) { $view->importError = 'ITEMS_SOURCE_NOT_FOUND'; return; }
+		$request = $this->controller->getRequest();
+		$formats = new Items_Service_SourceFormat();
+		$rules = $this->rules($formats, $file);
+		$chosen = $this->chosen((array)$request->getParam('rule', []), $rules, $request->isPost());
+		$price = $this->price((array)$request->getParam('price', []), $file);
+		$useSku = (bool)$request->getParam('usemanufacturersku');
+		$state = ['result' => [], 'created' => null, 'error' => null];
+		if($request->isPost()) $state = $this->post($request->getPost(), $file, $chosen, $price, $formats) + $state;
+		// A rule just reviewed is listed as usable and chosen for its area.
+		if(isset($state['reviewed'])) {
+			$rules = $this->rules($formats, $file);
+			foreach($rules as $area => $list) if(in_array($state['reviewed'], array_column($list, 'id'), true)) $chosen[$area] = $state['reviewed'];
+		}
+		[$sections, $newItems] = $this->previews($file, $chosen, $price, $useSku);
+		$view->sourceTakeover = ['file' => $file, 'rules' => $rules, 'chosen' => $chosen, 'price' => $price, 'currencies' => Items_Service_PriceList::allowed() ? (new Items_Service_PriceList())->currencies() : [],
+			'usemanufacturersku' => $useSku, 'sections' => $sections, 'newItems' => $newItems] + $state;
+	}
+
+	// The rules of the file's manufacturer the user may use, per area, latest revision first.
+	private function rules(Items_Service_SourceFormat $formats, array $file): array
+	{
+		$rules = array_fill_keys(self::AREAS, []);
+		foreach($formats->rules($file['manufacturerid']) as $rule) $rules[$rule['rule']['area']][] = ['id' => (int)$rule['id'], 'name' => $rule['name'], 'revision' => (int)$rule['revision'],
+			'reviewed' => $rule['reviewed'] !== null, 'currency' => $rule['rule']['currency'] ?? null];
+		return $rules;
+	}
+
+	// The file of an open case of a manufacturer of the tenant, read in full or in part, that the user may read; or null.
+	private function file(int $fileId): ?array
+	{
+		$items = new Items_Model_DbTable_Item();
+		$db = $items->getAdapter();
+		$row = $db->fetchRow('SELECT f.jobid, j.manufacturerid, m.name AS manufacturer FROM sourcejobfile f JOIN sourcejob j ON j.clientid = f.clientid AND j.id = f.jobid AND j.closed IS NULL'
+			.' JOIN manufacturer m ON m.clientid = j.clientid AND m.id = j.manufacturerid AND m.deleted = 0 WHERE f.clientid = ? AND f.id = ?', [$items->getClientId(), $fileId]);
+		if(!$row) return null;
+		foreach((new Items_Service_Source())->files((int)$row['jobid']) as $file) {
+			if($file['id'] !== $fileId) continue;
+			if(!$file['visible'] || !in_array($file['state'], ['done', 'partial'], true)) return null;
+			return $file + ['jobid' => (int)$row['jobid'], 'manufacturerid' => (int)$row['manufacturerid'], 'manufacturer' => $row['manufacturer']];
+		}
+		return null;
+	}
+
+	// The rule chosen per area: a reviewed rule of the manufacturer named by the request, otherwise on a first visit the only
+	// reviewed rule name of the area (its latest revision), otherwise none.
+	private function chosen(array $request, array $rules, bool $post): array
+	{
+		$chosen = [];
+		foreach($rules as $area => $list) {
+			$reviewed = array_values(array_filter($list, static fn(array $rule) => $rule['reviewed']));
+			$id = isset($request[$area]) && is_scalar($request[$area]) ? (int)$request[$area] : null;
+			if($id !== null || $post) $chosen[$area] = in_array($id, array_column($reviewed, 'id'), true) ? $id : null;
+			else $chosen[$area] = count(array_unique(array_column($reviewed, 'name'))) === 1 ? $reviewed[0]['id'] : null;
+		}
+		return $chosen;
+	}
+
+	// The header of the price list as entered; the title starts from the latest list of the manufacturer or the file name.
+	private function price(array $data, array $file): array
+	{
+		$text = static fn(string $key) => isset($data[$key]) && is_string($data[$key]) ? trim($data[$key]) : null;
+		$title = $text('title');
+		if($title === null && Items_Service_PriceList::allowed()) {
+			foreach((new Items_Service_PriceList())->lists() as $list) if((int)$list['manufacturerid'] === $file['manufacturerid'] && $list['state'] === 'active') { $title = $list['title']; break; }
+			$title ??= preg_replace('/\.pdf$/i', '', (string)$file['name']);
+		}
+		return ['title' => (string)$title, 'version' => (string)$text('version'), 'pricedate' => (string)$text('pricedate'), 'currency' => (string)$text('currency')];
+	}
+
+	// The previews of the chosen rules, each with its own error, and the proposals of new items from the item rule.
+	private function previews(array $file, array $chosen, array $price, bool $useSku): array
+	{
+		$sections = [];
+		foreach(self::AREAS as $area) {
+			if($chosen[$area] === null) continue;
+			$sections[$area] = self::attempt(fn() => ['preview' => $this->preview($area, $file['id'], $chosen[$area], $price)]);
+		}
+		$newItems = $chosen['item'] !== null && Items_Service_SourceNewItems::allowed()
+			? self::attempt(static fn() => ['preview' => (new Items_Service_SourceNewItems())->preview($file['id'], $chosen['item'], $useSku)]) : null;
+		if($newItems && isset($newItems['preview']) && !$newItems['preview']['summary']['rows']) $newItems = null;
+		return [$sections, $newItems];
+	}
+
+	private function preview(string $area, int $fileId, int $formatId, array $price): array
+	{
+		return match($area) {
+			'attribute' => (new Items_Service_SourceAttributeImport())->preview($fileId, $formatId),
+			'item' => (new Items_Service_SourceItems())->preview($fileId, $formatId),
+			'pricelist' => (new Items_Service_SourcePrices())->preview($fileId, $formatId, array_filter($price, 'strlen')),
+		};
+	}
+
+	// A step of the page with its error as a text key: known codes as they are, anything else logged and shown as failed.
+	private static function attempt(callable $step): array
+	{
+		try {
+			return $step();
+		} catch(InvalidArgumentException | DomainException $e) {
+			return ['error' => $e->getMessage()];
+		} catch(Throwable $e) {
+			error_log('Source take-over failed: '.$e->getMessage());
+			return ['error' => 'ITEMS_EXCEL_FAILED'];
+		}
+	}
+
+	private function post(array $data, array $file, array $chosen, array $price, Items_Service_SourceFormat $formats): array
+	{
+		$step = $data['step'] ?? '';
+		if($step === 'review') {
+			$id = (int)filter_var($data['formatid'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'default' => 0]]);
+			// Only a rule of this file's manufacturer is reviewed here.
+			$own = array_filter($formats->rules($file['manufacturerid']), static fn(array $rule) => (int)$rule['id'] === $id);
+			return self::attempt(static function() use ($formats, $id, $own) {
+				if(!$own) throw new DomainException('ITEMS_SOURCE_RULE_NOT_FOUND');
+				$formats->review($id);
+				return ['reviewed' => $id];
+			});
+		}
+		if($step === 'new') {
+			if($chosen['item'] === null) return ['error' => 'ITEMS_EXCEL_EXPIRED'];
+			$choice = is_array($data['new'] ?? null) ? $data['new'] : [];
+			return self::attempt(static fn() => ['created' => (new Items_Service_SourceNewItems())->create($file['id'], $chosen['item'], $choice, is_string($choice['fingerprint'] ?? null) ? $choice['fingerprint'] : '')]);
+		}
+		if($step !== 'confirm') return ['error' => 'ITEMS_EXCEL_EXPIRED'];
+		$take = array_values(array_filter(self::AREAS, static fn(string $area) => !empty($data['take'][$area]) && $chosen[$area] !== null));
+		$prints = is_array($data['fingerprint'] ?? null) ? $data['fingerprint'] : [];
+		if(!$take) return ['error' => 'ITEMS_SOURCE_NOTHING'];
+		// Every area taken must still read as shown before any is written; each save checks again under its lock.
+		foreach($take as $area) {
+			$check = self::attempt(fn() => ['preview' => $this->preview($area, $file['id'], $chosen[$area], $price)]);
+			if(isset($check['error'])) return ['error' => $check['error']];
+			if(!is_string($prints[$area] ?? null) || !hash_equals($check['preview']['fingerprint'], $prints[$area])) return ['error' => 'ITEMS_EXCEL_CHANGED'];
+		}
+		$result = [];
+		foreach($take as $area) {
+			$result[$area] = self::attempt(fn() => ['saved' => match($area) {
+				'attribute' => (new Items_Service_SourceAttributeImport())->save($file['id'], $chosen[$area], $prints[$area]),
+				'item' => (new Items_Service_SourceItems())->save($file['id'], $chosen[$area], $prints[$area]),
+				'pricelist' => (new Items_Service_SourcePrices())->save($file['id'], $chosen[$area], array_filter($price, 'strlen'), $prints[$area]),
+			}]);
+		}
+		return ['result' => $result];
+	}
+}

@@ -90,6 +90,12 @@
   verlässt, solange noch gesendet wird, wird vorher gefragt. Hochladen
   dürfen Personen, die Artikel bearbeiten und die Dokumente des Unternehmens verwalten; der Dokumentenspeicher muss als
   geschützt bestätigt sein ([Beschreibung](docs/documents.md#large-manufacturer-documents)).
+- Artikel › Import › Herstellerunterlagen: Eine gelesene Unterlage öffnet aus der Dateiliste ihre Übernahme. Je Bereich
+  wird eine geprüfte Formatregel des Herstellers gewählt (eine einzige ist vorgewählt, ungeprüfte lassen sich dort
+  freigeben); die Seite zeigt neue Artikel für Zeilen ohne Artikel, technische Merkmalswerte, Listenpreise und
+  Artikelfelder mit Änderungen, Konflikten und zurückgehaltenen Zeilen. Eine Bestätigung übernimmt alle gewählten
+  Bereiche; jeder wird dabei erneut gelesen und nur übernommen, wenn er der gezeigten Vorschau entspricht. Einkaufs-
+  und Verkaufspreise ändern sich nicht; der Link zur Excel-Preisliste des Herstellers bleibt auf der Seite.
 - Artikel › Import › Preisliste: Italienische Herstellerlisten werden ohne Umbenennen gelesen, etwa *Codice
   articolo*, *Descrizione* und *Listino*, auch wenn die Preisspalte die Version der Liste trägt („Listino 2027“). Ein
   Entsorgungsbeitrag wie RAEE oder WEEE wird als eigener Preis neben dem Listenpreis übernommen und in Vorschau und
