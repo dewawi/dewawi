@@ -638,11 +638,12 @@ $acts = function (array $row) use ($e, $placeParam, $state, $pageState, $outgoin
 	$icon = static fn(string $name) => '<svg class="dw-btn__icon" aria-hidden="true" focusable="false"><use href="#mail-icon-' . $name . '"></use></svg>';
 	$html = '';
 	$tidying = isset($row['tidykind']);
-	// A call back asked for without a written reply: the stored number of the contact is the main action (none without one).
+	// A call back asked for without a written reply: the stored number of the contact is the main action (none without one),
+	// shown as text, so it can also be dialled by hand where the device opens no call.
 	if (!$tidying && !$outgoing && ($phone = $this->phones[$id] ?? null)) {
 		$label = $this->translate('MAIL_CALL_BACK') . ': ' . $phone['number'];
-		$html .= '<a class="dw-btn dw-btn--control dw-btn--primary dw-btn--icon dw-mail-act" href="' . $e('tel:' . $phone['dial']) . '" title="' . $e($label) . '" aria-label="' . $e($label . ' – ' . $subject) . '" data-mail-act="call">'
-			. $icon('call') . '<span class="dw-mail-sr">' . $e($label) . '</span></a>';
+		$html .= '<a class="dw-btn dw-btn--control dw-btn--primary dw-mail-act dw-mail-act--call" href="' . $e('tel:' . $phone['dial']) . '" title="' . $e($label) . '" aria-label="' . $e($label . ' – ' . $subject) . '" data-mail-act="call">'
+			. $icon('call') . '<span class="dw-btn__label">' . $e($phone['number']) . '</span></a>';
 	}
 	if (!$tidying && !$outgoing && !$row['serverremoved'] && !$row['serverdeleted'] && ($this->replyable[(int)$row['mailboxid']] ?? false)) {
 		$rank = (int)($row['openrank'] ?? 0);

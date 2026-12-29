@@ -138,7 +138,7 @@ for kinds, section in [('rueckruf,schriftlich', ('reply', 'primary')), ('rueckru
 # A call back alone (VM-129): the stored number of the one contact of the sender is the row's main action, a tel link;
 # never a fax, never a number from the text, none for two contacts of the address or without the view permission of
 # contacts (5711 has none), none without a stored number.
-call = lambda page, row: re.findall(r'class="dw-btn dw-btn--control dw-btn--(primary|ghost) dw-btn--icon dw-mail-act" href="(tel:[^"]*)"[^>]*data-mail-act="call"',
+call = lambda page, row: re.findall(r'class="dw-btn dw-btn--control dw-btn--(primary|ghost) dw-mail-act dw-mail-act--call" href="(tel:[^"]*)"[^>]*data-mail-act="call"',
                                     re.search(r'data-mail-row="%d".*?</tr>' % row, page, re.S).group(0))
 php(f"$db->update('mailai', ['replykind' => 'rueckruf'], ['mailmessageid IN (?)' => [{ids['own']['3']}, {ids['team']['3']}]]); echo 1;")
 status, page = Session(5713).get('/mail/index?view=open')
@@ -157,7 +157,7 @@ echo json_encode(['first' => $contact('Kälte Nord', [['fax', '+49 40 555-0'], [
 for locale in ['de_DE', 'en_US']:
     status, page = Session(5713, locale=locale).get('/mail/index?view=open')
     row = re.search(r'data-mail-row="%d".*?</tr>' % ids['own']['3'], page, re.S).group(0)
-    check(status == 200 and call(page, ids['own']['3']) == [('primary', 'tel:0401234567')] and ('Zurückrufen: 040 / 123 456-7' if locale == 'de_DE' else 'Call back: 040 / 123 456-7') in row
+    check(status == 200 and call(page, ids['own']['3']) == [('primary', 'tel:0401234567')] and ('Zurückrufen: 040 / 123 456-7' if locale == 'de_DE' else 'Call back: 040 / 123 456-7') in row and '<span class="dw-btn__label">040 / 123 456-7</span></a>' in row
           and listed(page).get(ids['own']['3']) == ('reply', 'ghost'), f'{locale}: the phone number of the sender\'s contact, not its fax or mobile, is the main action: ' + json.dumps(call(page, ids['own']['3'])))
 status, page = Session(5711).get('/mail/index?view=open')
 check(status == 200 and call(page, ids['team']['3']) == [], 'Without the view permission of contacts: no call link')
@@ -204,12 +204,14 @@ chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disabl
 
 
 def shoot(name, path, width, row, act='reply'):
-    """A screenshot of the open view, checked for horizontal overflow and for the emphasized action of a row inside the width."""
+    """A screenshot of the open view, checked for horizontal overflow, the emphasized action of a row inside the width and
+    every action of the row inside its cell (inside the row on phones, where the cell has no box of its own)."""
     page = work/'browser.html'
     page.write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{border:0;display:block}</style><iframe id="f" style="width:%dpx;height:100vh" src="%s"></iframe>'
                     '<script>document.getElementById("f").onload=function(){const d=this.contentDocument;const w=this.clientWidth;'
                     'const b=d.querySelector(\'[data-mail-row="%d"] .dw-btn--primary[data-mail-act="%s"]\');const r=b&&b.getBoundingClientRect();'
-                    'document.title=(d.documentElement.scrollWidth>w+1?"OVERFLOW":!r||r.width<24||r.right>w+1?"BUTTON":"FIT")}</script>' % (width, path, row, act))
+                    'let c=b&&b.closest("td");if(c&&!c.getBoundingClientRect().width)c=c.closest("tr");const cell=c&&c.getBoundingClientRect();const out=b?[...b.closest(".dw-mail-acts").querySelectorAll("[data-mail-act]")].some(a=>{const x=a.getBoundingClientRect();return !x.width||x.left<cell.left-1||x.right>cell.right+1}):true;'
+                    'document.title=(d.documentElement.scrollWidth>w+1?"OVERFLOW":!r||r.width<24||r.right>w+1?"BUTTON":out?"ACTIONS":"FIT")}</script>' % (width, path, row, act))
     target = shots/f'{name}-{width}.png'
     subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1100 if width > 500 else 1800}', '--screenshot='+str(target),
                                '--user-data-dir='+str(work/f'chromium-actions-{width}'), address+'/'+page.name], capture_output=True, timeout=60)
