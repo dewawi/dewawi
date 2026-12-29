@@ -22,6 +22,7 @@ return array(
 	'ITEMS_SOURCE_STATE' => 'Stand',
 	'ITEMS_SOURCE_PAGES' => 'Seiten gelesen',
 	'ITEMS_SOURCE_PAGES_OF' => '%d von %d',
+	'ITEMS_SOURCE_PAGES_SCAN' => '%d davon ohne Text (Scan)',
 	'ITEMS_SOURCE_FILE_HIDDEN' => 'Unterlage, die Sie nicht lesen dürfen',
 	'ITEMS_SOURCE_FILE_PENDING' => 'wartet',
 	'ITEMS_SOURCE_FILE_RUNNING' => 'wird gelesen',

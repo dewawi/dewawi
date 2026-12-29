@@ -31,7 +31,8 @@ $hasRules = (bool)array_filter($t['rules']);
 ?>
 <p><a href="<?php echo $e($base.'?format=source&manufacturerid='.(int)$file['manufacturerid']); ?>"><?php echo $e($this->translate('ITEMS_SOURCE_TAKEOVER_BACK', [$file['manufacturer']])); ?></a></p>
 <h3><?php echo $e($file['name']); ?></h3>
-<p><?php echo $e(implode(' · ', array_filter([$file['manufacturer'], $file['pages'] !== null ? $this->translate('ITEMS_SOURCE_TAKEOVER_PAGES', [min($file['read'], $file['pages']), $file['pages']]) : null]))); ?></p>
+<p><?php echo $e(implode(' · ', array_filter([$file['manufacturer'], $file['pages'] !== null ? $this->translate('ITEMS_SOURCE_TAKEOVER_PAGES', [min($file['read'], $file['pages']), $file['pages']])
+	.($file['scan'] ? ', '.$this->translate('ITEMS_SOURCE_PAGES_SCAN', [$file['scan']]) : '') : null]))); ?></p>
 <?php if($file['state'] === 'partial'): ?><p role="note"><?php echo $this->translate('ITEMS_SOURCE_PARTIAL'); ?></p><?php endif; ?>
 <?php if($t['error']): ?><p role="alert"><?php echo $e($this->translate($t['error'])); ?></p><?php endif; ?>
 <?php if(!empty($t['reviewed'])): ?><p role="status"><?php echo $this->translate(!empty($t['saved']) ? 'ITEMS_SOURCE_TAKEOVER_RULE_SAVED' : 'ITEMS_SOURCE_TAKEOVER_REVIEWED'); ?></p><?php endif; ?>

@@ -22,6 +22,7 @@ return array(
 	'ITEMS_SOURCE_STATE' => 'State',
 	'ITEMS_SOURCE_PAGES' => 'Pages read',
 	'ITEMS_SOURCE_PAGES_OF' => '%d of %d',
+	'ITEMS_SOURCE_PAGES_SCAN' => '%d of them without text (scan)',
 	'ITEMS_SOURCE_FILE_HIDDEN' => 'Document you may not read',
 	'ITEMS_SOURCE_FILE_PENDING' => 'waiting',
 	'ITEMS_SOURCE_FILE_RUNNING' => 'being read',

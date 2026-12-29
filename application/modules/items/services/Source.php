@@ -87,9 +87,10 @@ final class Items_Service_Source
 	}
 
 	/**
-	 * The files of an open case of the tenant for the page, newest first: state, error, pages and how far they are read;
-	 * the file name only for a user who reads the source version (otherwise the file shows without name and result).
-	 * @return list<array{id: int, name: ?string, state: string, error: ?string, pages: ?int, read: int, complete: bool, visible: bool}>
+	 * The files of an open case of the tenant for the page, newest first: state, error, pages, how far they are read and
+	 * how many of the pages read gave no text (scan); the file name only for a user who reads the source version
+	 * (otherwise the file shows without name and result).
+	 * @return list<array{id: int, name: ?string, state: string, error: ?string, pages: ?int, read: int, scan: int, complete: bool, visible: bool}>
 	 */
 	public function files(int $jobId): array
 	{
@@ -102,10 +103,13 @@ final class Items_Service_Source
 			. ' WHERE f.clientid = ? AND f.jobid = ? ORDER BY f.id DESC', [$this->clientId, $jobId]) as $file) {
 			$visible = $documents && $documents->clientId() === (int)$file['sourceclientid'] && ($rights[(int)$file['versionid']]['read'] ?? false);
 			$blocks = $visible ? self::blocks($this->db, $this->clientId, $jobId, (int)$file['id'], false) : [];
-			$read = 0;
-			foreach ($blocks as $block) if ($block['state'] === 'ok') $read += (int)$block['lastpage'] - (int)$block['firstpage'] + 1;
+			$read = $scan = 0;
+			foreach ($blocks as $block) if ($block['state'] === 'ok') {
+				$read += (int)$block['lastpage'] - (int)$block['firstpage'] + 1;
+				$scan += count(array_keys((array)json_decode((string)$block['states'], true), 'ocr', true));
+			}
 			$files[] = ['id' => (int)$file['id'], 'name' => $visible ? $file['filename'] : null, 'state' => $file['state'], 'error' => $file['error'], 'pages' => $file['pages'] === null ? null : (int)$file['pages'],
-				'read' => $read, 'complete' => $visible && $file['state'] === 'done', 'visible' => $visible];
+				'read' => $read, 'scan' => $scan, 'complete' => $visible && $file['state'] === 'done', 'visible' => $visible];
 		}
 		return $files;
 	}
@@ -183,13 +187,14 @@ final class Items_Service_Source
 
 	/**
 	 * The parts of a file in page order, each with its result decoded when it is ok and matches its SHA-256 (else null).
-	 * Without $results only the counters of the results are read (for the limits of the worker).
+	 * Without $results only the counters of the results and the states of their pages are read (for the limits of the
+	 * worker and the list of files).
 	 * @return array<int, array{firstpage: int, lastpage: int, state: string, result: ?array}>
 	 */
 	public static function blocks(Zend_Db_Adapter_Abstract $db, int $clientId, int $jobId, int $fileId, bool $results): array
 	{
 		$rows = $db->fetchAll('SELECT firstpage, lastpage, state, ' . ($results ? 'result_json, result_sha256' : "LENGTH(result_json) AS length, JSON_VALUE(result_json, '$.words') AS words,"
-			. " JSON_VALUE(result_json, '$.cells') AS cells, JSON_VALUE(result_json, '$.seconds') AS seconds") . ' FROM sourcejobblock WHERE clientid = ? AND jobid = ? AND fileid = ? ORDER BY firstpage', [$clientId, $jobId, $fileId]);
+			. " JSON_VALUE(result_json, '$.cells') AS cells, JSON_VALUE(result_json, '$.seconds') AS seconds, JSON_EXTRACT(result_json, '$.pages[*].state') AS states") . ' FROM sourcejobblock WHERE clientid = ? AND jobid = ? AND fileid = ? ORDER BY firstpage', [$clientId, $jobId, $fileId]);
 		if (!$results) return $rows;
 		foreach ($rows as &$row) {
 			$valid = $row['state'] === 'ok' && is_string($row['result_json']) && is_string($row['result_sha256']) && hash_equals($row['result_sha256'], hash('sha256', $row['result_json']));

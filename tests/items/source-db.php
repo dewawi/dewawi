@@ -168,6 +168,9 @@ check($file($broken)['error'] === 'defect' && $file($locked)['error'] === 'prote
 [, $scan] = $queue(PdfTableFixtures::pdf([$text(1), []]), $plain);
 $worker->run(60);
 check($file($scan)['state'] === 'partial' && $file($scan)['error'] === 'scan', 'A page without text: partial with code scan');
+$listed = array_column((new Items_Service_Source())->files($plain), null, 'id');
+check($listed[$scan]['read'] === 2 && $listed[$scan]['scan'] === 1 && $listed[$changed]['scan'] === 0
+	&& !array_filter($listed, static fn(array $one) => $one['state'] === 'done' && $one['scan'] !== 0), 'The list counts the pages read without text: one of two, none for the others');
 
 // --- Slices, fairness, claims -------------------------------------------------------------------------------------------
 $long = PdfTableFixtures::pdf(array_map($text, range(1, 105)));
