@@ -186,6 +186,9 @@ $html = $view->render('partials/source-items.phtml');
 check(str_contains($html, 'Hand &lt;4&gt;') && !str_contains($html, 'Hand <4>') && !preg_match('/ITEMS_[A-Z_]+/', $html) && str_contains($html, 'Korrektur bleibt') && str_contains($html, '120,5') && str_contains($html, 'Zurückgestellte Zeilen (7)') && str_contains($html, 'Geänderte Artikel: 3') && substr_count($html, '<tbody>') === 5 && str_contains($html, 'bei Bedarf am Artikel von Hand eintragen') && str_contains($html, 'Korrekturen von Hand bleiben: 1') && str_contains($html, 'Formatregel „Ricambi“, Revision 1'),
 	'The preview page: ' . $html);
 if (isset($argv[2])) file_put_contents($argv[2], $html);
+// The number format reasons name a value, not an amount: they also hold back lengths and weights (VM-144).
+check(str_starts_with($view->translate('ITEMS_IMPORT_REASON_decimal_format'), 'Der Wert passt nicht') && str_starts_with($view->translate('ITEMS_IMPORT_REASON_decimal_ambiguous'), 'Der Wert ist mehrdeutig')
+	&& str_starts_with($view->translate('ITEMS_IMPORT_REASON_decimal_unformatted'), 'Der Wert hat'), 'Neutral number format reasons');
 // Lengths in metres and weights in kilograms as stored; a value that does not fit four decimals is held back.
 $metric = $sources->preview($file, $metres);
 check($metric['changes'][0]['fields']['length']['new'] === '120500.0000' && $metric['changes'][0]['fields']['weight']['new'] === '9500.0000' && !in_array(11, array_column($metric['held'], 'line'), true), 'Units of the rule: ' . json_encode($metric['changes'][0]));

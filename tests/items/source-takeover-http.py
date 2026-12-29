@@ -515,6 +515,21 @@ try:
         kept = from_rule(draft)
         verify(sorted(json.loads(kept[1])["attributes"][0]["headers"]) == ["Parametro 250", "Peso fuori"], f"Heads of a reviewed rule not carried over: {kept}")
         checks += 2
+        # The link to the Excel price list of the manufacturer chooses it on the price list page; a manufacturer that is not
+        # the tenant's is not chosen (VM-145).
+        driver.execute("document.querySelector('a[href*=\"format=pricelist\"][href*=\"manufacturerid\"]').click();")
+        loaded("!!document.querySelector('select[name=manufacturerid]')")
+        verify(driver.execute("return document.querySelector('select[name=manufacturerid]').value;") == str(manufacturer), "The manufacturer of the link chosen")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(page)
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and not narrow["raw"], f"The price list page at 390 px: {narrow['overflow']}")
+        shot("pricelist-manufacturer-390")
+        driver.emulate_viewport(1280)
+        shot("pricelist-manufacturer-1280")
+        driver.execute("location.href = location.href.replace(/manufacturerid=\\d+/, 'manufacturerid=999999');")
+        loaded("location.search.indexOf('999999') > 0 && !!document.querySelector('select[name=manufacturerid]')")
+        verify(driver.execute("return document.querySelector('select[name=manufacturerid]').value;") == "", "A manufacturer of no tenant chosen")
+        checks += 2
     finally:
         driver.close()
 finally:

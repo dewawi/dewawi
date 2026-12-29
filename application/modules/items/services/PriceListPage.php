@@ -28,6 +28,8 @@ class Items_Service_PriceListPage
 				$form->populate($next = $service->next($from));
 				$view->priceListNext = $next['title'];
 			}
+			// The manufacturer named by the link of its documents is chosen if it is one of the tenant's (KO VM-145).
+			elseif(isset($service->manufacturers()[$id = (int)$request->getQuery('manufacturerid')])) $form->manufacturerid->setValue($id);
 		} catch(Items_Service_ImportValidation $e) {
 			$upload->invalidate();
 			(new Items_Service_ImportReport($this->controller))->show($e);
