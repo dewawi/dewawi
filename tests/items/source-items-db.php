@@ -170,7 +170,7 @@ check($rows() === $public && $slugs() === $slug && count($records()) === 2 && $p
 $proposed = $sources->newRows($file, $first);
 check(array_map(static fn(array $row): array => [$row['line'], $row['page'], $row['sku'], $row['manufacturersku'], $row['values']], $proposed['new']) === [[5, 1, '', 'MX-99', ['title' => 'Fremd', 'weight' => '0.0100']], [13, 1, '', 'OT-1', ['title' => 'Fremd', 'weight' => '0.0200']]]
 	&& $proposed['manufacturerid'] === 3 && $proposed['document'] === ['jobid' => $job, 'fileid' => $file] && $proposed['context']['file'] === $file && array_values($proposed['elsewhere']) === ['Hersteller 4']
-	&& !isset($preview['new']) && $rows() === $public, 'Rows for new items: ' . json_encode($proposed));
+	&& $sources->newRows($file, $first, true) === $proposed && !isset($preview['new']) && $rows() === $public, 'Rows for new items: ' . json_encode($proposed));
 // The preview as the page shows it: every text translated, values of items and documents escaped.
 $translate = new DEEC_Translate('de_DE');
 $translate->loadModule('items');

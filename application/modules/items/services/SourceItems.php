@@ -62,11 +62,11 @@ final class Items_Service_SourceItems
 	 * back, for proposing new items of the rule's manufacturer (Items_Service_SourceNewItems): new (line, page, sku,
 	 * manufacturersku, gtin and the read values as the preview reads them), manufacturerid, elsewhere (as in the preview),
 	 * document (jobid, fileid) and context (rule, version, file). They stay held back as missing in the preview, and its
-	 * fingerprint covers them. Under $lock the rows are read like save() reads them.
+	 * fingerprint covers them. With $lock the rows are read under the locks save() takes.
 	 */
-	public function newRows(int $fileId, int $formatId, string $lock = ''): array
+	public function newRows(int $fileId, int $formatId, bool $lock = false): array
 	{
-		$plan = $this->plan($fileId, $formatId, $lock);
+		$plan = $this->plan($fileId, $formatId, $lock ? ' FOR UPDATE' : '');
 		return $plan['new'] + ['elsewhere' => $plan['elsewhere'], 'document' => ['jobid' => $plan['document']['jobid'], 'fileid' => $plan['document']['fileid']]];
 	}
 
