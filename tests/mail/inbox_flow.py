@@ -35,10 +35,12 @@ def php(code):
     return json.loads(result.stdout or 'null')
 
 
-# Users 41 (member of both mailboxes) and 42 (first mailbox only); the second mailbox has a sign-in problem.
+# Users 41 (member of both mailboxes) and 42 (first mailbox only); the second mailbox has a sign-in problem. User 8 is an
+# active user of the tenant without any mailbox (also created by mailbox.php, so it is added only when missing).
 seed = php(r'''
 $now = date('Y-m-d H:i:s');
 foreach ([41, 42] as $user) $db->insert('user', ['id' => $user, 'name' => 'Inbox ' . $user, 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$db->query("INSERT IGNORE INTO user (id, name, password, clientid, admin, activated, deleted) VALUES (8, 'Outsider', 'fixture', 1, 0, 1, 0)");
 $db->insert('mailbox', ['clientid' => 1, 'name' => 'Vertrieb Inbox', 'address' => 'vertrieb-flow@mail.test', 'created' => $now]);
 $sales = (int)$db->lastInsertId();
 $db->insert('mailbox', ['clientid' => 1, 'name' => 'Service Inbox', 'address' => 'service-flow@mail.test', 'created' => $now, 'imaphost' => 'mail.test', 'imapport' => 993, 'imapsecurity' => 'tls',
@@ -97,6 +99,7 @@ class Session:
 reader = Session(41)
 colleague = Session(42)
 outsider = Session(8)
+nobody = Session(9)  # no user row, so no mail context at all
 
 # List, counters and status banners.
 status, body, headers = reader.get('/mail/index')
@@ -141,6 +144,9 @@ status, body, headers = reader.post('/mail/index/read', {'id': offer}, token=Fal
 check(status == 200 and json.loads(body)['seen'] is True and isinstance(json.loads(body)['unread'], dict) and seen(41, offer) == '1', 'Background read request, with the unread numbers per folder')
 check(colleague.post('/mail/index/read', {'id': fault})[0] == 404 and outsider.post('/mail/index/read', {'id': offer})[0] == 404 and seen(42, fault) is None and seen(8, offer) is None, 'Foreign messages cannot be marked')
 check(reader.post('/mail/index/read', {'id': 'abc'})[0] == 404, 'Invalid id')
+present, missing = nobody.post('/mail/index/read', {'id': offer}), nobody.post('/mail/index/read', {'id': 999999})
+check(present[0] == missing[0] == 403 and present[1] == missing[1] and seen(9, offer) is None
+      and php('echo json_encode((int)$db->fetchOne("SELECT COUNT(*) FROM mailmessageuser WHERE userid = 9"));') == 0, 'Without mail context the same refusal for an existing and a missing message')
 status, body, headers = reader.post('/mail/index/readall', {'q': 'Störung', 'mailbox': service})
 check(status == 302 and 'q=St%C3%B6rung' in headers['Location'] and 'notice=readall' in headers['Location'] and seen(41, fault) == '1', 'Mark search results read keeps the list state')
 check(reader.post('/mail/index/unread', {'id': fault})[0] == 302, 'Reset for the browser check')
