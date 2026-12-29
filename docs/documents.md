@@ -215,7 +215,20 @@ reader time (15 minutes), words, table cells and stored results are limited as w
 shown only to users of the company of the case who read the source document; errors are short codes
 without content of the document.
 
-Until the upload in the browser takes this over, operators bring such files in from the shell. Copy the
+In the browser, *Items › Import › Herstellerunterlagen* (`items/item/import?format=source`) takes
+several PDF files of one manufacturer at once. Choosing the manufacturer shows its newest open case;
+the first file opens a new one if there is none. Each file is sent in parts of 4 MiB, and a part lost
+to a broken connection is sent once more. The server checks the length, the order and the checksum of
+every part and keeps the parts in `files/library/upload/<company id>/`, so only after the document
+storage is confirmed as protected, and never when less than 1 GiB would stay free. Uploading needs the
+right to edit items and to manage the documents of the company; a person can have two uploads open, a
+company four, and an unfinished upload is discarded after 24 hours. The background reader checks the
+rights and every part again, stores the complete file as a private upload of its user in the
+documents of the company, adds it to the case and then reads it as above; it removes the parts a day
+later. The page lists per file its state and how many pages are read, refreshes itself while files
+wait or are read, and shows a file that the person may not read without its name.
+
+Operators can also bring such files in from the shell. Copy the
 PDF files into `files/import/source/<company id>/` of the installation (the folder is refused to the
 web like the rest of `files/import`) and run, as the user of the web server:
 

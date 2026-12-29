@@ -13,6 +13,7 @@ echo $this->Messages();
 	$links[] = '<a href="'.$this->url(['module' => 'items', 'controller' => $page === '' ? 'item' : $page, 'action' => 'import'], null, true).($page === '' ? '?format=excel' : '').'">'.$this->escape($text).'</a>';
 	endforeach;
 	if($this->priceListLink) $links[] = '<a href="'.$this->url(['module' => 'items', 'controller' => 'item', 'action' => 'import'], null, true).'?format=pricelist">'.$this->escape($this->translate('ITEMS_PRICELIST_IMPORT')).'</a>';
+	if($this->sourceLink) $links[] = '<a href="'.$this->url(['module' => 'items', 'controller' => 'item', 'action' => 'import'], null, true).'?format=source">'.$this->escape($this->translate('ITEMS_SOURCE_PAGE')).'</a>';
 	echo implode(' | ', $links); ?>
 </p>
 <?php if($this->importValidation): echo $this->render('partials/import-validation.phtml'); ?>

@@ -55,6 +55,79 @@ final class Items_Service_SourceWorker
 		return $count;
 	}
 
+	/**
+	 * Complete uploads of the browser (Items_Service_SourceUpload): each is joined from its parts, checked again (every part
+	 * a regular file of its size and SHA-256, a PDF of its size within the limit, a plain name, room on the disk) and stored
+	 * as its user would upload it: in the documents of their home tenant, which must still be the one of the upload and
+	 * managed by them, then added to its case (Items_Service_Source::capture(), with its checks). The result code stays
+	 * in upload.json until the upload is removed: an unfinished one HOURS after its start, a stored or refused one HOURS
+	 * after that. An upload being written is skipped. Returns counters only.
+	 */
+	public function uploads(): array
+	{
+		$count = ['stored' => 0, 'refused' => 0, 'removed' => 0];
+		$root = realpath(BASE_PATH) . '/' . Items_Service_SourceUpload::ROOT;
+		if (!is_dir($root) || is_link($root) || realpath($root) !== $root) return $count;
+		foreach (scandir($root) ?: [] as $client) {
+			if (!preg_match('/^[1-9]\d{0,9}$/D', $client) || is_link($root . '/' . $client) || !is_dir($root . '/' . $client)) continue;
+			$tenant = $root . '/' . $client;
+			foreach (Items_Service_SourceUpload::tokens($tenant) as $token) {
+				$upload = Items_Service_SourceUpload::load($tenant, $token);
+				$old = $upload === null || ($upload['state'] === 'open' ? $upload['created'] : ($upload['finished'] ?? PHP_INT_MAX)) < time() - Items_Service_SourceUpload::HOURS * 3600;
+				if ($upload !== null && $upload['tenant'] !== (int)$client) continue;
+				if ($old) { $count['removed'] += (int)Items_Service_SourceUpload::remove($tenant, $token); continue; }
+				if ($upload['state'] !== 'complete') continue;
+				// Stored or refused, the parts go at once; upload.json keeps the result for its user until it is removed.
+				try {
+					$result = Items_Service_SourceUpload::locked($tenant . '/' . $token . '/lock', false, function () use ($tenant, $token, $upload): array {
+						$result = $this->upload($tenant, $token, $upload);
+						Items_Service_SourceUpload::save($tenant, $token, array_merge($upload, $result, ['state' => $result['file'] !== null ? 'imported' : 'failed', 'finished' => time()]));
+						for ($index = 1; $index <= $upload['parts']; $index++) @unlink($tenant . '/' . $token . '/part-' . $index);
+						return $result;
+					});
+				} catch (DomainException $exception) {
+					continue;
+				}
+				$count[$result['file'] !== null ? 'stored' : 'refused']++;
+			}
+		}
+		return $count;
+	}
+
+	// One complete upload stored and added to its case: its result code, version and file of the case.
+	private function upload(string $tenant, string $token, array $upload): array
+	{
+		$refused = static fn(string $code, ?int $version = null): array => ['result' => $code, 'version' => $version, 'file' => null];
+		if (!Items_Service_SourceUpload::name($upload['name'])) return $refused('name');
+		if ($upload['size'] > Items_Service_Source::limit() || $upload['parts'] !== Items_Service_SourceUpload::parts($upload['size']) || count($upload['received']) !== $upload['parts']) return $refused('size');
+		if (!Items_Service_SourceUpload::room($tenant, $upload['size'])) return $refused('space');
+		$bytes = '';
+		for ($index = 1; $index <= $upload['parts']; $index++) {
+			$path = $tenant . '/' . $token . '/part-' . $index;
+			$expected = $index < $upload['parts'] ? Items_Service_SourceUpload::PART : $upload['size'] - Items_Service_SourceUpload::PART * ($upload['parts'] - 1);
+			$stat = @lstat($path);
+			if ($stat === false || ($stat['mode'] & 0170000) !== 0100000 || $stat['size'] !== $expected) return $refused('incomplete');
+			$part = (string)file_get_contents($path, false, null, 0, $expected + 1);
+			if (strlen($part) !== $expected || !hash_equals($upload['received'][$index], hash('sha256', $part))) return $refused('incomplete');
+			$bytes .= $part;
+		}
+		if (!str_starts_with(ltrim(substr($bytes, 0, 1024)), '%PDF-')) return $refused('type');
+		return DEEC_Mail_Access::actAs($upload['client'], $upload['user'], static function () use ($upload, $bytes, $refused): array {
+			$documents = Application_Service_Documents::home();
+			if (!$documents || $documents->clientId() !== $upload['tenant'] || !$documents->manager() || !Items_Service_Source::allowed() || (new Items_Model_DbTable_Item())->getClientId() !== $upload['itemclient']) return $refused('forbidden');
+			try {
+				$stored = $documents->add($upload['name'], 'application/pdf', $bytes, 'pdf', null);
+			} catch (RuntimeException $exception) {
+				return $refused('storage');
+			}
+			try {
+				return ['result' => $stored['result'], 'version' => $stored['id'], 'file' => (new Items_Service_Source())->capture($upload['job'], $stored['id'])];
+			} catch (DomainException $exception) {
+				return $refused('case', $stored['id']);
+			}
+		}) ?? $refused('forbidden');
+	}
+
 	// The next waiting file of an open case, claimed: of the tenants without a file being read, the one waiting longest.
 	private function claim(array &$count): ?array
 	{

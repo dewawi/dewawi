@@ -658,10 +658,17 @@ class Items_ItemController extends DEEC_Controller_Action
 			$this->view->messages = $this->_flashMessenger->getMessages();
 			return;
 		}
+		// Large manufacturer documents: upload, progress and the takeover of what they say.
+		if($format === 'source') {
+			(new Items_Service_SourcePage($this))->run();
+			$this->view->messages = $this->_flashMessenger->getMessages();
+			return;
+		}
 		$excel = $format === 'excel';
 		(new Items_Service_ImportPage($this, $excel ? null : 'item'))->run();
 		// After a failed import (possibly of the database) the page shows only the error, without further lookups.
 		$this->view->priceListLink = $this->view->importError !== 'ITEMS_EXCEL_FAILED' && Items_Service_PriceList::allowed();
+		$this->view->sourceLink = $this->view->importError !== 'ITEMS_EXCEL_FAILED' && Items_Service_Source::allowed();
 		// The Excel page also offers the export in the same format to anyone who may view items.
 		$this->view->exportCategories = $excel && (new DEEC_Permission($this->_user))->hasPermission('items', 'item', 'view') ? (new Application_Model_DbTable_Category())->getSelectOptions('item') : null;
 		$manufacturers = $this->view->exportCategories !== null ? (new Application_Model_DbTable_Manufacturer())->getSelectOptions() : [];

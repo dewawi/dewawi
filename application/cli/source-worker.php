@@ -3,9 +3,10 @@
 // Background reader of large manufacturer documents (docs/documents.md, "Large manufacturer documents"). Schedule once
 // per installation, every minute (a run that starts while another one runs ends busy):
 //   * * * * * APPLICATION_ENV=production php /path/to/dewawi/application/cli/source-worker.php
-// Reads the files of open processing cases in parts of five pages, at most --seconds (default 50) per run, or one part
-// of the queue with --once. No network, no AI. Uses configs/database.ini (APPLICATION_ENV, default production) and honors
-// update maintenance. Run it as the user of the web server, not as root.
+// Stores complete uploads of the browser in the documents and their case, then reads the files of open processing cases
+// in parts of five pages, at most --seconds (default 50) per run, or one part of the queue with --once. No network, no
+// AI. Uses configs/database.ini (APPLICATION_ENV, default production) and honors update maintenance. Run it as the user
+// of the web server, not as root.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $root = dirname(__DIR__, 2);
 require_once $root . '/library/DEEC/UpdateMaintenance.php';
@@ -61,7 +62,12 @@ try {
 		echo json_encode(['status' => 'busy']) . "\n";
 		exit(0);
 	}
-	echo json_encode((new Items_Service_SourceWorker($db))->run($seconds, $once), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n";
+	// Uploads of the browser first: a file is held in memory once to be stored (and once more while its checksum is written).
+	$memory = (string)ini_get('memory_limit');
+	if ($memory !== '-1' && (int)$memory < 512 && !str_ends_with(strtoupper($memory), 'G')) ini_set('memory_limit', '512M');
+	$worker = new Items_Service_SourceWorker($db);
+	$uploads = $worker->uploads();
+	echo json_encode($worker->run($seconds, $once) + ['uploads' => $uploads], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n";
 } catch (Throwable $error) {
 	// A fixed category and what to check, never the message of the error, a path or content.
 	[$kind, $hint] = match (true) {

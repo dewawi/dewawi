@@ -1,0 +1,55 @@
+<?php
+// Manufacturer documents (Items_Service_SourcePage): the manufacturer, the upload of several PDFs and the files of its
+// open case with how far they are read. js/item-sources.js sends the files in parts and refreshes the list.
+$this->title = $this->translate('ITEMS_SOURCE_PAGE');
+$this->headTitle($this->title);
+$this->headScript()->appendFile($this->baseUrl('/js/item-sources.js') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../js/item-sources.js'), 0, 12));
+echo $this->Messages();
+$e = fn($value): string => $this->escape((string)$value);
+$base = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'import'], null, true);
+$pages = ['' => 'ITEMS_EXCEL_IMPORT', 'item' => 'ITEMS_IMPORT_ITEM', 'attribute' => 'ITEMS_IMPORT_ATTRIBUTE', 'option' => 'ITEMS_IMPORT_OPTION'];
+?>
+<p>
+	<?php $links = []; foreach($pages as $page => $label):
+	$links[] = '<a href="'.$this->url(['module' => 'items', 'controller' => $page === '' ? 'item' : $page, 'action' => 'import'], null, true).($page === '' ? '?format=excel' : '').'">'.$e($this->translate($label).($page === '' ? '' : ' (CSV)')).'</a>';
+	endforeach;
+	if(Items_Service_PriceList::allowed()) $links[] = '<a href="'.$base.'?format=pricelist">'.$e($this->translate('ITEMS_PRICELIST_IMPORT')).'</a>';
+	$links[] = '<strong aria-current="page">'.$e($this->title).'</strong>'; echo implode(' | ', $links); ?>
+</p>
+<?php if($this->importError): ?><p role="alert"><?php echo $e($this->translate($this->importError)); ?></p><?php return; endif; ?>
+<p><?php echo $this->translate('ITEMS_SOURCE_INTRO'); ?></p>
+<form method="get" action="<?php echo $base; ?>" class="dw-source-manufacturer">
+	<input type="hidden" name="format" value="source">
+	<label for="source-manufacturer"><?php echo $this->translate('ITEMS_SOURCE_MANUFACTURER_LABEL'); ?></label>
+	<select id="source-manufacturer" name="manufacturerid">
+		<option value=""><?php echo $this->translate('ITEMS_PRICELIST_SELECT'); ?></option>
+		<?php foreach($this->sourceManufacturers as $id => $name): ?><option value="<?php echo (int)$id; ?>"<?php echo $id === $this->sourceManufacturer ? ' selected' : ''; ?>><?php echo $e($name); ?></option><?php endforeach; ?>
+	</select>
+	<noscript><button type="submit" class="dw-button"><?php echo $this->translate('ITEMS_SOURCE_SHOW'); ?></button></noscript>
+</form>
+<?php if($this->sourceManufacturer === null): return; endif;
+$case = $this->sourceCase; ?>
+<section aria-labelledby="source-upload-title" class="dw-source-upload">
+	<h3 id="source-upload-title"><?php echo $this->translate('ITEMS_SOURCE_UPLOAD_TITLE'); ?></h3>
+	<?php if(!$this->sourceUpload): ?>
+	<p role="note"><?php echo $this->translate('ITEMS_SOURCE_UPLOAD_MANAGER'); ?></p>
+	<?php else: ?>
+	<div class="dw-source-drop" data-source-upload data-url="<?php echo $base; ?>?format=source" data-manufacturer="<?php echo (int)$this->sourceManufacturer; ?>" data-case="<?php echo $case ? (int)$case['id'] : ''; ?>"
+		data-limit="<?php echo (int)$this->sourceLimit; ?>" data-part="<?php echo (int)$this->sourcePart; ?>"
+		data-text-waiting="<?php echo $e($this->translate('ITEMS_SOURCE_UPLOAD_WAITING')); ?>" data-text-sending="<?php echo $e($this->translate('ITEMS_SOURCE_UPLOAD_SENDING')); ?>"
+		data-text-sent="<?php echo $e($this->translate('ITEMS_SOURCE_UPLOAD_SENT')); ?>" data-text-stored="<?php echo $e($this->translate('ITEMS_SOURCE_UPLOAD_STORED')); ?>" data-text-failed="<?php echo $e($this->translate('ITEMS_SOURCE_UPLOAD_FAILED')); ?>"
+		data-text-large="<?php echo $e($this->translate('ITEMS_SOURCE_UPLOAD_SIZE')); ?>" data-text-type="<?php echo $e($this->translate('ITEMS_SOURCE_UPLOAD_NAME')); ?>">
+		<label for="source-files"><?php echo $this->translate('ITEMS_SOURCE_UPLOAD_CHOOSE', [(int)round($this->sourceLimit / 1048576)]); ?></label>
+		<input type="file" id="source-files" multiple accept=".pdf,application/pdf">
+		<p><small><?php echo $this->translate('ITEMS_SOURCE_UPLOAD_HINT'); ?></small></p>
+		<ul class="dw-source-progress" aria-live="polite"></ul>
+	</div>
+	<?php endif; ?>
+	<p><a href="<?php echo $base; ?>?format=pricelist&amp;manufacturerid=<?php echo (int)$this->sourceManufacturer; ?>"><?php echo $this->translate('ITEMS_SOURCE_EXCEL'); ?></a></p>
+</section>
+<section aria-labelledby="source-files-title">
+	<h3 id="source-files-title"><?php echo $case ? $e($case['title']) : $this->translate('ITEMS_SOURCE_FILES'); ?></h3>
+	<div data-source-files data-url="<?php echo $base; ?>?format=source" data-case="<?php echo $case ? (int)$case['id'] : ''; ?>" aria-live="polite">
+		<?php echo $this->partial('partials/source-files.phtml', ['files' => $case['files'] ?? []]); ?>
+	</div>
+</section>

@@ -83,6 +83,12 @@
 - Große Herstellerunterlagen lassen sich mit `application/cli/source-import.php` aus einem festen Ordner der
   Installation in die Dokumente übernehmen und einem Lesevorgang der Artikel zuordnen; der Befehl zeigt auch, wie weit
   jede Datei gelesen ist ([Beschreibung](docs/documents.md#large-manufacturer-documents)). <!-- betrieb -->
+- Artikel › Import › Herstellerunterlagen: Mehrere PDF-Kataloge, Preislisten und Datenblätter eines Herstellers lassen
+  sich im Browser auf einmal hochladen, auch große Dateien bis zur Grenze des Hintergrundlesers; ein Teil, den eine
+  unterbrochene Verbindung verliert, wird erneut gesendet. Die Dateien kommen privat in die Dokumente des Unternehmens
+  und in den offenen Lesevorgang des Herstellers, und die Seite zeigt je Datei, wie weit sie gelesen ist. Hochladen
+  dürfen Personen, die Artikel bearbeiten und die Dokumente des Unternehmens verwalten; der Dokumentenspeicher muss als
+  geschützt bestätigt sein ([Beschreibung](docs/documents.md#large-manufacturer-documents)).
 - Artikel › Import › Preisliste: Italienische Herstellerlisten werden ohne Umbenennen gelesen, etwa *Codice
   articolo*, *Descrizione* und *Listino*, auch wenn die Preisspalte die Version der Liste trägt („Listino 2027“). Ein
   Entsorgungsbeitrag wie RAEE oder WEEE wird als eigener Preis neben dem Listenpreis übernommen und in Vorschau und

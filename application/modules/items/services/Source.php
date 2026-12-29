@@ -77,6 +77,39 @@ final class Items_Service_Source
 		return (int)$this->db->lastInsertId();
 	}
 
+	/** The open case of a manufacturer of the tenant that was changed last (id, title), or null. */
+	public function current(int $manufacturerId): ?array
+	{
+		$this->require();
+		if (!self::manufacturer($this->db, $this->clientId, $manufacturerId)) throw new DomainException('ITEMS_SOURCE_MANUFACTURER');
+		$job = $this->db->fetchRow('SELECT id, title FROM sourcejob WHERE clientid = ? AND manufacturerid = ? AND closed IS NULL ORDER BY modified DESC, id DESC LIMIT 1', [$this->clientId, $manufacturerId]);
+		return $job ? ['id' => (int)$job['id'], 'title' => $job['title']] : null;
+	}
+
+	/**
+	 * The files of an open case of the tenant for the page, newest first: state, error, pages and how far they are read;
+	 * the file name only for a user who reads the source version (otherwise the file shows without name and result).
+	 * @return list<array{id: int, name: ?string, state: string, error: ?string, pages: ?int, read: int, complete: bool, visible: bool}>
+	 */
+	public function files(int $jobId): array
+	{
+		$this->require();
+		if (!$this->db->fetchOne('SELECT 1 FROM sourcejob WHERE clientid = ? AND id = ? AND closed IS NULL', [$this->clientId, $jobId])) throw new DomainException('ITEMS_SOURCE_NOT_FOUND');
+		$documents = Application_Service_Documents::home();
+		$rights = $documents ? $documents->rights() : [];
+		$files = [];
+		foreach ($this->db->fetchAll('SELECT f.id, f.sourceclientid, f.versionid, f.state, f.error, f.pages, v.filename FROM sourcejobfile f LEFT JOIN libraryversion v ON v.clientid = f.sourceclientid AND v.id = f.versionid'
+			. ' WHERE f.clientid = ? AND f.jobid = ? ORDER BY f.id DESC', [$this->clientId, $jobId]) as $file) {
+			$visible = $documents && $documents->clientId() === (int)$file['sourceclientid'] && ($rights[(int)$file['versionid']]['read'] ?? false);
+			$blocks = $visible ? self::blocks($this->db, $this->clientId, $jobId, (int)$file['id'], false) : [];
+			$read = 0;
+			foreach ($blocks as $block) if ($block['state'] === 'ok') $read += (int)$block['lastpage'] - (int)$block['firstpage'] + 1;
+			$files[] = ['id' => (int)$file['id'], 'name' => $visible ? $file['filename'] : null, 'state' => $file['state'], 'error' => $file['error'], 'pages' => $file['pages'] === null ? null : (int)$file['pages'],
+				'read' => $read, 'complete' => $visible && $file['state'] === 'done', 'visible' => $visible];
+		}
+		return $files;
+	}
+
 	/**
 	 * Adds a PDF version of the own library to an open case, for the worker to read; the same content again in the same
 	 * case gives the file it already has. Returns the id of the file.
