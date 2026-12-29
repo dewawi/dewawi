@@ -3,6 +3,7 @@
 // open case with how far they are read. js/item-sources.js sends the files in parts and refreshes the list.
 $this->title = $this->translate('ITEMS_SOURCE_HEADING');
 $this->headTitle($this->title);
+$this->headLink()->appendStylesheet($this->baseUrl('/css/item-sources.css') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../css/item-sources.css'), 0, 12));
 $this->headScript()->appendFile($this->baseUrl('/js/item-sources.js') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../js/item-sources.js'), 0, 12));
 echo $this->Messages();
 $e = fn($value): string => $this->escape((string)$value);
@@ -20,12 +21,12 @@ $pages = ['' => 'ITEMS_EXCEL_IMPORT', 'item' => 'ITEMS_IMPORT_ITEM', 'attribute'
 <p><?php echo $this->translate('ITEMS_SOURCE_INTRO'); ?></p>
 <form method="get" action="<?php echo $base; ?>" class="dw-source-manufacturer">
 	<input type="hidden" name="format" value="source">
-	<label for="source-manufacturer"><?php echo $this->translate('ITEMS_SOURCE_MANUFACTURER_LABEL'); ?></label>
-	<select id="source-manufacturer" name="manufacturerid">
+	<label class="dw-label" for="source-manufacturer"><?php echo $this->translate('ITEMS_SOURCE_MANUFACTURER_LABEL'); ?></label>
+	<select class="dw-select" id="source-manufacturer" name="manufacturerid">
 		<option value=""><?php echo $this->translate('ITEMS_PRICELIST_SELECT'); ?></option>
 		<?php foreach($this->sourceManufacturers as $id => $name): ?><option value="<?php echo (int)$id; ?>"<?php echo $id === $this->sourceManufacturer ? ' selected' : ''; ?>><?php echo $e($name); ?></option><?php endforeach; ?>
 	</select>
-	<noscript><button type="submit" class="dw-button"><?php echo $this->translate('ITEMS_SOURCE_SHOW'); ?></button></noscript>
+	<noscript><button type="submit" class="dw-btn"><?php echo $this->translate('ITEMS_SOURCE_SHOW'); ?></button></noscript>
 </form>
 <?php if($this->sourceManufacturer === null): return; endif;
 $case = $this->sourceCase; ?>
@@ -39,9 +40,9 @@ $case = $this->sourceCase; ?>
 		data-text-waiting="<?php echo $e($this->translate('ITEMS_SOURCE_UPLOAD_WAITING')); ?>" data-text-sending="<?php echo $e($this->translate('ITEMS_SOURCE_UPLOAD_SENDING')); ?>"
 		data-text-sent="<?php echo $e($this->translate('ITEMS_SOURCE_UPLOAD_SENT')); ?>" data-text-stored="<?php echo $e($this->translate('ITEMS_SOURCE_UPLOAD_STORED')); ?>" data-text-failed="<?php echo $e($this->translate('ITEMS_SOURCE_UPLOAD_FAILED')); ?>"
 		data-text-large="<?php echo $e($this->translate('ITEMS_SOURCE_UPLOAD_SIZE')); ?>" data-text-type="<?php echo $e($this->translate('ITEMS_SOURCE_UPLOAD_NAME')); ?>">
-		<label for="source-files"><?php echo $this->translate('ITEMS_SOURCE_UPLOAD_CHOOSE', [(int)round($this->sourceLimit / 1048576)]); ?></label>
-		<input type="file" id="source-files" multiple accept=".pdf,application/pdf">
-		<p><small><?php echo $this->translate('ITEMS_SOURCE_UPLOAD_HINT'); ?></small></p>
+		<label class="dw-label" for="source-files"><?php echo $this->translate('ITEMS_SOURCE_UPLOAD_CHOOSE', [(int)round($this->sourceLimit / 1048576)]); ?></label>
+		<input class="dw-input" type="file" id="source-files" multiple accept=".pdf,application/pdf" aria-describedby="source-files-hint">
+		<p class="dw-field__description" id="source-files-hint"><?php echo $this->translate('ITEMS_SOURCE_UPLOAD_HINT'); ?></p>
 		<ul class="dw-source-progress" aria-live="polite"></ul>
 	</div>
 	<?php endif; ?>

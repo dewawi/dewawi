@@ -6,7 +6,7 @@ return array(
 	'ITEMS_SOURCE_MANUFACTURER_LABEL' => 'Manufacturer',
 	'ITEMS_SOURCE_SHOW' => 'Show',
 	'ITEMS_SOURCE_UPLOAD_TITLE' => 'Upload documents',
-	'ITEMS_SOURCE_UPLOAD_CHOOSE' => 'Choose PDF files (at most %d MiB each)',
+	'ITEMS_SOURCE_UPLOAD_CHOOSE' => 'Choose PDF files (at most %d MB each)',
 	'ITEMS_SOURCE_UPLOAD_HINT' => 'The files go privately into the documents of the company. Incomplete uploads are discarded after 24 hours.',
 	'ITEMS_SOURCE_UPLOAD_MANAGER' => 'Only people who manage the documents of the company may upload.',
 	'ITEMS_SOURCE_UPLOAD_WAITING' => 'waiting',

@@ -1,17 +1,19 @@
 <?php
 // The files of a processing case (Items_Service_Source::files()), newest first, with their state as text.
 $e = fn($value): string => $this->escape((string)$value);
+// A long file name breaks after a hyphen, underscore, dot or space instead of inside a word.
+$name = fn($value): string => preg_replace('/([-_. ])/', '$1<wbr>', $e($value));
 if(!$this->files): ?>
 <p><?php echo $this->translate('ITEMS_SOURCE_FILES_NONE'); ?></p>
 <?php return; endif; ?>
-<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($this->translate('ITEMS_SOURCE_FILES')); ?>"><table class="dw-table">
+<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($this->translate('ITEMS_SOURCE_FILES')); ?>"><table class="dw-table dw-source-files">
 	<thead><tr><th scope="col"><?php echo $this->translate('ITEMS_SOURCE_FILE'); ?></th><th scope="col"><?php echo $this->translate('ITEMS_SOURCE_STATE'); ?></th><th scope="col"><?php echo $this->translate('ITEMS_SOURCE_PAGES'); ?></th></tr></thead>
 	<tbody>
 	<?php foreach($this->files as $file):
 	$state = in_array($file['state'], ['pending', 'running', 'done', 'partial', 'failed'], true) ? $file['state'] : 'failed';
 	$tone = ['pending' => 'default', 'running' => 'info', 'done' => 'completed', 'partial' => 'warning', 'failed' => 'danger'][$state]; ?>
 	<tr data-source-state="<?php echo $state; ?>">
-		<td><?php echo $file['visible'] ? $e($file['name'] ?? '') : '<em>'.$this->translate('ITEMS_SOURCE_FILE_HIDDEN').'</em>'; ?></td>
+		<td><?php echo $file['visible'] ? $name($file['name'] ?? '') : '<em>'.$this->translate('ITEMS_SOURCE_FILE_HIDDEN').'</em>'; ?></td>
 		<td><span class="dw-badge dw-badge--<?php echo $tone; ?>"><?php echo $this->translate('ITEMS_SOURCE_FILE_'.strtoupper($state)); ?></span>
 			<?php if($file['visible'] && $file['error'] !== null && in_array($file['error'], Items_Service_Source::ERRORS, true)): ?><br><small><?php echo $this->translate('ITEMS_SOURCE_ERROR_'.strtoupper($file['error'])); ?></small><?php endif; ?></td>
 		<td><?php echo $file['visible'] ? ($file['pages'] !== null ? $this->translate('ITEMS_SOURCE_PAGES_OF', [min($file['read'], $file['pages']), $file['pages']]) : (int)$file['read']) : '–'; ?></td>

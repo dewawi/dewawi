@@ -231,6 +231,15 @@ try:
             checks += 1
             before = driver.execute(state)
             verify(before["overflow"] <= 1 and not before["raw"] and not before["errors"] and before["input"] == 1, f"The page at {width}px: {before}")
+            # On a phone the manufacturer and the file choice are touch targets of 44 px.
+            if width == 390:
+                heights = driver.execute("return ['#source-manufacturer', '#source-files'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().height));")
+                verify(min(heights) >= 44, f"Touch targets at 390px: {heights}")
+                checks += 1
+            # Leaving the page while files are being sent asks first; once they are sent it no longer does.
+            driver.execute("""window.dwLeave = []; var add = window.addEventListener, remove = window.removeEventListener;
+                window.addEventListener = function (type) { if (type === 'beforeunload') dwLeave.push('add'); return add.apply(this, arguments); };
+                window.removeEventListener = function (type) { if (type === 'beforeunload') dwLeave.push('remove'); return remove.apply(this, arguments); };""")
             if shots:
                 shots.mkdir(parents=True, exist_ok=True)
                 (shots / f"source-start-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
@@ -244,6 +253,8 @@ try:
             if width == 1280:
                 verify(sent["lines"][2] == ["failed", "Kein PDF.pdf: Die Datei ist kein PDF."] and sent["rows"] == [], f"The refused file at {width}px: {sent}")
             verify(sent["overflow"] <= 1 and not sent["raw"] and not sent["errors"], f"After sending at {width}px: {sent}")
+            leave = driver.execute("var e = new Event('beforeunload', {cancelable: true}); dispatchEvent(e); return {calls: dwLeave, asks: e.defaultPrevented};")
+            verify(leave == {"calls": ["add", "remove"], "asks": False}, f"Leaving while sending at {width}px: {leave}")
             checks += 2
             # Nothing is stored before the background step.
             verify(sql("SELECT COUNT(*) FROM libraryversion") == ("0" if width == 1280 else "2"), "Stored during the request")
@@ -256,6 +267,11 @@ try:
             wait(f"var rows = [...document.querySelectorAll('[data-source-state]')]; return rows.length === {2 if width == 1280 else 3} && rows.every(r => r.getAttribute('data-source-state') === 'done');", 30)
             read = driver.execute(state)
             verify(read["overflow"] <= 1 and not read["raw"] and not read["errors"] and all("Gelesen" in row[1] or "gelesen" in row[1] for row in read["rows"]), f"Read at {width}px: {read}")
+            # A file name breaks after its separators, not inside a word.
+            verify(driver.execute("return [...document.querySelectorAll('[data-source-state] td:first-child')].every(td => td.querySelector('wbr'));"), f"File names without break points at {width}px")
+            # The list of the case fits its width without scrolling sideways.
+            wide = driver.execute("var r = document.querySelector('[data-source-files] .dw-import-report__sheets'); return r.scrollWidth - r.clientWidth;")
+            verify(wide <= 1, f"The list of the case scrolls sideways at {width}px: {wide}")
             checks += 1
             if shots:
                 (shots / f"source-read-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
@@ -277,4 +293,4 @@ finally:
     server_log.close()
     (root / "session" / ("sess_" + session_id)).unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP and Chromium checks of manufacturer documents (link, manufacturer, upload in parts, refused file, background step, refresh, 1280/390px)")
+print(f"PASS: {checks} real HTTP and Chromium checks of manufacturer documents (link, manufacturer, upload in parts, refused file, leaving while sending, background step, refresh, touch targets, 1280/390px)")

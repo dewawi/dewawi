@@ -1,0 +1,40 @@
+/* Manufacturer documents (partials/source-page.phtml): manufacturer, upload with one status line per file, files of the case. */
+
+.dw-source-manufacturer .dw-select {
+	max-width: 28rem;
+}
+
+.dw-source-upload .dw-input[type="file"] {
+	max-width: 36rem;
+}
+
+/* One line per chosen file: its name and how far it is, a refused file in the colour of an error. */
+.dw-source-progress {
+	margin: 12px 0;
+	padding: 0;
+	list-style: none;
+}
+
+.dw-source-progress li {
+	padding: 8px 0;
+	border-top: 1px solid var(--dw-color-border);
+	overflow-wrap: anywhere;
+}
+
+.dw-source-progress li[data-state="failed"] [data-line-state] {
+	color: var(--dw-color-danger-text);
+}
+
+/* From tablet width the file name takes the room; state and pages stay narrow. */
+@media (min-width: 768px) {
+	.dw-source-files th:first-child {
+		width: 50%;
+	}
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+	.dw-source-manufacturer .dw-select,
+	.dw-source-upload .dw-input[type="file"] {
+		min-height: 44px;
+	}
+}

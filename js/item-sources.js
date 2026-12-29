@@ -11,6 +11,8 @@ jQuery(function ($) {
 	var message = function (xhr) { return xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : text('failed'); };
 	var post = function (data, extra) { return $.ajax($.extend({url: $drop.attr('data-url') || $files.attr('data-url'), type: 'POST', data: data, dataType: 'json'}, extra || {})); };
 	var timer = null;
+	// Leaving the page while a file is still being sent would cancel it; once sent, the background step stores it anyway.
+	var leave = function (event) { event.preventDefault(); event.returnValue = ''; };
 
 	var refresh = function () {
 		var c = $files.attr('data-case');
@@ -75,13 +77,14 @@ jQuery(function ($) {
 		var input = this, files = Array.prototype.slice.call(input.files || []), $list = $drop.find('.dw-source-progress');
 		if (!files.length) return;
 		$(input).prop('disabled', true);
+		window.addEventListener('beforeunload', leave);
 		// One file after the other, each with its own line.
 		var chain = $.Deferred().resolve().promise();
 		files.forEach(function (file) {
 			var $line = $('<li>').append($('<span>').text(file.name + ': '), $('<span data-line-state>').text(text('waiting'))).appendTo($list);
 			chain = chain.then(function () { return send(file, $line); });
 		});
-		chain.always(function () { input.value = ''; $(input).prop('disabled', false); });
+		chain.always(function () { window.removeEventListener('beforeunload', leave); input.value = ''; $(input).prop('disabled', false); });
 	});
 
 	if ($files.find('[data-source-state="pending"], [data-source-state="running"]').length) timer = setTimeout(refresh, 5000);

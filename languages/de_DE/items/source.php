@@ -6,7 +6,7 @@ return array(
 	'ITEMS_SOURCE_MANUFACTURER_LABEL' => 'Hersteller',
 	'ITEMS_SOURCE_SHOW' => 'Anzeigen',
 	'ITEMS_SOURCE_UPLOAD_TITLE' => 'Unterlagen hochladen',
-	'ITEMS_SOURCE_UPLOAD_CHOOSE' => 'PDF-Dateien wählen (je höchstens %d MiB)',
+	'ITEMS_SOURCE_UPLOAD_CHOOSE' => 'PDF-Dateien wählen (je höchstens %d MB)',
 	'ITEMS_SOURCE_UPLOAD_HINT' => 'Die Dateien kommen privat in die Dokumente des Unternehmens. Unvollständige Uploads werden nach 24 Stunden verworfen.',
 	'ITEMS_SOURCE_UPLOAD_MANAGER' => 'Hochladen dürfen nur Personen, die die Dokumente des Unternehmens verwalten.',
 	'ITEMS_SOURCE_UPLOAD_WAITING' => 'wartet',
