@@ -643,11 +643,15 @@ symlink($outside . 'mirror', $mirror . 'files/export/7/0/7/.export-' . str_repea
 [$code, $status, $output, $errors] = $worker('--mode=status');
 check($code === 0 && $status === ['mode' => 'status', 'background' => false, 'pending' => 7] && $errors === '', 'Status of the background processing wrong: ' . $output . $errors);
 check(count(glob($mirror . 'files/export/*/*/*/export-*.zip')) === 0, 'Status changed something');
-// One run at a time: a held run lock ends the next start without work.
-$db->fetchOne('SELECT GET_LOCK(?, 0)', ['dewawi-database-export']);
+// One run at a time: a held run lock of this database ends the next start without work.
+$runLock = static fn(string $database): string => 'dewawi.export.' . substr(hash('sha256', $database), 0, 32);
+$db->fetchOne('SELECT GET_LOCK(?, 0)', [$runLock((string)$db->fetchOne('SELECT DATABASE()'))]);
 [$code, $status] = $worker('--mode=run');
 check($code === 0 && $status === ['mode' => 'run', 'status' => 'busy'] && !is_file($mirror . 'files/export/.background'), 'Overlapping run was not refused');
-$db->fetchOne('SELECT RELEASE_LOCK(?)', ['dewawi-database-export']);
+$db->fetchOne('SELECT RELEASE_LOCK(?)', [$runLock((string)$db->fetchOne('SELECT DATABASE()'))]);
+// The run of another installation on the same database server, or a lock under the former fixed name, does not stop
+// this one: the first run below holds while both are held (VM-95).
+check((int)$db->fetchOne('SELECT GET_LOCK(?, 0)', [$runLock('dewawi_other_installation')]) === 1 && (int)$db->fetchOne('SELECT GET_LOCK(?, 0)', ['dewawi-database-export']) === 1, 'Locks of another installation not taken');
 // Several cron runs of at most ten seconds until nothing is left.
 $runs = $steps = 0;
 do {
@@ -657,6 +661,7 @@ do {
 	$runs++;
 	$steps += $status['steps'];
 	if ($runs === 1) check($status['cleaned'] === 1 && $status['revoked'] === 1 && $status['waiting'] === 1, 'First background run did not clear up, stop or leave jobs: ' . $output);
+	if ($runs === 1) foreach([$runLock('dewawi_other_installation'), 'dewawi-database-export'] as $held) $db->fetchOne('SELECT RELEASE_LOCK(?)', [$held]);
 } while ($status['steps'] > 0 && $runs < 20);
 check(DEEC_Export_Database::background($mirror . 'files/export/'), 'Background run left no mark');
 $published = fn(int $tenant, string $suffix) => glob($mirror . 'files/export/' . (new DEEC_Directory())->getShortUrl($tenant) . '/export-*-' . $suffix . '.zip');

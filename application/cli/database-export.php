@@ -57,8 +57,10 @@ try {
 		echo json_encode(['mode' => 'status', 'background' => DEEC_Export_Database::background($exports), 'pending' => $jobs], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n";
 		exit(0);
 	}
-	// One run at a time; an overlapping cron start ends without work.
-	if ((int)$db->fetchOne('SELECT GET_LOCK(?, 0)', ['dewawi-database-export']) !== 1) { echo json_encode(['mode' => 'run', 'status' => 'busy']) . "\n"; exit(0); }
+	// One run at a time per database; an overlapping cron start ends without work. The name holds the database, so
+	// installations on the same database server do not stop each other's runs.
+	$lock = 'dewawi.export.' . substr(hash('sha256', (string)$db->fetchOne('SELECT DATABASE()')), 0, 32);
+	if ((int)$db->fetchOne('SELECT GET_LOCK(?, 0)', [$lock]) !== 1) { echo json_encode(['mode' => 'run', 'status' => 'busy']) . "\n"; exit(0); }
 	if (is_dir($exports)) DEEC_Export_Database::beat($exports);
 
 	$result = ['cleaned' => 0, 'steps' => 0, 'done' => 0, 'failed' => 0, 'revoked' => 0, 'waiting' => 0, 'errors' => 0];

@@ -233,6 +233,10 @@
   Jahres statt keines Tages. Weiter zurückliegende Tage ergeben wie bisher keinen Tag. Gilt für neue Prüfungen;
   bestehende Hinweise erfasst die Neuberechnung der Fristen (`mail-maintenance.php --task=deadlines`).
   [Details](docs/mail-inbox.md#vorgang-und-wiedervorlage)
+- Administration › Datenbankexport: Laufen mehrere Installationen auf demselben Datenbankserver, beendet sich die
+  Hintergrundverarbeitung des Datenbankexports (`application/cli/database-export.php --mode=run`) nicht mehr ohne
+  Arbeit, nur weil eine andere Installation gerade exportiert; sie wartet nur noch auf einen Lauf derselben Datenbank
+  ([Datenbankexport](docs/export-database.md)). <!-- betrieb -->
 - Artikel › Herstellerunterlagen: Listenpreise im deutschen oder italienischen Format wie „1.250,00“ werden aus
   gelesenen Unterlagen übernommen, wenn die Formatregel des Herstellers Dezimal- und Tausenderzeichen nennt und der
   Betrag genau dazu passt (Dreiergruppen, Nachkommastellen). Mehrdeutige Beträge wie „1.250“ ohne Nachkommastellen,

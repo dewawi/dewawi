@@ -105,7 +105,8 @@ archive.
   administers the tenant (`DEEC_SystemOperator::administers()`: active account, administrator, tenant not deleted) and
   otherwise stops the job (error `revoked`, archive removed). Jobs started before 1.2.2 name no administrator and are
   left to the export page. Page and background use the same `flock` of the job, so a step never runs twice at once;
-  `GET_LOCK('dewawi-database-export')` keeps one run at a time. Each run touches `files/export/.background`; while it is
+  a named lock of the database (`GET_LOCK('dewawi.export.<hash of the database name>')`) keeps one run at a time, so
+  installations on the same database server do not stop each other. Each run touches `files/export/.background`; while it is
   younger than three minutes the export page shows the background hint. The output is JSON with counters only.
   Exports of deleted tenants are not continued, only cleared up.
 - **Clearing up.** The export page and every background run clear up the job directories of a tenant
