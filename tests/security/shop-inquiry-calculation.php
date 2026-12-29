@@ -37,6 +37,12 @@ function inquiryCalculationMatches(array $where, array $row): bool
 	foreach ($where as $condition) {
 		$condition = trim((string)preg_replace('/^AND /', '', $condition));
 		if ($condition[0] === '(' && substr($condition, -1) === ')') $condition = substr($condition, 1, -1);
+		// The release of a reference condition (Items_Service_AttributeVisibility::conditionWhere()): the fixtures hold no
+		// released condition, so only values without one count.
+		if (preg_match('/^\\(?itematr\\.conditionid IS NULL OR EXISTS \\(SELECT 1 FROM itematrcondition /', $condition)) {
+			if (($row['conditionid'] ?? null) !== null) return false;
+			continue;
+		}
 		if (preg_match('/^([a-z]+) IN \\((.*)\\)$/', $condition, $match)) {
 			if (!in_array((string)($row[$match[1]] ?? ''), array_map(static fn($value) => trim($value, " '"), explode(',', $match[2])), true)) return false;
 			continue;
