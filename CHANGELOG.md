@@ -223,7 +223,8 @@
   CSV-Import bleibt unverändert. <!-- intern -->
 - Artikel › Herstellerunterlagen: Maße und Gewichte aus gelesenen Unterlagen wie „1.250“ wurden als 1,25 gelesen und
   nach der Bestätigung so gespeichert. Solche mehrdeutigen Werte werden jetzt mit Grund zurückgestellt; Tausenderzeichen
-  gelten wie bei den Listenpreisen nur mit dem Zahlenformat der Formatregel. <!-- intern -->
+  gelten wie bei den Listenpreisen nur mit dem Zahlenformat der Formatregel. Nennt die Regel ein Leerzeichen oder einen
+  Apostroph, werden auch ganze Zahlen wie „1 245“ in Dreiergruppen gelesen. <!-- intern -->
 - Artikel › Import › Produktdaten exportieren: Ein unveränderter KI-Export mit Merkmalswerten an Betriebspunkten wurde
   beim Zurückspielen ganz abgewiesen. Der KI-Export lässt Werte unter einer nicht veröffentlichten Bezugsbedingung aus;
   das Zurückspielen lässt sie unverändert.

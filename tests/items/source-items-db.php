@@ -196,6 +196,8 @@ check(array_column(array_filter($pointed['held'], static fn($row) => $row['line'
 // Lengths and weights with thousands signs (KO 29.12.): "1.250" kg was read as 1.25 kg before; it is ambiguous with or
 // without a format, a thousands sign needs the format of the rule, and "1250" or "1,25" stay plain under it.
 $german = ['decimal' => ',', 'thousands' => '.'];
+$space = ['decimal' => ',', 'thousands' => ' '];
+$swissSign = ['decimal' => '.', 'thousands' => "'"];
 $plain = static function(string $value, ?array $number, string $field): string {
 	try {
 		return Items_Service_SourceFormat::plain($value, $number, 1, $field);
@@ -206,7 +208,14 @@ $plain = static function(string $value, ?array $number, string $field): string {
 foreach ([['1.250', null, 'weight', 'decimal_ambiguous'], ['1,250', null, 'length', 'decimal_ambiguous'], ['1.250', $german, 'weight', 'decimal_ambiguous'], ['1.250,5', null, 'weight', 'decimal_unformatted'],
 	['1.250,5', $german, 'weight', '1250.5'], ['12.500,25', $german, 'length', '12500.25'], ['1250', $german, 'weight', '1250'], ['1,25', $german, 'weight', '1.25'], ['0,12345', $german, 'length', '0.12345'],
 	['1.25', $german, 'length', 'decimal_format'], ['1.250.000', $german, 'length', 'decimal_format'], ['1250', null, 'weight', '1250'], ['1,25', null, 'weight', '1.25'], ['0,12345', null, 'length', '0.12345'],
-	['12 kg', $german, 'weight', 'decimal'], ['-1.250,5', $german, 'weight', '-1250.5']] as [$value, $number, $field, $expected]) {
+	['12 kg', $german, 'weight', 'decimal'], ['-1.250,5', $german, 'weight', '-1250.5'],
+	// A space or apostrophe the rule names also groups a whole number (E-7 F2): strictly in threes, one sign throughout, a
+	// no-break space as the space; without the rule, with another sign or with a point or comma nothing changes.
+	['1 245', $space, 'length', '1245'], ['12 345 678', $space, 'length', '12345678'], ["1\u{a0}245", $space, 'length', '1245'], ["1\u{202f}245", $space, 'length', '1245'], ['-1 245', $space, 'weight', '-1245'],
+	['1 245,5', $space, 'length', '1245.5'], ["1'245", $swissSign, 'length', '1245'], ["1\u{2019}245", $swissSign, 'length', '1245'], ["1'245'000", $swissSign, 'weight', '1245000'],
+	['1 2345', $space, 'length', 'decimal_format'], ['12 34', $space, 'length', 'decimal_format'], ["1 245'000", $space, 'length', 'decimal_format'], ["1 245\u{a0}000", $space, 'length', '1245000'],
+	['1 245', null, 'length', 'decimal_unformatted'], ['1 245', $swissSign, 'length', 'decimal_format'], ["1'245", $space, 'length', 'decimal_format'], ['1 245', $german, 'length', 'decimal_format'],
+	['1.250', $space, 'length', 'decimal_ambiguous'], ['1,250', $swissSign, 'length', 'decimal_ambiguous']] as [$value, $number, $field, $expected]) {
 	check($plain($value, $number, $field) === $expected, 'Number ' . json_encode([$value, $number, $field]) . ': ' . $plain($value, $number, $field));
 }
 

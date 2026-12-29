@@ -200,9 +200,10 @@ subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/au
                 + "file_put_contents($argv[1] . '/Listino 2028.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Listino 2028 Kaelte Nord']], PdfTableFixtures::table([20, 60, 110, 150], 40, [['Codice', 'Descrizione', 'Listino', 'Peso kg'], ['MX-10', 'Kuehler A', '120.50', '96'], ['MX-12', 'Alt 2', '99.00', '98'], ['MX-30', 'Kuehler C', '50.00', '40']]))]));",
                 str(files)], check=True, cwd=repository)
 # A data sheet with the models as columns and 300 rows of values on six pages, the last ending with the head 'Parametro'
-# that names all others in part: 302 heads in the editor (VM-138, VM-139). 'circa' for MX-12 is a value held back (VM-132).
+# that names all others in part: 302 heads in the editor (VM-138, VM-139). 'circa' for MX-12 is a value held back (VM-132),
+# '1 250' for MX-10 is read under the rule's space as thousands sign (E-7 F2).
 subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
-                + "$pages = []; foreach (array_chunk(range(1, 300), 50) as $i => $chunk) $pages[] = PdfTableFixtures::table([15, 80, 110], 20, array_merge([['Modello', 'MX-10', 'MX-12']], array_map(static fn($n) => [sprintf('Parametro %03d', $n), (string)$n, $n === 250 ? 'circa' : (string)($n + 1)], $chunk), $i === 5 ? [['Parametro', '0', '1']] : []), 5);"
+                + "$pages = []; foreach (array_chunk(range(1, 300), 50) as $i => $chunk) $pages[] = PdfTableFixtures::table([15, 80, 110], 20, array_merge([['Modello', 'MX-10', 'MX-12']], array_map(static fn($n) => [sprintf('Parametro %03d', $n), $n === 250 ? '1 250' : (string)$n, $n === 250 ? 'circa' : (string)($n + 1)], $chunk), $i === 5 ? [['Parametro', '0', '1']] : []), 5);"
                 + "file_put_contents($argv[1] . '/Dati tecnici.pdf', PdfTableFixtures::pdf($pages));", str(files)], check=True, cwd=repository)
 (root / "cron/cli").mkdir(parents=True)
 shutil.copy(repository / "application/cli/source-worker.php", root / "cron/cli/source-worker.php")
@@ -449,10 +450,12 @@ try:
         verify(sql("SELECT COUNT(*) FROM sourceformat") == rules_before and driver.execute("return [...document.querySelectorAll('.dw-source-rule-heads > li')].map(li => li.querySelector('strong').innerText + '=' + li.querySelector('select[name^=meaning]').value).join('|');") == "Modello=manufacturersku|Parametro 250=attr:weight",
                "A form without its button stored a rule or lost the choices")
         checks += 1
+        driver.execute("document.querySelector('#source-rule-decimal').value = ','; document.querySelector('#source-rule-thousands').value = ' ';")
         submit("button[name=step][value=rule]")
         loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('gespeichert und gewählt') >= 0)")
         stored = json.loads(sql("SELECT mapping_json FROM sourceformat ORDER BY id DESC LIMIT 1"))
         verify(stored["models"] == {"row": 0} and stored["columns"] == {"manufacturersku": ["Modello"]} and [entry["headers"] for entry in stored["attributes"]] == [["Parametro 250"]]
+               and stored["number"] == {"decimal": ",", "thousands": " "} and "1.250 kg" in driver.execute("return document.querySelector('.dw-source-takeover').innerText;")
                and sql("SELECT name FROM sourceformat ORDER BY id DESC LIMIT 1") == "Kaelte Nord – Datenblatt", f"The rule of the data sheet: {stored}")
         checks += 2
         # A value held back names its item by the number in the document (MX-12) and the item number A-2 (VM-132).

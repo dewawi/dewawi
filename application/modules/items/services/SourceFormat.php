@@ -118,7 +118,8 @@ final class Items_Service_SourceFormat
 	/**
 	 * A number cell as a plain decimal with a point, or ImportValueError with the reason it is held back (KO 29.12.): a
 	 * thousands sign only under the number format $number of the rule, exactly in its signs, in groups of three and with
-	 * decimals ("1.250,00" for decimal comma and thousands point); without a thousands sign the decimal sign of the format,
+	 * decimals ("1.250,00" for decimal comma and thousands point), a space or apostrophe also in a whole number ("1 245");
+	 * without a thousands sign the decimal sign of the format,
 	 * without a format a point or a comma. 1.250 or 1,250 without decimals is ambiguous, with or without a format. Nothing
 	 * else is guessed: a currency, "ab", several values or a form the format does not fit stay held back. The limits of a
 	 * stored value are the caller's (amount() for prices; item lengths and weights after their unit).
@@ -130,6 +131,9 @@ final class Items_Service_SourceFormat
 		if($number !== null) {
 			$decimal = preg_quote($number['decimal'], '/');
 			if(preg_match('/^([+-]?)(\d{1,3}(?:'.self::THOUSANDS[$number['thousands']].'\d{3})+)'.$decimal.'(\d+)$/uD', $value, $match)) return $match[1].preg_replace('/\D/', '', $match[2]).'.'.$match[3];
+			// A whole number in groups of three with the space or apostrophe the format names ("1 245", "1'245"): neither can be a
+			// decimal sign, so nothing is guessed (KO, E-7 F2). Only the named sign; a no-break space counts as the space.
+			if(in_array($number['thousands'], [' ', "'"], true) && preg_match('/^([+-]?\d{1,3})((?:'.self::THOUSANDS[$number['thousands']].'\d{3})+)$/uD', $value, $match)) return $match[1].preg_replace('/\D/', '', $match[2]);
 			if(preg_match('/^[+-]?\d+(?:'.$decimal.'\d+)?$/D', $value)) return str_replace($number['decimal'], '.', $value);
 			if(preg_match('/^[+-]?[\d.,\x{a0}\x{202f} \'\x{2019}]+$/uD', $value)) throw $fail('decimal_format');
 		} elseif(preg_match('/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/D', str_replace(',', '.', $value))) return str_replace(',', '.', $value);
