@@ -54,7 +54,20 @@ final class Items_Service_SourceItems
 	 */
 	public function preview(int $fileId, int $formatId): array
 	{
-		return array_diff_key($this->plan($fileId, $formatId, ''), ['entries' => true, 'document' => true]);
+		return array_diff_key($this->plan($fileId, $formatId, ''), ['entries' => true, 'document' => true, 'new' => true]);
+	}
+
+	/**
+	 * The rows of file $fileId under rule $formatId whose identifier names no item and that have no other reason to be held
+	 * back, for proposing new items of the rule's manufacturer (Items_Service_SourceNewItems): new (line, page, sku,
+	 * manufacturersku, gtin and the read values as the preview reads them), manufacturerid, elsewhere (as in the preview),
+	 * document (jobid, fileid) and context (rule, version, file). They stay held back as missing in the preview, and its
+	 * fingerprint covers them. Under $lock the rows are read like save() reads them.
+	 */
+	public function newRows(int $fileId, int $formatId, string $lock = ''): array
+	{
+		$plan = $this->plan($fileId, $formatId, $lock);
+		return $plan['new'] + ['elsewhere' => $plan['elsewhere'], 'document' => ['jobid' => $plan['document']['jobid'], 'fileid' => $plan['document']['fileid']]];
 	}
 
 	/**
@@ -113,10 +126,11 @@ final class Items_Service_SourceItems
 		}
 		$identity = new Items_Service_ItemIdentity($this->db, $this->clientId);
 		['results' => $matches, 'items' => $found, 'keys' => $keys] = $identity->resolve($entries, $format['manufacturerid'], $lock);
-		$groups = []; $numbers = [];
+		$groups = []; $numbers = []; $proposals = [];
 		foreach($entries as $index => $entry) {
 			$match = $matches[$index];
 			if($match['state'] === 'unique') { $groups[$match['itemid']][] = $entry; continue; }
+			if($match['state'] === 'new') $proposals[] = array_intersect_key($entry, array_flip(['line', 'page', 'sku', 'manufacturersku', 'gtin', 'values']));
 			$reason = ['new' => 'missing', 'ambiguous' => 'ambiguous'][$match['state']] ?? $match['reason'];
 			$held[] = array_intersect_key($entry, array_flip(['line', 'page', 'identifier'])) + ['reason' => $reason] + ($reason === 'ambiguous' ? ['items' => array_map(static fn($id) => ['id' => $id, 'sku' => (string)$found[$id]['sku']], $match['items'])] : []);
 			if($reason === 'missing' && $entry['manufacturersku'] !== '') $numbers[] = $entry['manufacturersku'];
@@ -159,9 +173,10 @@ final class Items_Service_SourceItems
 		ksort($items);
 		ksort($last);
 		$context = ['format' => [$format['id'], $format['sha256']], 'version' => $document['versionid'], 'file' => $document['fileid'], 'partial' => $document['partial']];
-		$fingerprint = hash('sha256', json_encode([$context, $plan, $held, $tables, $sources, $summary, $items, $last, ...$keys], JSON_THROW_ON_ERROR));
+		$fingerprint = hash('sha256', json_encode([$context, $plan, $held, $proposals, $tables, $sources, $summary, $items, $last, ...$keys], JSON_THROW_ON_ERROR));
 		return ['summary' => $summary, 'changes' => $changes, 'held' => array_slice($held, 0, self::SHOWN), 'heldcount' => count($held), 'elsewhere' => $elsewhere, 'tables' => $tables, 'sources' => $sources,
-			'partial' => $document['partial'], 'rule' => ['id' => $format['id'], 'name' => $format['name'], 'revision' => $format['revision']], 'fingerprint' => $fingerprint, 'entries' => $plan, 'document' => $document];
+			'partial' => $document['partial'], 'rule' => ['id' => $format['id'], 'name' => $format['name'], 'revision' => $format['revision']], 'fingerprint' => $fingerprint, 'entries' => $plan, 'document' => $document,
+			'new' => ['new' => $proposals, 'manufacturerid' => (int)$format['manufacturerid'], 'context' => $context]];
 	}
 
 	// The value of a field as it would be stored (canonical()), or the reason it cannot be: [value, null] or [null, reason].

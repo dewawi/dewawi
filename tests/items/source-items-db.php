@@ -166,6 +166,11 @@ check($fields($preview) === [
 check($preview['changes'][1]['fields']['title']['last'] === 'Alt 3' && $preview['changes'][0]['fields']['title']['last'] === null && $preview['sources'][4] === ['page' => 1, 'table' => 1, 'row' => 4], 'The last value taken over and the source of each line');
 check(array_diff_key($preview['summary'], ['check' => true]) === ['rows' => 13, 'items' => 5, 'changed' => 3, 'fields' => 6, 'unchanged' => 1, 'kept' => 1, 'conflicts' => 1, 'duplicates' => 1, 'held' => 7, 'missing' => 2], 'Summary: ' . json_encode($preview['summary']));
 check($rows() === $public && $slugs() === $slug && count($records()) === 2 && $prices() === [0, 0, 0], 'The preview wrote something');
+// The rows without an item, for proposing new items: only identity state new, with the values the preview read.
+$proposed = $sources->newRows($file, $first);
+check(array_map(static fn(array $row): array => [$row['line'], $row['page'], $row['sku'], $row['manufacturersku'], $row['values']], $proposed['new']) === [[5, 1, '', 'MX-99', ['title' => 'Fremd', 'weight' => '0.0100']], [13, 1, '', 'OT-1', ['title' => 'Fremd', 'weight' => '0.0200']]]
+	&& $proposed['manufacturerid'] === 3 && $proposed['document'] === ['jobid' => $job, 'fileid' => $file] && $proposed['context']['file'] === $file && array_values($proposed['elsewhere']) === ['Hersteller 4']
+	&& !isset($preview['new']) && $rows() === $public, 'Rows for new items: ' . json_encode($proposed));
 // The preview as the page shows it: every text translated, values of items and documents escaped.
 $translate = new DEEC_Translate('de_DE');
 $translate->loadModule('items');

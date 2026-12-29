@@ -151,6 +151,7 @@
   nur bei vorhandenen Artikeln des Herstellers und nach Vorschau und Bestätigung; Preise, Status, Kategorien und
   Shop-Angaben ändern sich nicht. Jeder übernommene Wert wird festgehalten: Wurde ein Feld seither von Hand geändert,
   bleibt die Korrektur bei unverändertem Herstellerwert, und ein neuer Herstellerwert wird als Konflikt zurückgehalten.
+  Zeilen ohne vorhandenen Artikel stehen mit ihren gelesenen Werten für Vorschläge neuer Artikel bereit.
   Grundlage für die Oberfläche des Quellenwegs. <!-- intern -->
 - Artikel › Herstellerunterlagen: Technische Merkmalswerte lassen sich aus Tabellen gelesener Unterlagen übernehmen,
   zeilenweise je Artikel- oder Herstellernummer oder mit Modellen als Spalten, nur bei vorhandenen Artikeln des
