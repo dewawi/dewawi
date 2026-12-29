@@ -652,6 +652,7 @@
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_unclear' => 'The cell of the number was not read reliably.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_identifier' => 'No item or manufacturer number.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_missing' => 'No item with this number.',
+	'ITEMS_SOURCE_ATTRIBUTE_REASON_several' => 'Several numbers in one cell – no value is given to an item.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_ambiguous' => 'The number matches several items.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_identity' => 'Item number and manufacturer number name different items.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_manufacturer' => 'The item belongs to another manufacturer than the format rule.',

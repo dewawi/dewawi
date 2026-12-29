@@ -653,6 +653,7 @@
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_unclear' => 'Die Zelle der Nummer ist nicht sicher gelesen.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_identifier' => 'Keine Artikel- oder Herstellernummer.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_missing' => 'Kein Artikel mit dieser Nummer.',
+	'ITEMS_SOURCE_ATTRIBUTE_REASON_several' => 'Mehrere Nummern in einer Zelle – kein Wert wird einem Artikel gegeben.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_ambiguous' => 'Die Nummer passt zu mehreren Artikeln.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_identity' => 'Artikel- und Herstellernummer nennen verschiedene Artikel.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_manufacturer' => 'Der Artikel gehört zu einem anderen Hersteller als die Formatregel.',

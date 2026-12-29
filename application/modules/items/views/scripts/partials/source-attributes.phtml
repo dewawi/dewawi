@@ -53,7 +53,9 @@ $title = $this->translate('ITEMS_SOURCE_ATTRIBUTES');
 		<?php endforeach; ?>
 	</table></div>
 	<?php endif; ?>
-	<?php if($preview['held']): $label = $this->translate('ITEMS_SOURCE_ATTRIBUTE_HELD', [(int)$preview['heldcount']]); ?>
+	<?php if($preview['held']): $label = $this->translate('ITEMS_SOURCE_ATTRIBUTE_HELD', [(int)$preview['heldcount']]);
+	// Each word of a number stays on one line, not broken at its hyphens; a cell naming several numbers wraps between them.
+	$words = static fn(string $text): string => implode(' ', array_map(static fn(string $word): string => '<span class="dw-source-held-number">'.$e($word).'</span>', preg_split('/\s+/u', trim($text), -1, PREG_SPLIT_NO_EMPTY))); ?>
 	<details>
 		<summary><?php echo $e($label); ?></summary>
 		<?php if($preview['heldcount'] > count($preview['held'])): ?><p><small><?php echo $this->translate('ITEMS_PRICELIST_BOUNDED', [Items_Service_SourceAttributeImport::SHOWN]); ?></small></p><?php endif; ?>
@@ -61,7 +63,7 @@ $title = $this->translate('ITEMS_SOURCE_ATTRIBUTES');
 			<thead><tr><?php foreach(['ITEMS_SOURCE_PLACE', 'ITEMS_SOURCE_HELD_NUMBER', 'ITEMS_SOURCE_REASON'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
 			<tbody>
 			<?php foreach($preview['held'] as $row): ?>
-			<tr><td><?php echo $e($place((int)$row['page'], $row['cell'])); ?></td><td><span class="dw-source-held-number"><?php echo $e($row['identifier']); ?></span><?php if(($row['sku'] ?? '') !== '' && $row['sku'] !== $row['identifier']): ?> · <span class="dw-source-held-number"><?php echo $e($this->translate('ITEMS_SOURCE_HELD_SKU', [$row['sku']])); ?></span><?php endif; ?></td><td><?php echo $e($this->translate('ITEMS_SOURCE_ATTRIBUTE_REASON_'.$row['reason'])); ?></td></tr>
+			<tr><td><?php echo $e($place((int)$row['page'], $row['cell'])); ?></td><td><?php echo $words($row['identifier']); if(($row['sku'] ?? '') !== '' && $row['sku'] !== $row['identifier']) echo ' · ', $words($this->translate('ITEMS_SOURCE_HELD_SKU', [$row['sku']])); ?></td><td><?php echo $e($this->translate('ITEMS_SOURCE_ATTRIBUTE_REASON_'.$row['reason'])); ?></td></tr>
 			<?php endforeach; ?>
 			</tbody>
 		</table></div>

@@ -22,7 +22,7 @@ final class Items_Service_SourceAttributeImport
 	// Why a value or a number is held back; each has its text ITEMS_SOURCE_ATTRIBUTE_REASON_<reason>, an import refusal
 	// (reason import) the text of the import (ITEMS_IMPORT_REASON_<code>).
 	public const REASONS = ['unclear', 'identifier', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'import', 'point_twice', 'item_group', 'cell_unclear', 'header_unknown',
-		'attribute_ambiguous', 'unit_ambiguous', 'condition_ambiguous', 'condition_unknown', 'unit_unknown', 'attribute_not_in_template', 'condition_line', 'condition_missing', 'condition_kind',
+		'several', 'attribute_ambiguous', 'unit_ambiguous', 'condition_ambiguous', 'condition_unknown', 'unit_unknown', 'attribute_not_in_template', 'condition_line', 'condition_missing', 'condition_kind',
 		'datatype', 'unit_mismatch', 'unit_missing', 'text_long', 'choice', 'number', 'unit_cell', 'number_thousands', 'decimal_ambiguous', 'decimal_format'];
 	// What the value does: new (no stored value), change, same (already stored) or conflict (checked, source, manual).
 	public const STATES = ['new', 'change', 'same', 'conflict'];
@@ -92,13 +92,23 @@ final class Items_Service_SourceAttributeImport
 		$identity = new Items_Service_ItemIdentity($this->db, $this->clientId);
 		['results' => $matches, 'items' => $found, 'keys' => $keys] = $identity->resolve($entries, $format['manufacturerid'], $lock);
 		// A model column without its item stays a model column (null): its cells are no row label.
+		// A cell naming several numbers of items found, as "SA-120 / SA-120-E", is held back as such, not as a number without its
+		// item (KO VM-141); nothing is guessed. Its parts are looked up as the field the cell stands for.
+		$parts = [];
+		foreach($entries as $index => $entry) {
+			if($matches[$index]['state'] !== 'new') continue;
+			$field = $entry['sku'] !== '' ? 'sku' : 'manufacturersku';
+			foreach(preg_split('/\s*[\/,;]\s*/u', $entry['identifier'], -1, PREG_SPLIT_NO_EMPTY) as $n => $part) $parts[$index.':'.$n] = ['sku' => '', 'manufacturersku' => '', 'gtin' => '', $field => $part];
+		}
+		$several = [];
+		foreach($parts ? $identity->resolve($parts, $format['manufacturerid'], $lock)['results'] : [] as $key => $part) if($part['state'] !== 'new') $several[(int)$key] = ($several[(int)$key] ?? 0) + 1;
 		// A value held back names its item by the number the document gives it, with the item number of the item found (KO VM-132).
 		$places = []; $missing = []; $named = [];
 		foreach($entries as $index => $entry) {
 			$match = $matches[$index];
 			$places[$entry['table']][$entry['place']] = $match['state'] === 'unique' ? (int)$match['itemid'] : null;
 			if($match['state'] === 'unique') { $named[(int)$match['itemid']] ??= $entry['identifier']; continue; }
-			$reason = ['new' => 'missing', 'ambiguous' => 'ambiguous'][$match['state']] ?? $match['reason'];
+			$reason = ['new' => ($several[$index] ?? 0) > 1 ? 'several' : 'missing', 'ambiguous' => 'ambiguous'][$match['state']] ?? $match['reason'];
 			$held[] = array_intersect_key($entry, array_flip(['page', 'cell', 'identifier'])) + ['reason' => $reason];
 			if($reason === 'missing' && $entry['manufacturersku'] !== '') $missing[] = $entry['manufacturersku'];
 		}

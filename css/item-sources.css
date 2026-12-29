@@ -83,7 +83,7 @@
 	}
 }
 
-/* A number of a held value is not broken at its hyphens; the document number and the item number wrap between them. */
+/* A word of a number of a held value is not broken at its hyphens; numbers wrap between their words. */
 .dw-source-held-number {
 	white-space: nowrap;
 }

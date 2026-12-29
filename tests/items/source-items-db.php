@@ -303,7 +303,7 @@ $attributeRows = static fn(): array => $db->fetchAll('SELECT id, parentid, attrk
 $sheet = PdfTableFixtures::pdf([
 	array_merge([[15, 20, 'Prestazioni 2028']], PdfTableFixtures::table([15, 45, 75, 125], 40, [['Codice', 'Peso kg', 'Potenza W A7/W35', 'Refrigerante'], ['MX-10', '96', '9.500', null], ['MX-12', '98', '10500', 'R32'],
 		['MX-14', '50', '8000', 'R290'], ['MX-16', '1.250,5', null, 'R744'], ['MX-18', '0,7', null, null], ['MX-99', '5', null, null]])),
-	PdfTableFixtures::table([15, 60, 90, 120], 40, [['Modell', 'MX-20', 'MX-22', 'MX-98'], ['Potenza W A7/W35', '7000', '7500', '8000'], ['Peso kg', '60', '61', '62']]),
+	PdfTableFixtures::table([15, 60, 90, 120, 150], 40, [['Modell', 'MX-20', 'MX-22', 'MX-98', 'MX-20 / MX-22'], ['Potenza W A7/W35', '7000', '7500', '8000', '7100'], ['Peso kg', '60', '61', '62', '63']]),
 ]);
 $db->query('INSERT INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $sheet), strlen($sheet), 'application/pdf']);
 $path = DEEC_Storage::library(7, hash('sha256', $sheet));
@@ -327,7 +327,7 @@ $formats->review($modelRule);
 // columns the row labels, and the rules built from the meanings given there.
 $sheetTables = (new Items_Service_Source())->result($sheetFile)['tables'];
 $headTexts = static fn(?int $models): array => array_map(static fn(array $head): string => $head['text'] . ' [' . implode(',', $head['tables']) . '] ' . implode('|', $head['examples']), Items_Service_SourceRuleForm::heads($sheetTables, $models));
-check($headTexts(null) === ['Codice [1] MX-10|MX-12|MX-14', 'Peso kg [1] 96|98|50', 'Potenza W A7/W35 [1] 9.500|10500|8000', 'Refrigerante [1] R32|R290|R744', 'Modell [2] Potenza W A7/W35|Peso kg', 'MX-20 [2] 7000|60', 'MX-22 [2] 7500|61', 'MX-98 [2] 8000|62'],
+check($headTexts(null) === ['Codice [1] MX-10|MX-12|MX-14', 'Peso kg [1] 96|98|50', 'Potenza W A7/W35 [1] 9.500|10500|8000', 'Refrigerante [1] R32|R290|R744', 'Modell [2] Potenza W A7/W35|Peso kg', 'MX-20 [2] 7000|60', 'MX-22 [2] 7500|61', 'MX-98 [2] 8000|62', 'MX-20 / MX-22 [2] 7100|63'],
 	'The column heads with examples: ' . json_encode($headTexts(null)));
 check($headTexts(0) === ['Codice [1] Peso kg|Potenza W A7/W35|Refrigerante', 'MX-10 [1] 96|9.500', 'MX-12 [1] 98|10500|R32', 'MX-14 [1] 50|8000|R290', 'MX-16 [1] 1.250,5|R744', 'MX-18 [1] 0,7', 'MX-99 [1] 5', 'Modell [2] MX-20|MX-22|MX-98', 'Potenza W A7/W35 [2] 7000|7500|8000', 'Peso kg [2] 60|61|62'],
 	'With the models in the heads the row labels: ' . json_encode($headTexts(0)));
@@ -390,11 +390,12 @@ check(fails(static fn() => $takeover->save($sheetFile, $sheetRule, $sheetPreview
 $db->update('itematr', ['value' => '1200'], ['id = ?' => $imported]);
 $saved = $takeover->save($sheetFile, $sheetRule, $sheetPreview['fingerprint']);
 check($saved['new'] === 4 && $saved['changed'] === 1, 'The counts of the attribute take-over: ' . json_encode($saved));
-// The models as columns: one model without its item is held back, the others are read.
+// The models as columns: one model without its item is held back, the others are read; a cell naming two models of items
+// found is held back as several numbers, not as a missing one (VM-141).
 $modelPreview = $takeover->preview($sheetFile, $modelRule);
 check($modelPreview['tables'] === [['table' => 1, 'pages' => [1], 'state' => 'columns'], ['table' => 2, 'pages' => [2], 'state' => 'used']] && $states($modelPreview) === [
 	[6, [['heating_capacity', null, '7 kW', 'new', null], ['weight', null, '60 kg', 'new', null]]], [7, [['heating_capacity', null, '7.5 kW', 'new', null], ['weight', null, '61 kg', 'new', null]]]]
-	&& array_map(static fn(array $row): array => [$row['page'], $row['cell'], $row['identifier'], $row['reason']], $modelPreview['held']) === [[2, 't2.h.c3', 'MX-98', 'missing']], 'Models as columns: ' . json_encode([$states($modelPreview), $modelPreview['held']]));
+	&& array_map(static fn(array $row): array => [$row['page'], $row['cell'], $row['identifier'], $row['reason']], $modelPreview['held']) === [[2, 't2.h.c3', 'MX-98', 'missing'], [2, 't2.h.c4', 'MX-20 / MX-22', 'several']], 'Models as columns: ' . json_encode([$states($modelPreview), $modelPreview['held']]));
 $view->sourceAttributes = $modelPreview;
 check(str_contains($view->render('partials/source-attributes.phtml'), 'Seite 2, Tabelle 2, Kopfzeile, Spalte 4'), 'The place of a model number');
 // Models in columns need a row of an attribute of the rule: the table of the item numbers under the same head gives its
