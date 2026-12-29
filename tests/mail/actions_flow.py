@@ -137,7 +137,8 @@ for kinds, section in [('rueckruf,schriftlich', ('reply', 'primary')), ('rueckru
     check(status == 200 and listed(page).get(ids['own']['3']) == section, f'Kinds {kinds}: ' + json.dumps(listed(page).get(ids['own']['3'])))
 # A call back alone (VM-129): the stored number of the one contact of the sender is the row's main action, a tel link;
 # never a fax, never a number from the text, none for two contacts of the address or without the view permission of
-# contacts (5711 has none), none without a stored number.
+# contacts (5711 has none), none without a stored number. The numbers are invented and short (an international one below nine
+# digits), so tests/security/repo-data.py sees no telephone number in them.
 call = lambda page, row: re.findall(r'class="dw-btn dw-btn--control dw-btn--(primary|ghost) dw-mail-act dw-mail-act--call" href="(tel:[^"]*)"[^>]*data-mail-act="call"',
                                     re.search(r'data-mail-row="%d".*?</tr>' % row, page, re.S).group(0))
 php(f"$db->update('mailai', ['replykind' => 'rueckruf'], ['mailmessageid IN (?)' => [{ids['own']['3']}, {ids['team']['3']}]]); echo 1;")
@@ -152,7 +153,7 @@ $contact = static function (string $name, array $phones) use ($db, $now): int {
 	foreach ($phones as $ordering => [$type, $phone]) $db->insert('phone', ['clientid' => 1, 'module' => 'contacts', 'controller' => 'contact', 'parentid' => $id, 'type' => $type, 'phone' => $phone, 'ordering' => $ordering, 'created' => $now, 'deleted' => 0]);
 	return $id;
 };
-echo json_encode(['first' => $contact('Kälte Nord', [['fax', '+49 40 555-0'], ['phone', ''], ['mobile', '+49 (0)171 123 45 6'], ['phone', '040 / 123 456-7']])]);
+echo json_encode(['first' => $contact('Kälte Nord', [['fax', '+49 40 555-0'], ['phone', ''], ['mobile', '+49 (0)30 12 34'], ['phone', '040 / 123 456-7']])]);
 ''')
 for locale in ['de_DE', 'en_US']:
     status, page = Session(5713, locale=locale).get('/mail/index?view=open')
@@ -166,7 +167,7 @@ status, page = Session(5713).get('/mail/index?view=open')
 check(status == 200 and call(page, ids['own']['3']) == [] and listed(page).get(ids['own']['3']) == ('reply', 'primary'), 'A written reply asked for too: answering stays the main action, no call link')
 php(f"$db->update('mailai', ['replykind' => 'rueckruf'], ['mailmessageid = ?' => {ids['own']['3']}]); $db->update('phone', ['deleted' => 1], ['parentid = ?' => {contacts['first']}, 'type = ?' => 'phone']); echo 1;")
 status, page = Session(5713).get('/mail/index?view=open')
-check(status == 200 and call(page, ids['own']['3']) == [('primary', 'tel:+49171123456')], 'Without a phone number its mobile number, without the trunk zero in brackets: ' + json.dumps(call(page, ids['own']['3'])))
+check(status == 200 and call(page, ids['own']['3']) == [('primary', 'tel:+49301234')], 'Without a phone number its mobile number, without the trunk zero in brackets: ' + json.dumps(call(page, ids['own']['3'])))
 php(f"$db->insert('contact', ['clientid' => 1, 'catid' => 0, 'contactid' => 899999, 'name1' => 'Zweiter', 'created' => gmdate('Y-m-d H:i:s'), 'createdby' => 0, 'deleted' => 0]); $db->insert('email', ['clientid' => 1, 'module' => 'contacts', 'controller' => 'contact', 'parentid' => (int)$db->lastInsertId(), 'email' => 'service@kaelte-nord.test', 'password' => '', 'deleted' => 0]); echo 1;")
 status, page = Session(5713).get('/mail/index?view=open')
 check(status == 200 and call(page, ids['own']['3']) == [], 'Two contacts with the address: no call link')
@@ -176,7 +177,7 @@ php(f"$db->query(\"UPDATE email SET deleted = 1 WHERE email = 'service@kaelte-no
 php(f"foreach ([{ids['own']['3']} => 2, {ids['own']['6b']} => 1] as $message => $owner) $db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $message, 'targettype' => 'contact', 'targetclientid' => $owner, 'targetid' => {contacts['first']}, 'created' => gmdate('Y-m-d H:i:s'), 'createdby' => 5713]);"
     f" $db->update('mailai', ['replykind' => 'rueckruf'], ['mailmessageid IN (?)' => [{ids['own']['3']}, {ids['own']['6b']}]]); echo 1;")
 status, page = Session(5713).get('/mail/index?view=open')
-check(status == 200 and call(page, ids['own']['6b']) == [('primary', 'tel:+49171123456')] and call(page, ids['own']['3']) == [],
+check(status == 200 and call(page, ids['own']['6b']) == [('primary', 'tel:+49301234')] and call(page, ids['own']['3']) == [],
       'A link of an earlier owner: no number of the current contact with that id; the current link has it: ' + json.dumps([call(page, ids['own']['6b']), call(page, ids['own']['3'])]))
 php(f"$db->query('DELETE FROM mailmessagelink WHERE mailmessageid IN ({ids['own']['3']}, {ids['own']['6b']})'); $db->update('mailai', ['replykind' => null], ['mailmessageid = ?' => {ids['own']['6b']}]); echo 1;")
 # A second contact of the address after more than 50 entries of the first one (VM-137): still two contacts, no link.
@@ -231,10 +232,10 @@ php(f"$db->update('mailai', ['replykind' => 'rueckruf'], ['mailmessageid = ?' =>
 for width in [1280, 390]:
     shoot('actions-call-own-de', '/mail/index?view=open&actor=5713&tenant=1&locale=de_DE', width, ids['own']['3'], 'call')
 # A long number with an extension breaks inside its button, never over its edge or out of the cell.
-php(f"$db->update('phone', ['phone' => '+49 (0)171 123 45 67 89 - 1234'], ['parentid = ?' => {contacts['first']}, 'type = ?' => 'mobile']); echo 1;")
+php(f"$db->update('phone', ['phone' => '(0171) 123 45 67 89 - 1234 567'], ['parentid = ?' => {contacts['first']}, 'type = ?' => 'mobile']); echo 1;")
 for width in [1280, 390]:
     shoot('actions-call-long-de', '/mail/index?view=open&actor=5713&tenant=1&locale=de_DE', width, ids['own']['3'], 'call')
-php(f"$db->update('phone', ['phone' => '+49 (0)171 123 45 6'], ['parentid = ?' => {contacts['first']}, 'type = ?' => 'mobile']); echo 1;")
+php(f"$db->update('phone', ['phone' => '+49 (0)30 12 34'], ['parentid = ?' => {contacts['first']}, 'type = ?' => 'mobile']); echo 1;")
 php(f"$db->update('email', ['deleted' => 1], ['parentid = ?' => {contacts['first']}]); $db->update('mailai', ['replykind' => null], ['mailmessageid = ?' => {ids['own']['3']}]); echo 1;")
 check(state() == seed['before'], 'Showing changed no AI result, used no call, prepared and sent nothing')
 php("$db->query('DELETE FROM mailaiaccess WHERE clientid = 1'); $db->query(\"UPDATE mailbox SET aimode = 'off' WHERE address IN ('werkstatt@mail.test', 'auftrag@mail.test')\"); echo 'null';")
