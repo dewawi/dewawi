@@ -112,6 +112,9 @@
 - Herstellerunterlagen: Grundlage, um technische Werte aus Tabellen mit Merkmal, Einheit, Betriebspunkt und Fundstelle
   zu lesen, nur über genaue Vorlagentitel, Katalogeinheiten und Titel von Bezugsbedingungen oder eine geprüfte
   Formatregel; Unklares wird mit Grund zurückgehalten, nichts geraten; noch ohne Übernahme und Oberfläche. <!-- intern -->
+- Herstellerunterlagen: Formatregeln kennen den Bereich *Merkmale*: je Merkmal die Spaltenköpfe, den Schlüssel, eine
+  Katalogeinheit und eine Bezugsbedingung, dazu Modelle als Spalten; jedes Merkmal an einem Betriebspunkt höchstens
+  einmal. Gespeichert und geprüft werden sie wie die übrigen Regeln; noch ohne Oberfläche. <!-- intern -->
 - Artikel › Import › Preisliste: Nennt eine andere Datei derselben Fassung (gleicher Hersteller, gleiche Version und
   gleicher Preisstand, etwa Tabelle und PDF einer Liste) für einen Artikel einen anderen Preis, wird diese Zeile nicht
   übernommen und als Widerspruch mit der anderen Liste gezeigt; der Rest der Liste bleibt übernehmbar. Finden die

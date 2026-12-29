@@ -173,6 +173,30 @@ $result = $service->values($ruled, $rule, [1 => 1]);
 check($short($result) === [[1, 'heating_capacity', 'a7_w35@1', '72.7', 'kW'], [1, 'cop', 'a7_w35@1', '4.1', 'ratio'], [1, 'weight', null, '610', 'kg']], 'Values by rule: ' . json_encode($short($result)));
 check(array_column($result['unclear'], 'reason') === ['condition_unknown', 'condition_unknown', 'attribute_not_in_template', 'unit_unknown'], 'Unclear by rule: ' . json_encode($reasons($result)));
 
+// The stored form of such a rule (Items_Service_SourceFormat::check(), area attribute): item numbers as columns, each
+// attribute with header texts, key, catalog unit and key@revision or none, models as one row; it reads as given.
+$fails = static function(callable $run): string { try { $run(); return 'none'; } catch(Throwable $error) { return $error->getMessage(); } };
+$stored = ['version' => 1, 'area' => 'attribute', 'columns' => ['manufacturersku' => [' Modello ']], 'attributes' => [...array_slice($rule['attributes'], 0, 6), ['headers' => ['Gewicht'], 'attrkey' => 'weight_net']]];
+$checked = Items_Service_SourceFormat::check($stored);
+check($checked === ['version' => 1, 'area' => 'attribute', 'columns' => ['manufacturersku' => ['Modello']], 'attributes' => [...array_slice($rule['attributes'], 0, 6), ['headers' => ['Gewicht'], 'attrkey' => 'weight_net', 'unit' => null, 'condition' => null]], 'models' => null]
+	&& in_array('attribute', Items_Service_SourceFormat::AREAS, true), 'The checked attribute rule: ' . json_encode($checked));
+check($short($service->values($ruled, $checked, [1 => 1])) === [[1, 'heating_capacity', 'a7_w35@1', '72.7', 'kW'], [1, 'cop', 'a7_w35@1', '4.1', 'ratio'], [1, 'weight', null, '610', 'kg']]
+	&& Items_Service_SourceFormat::check(['models' => ['row' => 0]] + $stored)['models'] === ['row' => 0], 'Values by the checked rule');
+$many = static fn(int $count): array => array_map(static fn(int $index): array => ['headers' => ['H' . $index], 'attrkey' => 'k' . $index, 'unit' => null, 'condition' => null], range(1, $count));
+check(count(Items_Service_SourceFormat::check(['attributes' => $many(Items_Service_SourceFormat::ATTRIBUTES)] + $stored)['attributes']) === 200, 'The most attributes of a rule');
+$entry = ['headers' => ['Peso'], 'attrkey' => 'weight', 'unit' => 'kg', 'condition' => null];
+foreach([['attributes' => []], ['attributes' => ['a' => $entry]], ['attributes' => $many(Items_Service_SourceFormat::ATTRIBUTES + 1)], ['attributes' => 'weight'], ['attributes' => [$entry + ['datatype' => 'number']]],
+	['attributes' => [['headers' => ['Peso'], 'unit' => 'kg']]], ['attributes' => [['attrkey' => 'weight']]], ['attributes' => [['headers' => [], 'attrkey' => 'weight']]], ['attributes' => [['headers' => 'Peso', 'attrkey' => 'weight']]],
+	['attributes' => [['attrkey' => 'Weight kg'] + $entry]], ['attributes' => [['attrkey' => 7] + $entry]], ['attributes' => [['unit' => 'PS'] + $entry]], ['attributes' => [['unit' => 1] + $entry]],
+	['attributes' => [['condition' => 'a7_w35'] + $entry]], ['attributes' => [['condition' => 'a7_w35@0'] + $entry]], ['attributes' => [['condition' => 'A7@1'] + $entry]], ['attributes' => [['condition' => 3] + $entry]],
+	// One header text names one thing; one attribute at one point once, also with another unit.
+	['attributes' => [['headers' => ['MODELLO']] + $entry]], ['attributes' => [$entry, ['headers' => ['peso ']] + $entry]], ['attributes' => [$entry, ['headers' => ['Peso g'], 'unit' => 'g'] + $entry]],
+	['columns' => ['manufacturersku' => ['Modello'], 'title' => ['Nome']]], ['columns' => ['title' => ['Nome']]], ['columns' => []], ['number' => ['decimal' => ',', 'thousands' => '.']], ['units' => []], ['version' => 2],
+	['models' => ['row' => -1]], ['models' => ['row' => '0']], ['models' => ['row' => 0, 'column' => 1]], ['models' => 0]] as $change) {
+	check($fails(static fn() => Items_Service_SourceFormat::check(array_merge($stored, $change))) === 'ITEMS_SOURCE_RULE', 'Refused attribute rule ' . json_encode($change));
+}
+check(count(Items_Service_SourceFormat::check(['attributes' => [$entry, ['headers' => ['Peso A7'], 'condition' => 'a7_w35@1'] + $entry]] + $stored)['attributes']) === 2, 'One attribute at two points');
+
 // Models as columns: one model per column, the attribute from the row label; a row without label takes nothing.
 $models = $table([['Modello'], ['0270'], ['0280'], ['0290']], [['Potenza termica A7/W35', '72,7', '78,5', '84,4'], ['Peso', '610', null, '640'], [null, '1', '2', '3'], ['Rumore', '80', '81', '82']]);
 $result = $service->values($models, $rule + ['models' => ['row' => 0]], [1 => 1, 2 => 2, 3 => 3]);

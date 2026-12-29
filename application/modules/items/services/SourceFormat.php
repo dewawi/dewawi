@@ -1,7 +1,8 @@
 <?php
 
 // Format rules of manufacturer documents (Q2a, table sourceformat): which columns of a table read from a document are which
-// fields of a price list (area pricelist) or of the items (area item). A rule belongs to the owner tenant of the items and one
+// fields of a price list (area pricelist), of the items (area item) or which attributes (area attribute, read by
+// Items_Service_SourceAttributes, PIM-132 Q3). A rule belongs to the owner tenant of the items and one
 // of its manufacturers; it is data in the fixed schema of check(), never executed. A saved revision never changes: a changed
 // rule is the next revision of its name, and only a revision a user marked as reviewed is used. Version 1 knows one price
 // type only, the net list price of a manufacturer list (Q5 price types): never a purchase, supplier or sales price, never a
@@ -9,12 +10,16 @@
 final class Items_Service_SourceFormat
 {
 	public const VERSION = 1;
-	public const AREAS = ['pricelist', 'item'];
+	public const AREAS = ['pricelist', 'item', 'attribute'];
 	// Header texts per field and their length; a table column is the field when its header is one of them (same() rules).
 	public const HEADERS = 10;
 	private const LENGTH = 255;
 	private const NAME = 128;
-	private const KEYS = ['pricelist' => ['version', 'area', 'basis', 'currency', 'priceunit', 'number', 'columns'], 'item' => ['version', 'area', 'units', 'number', 'columns']];
+	private const KEYS = ['pricelist' => ['version', 'area', 'basis', 'currency', 'priceunit', 'number', 'columns'], 'item' => ['version', 'area', 'units', 'number', 'columns'],
+		'attribute' => ['version', 'area', 'columns', 'attributes', 'models']];
+	// The attributes an attribute rule names at most, and the fields of each.
+	public const ATTRIBUTES = 200;
+	private const ATTRIBUTE = ['headers', 'attrkey', 'unit', 'condition'];
 	// The number formats a rule may name (KO 29.12.): decimal sign and thousands sign, as a regex class of the characters
 	// that write it in documents (spaces also as no-break spaces, the apostrophe also typographic).
 	public const DECIMALS = [',', '.'];
@@ -41,27 +46,57 @@ final class Items_Service_SourceFormat
 	 *   listprice is required.
 	 * - item: at least one item field besides the numbers, and the unit of the lengths and of the weights read (units), each
 	 *   only when such a column is read (ITEMS_SOURCE_RULE_UNIT); the number format like a price list rule.
+	 * - attribute: only the item numbers as columns, and 1 to ATTRIBUTES attributes, each with its header texts (or row
+	 *   labels when models are columns), its key, a catalog unit or none and a reference condition key@revision or none;
+	 *   one attribute at one point once. Whether key and condition exist for the items is decided when reading.
+	 *   models: none, or the row of the model numbers when every model is a column (row, from 0).
 	 */
 	public static function check(array $rule): array
 	{
 		$area = $rule['area'] ?? null;
-		$fields = match($area) { 'pricelist' => Items_Service_PriceList::FIELDS, 'item' => Items_Service_SourceItems::FIELDS, default => [] };
+		$fields = match($area) { 'pricelist' => Items_Service_PriceList::FIELDS, 'item' => Items_Service_SourceItems::FIELDS, 'attribute' => ['sku', 'manufacturersku'], default => [] };
 		$valid = $fields && !array_diff(array_keys($rule), self::KEYS[$area]) && ($rule['version'] ?? null) === self::VERSION
 			&& is_array($rule['columns'] ?? null) && $rule['columns'] && !array_diff(array_keys($rule['columns']), $fields) && (isset($rule['columns']['sku']) || isset($rule['columns']['manufacturersku']))
-			&& ($area === 'item' ? (bool)array_diff(array_keys($rule['columns']), ['sku', 'manufacturersku']) : ($rule['basis'] ?? null) === 'net' && in_array($rule['priceunit'] ?? null, Items_Service_PriceList::UNITS, true)
-				&& (($rule['currency'] ?? null) === null || is_string($rule['currency']) && preg_match('/^[A-Z]{3}$/D', $rule['currency'])) && isset($rule['columns']['listprice']));
+			&& match($area) {
+				'item' => (bool)array_diff(array_keys($rule['columns']), ['sku', 'manufacturersku']),
+				'attribute' => is_array($rule['attributes'] ?? null) && array_is_list($rule['attributes']) && $rule['attributes'] && count($rule['attributes']) <= self::ATTRIBUTES,
+				'pricelist' => ($rule['basis'] ?? null) === 'net' && in_array($rule['priceunit'] ?? null, Items_Service_PriceList::UNITS, true)
+					&& (($rule['currency'] ?? null) === null || is_string($rule['currency']) && preg_match('/^[A-Z]{3}$/D', $rule['currency'])) && isset($rule['columns']['listprice']),
+			};
 		if(!$valid) throw new DomainException('ITEMS_SOURCE_RULE');
-		$columns = []; $seen = [];
-		foreach($fields as $field) {
-			if(!isset($rule['columns'][$field])) continue;
-			$texts = $rule['columns'][$field];
+		// 1 to HEADERS header texts, trimmed; one text names one field or attribute only.
+		$seen = [];
+		$headers = static function($texts) use (&$seen): array {
 			if(!is_array($texts) || !array_is_list($texts) || !$texts || count($texts) > self::HEADERS) throw new DomainException('ITEMS_SOURCE_RULE');
+			$checked = [];
 			foreach($texts as $text) {
 				if(!is_string($text) || !mb_check_encoding($text, 'UTF-8') || preg_match('/[\x00-\x1f\x7f]/', $text) || ($text = trim($text)) === '' || mb_strlen($text) > self::LENGTH) throw new DomainException('ITEMS_SOURCE_RULE');
 				if(isset($seen[self::same($text)])) throw new DomainException('ITEMS_SOURCE_RULE');
 				$seen[self::same($text)] = true;
-				$columns[$field][] = $text;
+				$checked[] = $text;
 			}
+			return $checked;
+		};
+		$columns = [];
+		foreach($fields as $field) if(isset($rule['columns'][$field])) $columns[$field] = $headers($rule['columns'][$field]);
+		if($area === 'attribute') {
+			$attributes = $points = [];
+			foreach($rule['attributes'] as $entry) {
+				if(!is_array($entry) || array_diff(array_keys($entry), self::ATTRIBUTE)) throw new DomainException('ITEMS_SOURCE_RULE');
+				$entry += ['unit' => null, 'condition' => null];
+				$attrkey = $entry['attrkey'] ?? null;
+				[$unit, $condition] = [$entry['unit'], $entry['condition']];
+				if(!is_string($attrkey) || !preg_match(Items_Service_AttributeIdentity::KEY, $attrkey) || $unit !== null && (!is_string($unit) || !Items_Service_AttributeUnits::known($unit))
+					|| $condition !== null && (!is_string($condition) || !preg_match('/^(.+)@[1-9][0-9]{0,8}$/D', $condition, $match) || !preg_match(Items_Service_AttributeIdentity::KEY, $match[1]))) throw new DomainException('ITEMS_SOURCE_RULE');
+				// One attribute at one point once, so that one cell never has two readings.
+				$point = json_encode([$attrkey, $condition]);
+				if(isset($points[$point])) throw new DomainException('ITEMS_SOURCE_RULE');
+				$points[$point] = true;
+				$attributes[] = ['headers' => $headers($entry['headers'] ?? null), 'attrkey' => $attrkey, 'unit' => $unit, 'condition' => $condition];
+			}
+			$models = $rule['models'] ?? null;
+			if($models !== null && (!is_array($models) || array_keys($models) !== ['row'] || !is_int($models['row']) || $models['row'] < 0)) throw new DomainException('ITEMS_SOURCE_RULE');
+			return ['version' => self::VERSION, 'area' => $area, 'columns' => $columns, 'attributes' => $attributes, 'models' => $models];
 		}
 		$number = $rule['number'] ?? null;
 		if($number !== null && (!is_array($number) || array_keys($number) !== ['decimal', 'thousands'] || !in_array($number['decimal'], self::DECIMALS, true)

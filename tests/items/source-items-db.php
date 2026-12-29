@@ -108,10 +108,17 @@ $formats->remove($removed);
 $again = $formats->save(3, 'Weg', $rule);
 check($again !== $removed && $db->fetchCol('SELECT revision FROM sourceformat WHERE name = ? ORDER BY revision', ['Weg']) === ['1', '2'], 'A removed revision is not given back');
 $formats->review($again);
+// An attribute rule (PIM-132 Q3) is stored and used like the others, only in its area.
+$attributeRule = ['version' => 1, 'area' => 'attribute', 'columns' => ['manufacturersku' => ['Codice']], 'attributes' => [['headers' => ['Potenza kW'], 'attrkey' => 'heating_capacity', 'unit' => 'kW', 'condition' => 'a7_w35@1']], 'models' => ['row' => 0]];
+$attributes6 = $formats->save(6, 'Prestazioni', $attributeRule);
+$formats->review($attributes6);
+check($formats->rule($attributes6, 'attribute')['rule'] === Items_Service_SourceFormat::check($attributeRule) && $formats->save(6, 'Prestazioni', $attributeRule) === $attributes6
+	&& fails(static fn() => $formats->rule($attributes6, 'item')) === 'ITEMS_SOURCE_RULE_NOT_FOUND' && fails(static fn() => $formats->rule($first, 'attribute')) === 'ITEMS_SOURCE_RULE_NOT_FOUND', 'An attribute rule is used only in its area');
 // Item rules need the right to edit items, not the rights of purchase prices; price rules stay with the price list import.
 $as(75);
 check(array_column((new Items_Service_SourceFormat())->rules(3), 'name') === ['Ricambi', 'Ricambi CH', 'Ricambi m', 'Weg'] && fails(static fn() => (new Items_Service_SourceFormat())->rule($prices3, 'pricelist')) === 'MESSAGES_ACCESS_DENIED'
-	&& fails(static fn() => (new Items_Service_SourceFormat())->review($prices3)) === 'MESSAGES_ACCESS_DENIED' && (new Items_Service_SourceFormat())->rule($first, 'item')['id'] === $first, 'Item rules without the rights of purchase prices: ' . json_encode((new Items_Service_SourceFormat())->rules(3)));
+	&& fails(static fn() => (new Items_Service_SourceFormat())->review($prices3)) === 'MESSAGES_ACCESS_DENIED' && (new Items_Service_SourceFormat())->rule($first, 'item')['id'] === $first
+	&& (new Items_Service_SourceFormat())->rule($attributes6, 'attribute')['id'] === $attributes6, 'Item rules without the rights of purchase prices: ' . json_encode((new Items_Service_SourceFormat())->rules(3)));
 $as(77);
 foreach ([static fn() => (new Items_Service_SourceFormat())->save(3, 'Ricambi', $rule), static fn() => (new Items_Service_SourceFormat())->rule($first, 'item'), static fn() => (new Items_Service_SourceFormat())->rules(),
 	static fn() => (new Items_Service_SourceFormat())->remove($first)] as $call) check(fails($call) === 'MESSAGES_ACCESS_DENIED', 'Rules without the right to edit items');
