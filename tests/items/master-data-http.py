@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Product status, brand and product series through the real front controller with an isolated MariaDB and site copy."""
 
+from datetime import date
 from pathlib import Path
 import atexit
 import base64
@@ -22,6 +23,8 @@ signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 repository = Path(__file__).resolve().parents[2]
 DATABASE = "dewawi_item_master_data_test"
+# Dates of planned and dated values lie in the next year, so the checks do not expire with the calendar (VM-157).
+NEXT = date.today().year + 1
 
 # A fresh installation (structure.sql, data.sql with its administrator) in a MariaDB server of this run, served from a
 # site copy whose configs/database.ini names that server; the configuration of the checkout is never read.
@@ -250,10 +253,10 @@ try:
     verify(not save(f"/items/item/edit/id/{item}", {"generation": "x" * 65})["ok"] and sql(f"SELECT generation FROM item WHERE id = {item}") == "MK II", "A generation over 64 characters was accepted")
     verify(save(f"/items/item/edit/id/{item}", {"generation": ""})["ok"] and sql(f"SELECT generation FROM item WHERE id = {item}") == "NULL", "An empty generation is not stored as unknown")
     # The special price period: days of the date picker, stored as dates; an empty date leaves that side open, an impossible one is refused.
-    verify(save(f"/items/item/edit/id/{item}", {"specialprice": "80", "specialpricefrom": "01.03.2027", "specialpriceuntil": "31.03.2027"})["ok"]
-           and sql(f"SELECT specialpricefrom, specialpriceuntil FROM item WHERE id = {item}") == "2027-03-01\t2027-03-31", "The special price period was not saved")
-    verify(not save(f"/items/item/edit/id/{item}", {"specialpriceuntil": "31.02.2027"})["ok"] and sql(f"SELECT specialpriceuntil FROM item WHERE id = {item}") == "2027-03-31", "An impossible special price date was accepted")
-    verify(save(f"/items/item/edit/id/{item}", {"specialpriceuntil": ""})["ok"] and sql(f"SELECT specialpricefrom, specialpriceuntil FROM item WHERE id = {item}") == "2027-03-01\tNULL", "An empty end of the special price is not stored as open")
+    verify(save(f"/items/item/edit/id/{item}", {"specialprice": "80", "specialpricefrom": f"01.03.{NEXT}", "specialpriceuntil": f"31.03.{NEXT}"})["ok"]
+           and sql(f"SELECT specialpricefrom, specialpriceuntil FROM item WHERE id = {item}") == f"{NEXT}-03-01\t{NEXT}-03-31", "The special price period was not saved")
+    verify(not save(f"/items/item/edit/id/{item}", {"specialpriceuntil": f"31.02.{NEXT}"})["ok"] and sql(f"SELECT specialpriceuntil FROM item WHERE id = {item}") == f"{NEXT}-03-31", "An impossible special price date was accepted")
+    verify(save(f"/items/item/edit/id/{item}", {"specialpriceuntil": ""})["ok"] and sql(f"SELECT specialpricefrom, specialpriceuntil FROM item WHERE id = {item}") == f"{NEXT}-03-01\tNULL", "An empty end of the special price is not stored as open")
     # Purchase and sales approval: not set (NULL) for every item until someone blocks a direction explicitly (0); the
     # picker names a block; the status and stock stay as they are.
     approval = lambda: sql(f"SELECT CONCAT_WS(',', IFNULL(purchaseenabled, '-'), IFNULL(salesenabled, '-'), lifecycle) FROM item WHERE id = {item}")
@@ -329,8 +332,8 @@ try:
     for values in [{"brandid": str(foreign)}, {"seriesid": "999999"}, {"lifecycle": "retired"}, {"lifecycle": ""}]:
         verify(not save(f"/items/item/edit/id/{item}", values)["ok"], f"Invalid value accepted: {values}")
     verify(sql(f"SELECT brandid, seriesid, lifecycle FROM item WHERE id = {item}") == f"{brand}\t{series}\tactive", "A rejected value changed the item")
-    verify(save(f"/items/item/edit/id/{item}", {"lifecycle": "phasing_out", "discontinuedate": "30.06.2027"})["ok"], "Status and end date were not saved")
-    verify(sql(f"SELECT lifecycle, discontinuedate FROM item WHERE id = {item}") == "phasing_out\t2027-06-30", "Status or end date not stored")
+    verify(save(f"/items/item/edit/id/{item}", {"lifecycle": "phasing_out", "discontinuedate": f"30.06.{NEXT}"})["ok"], "Status and end date were not saved")
+    verify(sql(f"SELECT lifecycle, discontinuedate FROM item WHERE id = {item}") == f"phasing_out\t{NEXT}-06-30", "Status or end date not stored")
     # Shop title and search engine texts are in the Shop tab; they fit their 255 character columns, longer input is refused.
     for field in ["shoptitle", "metatitle", "metadescription"]:
         verify(f'name="{field}"' in edit, f"Item form lacks {field}")
@@ -425,11 +428,11 @@ try:
     sql(f"INSERT INTO salesorder (salesorderid, state, templateid, language, clientid) VALUES (4711, 105, 0, 'de_DE', {client_id}), (9999, 105, 0, 'de_DE', {client_id + 100})")
     own_order, foreign_order = map(int, sql("SELECT id FROM salesorder WHERE salesorderid IN (4711, 9999) ORDER BY salesorderid").split())
     sql(f"""INSERT INTO stockplanning (type, itemid, warehouseid, quantity, fulfilled, planningdate, status, referencemodule, referencetype, referenceid, externalnumber, clientid) VALUES
-        ('reservation', {item}, {warehouse}, 3, 1, '2027-01-15', 'planned', 'sales', 'salesorder', {own_order}, '', {client_id}),
-        ('reservation', {item}, {warehouse}, 1, 0, '2027-01-16', 'planned', 'sales', 'salesorder', {foreign_order}, '', {client_id}),
+        ('reservation', {item}, {warehouse}, 3, 1, '{NEXT}-01-15', 'planned', 'sales', 'salesorder', {own_order}, '', {client_id}),
+        ('reservation', {item}, {warehouse}, 1, 0, '{NEXT}-01-16', 'planned', 'sales', 'salesorder', {foreign_order}, '', {client_id}),
         ('incoming', {item}, {warehouse}, 4, 0, NULL, 'planned', '', '', 0, 'EXT-1', {client_id})""")
     edit = request(f"/items/item/edit/id/{item}")
-    for text in ["Hauptlager Nord", "Zugang", "Abgang", "Wareneingang", "Warenausgang", "19.12.2026", ">2,5<", ">10<", "15.01.2027", "ohne Termin", "EXT-1", "Kundenauftrag 4711"]:
+    for text in ["Hauptlager Nord", "Zugang", "Abgang", "Wareneingang", "Warenausgang", "19.12.2026", ">2,5<", ">10<", f"15.01.{NEXT}", "ohne Termin", "EXT-1", "Kundenauftrag 4711"]:
         verify(text in edit, f"The stock tabs lack {text}")
     for text in ["2026-12-19", "10.0000", "salesorder #", ">inflow<", ">receipt<", "9999", f"/sales/salesorder/view/id/{foreign_order}"]:
         verify(text not in edit, f"The stock tabs show {text}")
@@ -439,8 +442,8 @@ try:
     deleted_order = int(sql("SELECT id FROM salesorder WHERE salesorderid = 4712"))
     contact = int(sql(f"SELECT COALESCE(MAX(id), 1) FROM contact WHERE clientid = {client_id}"))
     sql(f"""INSERT INTO stockplanning (type, itemid, warehouseid, quantity, fulfilled, planningdate, status, referencemodule, referencetype, referenceid, externalnumber, clientid) VALUES
-        ('reservation', {item}, {warehouse}, 1, 0, '2027-01-17', 'planned', 'sales', 'salesorder', {deleted_order}, '', {client_id}),
-        ('reservation', {item}, {warehouse}, 1, 0, '2027-01-18', 'planned', 'contacts', 'contact', {contact}, '', {client_id})""")
+        ('reservation', {item}, {warehouse}, 1, 0, '{NEXT}-01-17', 'planned', 'sales', 'salesorder', {deleted_order}, '', {client_id}),
+        ('reservation', {item}, {warehouse}, 1, 0, '{NEXT}-01-18', 'planned', 'contacts', 'contact', {contact}, '', {client_id})""")
     edit = request(f"/items/item/edit/id/{item}")
     verify("4712" not in edit and f"/sales/salesorder/view/id/{deleted_order}" not in edit and f"/contacts/contact/view/id/{contact}" not in edit, "A deleted order or another kind of reference is shown")
     # A user who may not view sales orders sees the kind of document, but neither its number nor a link.
@@ -508,7 +511,7 @@ try:
 
     # The item picker of documents names a status other than active, with the end date when one is set; it only informs.
     sql(f"INSERT INTO item (catid, shopid, title, sku, price, currency, lifecycle, discontinuedate, clientid) VALUES "
-        f"(0, 0, 'Picker aktiv', 'PK-1', 10, 'EUR', 'active', '2027-03-31', {client_id}), (0, 0, 'Picker auslaufend', 'PK-2', 20, 'EUR', 'phasing_out', NULL, {client_id}), "
+        f"(0, 0, 'Picker aktiv', 'PK-1', 10, 'EUR', 'active', '{NEXT}-03-31', {client_id}), (0, 0, 'Picker auslaufend', 'PK-2', 20, 'EUR', 'phasing_out', NULL, {client_id}), "
         f"(0, 0, 'Picker neu', 'PK-3', 30, 'EUR', 'in_development', NULL, {client_id}), (0, 0, 'Picker fremd', 'PK-4', 40, 'EUR', 'archived', NULL, {client_id + 100})")
     picked = {entry["sku"]: entry for entry in json.loads(request("/items/item/suggest?q=Picker", ajax=True))["items"]}
     verify(set(picked) == {"PK-1", "PK-2", "PK-3"}, "The picker shows another tenant's item or misses one: " + str(sorted(picked)))
@@ -517,7 +520,7 @@ try:
     verify(picked["PK-3"]["status"] == "In Entwicklung" and picked["PK-3"]["statusVariant"] == "warning", "Item in development is not marked: " + str(picked["PK-3"]))
     archived_pick = json.loads(request("/items/item/suggest?q=Unrelated", ajax=True))["items"]
     verify(len(archived_pick) == 1 and archived_pick[0]["status"] == "Archiviert" and archived_pick[0]["statusVariant"] == "default"
-           and archived_pick[0]["subtitle"].startswith("Auslaufdatum 30.06.2027 · "), "Archived item with end date is not marked: " + str(archived_pick))
+           and archived_pick[0]["subtitle"].startswith(f"Auslaufdatum 30.06.{NEXT} · "), "Archived item with end date is not marked: " + str(archived_pick))
     verify(all({"id", "sku", "title", "subtitle"} <= set(entry) for entry in picked.values()), "The picker answer lost its fields")
     verify(picked["PK-1"]["subtitle"] == "10.0000 · Bestand: 0.0000", "The German picker subtitle is wrong: " + picked["PK-1"]["subtitle"])
     # A confirmed successor or replacement that applies today is named for the item, as a hint; an unconfirmed one is not.
@@ -841,20 +844,20 @@ try:
     csrf_token = token
     before = bulk_state()
     bulk = lambda values, expected=200: json.loads(request("/items/item/bulkedit", values, ajax=True, expected=expected))
-    for values in [{"changes[lifecycle]": "retired"}, {"changes[brandid]": str(foreign)}, {"changes[discontinuedate]": "31.02.2027"}, {}]:
+    for values in [{"changes[lifecycle]": "retired"}, {"changes[brandid]": str(foreign)}, {"changes[discontinuedate]": f"31.02.{NEXT}"}, {}]:
         answer = bulk({"step": "preview", "scope": "ids", "ids[]": str(first), **values})
         verify(answer["ok"] is False and answer["message"] and "ITEMS_" not in answer["message"], f"Invalid bulk input accepted or untranslated: {values} {answer}")
     preview = bulk({"step": "preview", "scope": "ids", "ids[0]": str(first), "ids[1]": str(second), "ids[2]": str(variant),
-        "changes[lifecycle]": "phasing_out", "changes[discontinuedate]": "30.06.2027", "changes[brandid]": str(brand)})
+        "changes[lifecycle]": "phasing_out", "changes[discontinuedate]": f"30.06.{NEXT}", "changes[brandid]": str(brand)})
     verify(preview["ok"] and preview["changed"] == 3 and preview["variants"] == 1 and preview["skipped"] == 0 and len(preview["token"]) == 64, f"Bulk preview counts: {preview}")
     first_row = next(row for row in preview["rows"] if row["sku"] == f"BULK-{first}")
     verify({"field": "Produktstatus", "old": "Aktiv", "new": "Auslaufend"} in first_row["changes"] and {"field": "Marke", "old": "- keine -", "new": "Nordwind"} in first_row["changes"]
-        and {"field": "Auslaufdatum", "old": "- keine -", "new": "30.06.2027"} in first_row["changes"] and first_row["variants"] == 1, f"Bulk preview row: {first_row}")
+        and {"field": "Auslaufdatum", "old": "- keine -", "new": f"30.06.{NEXT}"} in first_row["changes"] and first_row["variants"] == 1, f"Bulk preview row: {first_row}")
     verify(not any(change["field"] == "Marke" for row in preview["rows"] if row["sku"] == f"BULK-{variant}" for change in row["changes"]), "The variant gets a brand of its own")
     verify("3 Artikel werden geändert" in preview["summary"] and bulk_state() == before, "The bulk preview wrote data or lacks its summary: " + preview["summary"])
     applied = bulk({"step": "apply", "token": preview["token"]})
     verify(applied["ok"] and applied["changed"] == 3 and "3 Artikel geändert" in applied["message"], f"Bulk apply: {applied}")
-    verify(bulk_state() == "\n".join(f"{i}\tphasing_out\t2027-06-30\t{brand}\t-" for i in [first, second, variant]), "Bulk apply stored: " + bulk_state())
+    verify(bulk_state() == "\n".join(f"{i}\tphasing_out\t{NEXT}-06-30\t{brand}\t-" for i in [first, second, variant]), "Bulk apply stored: " + bulk_state())
     verify(sql(f"SELECT COUNT(*) FROM itemlifecyclelog WHERE itemid IN ({first}, {second}, {variant}) AND source = 'bulk' AND previous = 'active' AND lifecycle = 'phasing_out'") == "3", "Bulk status changes are not logged")
     verify(bulk({"step": "apply", "token": preview["token"]})["ok"] is False, "A bulk preview applies twice")
     # Purchase and sales approval in bulk: allowed or blocked per item, shown in words; nothing else changes.
@@ -1350,7 +1353,7 @@ try:
                     if shots:
                         shots.mkdir(parents=True, exist_ok=True)
                         (shots / f"special-price-period-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
-                    verify(period["labels"] == ["Sonderpreis ab", "Sonderpreis bis"] and period["picker"] and period["values"] == ["01.03.2027", ""] and period["inside"] and period["hint"]
+                    verify(period["labels"] == ["Sonderpreis ab", "Sonderpreis bis"] and period["picker"] and period["values"] == [f"01.03.{NEXT}", ""] and period["inside"] and period["hint"]
                            and period["overflow"] <= 1 and not period["errors"], f"Special price period at {width}px: {period}")
                 driver.execute("var field = document.querySelector('[name=lifecycle]'); if (field) field.scrollIntoView({block: 'center'});")
                 if shots:
