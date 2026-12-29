@@ -232,7 +232,7 @@ foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
 // no downloads).
 $aiColumns = [
 	'items' => ['id', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'lifecycle', 'discontinuedate', 'specialpricefrom', 'specialpriceuntil', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'variantof', 'slug', 'image1url', 'image1title', 'image1ordering'],
-	'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'attrkey', 'instancekey', 'datatype', 'unitcode'],
+	'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'attrkey', 'instancekey', 'datatype', 'unitcode', 'condition', 'conditiontext'],
 	'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
 	'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil'],
 ];
@@ -747,8 +747,8 @@ $full = [['title' => 'P1 Kältemittel', 'value' => 'R290', 'attrkey' => 'refrige
 	['title' => 'P1 Leistung', 'value' => '12.5', 'attrkey' => 'power', 'datatype' => 'number', 'unitcode' => 'kW', 'setvisibility' => 'documents', 'origin' => 'ai', 'reviewstate' => 'unchecked']];
 $without = static fn(array $rows, array $columns) => array_map(static fn($row) => array_diff_key($row, array_flip($columns)), $rows);
 $technical = $without([$full[0], $full[1], $full[3]], ['visibility', 'setvisibility', 'sourcedataset', 'origin', 'reviewstate', 'reviewed']);
-// The AI profile leaves out the flow rate at its operating point (PIM-132 VM-114, Items_Service_ProductProfiles::aiOmitted()).
-$expected = ['full' => [$full, ['attrkey', 'instancekey', 'datatype', 'unitcode', 'condition', 'sourcedataset']], 'technical' => [$technical, ['attrkey', 'instancekey', 'datatype', 'unitcode', 'condition']], 'ai' => [$without(array_slice($technical, 0, 2), ['condition']), ['attrkey', 'instancekey', 'datatype', 'unitcode']]];
+// The AI profile leaves out the flow rate at its operating point, which is not released (PIM-132 VM-114, E-5).
+$expected = ['full' => [$full, ['attrkey', 'instancekey', 'datatype', 'unitcode', 'condition', 'sourcedataset']], 'technical' => [$technical, ['attrkey', 'instancekey', 'datatype', 'unitcode', 'condition']], 'ai' => [$without(array_slice($technical, 0, 2), ['condition']), ['attrkey', 'instancekey', 'datatype', 'unitcode', 'condition', 'conditiontext']]];
 foreach($expected as $profile => [$rows, $typedColumns]) {
 	[$plan, $path] = exportFile($tenant, $profile, 'xlsx');
 	$book = exportWorkbook($path);
@@ -757,7 +757,9 @@ foreach($expected as $profile => [$rows, $typedColumns]) {
 	$columns = $plan['sheets']['attributes'];
 	$levels = array_intersect(['visibility', 'setvisibility'], $columns);
 	$typed = array_slice($columns, array_search('attrkey', $columns, true), count($typedColumns));
-	$reviewColumns = $profile === 'full' ? array_slice($columns, -3) === Items_Model_DbTable_Itematr::EXPORT_ONLY : !array_intersect(['sourcedataset', ...Items_Model_DbTable_Itematr::EXPORT_ONLY], $columns);
+	// Origin and check only in the full profile, the public text of a condition only in the AI one.
+	$reviewColumns = ($profile === 'full' ? array_slice($columns, -3) === ['origin', 'reviewstate', 'reviewed'] : !array_intersect(['sourcedataset', 'origin', 'reviewstate', 'reviewed'], $columns))
+		&& in_array('conditiontext', $columns, true) === ($profile === 'ai');
 	checkImport($p1Rows($book) === $rows && $p1Rows($archive) === $rows && $p1Rows(['attributes' => ['rows' => array_map(static fn($row) => array_filter($row, static fn($value) => $value !== null), $lines)]]) === $rows
 		&& $typed === $typedColumns && ($profile === 'full' ? count($levels) === 2 : $levels === []) && $reviewColumns && !preg_grep('/^\d+$/', array_column($rows, 'condition')), $profile.' typed attributes wrong: '.json_encode([$columns, $p1Rows($book)]));
 	if($profile === 'technical') continue;
@@ -940,57 +942,112 @@ checkImport($e6Points() === [['attrkey' => 'e6_cooling', 'point' => 'e6_a7w35', 
 $adapter->delete('itematr', ['clientid = ?' => $tenant, 'parentid = ?' => $p1Item, "attrkey LIKE 'e6\\_%'"]);
 $adapter->delete('itematrcondition', ['id IN (?)' => array_values($e6Conditions)]);
 
-// PIM-132 VM-114 (K8 case 2f): until a reference condition can be published (E-5), the AI export names no operating point.
-// A value at a point stays out with every value of its key at the item, also one without a point (a mixed pair); a key
-// without a point stays in. The unchanged AI file of such an item imports without a refusal and without a write, and the
-// values left out keep their value, point and check.
+// PIM-132 VM-114 and E-5 (K8 case 2f): the AI export leaves out exactly the values at reference conditions that are not
+// released, as the website does, and names a released one by key@revision with the text the website shows. Other values
+// of the same key follow their own rule: a value without a point beside an internal point (1), a released point beside a
+// value without one (2) and beside an internal point (3). The unchanged AI file imports without a refusal and without a
+// write in every mode, and the values left out keep their value, point and check.
 $vmConditions = [];
-foreach(['vm114_a7w35' => '7', 'vm114_a2w35' => '2'] as $key => $air) {
-	$adapter->insert('itematrcondition', ['clientid' => $tenant, 'conditionkey' => $key, 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'VM114 A'.$air.'/W35', 'parameters_json' => '{"mode":"heating","air_in":"'.$air.'","water_out":"35"}', 'created' => '2026-12-28 10:00:00', 'createdby' => 1]);
+foreach(['vm114_a7w35' => ['7', 1], 'vm114_a2w35' => ['2', 0]] as $key => [$air, $published]) {
+	$adapter->insert('itematrcondition', ['clientid' => $tenant, 'conditionkey' => $key, 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'VM114 Punkt '.$air, 'basis' => 'VM114 Norm '.$air,
+		'parameters_json' => '{"mode":"heating","air_in":"'.$air.'","water_out":"35","note":"VM114PARAM"}', 'published' => $published, 'created' => '2026-12-28 10:00:00', 'createdby' => 1]);
 	$vmConditions[$key] = (int)$adapter->lastInsertId();
 }
+$vmValue = static function(int $item, string $sku, string $attrkey, ?int $conditionid, string $value, string $datatype = 'number') use($adapter, $tenant): int {
+	$adapter->insert('itematr', ['parentid' => $item, 'itemid' => $item, 'atrsetid' => 0, 'sku' => $sku, 'title' => 'VM114 '.$attrkey, 'value' => $value, 'attrkey' => $attrkey, 'datatype' => $datatype, 'unitcode' => $datatype === 'number' ? 'kW' : null,
+		'visibility' => 'public', 'conditionid' => $conditionid, 'origin' => 'document', 'reviewed' => '2026-12-28 11:00:00', 'reviewhash' => str_repeat('1', 64), 'ordering' => 120, 'clientid' => $tenant]);
+	return (int)$adapter->lastInsertId();
+};
 $vmValues = [];
-foreach([['vm114_heating', 'vm114_a7w35', '9'], ['vm114_heating', 'vm114_a2w35', '8'], ['vm114_mixed', null, '3'], ['vm114_mixed', 'vm114_a7w35', '4'], ['vm114_plain', null, '5']] as $index => [$attrkey, $key, $value]) {
-	$adapter->insert('itematr', ['parentid' => $p1Item, 'itemid' => $p1Item, 'atrsetid' => 0, 'sku' => 'DEMO-1000', 'title' => 'VM114 '.$attrkey, 'value' => $value, 'attrkey' => $attrkey, 'datatype' => 'number', 'unitcode' => 'kW', 'visibility' => 'public',
-		'conditionid' => $key === null ? null : $vmConditions[$key], 'origin' => 'document', 'reviewed' => '2026-12-28 11:00:00', 'reviewhash' => str_repeat('1', 64), 'ordering' => 120 + $index, 'clientid' => $tenant]);
-	$vmValues[] = (int)$adapter->lastInsertId();
+foreach([['vm114_mixed', null, '3.111'], ['vm114_mixed', 'vm114_a2w35', '4.222'], ['vm114_pubpair', null, '6.333'], ['vm114_pubpair', 'vm114_a7w35', '7.444'],
+	['vm114_heating', 'vm114_a7w35', '9.555'], ['vm114_heating', 'vm114_a2w35', '8.666'], ['vm114_plain', null, '5.777']] as [$attrkey, $key, $value]) $vmValues[] = $vmValue($p1Item, 'DEMO-1000', $attrkey, $key === null ? null : $vmConditions[$key], $value);
+// Never released: a condition of another tenant marked public, a removed one marked public, and the next revision of a
+// released key, whose release counts per revision.
+$adapter->insert('itematrcondition', ['clientid' => $excelTenant + 100, 'conditionkey' => 'vm114_foreign', 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'VM114FOREIGNTITLE', 'parameters_json' => '{}', 'published' => 1, 'created' => '2026-12-28 10:00:00', 'createdby' => 1]);
+$vmForeign = (int)$adapter->lastInsertId();
+$vmCounter = [];
+foreach([['vm114_deleted', 1, 1, 1], ['vm114_rev', 1, 1, 0], ['vm114_rev', 2, 0, 0]] as [$key, $revision, $published, $deleted]) {
+	$adapter->insert('itematrcondition', ['clientid' => $tenant, 'conditionkey' => $key, 'revision' => $revision, 'kind' => 'rating_point_air_water', 'title' => 'VM114 '.$key.' '.$revision, 'parameters_json' => '{}', 'published' => $published, 'deleted' => $deleted, 'created' => '2026-12-28 10:00:00', 'createdby' => 1]);
+	$vmCounter[$key.'@'.$revision] = (int)$adapter->lastInsertId();
 }
-$vmStored = static fn(): array => $adapter->fetchAll('SELECT id, value, conditionid, origin, reviewed, reviewhash, deleted FROM itematr WHERE '.$adapter->quoteInto('id IN (?)', $vmValues).' ORDER BY id');
-$vmBefore = $vmStored();
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => 'VM114-COUNTER', 'title' => 'VM114 Gegenfälle', 'clientid' => $tenant]);
+$vmCounterItem = (int)$adapter->lastInsertId();
+foreach([['vm114_foreignkey', $vmForeign, 'VM114FOREIGNVALUE'], ['vm114_deletedkey', $vmCounter['vm114_deleted@1'], 'VM114DELETEDVALUE'], ['vm114_oldkey', $vmCounter['vm114_rev@1'], 'VM114REV1VALUE'], ['vm114_newkey', $vmCounter['vm114_rev@2'], 'VM114REV2VALUE']] as [$attrkey, $conditionid, $value]) {
+	$vmValues[] = $vmValue($vmCounterItem, 'VM114-COUNTER', $attrkey, $conditionid, $value, 'text');
+}
+$vmRead = static fn(array $ids): array => $adapter->fetchAll('SELECT id, value, conditionid, visibility, origin, reviewed, reviewhash, deleted FROM itematr WHERE '.$adapter->quoteInto('id IN (?)', $ids).' ORDER BY id');
+$vmBefore = $vmRead($vmValues);
 checkImport(count($vmBefore) === count($vmValues), 'VM-114 values not read back');
-foreach(Items_Service_ProductExport::FORMATS as $format) {
-	$ai = $e6Text(exportFile($tenant, 'ai', $format)[1]);
-	$named = array_filter(['vm114_heating', 'vm114_mixed', 'vm114_a7w35', 'vm114_a2w35', 'VM114 A'], static fn($marker) => str_contains($ai, $marker));
-	checkImport(str_contains($ai, 'vm114_plain') && !$named, 'VM-114 '.$format.' AI export names a value at an operating point or its pair: '.json_encode([str_contains($ai, 'vm114_plain'), array_values($named)]));
+$vmShown = ['3.111', '6.333', '7.444', '9.555', '5.777', 'vm114_a7w35@1', 'VM114 Punkt 7 (VM114 Norm 7)', 'VM114REV1VALUE', 'vm114_rev@1', 'VM114 vm114_rev 1'];
+$vmHidden = ['4.222', '8.666', 'vm114_a2w35', 'VM114 Punkt 2', 'VM114 Norm 2', 'VM114PARAM', 'VM114FOREIGN', 'vm114_foreign@', 'VM114DELETEDVALUE', 'vm114_deleted', 'VM114REV2VALUE', 'vm114_rev@2', 'VM114 vm114_rev 2', 'VM114 vm114_deleted 1'];
+$vmCheck = static function(array $shown, array $hidden, string $case) use($tenant, $e6Text): void {
+	foreach(Items_Service_ProductExport::FORMATS as $format) {
+		$ai = $e6Text(exportFile($tenant, 'ai', $format)[1]);
+		$missing = array_values(array_filter($shown, static fn($marker) => !str_contains($ai, $marker)));
+		$named = array_values(array_filter($hidden, static fn($marker) => str_contains($ai, $marker)));
+		checkImport(!$missing && !$named, $case.' '.$format.' AI export: '.json_encode(['missing' => $missing, 'named' => $named]));
+	}
+};
+$vmCheck($vmShown, $vmHidden, 'VM-114/E-5');
+// Taking the release back hides the values at the point at once.
+$adapter->update('itematrcondition', ['published' => 0], ['id = ?' => $vmConditions['vm114_a7w35']]);
+$vmCheck(['3.111', '6.333', '5.777'], ['7.444', '9.555', 'vm114_a7w35', 'VM114 Punkt 7'], 'E-5 release taken back');
+// The file of that moment adds and replaces nothing at the point, and its values stay as they were.
+foreach([[], ['attributes' => 'replace']] as $modes) {
+	$file = exportFile($tenant, 'ai', 'xlsx')[1];
+	$state = roundtripState($tenant); $writes = $adapter->writes;
+	$summary = exportImport($tenant, $file, true, $modes);
+	checkImport($summary['changedItems'] === 0 && $summary['removedAttributes'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state && $vmRead($vmValues) === $vmBefore,
+		'E-5 AI file with the release taken back changed values: '.json_encode([$modes, $summary, $adapter->writes - $writes]));
 }
+$adapter->update('itematrcondition', ['published' => 1], ['id = ?' => $vmConditions['vm114_a7w35']]);
+// A row that does not carry the release read counts as not released, wherever it comes from.
+checkImport(Items_Service_ProductProfiles::aiOmitted([['id' => 1, 'conditionid' => 5], ['id' => 2, 'conditionid' => null], ['id' => 3, 'conditionid' => 5, Items_Service_AttributeVisibility::CONDITION_FIELD => 1], ['id' => 4, 'conditionid' => 5, Items_Service_AttributeVisibility::CONDITION_FIELD => 0]]) === [1 => true, 4 => true]
+	&& !Items_Service_AttributeVisibility::visible('ai', ['title' => 'VM114', 'visibility' => 'public', 'conditionid' => 5]), 'A value at a reference condition without its release read was not left out');
 $state = roundtripState($tenant); $writes = $adapter->writes;
 $summary = exportImport($tenant, exportFile($tenant, 'ai', 'xlsx')[1]);
 try { $archiveImport(exportFile($tenant, 'ai', 'csv')[1]); $refused = []; }
 catch(Items_Service_ImportValidation $e) { $refused = array_map(static fn($error) => $error['field'].':'.$error['reason'], $e->report()['errors']); }
-checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $refused === [] && $adapter->writes === $writes && roundtripState($tenant) === $state && $vmStored() === $vmBefore,
-	'VM-114 AI file with operating points did not import unchanged: '.json_encode([$summary, $refused, $adapter->writes - $writes]));
+checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $refused === [] && $adapter->writes === $writes && roundtripState($tenant) === $state && $vmRead($vmValues) === $vmBefore,
+	'VM-114/E-5 AI file with operating points did not import unchanged: '.json_encode([$summary, $refused, $adapter->writes - $writes]));
+// A row that moves a released value to an internal point is refused at that row and writes nothing.
+$file = exportFile($tenant, 'ai', 'csv')[1];
+$writes = $adapter->writes; $forged = [];
+try {
+	$archiveImport($file, static function(string $name, string $content): string {
+		if($name === 'manifest.json') return $content;
+		$lines = explode("\n", $content);
+		$found = 0;
+		foreach($lines as &$line) if(str_contains($line, ';7.444;')) { $line = str_replace('vm114_a7w35@1', 'vm114_a2w35@1', $line, $count); $found += $count; }
+		if($found !== 1) throw new RuntimeException('Released point row found '.$found.' times');
+		return implode("\n", $lines);
+	});
+} catch(Items_Service_ImportValidation $e) { $forged = array_values(array_unique(array_column($e->report()['errors'], 'reason'))); }
+checkImport($forged === ['attribute_ai_omitted'] && $adapter->writes === $writes && $vmRead($vmValues) === $vmBefore, 'AI row at an internal point: '.json_encode($forged));
+// A changed value without a point beside an internal one changes only that value.
+$archiveImport(exportFile($tenant, 'ai', 'csv')[1], $aiEdit('3.111', '3.5'));
+$mixed = $adapter->fetchAll("SELECT value, conditionid FROM itematr WHERE clientid = ? AND parentid = ? AND attrkey = 'vm114_mixed' AND deleted = 0 ORDER BY value", [$tenant, $p1Item]);
+$others = static fn(array $rows): array => array_values(array_filter($rows, static fn($row) => (int)$row['id'] !== $vmValues[0]));
+checkImport($mixed === [['value' => '3.5', 'conditionid' => null], ['value' => '4.222', 'conditionid' => (string)$vmConditions['vm114_a2w35']]] && $others($vmRead($vmValues)) === $others($vmBefore),
+	'Changed value without a point beside an internal one: '.json_encode($mixed));
 // Replacing and emptying attribute lists from the AI file keep the values it leaves out, also for an item whose only value
-// is left out, so that the file lists no attribute of it and the import empties its list (PIM-132 VM-114).
+// is left out, so that the file lists no attribute of it and the import empties its list.
 $adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => 'VM114-ONLY', 'title' => 'VM114 nur Punkt', 'clientid' => $tenant]);
 $vmOnly = (int)$adapter->lastInsertId();
-$adapter->insert('itematr', ['parentid' => $vmOnly, 'itemid' => $vmOnly, 'atrsetid' => 0, 'sku' => 'VM114-ONLY', 'title' => 'VM114 vm114_heating', 'value' => '7', 'attrkey' => 'vm114_heating', 'datatype' => 'number', 'unitcode' => 'kW', 'visibility' => 'public',
-	'conditionid' => $vmConditions['vm114_a7w35'], 'origin' => 'document', 'reviewed' => '2026-12-28 11:00:00', 'reviewhash' => str_repeat('1', 64), 'ordering' => 1, 'clientid' => $tenant]);
-$vmValues[] = (int)$adapter->lastInsertId();
-$vmBefore = $adapter->fetchAll('SELECT id, value, conditionid, origin, reviewed, reviewhash, deleted FROM itematr WHERE '.$adapter->quoteInto('id IN (?)', $vmValues).' ORDER BY id');
+$vmValues[] = $vmValue($vmOnly, 'VM114-ONLY', 'vm114_heating', $vmConditions['vm114_a2w35'], '7');
+$vmIds = array_map('intval', $adapter->fetchCol("SELECT id FROM itematr WHERE clientid = ? AND attrkey LIKE 'vm114\\_%' AND deleted = 0", [$tenant]));
+$vmBefore = $vmRead($vmIds);
 $state = roundtripState($tenant);
 foreach(['replace', 'clear'] as $mode) {
 	$file = exportFile($tenant, 'ai', 'xlsx')[1];
 	$writes = $adapter->writes;
 	$summary = exportImport($tenant, $file, true, ['attributes' => $mode]);
-	$vmAfter = $adapter->fetchAll('SELECT id, value, conditionid, origin, reviewed, reviewhash, deleted FROM itematr WHERE '.$adapter->quoteInto('id IN (?)', $vmValues).' ORDER BY id');
-	// Nothing else changes either, not even the position of the values the file lists (PIM-132 VM-122).
-	$after = roundtripState($tenant);
-	$changed = array_keys(array_filter($after, static fn($rows, $table) => $rows !== $state[$table], ARRAY_FILTER_USE_BOTH));
-	checkImport(count($vmBefore) === count($vmValues) && $vmAfter === $vmBefore && $summary['removedAttributes'] === 0 && $summary['movedAttributes'] === 0 && $changed === [] && $adapter->writes === $writes, 'VM-114 '.$mode.' from the AI file changed what it leaves out or moved values: '.json_encode([$summary['removedAttributes'], $summary['movedAttributes'], $changed, $adapter->writes - $writes, $vmAfter]));
+	checkImport($vmRead($vmIds) === $vmBefore && $summary['removedAttributes'] === 0 && $summary['movedAttributes'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state,
+		'VM-114/E-5 '.$mode.' from the AI file changed a value it leaves out: '.json_encode([$summary['removedAttributes'], $summary['movedAttributes'], $adapter->writes - $writes, $vmRead($vmIds)]));
 }
-$adapter->delete('itematr', ['id IN (?)' => $vmValues]);
-$adapter->delete('itematrcondition', ['id IN (?)' => array_values($vmConditions)]);
-$adapter->delete('item', ['id = ?' => $vmOnly]);
+$adapter->delete('itematr', ['clientid = ?' => $tenant, "attrkey LIKE 'vm114\\_%'"]);
+$adapter->delete('itematrcondition', ['id IN (?)' => [...array_values($vmConditions), ...array_values($vmCounter), $vmForeign]]);
+$adapter->delete('item', ['id IN (?)' => [$vmOnly, $vmCounterItem]]);
 // An unchanged number DEWAWI wrote comes back unchanged in every format and profile, also where its notation reads two
 // ways as new input (PIM-132 VM-123): no refusal and no write. A changed value is read as entered: 1.250 is refused,
 // 41,75 is 41.75.
@@ -1058,6 +1115,13 @@ $absent = ['LEAKSHOPTEXT', 'LEAKFOREIGNTEXT'];
 // The value under it (LEAKCONDVALUE) reaches the AI export neither (PIM-132 VM-114), nor do the title, kind and parameters
 // of the condition reach the AI or technical one.
 $conditionMarkers = ['LEAKCONDTITLE', 'LEAKCONDPARAM', 'rating_point_air_water'];
+// A released condition (PIM-132 E-5) brings its value into the AI export with key@revision and the text the website shows
+// (title and basis); its kind and parameters never leave, and the exchange files name neither title nor basis.
+$publishedMarkers = ['LEAKPUBTITLE', 'LEAKPUBBASIS'];
+$adapter->insert('itematrcondition', ['clientid' => $tenant, 'conditionkey' => 'LEAKPUBCOND', 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'LEAKPUBTITLE', 'basis' => 'LEAKPUBBASIS', 'parameters_json' => '{"mode":"cooling","air_in":"35","water_out":"7","note":"LEAKPUBPARAM"}', 'published' => 1, 'created' => '2026-12-29 10:00:00', 'createdby' => 1]);
+$leakPublished = (int)$adapter->lastInsertId();
+$adapter->insert('itematr', ['parentid' => $leakItem, 'itemid' => $leakItem, 'atrsetid' => 0, 'sku' => 'DEMO-1000', 'title' => 'Leck veröffentlicht', 'value' => 'LEAKPUBVALUE', 'attrkey' => 'leakpubkey', 'visibility' => 'public', 'conditionid' => $leakPublished, 'ordering' => 110, 'clientid' => $tenant]);
+$leakPublishedValue = (int)$adapter->lastInsertId();
 $adapter->insert('itematrcondition', ['clientid' => $tenant, 'conditionkey' => 'LEAKCONDITION', 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'LEAKCONDTITLE', 'parameters_json' => '{"mode":"cooling","air_in":"35","water_out":"7","note":"LEAKCONDPARAM"}', 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
 $leakCondition = (int)$adapter->lastInsertId();
 $adapter->insert('technicaldataset', ['clientid' => $tenant, 'dataset_key' => 'LEAKDATASET', 'revision' => 1, 'dataset_type' => 'compressor', 'schema_version' => 1, 'source_json' => '{}', 'payload_json' => '{}', 'payload_sha256' => str_repeat('a', 64), 'status' => 'approved', 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
@@ -1094,20 +1158,22 @@ try {
 	foreach(['ai', 'technical'] as $profile) foreach(Items_Service_ProductExport::FORMATS as $format) {
 		$text = $leakText(exportFile($tenant, $profile, $format)[1]);
 		// The label of a public choice stays out until PIM-132 P3b; the gaps name only its code.
-		checkImport(!array_filter([...$markers, ...$absent, 'LEAKPUBLICLABEL', ...$conditionMarkers, ...($profile === 'ai' ? ['LEAKCONDITION', 'LEAKCONDVALUE'] : [])], static fn($marker) => str_contains($text, $marker)) && str_contains($text, 'DEMO-1000') && str_contains($text, 'leakpublic') === ($profile === 'ai') && str_contains($text, 'leakpubliccode') === ($profile === 'ai'), $profile.' '.$format.' export holds internal data: '.json_encode(array_values(array_filter([...$markers, ...$absent, 'LEAKPUBLICLABEL', ...$conditionMarkers, ...($profile === 'ai' ? ['LEAKCONDITION', 'LEAKCONDVALUE'] : [])], static fn($marker) => str_contains($text, $marker)))));
+		checkImport(!array_filter([...$markers, ...$absent, 'LEAKPUBLICLABEL', ...$conditionMarkers, 'LEAKPUBPARAM', ...($profile === 'ai' ? ['LEAKCONDITION', 'LEAKCONDVALUE'] : $publishedMarkers)], static fn($marker) => str_contains($text, $marker)) && str_contains($text, 'DEMO-1000')
+			&& str_contains($text, 'LEAKPUBVALUE') && str_contains($text, 'LEAKPUBCOND@1') && str_contains($text, 'LEAKPUBTITLE (LEAKPUBBASIS)') === ($profile === 'ai') && str_contains($text, 'leakpublic') === ($profile === 'ai') && str_contains($text, 'leakpubliccode') === ($profile === 'ai'), $profile.' '.$format.' export holds internal data: '.json_encode(array_values(array_filter([...$markers, ...$absent, 'LEAKPUBLICLABEL', ...$conditionMarkers, ...($profile === 'ai' ? ['LEAKCONDITION', 'LEAKCONDVALUE'] : [])], static fn($marker) => str_contains($text, $marker)))));
 	}
 	// The other exchange files keep the value at its internal point like the technical one (PIM-132 E-5, channel exchange)
 	// and never name the condition itself.
 	foreach(['general', 'prices'] as $profile) foreach(Items_Service_ProductExport::FORMATS as $format) {
 		$text = $leakText(exportFile($tenant, $profile, $format)[1]);
-		checkImport(!array_filter($conditionMarkers, static fn($marker) => str_contains($text, $marker)), $profile.' '.$format.' export names a reference condition');
+		checkImport(!array_filter([...$conditionMarkers, ...$publishedMarkers, 'LEAKPUBPARAM'], static fn($marker) => str_contains($text, $marker)), $profile.' '.$format.' export names a reference condition');
 	}
-	checkImport(str_contains($leakText(exportFile($tenant, 'general', 'csv')[1]), 'LEAKCONDVALUE'), 'General export lost a value at an internal point');
+	$general = $leakText(exportFile($tenant, 'general', 'csv')[1]);
+	checkImport(str_contains($general, 'LEAKCONDVALUE') && str_contains($general, 'LEAKPUBVALUE'), 'General export lost a value at an internal or a released point');
 } finally { Zend_Registry::set('Client', ['id' => 7]); }
 $adapter->update('permission', ['contacts' => $permissionBefore, 'items' => $leakPermission], 'userid = 11');
-$adapter->delete('itematr', ['id IN (?)' => $leakAttributes]);
+$adapter->delete('itematr', ['id IN (?)' => [...$leakAttributes, $leakPublishedValue]]);
 $adapter->delete('technicaldataset', ['id = ?' => $leakDataset]);
-$adapter->delete('itematrcondition', ['id = ?' => $leakCondition]);
+$adapter->delete('itematrcondition', ['id IN (?)' => [$leakCondition, $leakPublished]]);
 $adapter->delete('itematrset', ['id = ?' => $leakSet]);
 $adapter->delete('itemrelation', ['clientid = ?' => $tenant, 'note = ?' => 'LEAKRELATIONNOTE']);
 $adapter->delete('itemprice', ['pricelistid = ?' => 90]);

@@ -22,6 +22,8 @@ class Items_Service_ProductProfiles
 	// Export-only columns of the items sheet in the full and prices profiles: the current manufacturer list price
 	// (Items_Service_PriceList::current()). The import does not read them; list prices change only through a price list.
 	const LIST_PRICES = ['listprice', 'listpricecurrency', 'listpriceunit', 'listpricedate'];
+	// The column of the AI profile with the public text of a released reference condition (AttributeConditions::publicText()).
+	const CONDITION_TEXT = 'conditiontext';
 
 	// Purchase data, internal notes and customer or supplier price conditions on every sheet.
 	const AI_EXCLUDED = ['cost', 'margin', 'notes', 'info', 'priceruleamount', 'priceruleaction'];
@@ -32,7 +34,7 @@ class Items_Service_ProductProfiles
 	// sheet as in the general profile, so that an outside reader understands every column.
 	const AI = [
 		'items' => ['id', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'specialpricefrom', 'specialpriceuntil', 'currency', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'lifecycle', 'discontinuedate', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'variantof', 'slug', 'image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering', 'media{n}doctype', 'media{n}language', 'media{n}revision', 'media{n}validfrom', 'media{n}validuntil'],
-		'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'attrkey', 'instancekey', 'datatype', 'unitcode'],
+		'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'attrkey', 'instancekey', 'datatype', 'unitcode', 'condition'],
 		'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
 		'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil'],
 	];
@@ -117,20 +119,23 @@ class Items_Service_ProductProfiles
 			'status' => array_intersect($columns, self::STATUS),
 		});
 		if($sheet === 'items' && in_array($profile, ['full', 'prices'], true)) return array_merge($result, self::LIST_PRICES);
-		// Origin and check of attribute values (PE-7a) leave only with the full profile, for reading; the import ignores them.
-		return $sheet === 'attributes' && $profile === 'full' ? array_merge($result, Items_Model_DbTable_Itematr::EXPORT_ONLY) : $result;
+		if($sheet !== 'attributes') return $result;
+		// Origin and check of attribute values (PE-7a) leave only with the full profile, for reading; the AI profile names a
+		// released reference condition also by the text the website shows (PIM-132 E-5). The import ignores both.
+		if($profile === 'full') return array_merge($result, array_diff(Items_Model_DbTable_Itematr::EXPORT_ONLY, [self::CONDITION_TEXT]));
+		if($profile === 'ai') array_splice($result, array_search('condition', $result, true) + 1, 0, [self::CONDITION_TEXT]);
+		return $result;
 	}
 
-	// The stored attribute values the AI profile leaves out besides the ones that are not public (PIM-132 VM-114), by id: until
-	// a reference condition can be published (E-5) a value at an operating point, and with it every value of its key and
-	// instance at the item, so that the file never offers a value without a point where the item has several. $values are
-	// rows of itematr with id, parentid, attrkey, instancekey and conditionid; the import of an AI file keeps these values.
+	// The stored attribute values the AI profile leaves out besides the ones that are not public (PIM-132 VM-114, E-5), by
+	// id: a value at a reference condition that is not released, as on the website (Items_Service_AttributeVisibility::
+	// conditionShown()); other values of its key, also one without a point, follow their own rule. $values are rows of
+	// itematr with id, conditionid and the release (Items_Service_AttributeVisibility::CONDITION_FIELD, missing = not
+	// released); the import of an AI file keeps these values.
 	public static function aiOmitted(array $values): array
 	{
-		$identity = static fn(array $value): string => $value['parentid'].':'.$value['attrkey'].':'.$value['instancekey'];
-		$pointed = $omitted = [];
-		foreach($values as $value) if($value['conditionid'] !== null && $value['attrkey'] !== null) $pointed[$identity($value)] = true;
-		foreach($values as $value) if($value['conditionid'] !== null || $value['attrkey'] !== null && isset($pointed[$identity($value)])) $omitted[(int)$value['id']] = true;
+		$omitted = [];
+		foreach($values as $value) if(!Items_Service_AttributeVisibility::conditionShown('ai', $value)) $omitted[(int)$value['id']] = true;
 		return $omitted;
 	}
 

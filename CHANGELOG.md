@@ -4,6 +4,12 @@
 
 ### Verbesserungen
 
+- Artikel › Import › Produktdaten exportieren: Der KI-Export nennt bei Merkmalswerten unter einer veröffentlichten
+  Bezugsbedingung diese als `Schlüssel@Revision` und mit dem Text, den die Website zeigt (Spalte `conditiontext`, nur
+  zum Lesen). Werte ohne Bezugsbedingung erscheinen auch neben einem internen Betriebspunkt, und das Zurückspielen ordnet
+  sie dem gespeicherten Wert ohne Bezugsbedingung zu. Die Profile *Allgemein* und *Technik* enthalten weiter auch Werte
+  an internen Betriebspunkten und sind nicht für Leser außerhalb des Unternehmens gedacht
+  ([Produktdaten](docs/product-data/README.md)).
 - E-Mail: Zustellberichte von Mailsystemen werden je Empfänger ausgewertet (fehlgeschlagen, teilweise fehlgeschlagen,
   verzögert). Nennt ein Bericht eine aus dem Postfach gesendete Nachricht, steht er ungelesen unter *Zu prüfen* und
   geht beim Aufräumen nicht mit *Alle*; Berichte ohne diesen Bezug werden nur gekennzeichnet. Die Nachricht zeigt
@@ -166,8 +172,8 @@
   nach der Bestätigung so gespeichert. Solche mehrdeutigen Werte werden jetzt mit Grund zurückgestellt; Tausenderzeichen
   gelten wie bei den Listenpreisen nur mit dem Zahlenformat der Formatregel. <!-- intern -->
 - Artikel › Import › Produktdaten exportieren: Ein unveränderter KI-Export mit Merkmalswerten an Betriebspunkten wurde
-  beim Zurückspielen ganz abgewiesen. Bis Bezugsbedingungen veröffentlicht werden können, lässt der KI-Export Werte unter
-  einer Bezugsbedingung samt allen Werten desselben Schlüssels am Artikel aus; das Zurückspielen lässt sie unverändert.
+  beim Zurückspielen ganz abgewiesen. Der KI-Export lässt Werte unter einer nicht veröffentlichten Bezugsbedingung aus;
+  das Zurückspielen lässt sie unverändert.
 - Artikel › Import: Eine Datei für externe KI entfernt beim Ersetzen oder Leeren der Merkmalslisten die Werte nicht,
   die sie auslässt. Nennt eine Zeile einen solchen Wert, etwa nachgetragen oder ohne Bezugsbedingung, lehnt der Import
   die Datei mit Grund an dieser Zeile ab, statt den Wert am Betriebspunkt zu überschreiben.

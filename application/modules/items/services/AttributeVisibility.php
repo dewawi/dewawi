@@ -65,8 +65,9 @@ class Items_Service_AttributeVisibility
 		return array_fill_keys(array_map('intval', $db->fetchCol('SELECT dw_named.conditionid FROM ' . $named . ' dw_named WHERE ' . self::conditionPublic('dw_named'), [$clientId])), true);
 	}
 
-	// A public channel shows a value at a reference condition only with the release read; other channels always.
-	private static function conditionShown(string $channel, array $attribute): bool
+	// A public channel shows a value at a reference condition only with the release read; other channels always. The AI
+	// export file and its import decide by it which values the file leaves out (Items_Service_ProductProfiles::aiOmitted()).
+	public static function conditionShown(string $channel, array $attribute): bool
 	{
 		return !self::conditionRule($channel) || ($attribute['conditionid'] ?? null) === null || (int)($attribute[self::CONDITION_FIELD] ?? 0) === 1;
 	}

@@ -20,8 +20,9 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	// Columns that name a stored reference by its reference text (Items_Service_AttributeReferences), and the column it is
 	// stored in. Files never carry the internal ids.
 	const REFERENCES = ['condition' => 'conditionid', 'sourcedataset' => 'sourcedatasetid'];
-	// Columns of the full export that the import knows and ignores: origin and check of a value (PE-7a) are never imported.
-	const EXPORT_ONLY = ['origin', 'reviewstate', 'reviewed'];
+	// Columns of the exports that the import knows and ignores: origin and check of a value (PE-7a, full profile) and the
+	// public text of its reference condition (PIM-132 E-5, AI profile) are never imported.
+	const EXPORT_ONLY = ['origin', 'reviewstate', 'reviewed', 'conditiontext'];
 
 	public function importCsv($stream, string $separator = ',', string $enclosure = '"', ?Items_Service_ImportValidation $validation = null): array
 	{

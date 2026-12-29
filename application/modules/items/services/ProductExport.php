@@ -486,24 +486,27 @@ class Items_Service_ProductExport
 		[$table, $sets, $setField, $key] = $sheet === 'attributes' ? ['itematr', 'itematrset', 'atrsetid', 'sku'] : ['itemopt', 'itemoptset', 'optsetid', 'parentsku'];
 		// Groups in their order, the entries of each group in theirs; the import numbers both again in file order.
 		$entries = [];
-		$level = $sheet === 'attributes' ? ', s.id AS _setid, s.visibility AS _setvisibility' : '';
-		foreach($this->adapter->fetchAll('SELECT e.*, s.title AS _set'.$level.' FROM '.$table.' e LEFT JOIN '.$sets.' s ON s.id = e.'.$setField.' AND s.clientid = e.clientid AND s.deleted = 0 WHERE e.clientid = ? AND e.deleted = 0 AND e.parentid IN ('.$in.') ORDER BY s.ordering, s.id, e.ordering, e.id', [$this->clientId]) as $entry) $entries[$entry['parentid']][] = $entry;
+		// With the release of the reference condition (PIM-132 E-5) and its wording, which only a released one shows.
+		$level = $sheet === 'attributes' ? ', s.id AS _setid, s.visibility AS _setvisibility, '.Items_Service_AttributeVisibility::conditionPublic('e').' AS '.Items_Service_AttributeVisibility::CONDITION_FIELD
+			.', c.title AS _conditiontitle, c.basis AS _conditionbasis' : '';
+		$conditions = $sheet === 'attributes' ? ' LEFT JOIN itematrcondition c ON c.id = e.conditionid AND c.clientid = e.clientid' : '';
+		foreach($this->adapter->fetchAll('SELECT e.*, s.title AS _set'.$level.' FROM '.$table.' e LEFT JOIN '.$sets.' s ON s.id = e.'.$setField.' AND s.clientid = e.clientid AND s.deleted = 0'.$conditions.' WHERE e.clientid = ? AND e.deleted = 0 AND e.parentid IN ('.$in.') ORDER BY s.ordering, s.id, e.ordering, e.id', [$this->clientId]) as $entry) $entries[$entry['parentid']][] = $entry;
 		// Reference condition and source data set by key@revision, never by id, read once for all rows (PD-02 P3).
 		$references = $sheet === 'attributes' && array_intersect(['condition', 'sourcedataset'], $columns) ? (new Items_Service_AttributeReferences($this->adapter, $this->clientId))->references(array_merge([], ...array_values($entries))) : [];
-		// The AI profile names no operating point yet (Items_Service_ProductProfiles::aiOmitted()).
-		$omitted = $sheet === 'attributes' && $plan['profile'] === 'ai' ? Items_Service_ProductProfiles::aiOmitted(array_merge([], ...array_values($entries))) : [];
 		foreach($ids as $id) foreach(isset($items[$id]) ? $entries[$id] ?? [] : [] as $entry) {
 			// The one place where attributes are read: only the full export contains every attribute, the other profiles only
-			// public ones (Items_Service_AttributeVisibility, channel of ATTRIBUTE_CHANNELS).
+			// public ones (Items_Service_AttributeVisibility, channel of ATTRIBUTE_CHANNELS); the AI profile so leaves out the
+			// values at reference conditions that are not released (Items_Service_ProductProfiles::aiOmitted()).
 			if($sheet === 'attributes' && $plan['profile'] !== 'full'
 				&& !Items_Service_AttributeVisibility::visible(self::ATTRIBUTE_CHANNELS[$plan['profile']] ?? 'ai', $entry, $entry['_setid'] === null ? null : ['visibility' => $entry['_setvisibility']])) continue;
-			if(isset($omitted[(int)$entry['id']])) continue;
 			$row = [];
 			foreach($columns as $column) {
 				if($column === $key) $row[] = $items[$entry['parentid']]['sku'];
 				elseif($column === 'set') $row[] = $entry['_set'] ?? null;
 				elseif($column === 'setvisibility') $row[] = $entry['_setvisibility'] ?? null;
 				elseif($column === 'condition') $row[] = $references['conditions'][$entry['conditionid']] ?? null;
+				elseif($column === Items_Service_ProductProfiles::CONDITION_TEXT) $row[] = $entry['conditionid'] === null ? null
+					: Items_Service_AttributeConditions::publicText(['title' => $entry['_conditiontitle'], 'basis' => $entry['_conditionbasis']]);
 				elseif($column === 'sourcedataset') $row[] = $references['datasets'][$entry['sourcedatasetid']] ?? null;
 				elseif($column === 'reviewstate') $row[] = Items_Service_AttributeReview::state($entry) ?: null;
 				elseif($column === 'reviewed') $row[] = $entry['reviewed'] === null ? null : substr($entry['reviewed'], 0, 16);

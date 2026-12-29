@@ -1101,8 +1101,8 @@ return [
 				'en' => 'Reference condition',
 			],
 			'note' => [
-				'de' => 'Schlüssel@Revision der Bezugsbedingung, unter der der Wert gilt, z. B. en12900_r404a@1; nur für Attribute mit Schlüssel (attrkey). Eine unbekannte oder gelöschte Bezugsbedingung wird abgelehnt, nie angelegt. Leer = unverändert, auch für die neue Zeile eines geänderten Werts; hat der Artikel für Schlüssel und Instanz mehrere Werte (etwa mehrere Betriebspunkte) oder nennt die Datei für sie eine Bezugsbedingung, wird die leere Zelle als mehrdeutig abgelehnt.',
-				'en' => 'Key@revision of the reference condition under which the value applies, e.g. en12900_r404a@1; only for attributes with a key (attrkey). An unknown or deleted reference condition is rejected, never created. Empty = unchanged, also for the new row of a changed value; if the item has several values for the key and instance (such as several operating points) or the file names a reference condition for them, the empty cell is rejected as ambiguous.',
+				'de' => 'Schlüssel@Revision der Bezugsbedingung, unter der der Wert gilt, z. B. en12900_r404a@1; nur für Attribute mit Schlüssel (attrkey). Eine unbekannte oder gelöschte Bezugsbedingung wird abgelehnt, nie angelegt. Leer = unverändert, auch für die neue Zeile eines geänderten Werts; hat der Artikel für Schlüssel und Instanz mehrere Werte (etwa mehrere Betriebspunkte) oder nennt die Datei für sie eine Bezugsbedingung, wird die leere Zelle als mehrdeutig abgelehnt; in einer Datei des Profils KI gilt sie dagegen dem gespeicherten Wert ohne Bezugsbedingung und wird nur abgelehnt, wenn der Artikel für Schlüssel und Instanz nur Werte unter Bezugsbedingungen hat.',
+				'en' => 'Key@revision of the reference condition under which the value applies, e.g. en12900_r404a@1; only for attributes with a key (attrkey). An unknown or deleted reference condition is rejected, never created. Empty = unchanged, also for the new row of a changed value; if the item has several values for the key and instance (such as several operating points) or the file names a reference condition for them, the empty cell is rejected as ambiguous; in a file of the profile AI it applies to the stored value without reference condition instead and is rejected only when the item has values for the key and instance only under reference conditions.',
 			],
 		],
 		'sourcedataset' => [
@@ -1170,6 +1170,16 @@ return [
 			'note' => [
 				'de' => 'Nur Export, nur im Profil Vollständig: Zeitpunkt der letzten Prüfung (JJJJ-MM-TT hh:mm), ohne die prüfende Person; leer ohne Prüfung.',
 				'en' => 'Export only, only in the profile Full: time of the last check (YYYY-MM-DD hh:mm), without the person who checked; empty without a check.',
+			],
+		],
+		'conditiontext' => [
+			'label' => [
+				'de' => 'Bezugsbedingung (Text)',
+				'en' => 'Reference condition (text)',
+			],
+			'note' => [
+				'de' => 'Nur Export, nur im Profil KI: der Text der Bezugsbedingung, wie ihn die Website zeigt (Titel, in Klammern die Grundlage); leer ohne Bezugsbedingung. Nur zum Lesen: Der Import liest die Spalte nicht, Änderungen darin werden nicht übernommen; welche Bezugsbedingung gilt, bestimmt `condition`.',
+				'en' => 'Export only, only in the profile AI: the text of the reference condition as the website shows it (title, its basis in brackets); empty without a reference condition. For reading only: the import does not read the column, and changes in it are not taken over; `condition` sets which reference condition applies.',
 			],
 		],
 	],

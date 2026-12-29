@@ -3540,7 +3540,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": "Schlüssel@Revision der Bezugsbedingung, unter der der Wert gilt, z. B. en12900_r404a@1; nur für Attribute mit Schlüssel (attrkey). Eine unbekannte oder gelöschte Bezugsbedingung wird abgelehnt, nie angelegt. Leer = unverändert, auch für die neue Zeile eines geänderten Werts; hat der Artikel für Schlüssel und Instanz mehrere Werte (etwa mehrere Betriebspunkte) oder nennt die Datei für sie eine Bezugsbedingung, wird die leere Zelle als mehrdeutig abgelehnt."
+                    "notes": "Schlüssel@Revision der Bezugsbedingung, unter der der Wert gilt, z. B. en12900_r404a@1; nur für Attribute mit Schlüssel (attrkey). Eine unbekannte oder gelöschte Bezugsbedingung wird abgelehnt, nie angelegt. Leer = unverändert, auch für die neue Zeile eines geänderten Werts; hat der Artikel für Schlüssel und Instanz mehrere Werte (etwa mehrere Betriebspunkte) oder nennt die Datei für sie eine Bezugsbedingung, wird die leere Zelle als mehrdeutig abgelehnt; in einer Datei des Profils KI gilt sie dagegen dem gespeicherten Wert ohne Bezugsbedingung und wird nur abgelehnt, wenn der Artikel für Schlüssel und Instanz nur Werte unter Bezugsbedingungen hat."
                 },
                 {
                     "name": "sourcedataset",
@@ -3750,6 +3750,33 @@
                     "template": false,
                     "example": null,
                     "notes": "Nur Export, nur im Profil Vollständig: Zeitpunkt der letzten Prüfung (JJJJ-MM-TT hh:mm), ohne die prüfende Person; leer ohne Prüfung."
+                },
+                {
+                    "name": "conditiontext",
+                    "label": {
+                        "de": "Bezugsbedingung (Text)",
+                        "en": "Reference condition (text)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": false,
+                        "excel": false
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur Export, nur im Profil KI: der Text der Bezugsbedingung, wie ihn die Website zeigt (Titel, in Klammern die Grundlage); leer ohne Bezugsbedingung. Nur zum Lesen: Der Import liest die Spalte nicht, Änderungen darin werden nicht übernommen; welche Bezugsbedingung gilt, bestimmt `condition`."
                 }
             ]
         },
@@ -5849,7 +5876,9 @@
                 "attrkey",
                 "instancekey",
                 "datatype",
-                "unitcode"
+                "unitcode",
+                "condition",
+                "conditiontext"
             ],
             "options": [
                 "parentsku",
