@@ -184,12 +184,16 @@
 ### Sicherheit
 
 - Artikel › Import: In 1.3.1 und 1.3.2 konnte ein Merkmalsimport im Modus *Ersetzen* oder *Leeren* mit mehreren
-  Artikeln bei späteren Artikeln der Datei Stufe, Schlüssel, Einheit und Bezugsbedingung der Merkmale verlieren, wenn
-  die Datei diese Spalten nicht enthielt; interne Werte konnten so öffentlich erscheinen. Jeder Artikel behält jetzt
-  seine gespeicherten Angaben.
-- Artikel › Import: Betroffene Artikel lassen sich nur lesend finden: Das Importprotokoll der Importseite nennt Zeit,
-  Listenmodus und Artikel eines Imports, und an diesen Artikeln steht der bisherige Wert mit allen Angaben als
-  gelöschter Verlauf neben dem neu geschriebenen. <!-- betrieb -->
+  Artikeln bei späteren Artikeln der Datei die gespeicherten Angaben der Merkmale verlieren, für die die Datei keine
+  Spalte hatte (Sichtbarkeitsstufe, Schlüssel, Instanz, Datentyp, Einheit, Bezugsbedingung). Interne Werte konnten so
+  auf der Website, in der Suche, auf Marktplätzen, in Anfragen und im KI-Export erscheinen; eine KI-Datei wurde bei
+  diesen Artikeln für ausgelassene Werte nicht abgewiesen. Jeder Artikel behält jetzt seine gespeicherten Angaben.
+  Bereits so geschriebene Werte korrigiert das Update nicht.
+- Artikel › Import: Betroffene Artikel lassen sich ohne Änderung finden: Die Tabelle `productimportlog` nennt Zeit,
+  Konto und Listenmodi jedes ändernden Imports der Produktdatendatei, `productimportitem` dessen Artikel (die
+  Importseite zeigt nur die letzten zehn Einträge mit Zählern und Artikelzahl). An diesen Artikeln steht der bisherige
+  Wert mit allen Angaben als gelöschter Verlauf (`itematr.deleted = 1`) neben dem neu geschriebenen ohne sie.
+  <!-- betrieb -->
 - E-Mail › KI: Betreiber können für ein Unternehmen auswerten, welche Übertragungen an den KI-Anbieter vor 1.3.2
   Einmalcodes oder Kennwörter enthielten, die die heutige Erkennung findet. Das Werkzeug
   `tools/mail-secret-candidates.php` liest nur, mit einem reinen Lesekonto der Datenbank, und schreibt einen neuen
