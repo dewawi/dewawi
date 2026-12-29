@@ -19,6 +19,7 @@ $number = $start['number'];
 	<form method="get" action="<?php echo $e($this->base); ?>">
 		<?php echo $this->keepGet; ?>
 		<input type="hidden" name="step" value="rule"><input type="hidden" name="area" value="attribute">
+		<?php if($editor['from']): ?><input type="hidden" name="from" value="<?php echo (int)$editor['from']; ?>"><?php endif; ?>
 		<div class="dw-form-row">
 			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-models"><?php echo $this->translate('ITEMS_SOURCE_RULE_MODELS'); ?></label>
 				<select class="dw-select" id="source-rule-models" name="models">
@@ -32,21 +33,32 @@ $number = $start['number'];
 	<form method="post" action="<?php echo $e($this->action); ?>">
 		<?php echo $this->keepPost; ?>
 		<input type="hidden" name="area" value="<?php echo $area; ?>">
+		<?php // The heads listed, by their index: the server reads their texts from the file again and refuses a form that did not
+		// arrive in full. ?>
+		<input type="hidden" name="shown" value="<?php echo implode(',', array_map('intval', $editor['shown'])); ?>">
+		<input type="hidden" name="from" value="<?php echo (int)$editor['from']; ?>">
 		<?php if($area === 'attribute'): ?><input type="hidden" name="models" value="<?php echo $editor['models'] === null ? '' : (int)$editor['models']; ?>"><?php endif; ?>
 		<div class="dw-form-row">
 			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-name"><?php echo $this->translate('ITEMS_SOURCE_RULE_NAME_LABEL'); ?></label>
 				<input class="dw-input" id="source-rule-name" name="name" value="<?php echo $e($editor['name'] ?? $editor['manufacturer'].' – '.$this->translate($titles[$area])); ?>" maxlength="128" required></div>
+			<?php if($search = count($editor['heads']) > Items_Service_SourceRuleForm::SHOWN || $editor['search'] !== ''): // Other heads are listed by a search that keeps what was entered. ?>
+			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-search"><?php echo $this->translate('ITEMS_SOURCE_RULE_SEARCH'); ?></label>
+				<input class="dw-input" type="search" id="source-rule-search" name="q" value="<?php echo $e($editor['search']); ?>" maxlength="100"></div>
+			<?php endif; ?>
 		</div>
+		<?php if($search): ?><div class="dw-toolbar__main"><button class="dw-btn" type="submit" name="step" value="show"><?php echo $this->translate('ITEMS_SOURCE_RULE_FIND'); ?></button></div><?php endif; ?>
 		<?php if(!$editor['heads']): ?><p role="note"><?php echo $this->translate('ITEMS_SOURCE_RULE_NO_HEADS'); ?></p>
+		<?php elseif(!$editor['shown']): ?><p role="note"><?php echo $this->translate('ITEMS_SOURCE_RULE_NO_MATCH'); ?></p>
 		<?php else: $title = $this->translate($editor['models'] === null ? 'ITEMS_SOURCE_RULE_HEAD' : 'ITEMS_SOURCE_RULE_LABEL');
 		// Per head its examples beside its choices, stacked on narrow screens (css/item-sources.css); unit and condition only
 		// for a head that names an attribute (js/item-source-takeover.js).
 		$field = fn(string $name, int $index, string $label, string $options, bool $hidden = false): string => '<div'.($name === 'meaning' ? '' : ' data-source-rule-attribute'.($hidden ? ' hidden' : '')).'>'
 			.'<label class="dw-label" for="source-rule-'.$name.'-'.$index.'">'.$e($label).'</label><select class="dw-select" id="source-rule-'.$name.'-'.$index.'" name="'.$name.'['.$index.']"'.($name === 'meaning' ? ' data-source-rule-meaning' : '').'>'.$options.'</select></div>'; ?>
+		<?php if(count($editor['shown']) < count($editor['heads'])): ?><p role="note"><?php echo $e($this->translate('ITEMS_SOURCE_RULE_SHOWN', [count($editor['shown']), count($editor['heads'])])); ?></p><?php endif; ?>
 		<ul class="dw-source-rule-heads" aria-label="<?php echo $e($title); ?>">
-		<?php foreach($editor['heads'] as $index => $head): [$meaning, $unit, $condition] = $start['meanings'][Items_Service_SourceFormat::same($head['text'])] ?? ['', null, null]; $named = str_starts_with($meaning, 'attr:'); ?>
+		<?php foreach($editor['shown'] as $index): $head = $editor['heads'][$index]; [$meaning, $unit, $condition] = $start['meanings'][Items_Service_SourceFormat::same($head['text'])] ?? ['', null, null]; $named = str_starts_with($meaning, 'attr:'); ?>
 			<li>
-				<div><input type="hidden" name="head[<?php echo $index; ?>]" value="<?php echo $e($head['text']); ?>"><strong><?php echo $e($head['text']); ?></strong>
+				<div><strong><?php echo $e($head['text']); ?></strong>
 					<?php if($head['examples']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_RULE_EXAMPLES').': '.implode(' · ', $head['examples'])); ?></small><?php endif; ?>
 					<br><small><?php echo $e($this->translate('ITEMS_SOURCE_RULE_TABLES', [implode(', ', $head['tables'])])); ?></small></div>
 				<div class="dw-source-rule-choices">

@@ -113,7 +113,8 @@
   Formatregeln entstehen auf derselben Seite aus den gelesenen Spalten: Je Spaltenkopf mit Beispielwerten wird die
   Bedeutung gewählt (Artikelfeld, Preis oder technisches Merkmal mit Einheit und Bezugsbedingung, bei Modellen in
   Spalten je Zeile), dazu Zahlenformat, Währung und Preiseinheit; gespeichert ist die Regel geprüft und gewählt, eine
-  Änderung wird ihre nächste Revision. Ein neuer Hersteller braucht so keine vorbereiteten Regeln mehr.
+  Änderung wird ihre nächste Revision. Ein neuer Hersteller braucht so keine vorbereiteten Regeln mehr. Bei langen
+  Unterlagen zeigt die Liste bis zu 60 Einträge; weitere findet eine Suche, ohne dass gewählte Bedeutungen verloren gehen.
 - Artikel › Import › Preisliste: Italienische Herstellerlisten werden ohne Umbenennen gelesen, etwa *Codice
   articolo*, *Descrizione* und *Listino*, auch wenn die Preisspalte die Version der Liste trägt („Listino 2027“). Ein
   Entsorgungsbeitrag wie RAEE oder WEEE wird als eigener Preis neben dem Listenpreis übernommen und in Vorschau und

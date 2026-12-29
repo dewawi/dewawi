@@ -10,6 +10,9 @@ final class Items_Service_SourceRuleForm
 {
 	// Head texts shown with at most this many example values each.
 	private const EXAMPLES = 3;
+	// At most this many heads found by the search are listed, besides those with a meaning: the page stays workable and its
+	// form far below the input limit of PHP (max_input_vars, often 1000) for any number of heads (VM-138).
+	public const SHOWN = 60;
 
 	/**
 	 * The heads of the read tables in reading order, each text once: [text, tables, examples]. With $models (the row of the
@@ -85,24 +88,52 @@ final class Items_Service_SourceRuleForm
 	}
 
 	/**
-	 * The rule of area $area from the form: head[i] (the text) with meaning[i] (a field, or attr:<key> with unit[i] and
-	 * condition[i]), and the settings of the area. The texts are those of the page; Items_Service_SourceFormat::check()
-	 * decides whether the rule is complete.
+	 * The heads listed, by their index in $heads: those with a meaning in $meanings (by folded text) and SHOWN of those whose
+	 * text contains $search, the head that is the search text first (a short head such as "A" is part of many), in reading
+	 * order.
 	 */
-	public static function rule(string $area, array $data): array
+	public static function shown(array $heads, array $meanings, string $search): array
+	{
+		$search = Items_Service_SourceFormat::same($search);
+		$shown = $exact = $found = [];
+		foreach($heads as $index => $head) {
+			$same = Items_Service_SourceFormat::same($head['text']);
+			if(isset($meanings[$same])) $shown[] = $index;
+			elseif($search !== '' && $same === $search) $exact[] = $index;
+			elseif($search === '' || str_contains($same, $search)) $found[] = $index;
+		}
+		$shown = array_merge($shown, array_slice(array_merge($exact, $found), 0, self::SHOWN));
+		sort($shown);
+		return $shown;
+	}
+
+	/**
+	 * The rule of area $area from the form: meaning[i] (a field, or attr:<key> with unit[i] and condition[i]) for the head
+	 * $heads[i] (the texts of heads() of the same file, so that the form need not repeat them), and the settings of the
+	 * area. A new revision of $base keeps what it says about heads this file does not have, those of other documents of the
+	 * manufacturer. Items_Service_SourceFormat::check() decides whether the rule is complete.
+	 */
+	public static function rule(string $area, array $data, array $heads, ?array $base = null): array
 	{
 		$list = static fn(string $key): array => is_array($data[$key] ?? null) ? $data[$key] : [];
 		$text = static fn($value): string => is_string($value) ? trim($value) : '';
-		[$heads, $meanings, $units, $conditions] = [$list('head'), $list('meaning'), $list('unit'), $list('condition')];
+		[$meanings, $units, $conditions] = [$list('meaning'), $list('unit'), $list('condition')];
+		$entries = [];
+		foreach($meanings as $index => $meaning) {
+			$meaning = $text($meaning);
+			if(!is_int($index) || !isset($heads[$index]) || $meaning === '') continue;
+			$entries[] = [$heads[$index], $meaning, $text($units[$index] ?? '') ?: null, $text($conditions[$index] ?? '') ?: null];
+		}
+		if($base) {
+			$here = array_flip(array_map([Items_Service_SourceFormat::class, 'same'], $heads));
+			foreach($base['columns'] as $field => $texts) foreach($texts as $head) if(!isset($here[Items_Service_SourceFormat::same($head)])) $entries[] = [$head, $field, null, null];
+			foreach($base['attributes'] ?? [] as $entry) foreach($entry['headers'] as $head) if(!isset($here[Items_Service_SourceFormat::same($head)])) $entries[] = [$head, 'attr:'.$entry['attrkey'], $entry['unit'] ?? null, $entry['condition'] ?? null];
+		}
 		$columns = $attributes = [];
-		foreach($heads as $index => $head) {
-			$head = $text($head);
-			$meaning = $text($meanings[$index] ?? '');
-			if($head === '' || $meaning === '') continue;
+		foreach($entries as [$head, $meaning, $unit, $condition]) {
 			if($area === 'attribute' && str_starts_with($meaning, 'attr:')) {
-				$point = [substr($meaning, 5), $text($units[$index] ?? '') ?: null, $text($conditions[$index] ?? '') ?: null];
-				$key = json_encode([$point[0], $point[2]]);
-				$attributes[$key] ??= ['headers' => [], 'attrkey' => $point[0], 'unit' => $point[1], 'condition' => $point[2]];
+				$key = json_encode([substr($meaning, 5), $condition]);
+				$attributes[$key] ??= ['headers' => [], 'attrkey' => substr($meaning, 5), 'unit' => $unit, 'condition' => $condition];
 				$attributes[$key]['headers'][] = $head;
 				continue;
 			}
@@ -117,8 +148,13 @@ final class Items_Service_SourceRuleForm
 			foreach(Items_Service_SourceItems::KINDS as $kind => $fields) if(array_intersect($fields, array_keys($columns))) $units[$kind] = $text($list('units')[$kind] ?? '');
 			return $rule + ['units' => $units, 'number' => $number, 'columns' => $columns];
 		}
-		$models = $text($data['models'] ?? '') === '' ? null : ['row' => (int)$data['models']];
-		return $rule + ['number' => $number, 'columns' => $columns, 'attributes' => array_values($attributes), 'models' => $models];
+		return $rule + ['number' => $number, 'columns' => $columns, 'attributes' => array_values($attributes), 'models' => ($row = self::models($data['models'] ?? null)) === null ? null : ['row' => $row]];
+	}
+
+	/** The row of the model numbers the form names: null for one row per item, 0 for the column heads, else the row. */
+	public static function models($value): ?int
+	{
+		return is_string($value) && preg_match('/^\d{1,3}$/D', $value) ? (int)$value : null;
 	}
 
 	/**

@@ -319,13 +319,28 @@ check($headTexts(null) === ['Codice [1] MX-10|MX-12|MX-14', 'Peso kg [1] 96|98|5
 	'The column heads with examples: ' . json_encode($headTexts(null)));
 check($headTexts(0) === ['Codice [1] Peso kg|Potenza W A7/W35|Refrigerante', 'MX-10 [1] 96|9.500', 'MX-12 [1] 98|10500|R32', 'MX-14 [1] 50|8000|R290', 'MX-16 [1] 1.250,5|R744', 'MX-18 [1] 0,7', 'MX-99 [1] 5', 'Modell [2] MX-20|MX-22|MX-98', 'Potenza W A7/W35 [2] 7000|7500|8000', 'Peso kg [2] 60|61|62'],
 	'With the models in the heads the row labels: ' . json_encode($headTexts(0)));
-$form = ['head' => ['Codice', 'Peso kg', 'Potenza W A7/W35', 'Refrigerante', 'Modell'], 'meaning' => ['manufacturersku', 'attr:weight', 'attr:heating_capacity', 'attr:refrigerant', ''], 'unit' => ['', 'kg', 'W', '', ''],
+// The form names each head by its index in heads(); the texts come from the file again.
+$sheetHeads = ['Codice', 'Peso kg', 'Potenza W A7/W35', 'Refrigerante', 'Modell'];
+$form = ['meaning' => ['manufacturersku', 'attr:weight', 'attr:heating_capacity', 'attr:refrigerant', ''], 'unit' => ['', 'kg', 'W', '', ''],
 	'condition' => ['', '', 'a7_w35@1', '', ''], 'decimal' => ',', 'thousands' => '.', 'models' => ''];
-check(Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('attribute', $form)) === Items_Service_SourceFormat::check($attributeRule), 'The editor builds the attribute rule: ' . json_encode(Items_Service_SourceRuleForm::rule('attribute', $form)));
+check(Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('attribute', $form, $sheetHeads)) === Items_Service_SourceFormat::check($attributeRule), 'The editor builds the attribute rule: ' . json_encode(Items_Service_SourceRuleForm::rule('attribute', $form, $sheetHeads)));
+// An index without a head, or a key that is no index, names nothing; a new revision keeps the base's heads of other documents.
+check(Items_Service_SourceRuleForm::rule('attribute', ['meaning' => $form['meaning'] + [7 => 'manufacturersku', 'x' => 'attr:weight']] + $form, $sheetHeads) === Items_Service_SourceRuleForm::rule('attribute', $form, $sheetHeads)
+	&& Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('attribute', ['meaning' => ['manufacturersku', 'attr:weight'], 'unit' => ['', 'kg']] + $form, ['Codice', 'Peso kg'], $attributeRule)) === Items_Service_SourceFormat::check($attributeRule)
+	&& Items_Service_SourceRuleForm::rule('attribute', ['meaning' => ['manufacturersku', '']] + $form, ['Codice', 'Peso kg'], $attributeRule)['attributes'][0]['headers'] === ['Potenza W A7/W35'],
+	'Indexes only name heads of the file; a revision keeps the heads of other documents, not those of this one set to ignore');
+// Listed are the heads with a meaning and at most SHOWN found by the search.
+$many = array_map(static fn(int $index): array => ['text' => sprintf('Parametro %03d', $index), 'tables' => [1], 'examples' => []], range(1, 300));
+check(count(Items_Service_SourceRuleForm::shown($many, [], '')) === Items_Service_SourceRuleForm::SHOWN && Items_Service_SourceRuleForm::shown($many, [Items_Service_SourceFormat::same('Parametro 299') => ['x', null, null]], 'parametro 25') === [249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 298],
+	'The heads listed: ' . json_encode(Items_Service_SourceRuleForm::shown($many, [Items_Service_SourceFormat::same('Parametro 299') => ['x', null, null]], 'parametro 25')));
+// A one-letter head among more than SHOWN that contain the letter is listed (DAT: dimension heads "A", "B", "H1").
+$letters = array_merge($many, [['text' => 'A', 'tables' => [2], 'examples' => []], ['text' => 'H1', 'tables' => [2], 'examples' => []]]);
+check(in_array(300, Items_Service_SourceRuleForm::shown($letters, [], 'a'), true) && count(Items_Service_SourceRuleForm::shown($letters, [], 'a')) === Items_Service_SourceRuleForm::SHOWN
+	&& Items_Service_SourceRuleForm::shown($letters, [], 'H1') === [301], 'The head that is the search text comes first');
 check(Items_Service_SourceRuleForm::start($attributeRule)['meanings'][Items_Service_SourceFormat::same('Potenza W A7/W35')] === ['attr:heating_capacity', 'W', 'a7_w35@1'] && Items_Service_SourceRuleForm::start($attributeRule)['number'] === ['decimal' => ',', 'thousands' => '.'],
 	'A stored rule gives the editor its meanings back');
-check(Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('attribute', ['head' => ['Modell', 'Peso kg'], 'meaning' => ['manufacturersku', 'attr:weight'], 'unit' => ['', 'kg'], 'models' => '0'] + $form))['models'] === ['row' => 0]
-	&& Items_Service_SourceRuleForm::rule('item', ['head' => ['Codice', 'Peso kg', 'Descrizione'], 'meaning' => ['manufacturersku', 'weight', ''], 'units' => ['weight' => 'kg', 'length' => 'mm']])['units'] === ['weight' => 'kg'],
+check(Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('attribute', ['meaning' => ['manufacturersku', 'attr:weight'], 'unit' => ['', 'kg'], 'models' => '0'] + $form, ['Modell', 'Peso kg']))['models'] === ['row' => 0]
+	&& Items_Service_SourceRuleForm::rule('item', ['meaning' => ['manufacturersku', 'weight', ''], 'units' => ['weight' => 'kg', 'length' => 'mm']], ['Codice', 'Peso kg', 'Descrizione'])['units'] === ['weight' => 'kg'],
 	'Models as columns and the units of the item fields used');
 check(array_keys(Items_Service_SourceRuleForm::catalog($db, 7)['attributes']) === ['weight', 'heating_capacity', 'refrigerant'] && Items_Service_SourceRuleForm::catalog($db, 7)['conditions'] === ['a7_w35@1' => 'A7/W35'] && Items_Service_SourceRuleForm::catalog($db, 8)['attributes'] === [],
 	'The attributes and conditions offered are those of the tenant: ' . json_encode(Items_Service_SourceRuleForm::catalog($db, 7)));

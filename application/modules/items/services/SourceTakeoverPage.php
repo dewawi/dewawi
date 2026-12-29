@@ -37,9 +37,10 @@ final class Items_Service_SourceTakeoverPage
 		}
 		$takeover = ['file' => $file, 'rules' => $rules, 'chosen' => $chosen, 'price' => $price, 'currencies' => Items_Service_PriceList::allowed() ? (new Items_Service_PriceList())->currencies() : [],
 			'usemanufacturersku' => $useSku, 'editable' => ['attribute' => Items_Service_SourceItems::allowed(), 'pricelist' => Items_Service_PriceList::allowed(), 'item' => Items_Service_SourceItems::allowed()]] + $state;
-		// The rule editor of an area: asked for, or kept open with what was entered when its rule was refused.
+		// The rule editor of an area: asked for, listing other heads, or kept open with what was entered when its rule was
+		// refused.
 		$area = (string)$request->getParam('area', '');
-		if(in_array($area, self::AREAS, true) && ($request->getParam('step') === 'rule' && !isset($state['reviewed']))) {
+		if(in_array($area, self::AREAS, true) && in_array($request->getParam('step'), ['rule', 'show'], true) && !isset($state['reviewed'])) {
 			$view->sourceTakeover = $takeover + ['editor' => $this->editor($area, $file, $rules, $chosen, $request)];
 			return;
 		}
@@ -48,18 +49,27 @@ final class Items_Service_SourceTakeoverPage
 	}
 
 	// The heads of the file's tables with the meaning a rule of the area gives them: the one asked for (from), else the
-	// chosen or latest rule of the area; after a refused save what was entered.
+	// chosen or latest rule of the area; after a refused save what was entered. Listed are those with a meaning and those
+	// the search finds (Items_Service_SourceRuleForm::shown()).
 	private function editor(string $area, array $file, array $rules, array $chosen, Zend_Controller_Request_Http $request): array
 	{
 		$from = (int)$request->getParam('from') ?: ($chosen[$area] ?? ($rules[$area][0]['id'] ?? 0));
 		$base = current(array_filter($rules[$area], static fn(array $rule) => $rule['id'] === $from)) ?: null;
-		$start = Items_Service_SourceRuleForm::start($request->isPost() ? Items_Service_SourceRuleForm::rule($area, $request->getPost()) : $base['rule'] ?? null);
 		$raw = $request->getParam('models');
-		$models = $area !== 'attribute' ? null : ($raw === null ? $start['models'] : ($raw === '' ? null : max(0, (int)$raw)));
+		$models = $area !== 'attribute' ? null : ($raw === null ? $base['rule']['models']['row'] ?? null : Items_Service_SourceRuleForm::models((string)$raw));
+		$heads = self::heads($file, $models);
+		$start = Items_Service_SourceRuleForm::start($request->isPost() ? Items_Service_SourceRuleForm::rule($area, $request->getPost(), array_column($heads, 'text')) : $base['rule'] ?? null);
+		$search = trim((string)$request->getParam('q', ''));
 		$items = new Items_Model_DbTable_Item();
-		return ['area' => $area, 'name' => $request->isPost() ? trim((string)$request->getPost('name', '')) : $base['name'] ?? null, 'manufacturer' => $file['manufacturer'],
-			'heads' => Items_Service_SourceRuleForm::heads((new Items_Service_Source())->result($file['id'])['tables'], $models), 'models' => $models,
+		return ['area' => $area, 'name' => $request->isPost() ? trim((string)$request->getPost('name', '')) : $base['name'] ?? null, 'manufacturer' => $file['manufacturer'], 'from' => $base['id'] ?? 0,
+			'heads' => $heads, 'shown' => Items_Service_SourceRuleForm::shown($heads, $start['meanings'], $search), 'search' => $search, 'models' => $models,
 			'fields' => Items_Service_SourceRuleForm::fields($area), 'catalog' => $area === 'attribute' ? Items_Service_SourceRuleForm::catalog($items->getAdapter(), $items->getClientId()) : null, 'start' => $start];
+	}
+
+	// The heads of the read file as the editor lists them, the models as columns from row $models.
+	private static function heads(array $file, ?int $models): array
+	{
+		return Items_Service_SourceRuleForm::heads((new Items_Service_Source())->result($file['id'])['tables'], $models);
 	}
 
 	// The rules of the file's manufacturer the user may use, per area, latest revision first.
@@ -162,12 +172,26 @@ final class Items_Service_SourceTakeoverPage
 				return ['reviewed' => $id];
 			});
 		}
+		// Listing other heads of the editor writes nothing; the editor shows again with what was entered.
+		if($step === 'show') return [];
 		if($step === 'rule') {
 			// A rule built on the page is stored and reviewed in one step: the user has just looked at every column.
 			$area = (string)($data['area'] ?? '');
 			if(!in_array($area, self::AREAS, true)) return ['error' => 'ITEMS_EXCEL_EXPIRED'];
 			return self::attempt(static function() use ($formats, $file, $area, $data) {
-				$id = $formats->save($file['manufacturerid'], is_string($data['name'] ?? null) ? $data['name'] : '', Items_Service_SourceRuleForm::rule($area, $data));
+				$models = $area === 'attribute' ? Items_Service_SourceRuleForm::models($data['models'] ?? null) : null;
+				$heads = array_column(self::heads($file, $models), 'text');
+				// Every head listed must have arrived: a form cut off at the input limit is refused, not stored in part.
+				$shown = is_string($data['shown'] ?? null) && $data['shown'] !== '' ? explode(',', $data['shown']) : [];
+				$meanings = is_array($data['meaning'] ?? null) ? $data['meaning'] : [];
+				foreach($shown as $index) if(!ctype_digit($index) || !isset($heads[(int)$index]) || !array_key_exists((int)$index, $meanings)) throw new DomainException('ITEMS_SOURCE_RULE_INCOMPLETE');
+				if(count($shown) !== count($meanings)) throw new DomainException('ITEMS_SOURCE_RULE_INCOMPLETE');
+				// A new revision of the rule it started from keeps that rule's heads of other documents.
+				$from = (int)($data['from'] ?? 0);
+				$base = current(array_filter($formats->rules($file['manufacturerid']), static fn(array $rule) => (int)$rule['id'] === $from && $rule['rule']['area'] === $area)) ?: null;
+				$name = is_string($data['name'] ?? null) ? $data['name'] : '';
+				$same = $base && trim($name) === $base['name'] && ($base['rule']['models']['row'] ?? null) === $models;
+				$id = $formats->save($file['manufacturerid'], $name, Items_Service_SourceRuleForm::rule($area, $data, $heads, $same ? $base['rule'] : null));
 				$formats->review($id);
 				return ['reviewed' => $id, 'saved' => true];
 			});
