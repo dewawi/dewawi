@@ -93,4 +93,7 @@
 	'POSITIONS_OPTION_REPLACE_CONFIRM' => "Choose %1\$s?\n\nDropped instead: %2\$s\nNet price change: %3\$s",
 	'POSITIONS_OPTION_PRICE_PENDING' => '%1$s, price for %2$s still open',
 	'POSITIONS_CONFIGURATION_CHANGED' => 'The equipment was changed meanwhile. Nothing was applied; check the updated view.',
+	'POSITIONS_ATTRIBUTES_WITHHELD_ONE' => '1 attribute value is not printed because its reference condition is not released.',
+	'POSITIONS_ATTRIBUTES_WITHHELD' => '%s attribute values are not printed because their reference condition is not released.',
+	'POSITIONS_ATTRIBUTES_WITHHELD_RELEASE' => 'Check reference conditions',
 );

@@ -41,7 +41,8 @@ class DEEC_Pdf_ItemRenderer extends DEEC_Pdf_Renderer
 			$this->flow($group['title'],20,175,12,'B');
 			if (!empty($group['description'])) $this->flow($group['description'],20,175,12,'B');
 			$this->y += 3;
-			foreach ($group['attributes'] as $attribute) $this->row([$attribute['title'],$attribute['description']],[60,110],9);
+			// The public wording of a released reference condition stands with the title (Items_Service_DocumentAttributes).
+			foreach ($group['attributes'] as $attribute) $this->row([$attribute['title'].(($attribute['condition'] ?? null) === null ? '' : ' ('.$attribute['condition'].')'),$attribute['description']],[60,110],9);
 			$this->y += 4;
 		}
 	}

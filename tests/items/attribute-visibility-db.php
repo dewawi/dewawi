@@ -125,10 +125,9 @@ $unknown = false;
 try { Items_Service_AttributeVisibility::visible('shop', ['title' => 'x']); } catch(InvalidArgumentException $error) { $unknown = true; }
 check($unknown, 'An unknown channel was accepted');
 
-// PIM-132 E-5: a value at a reference condition shows on public channels only when that revision is released, of the
-// value's tenant and not removed; customer documents, maintenance files, full exports and internal pages show it as
-// before. A reader
-// without the release field shows no such value publicly, and visible() and where() decide alike.
+// PIM-132 E-5: a value at a reference condition shows on public channels and in customer documents only when that
+// revision is released, of the value's tenant and not removed; maintenance files, full exports and internal pages show
+// it as before. A reader without the release field shows no such value there, and visible() and where() decide alike.
 foreach([[1, 7, 0, 0], [2, 7, 1, 0], [3, 7, 1, 1], [4, 8, 1, 0]] as [$id, $client, $published, $deleted]) {
 	$adapter->insert('itematrcondition', ['id' => $id, 'clientid' => $client, 'conditionkey' => 'c' . $id, 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'P' . $id,
 		'parameters_json' => '{}', 'created' => '2026-01-01 00:00:00', 'createdby' => 1, 'published' => $published, 'deleted' => $deleted]);
@@ -148,8 +147,8 @@ $decide = static function(string $channel) use ($adapter, $released): array {
 };
 $withCondition = static fn(array $conditions): array => array_keys(array_filter($atCondition, static fn($condition): bool => in_array($condition, $conditions, true)));
 foreach($channels as $channel) {
-	// Every channel of level public hides them unless named in CONDITION_EXEMPT, also a channel added later.
-	$public = Items_Service_AttributeVisibility::CHANNELS[$channel] === 'public' && !in_array($channel, Items_Service_AttributeVisibility::CONDITION_EXEMPT, true);
+	// Every channel of level public or documents hides them unless named in CONDITION_EXEMPT, also a channel added later.
+	$public = in_array(Items_Service_AttributeVisibility::CHANNELS[$channel], ['public', 'documents'], true) && !in_array($channel, Items_Service_AttributeVisibility::CONDITION_EXEMPT, true);
 	$expected = $public ? $withCondition([null, 2]) : array_keys($atCondition);
 	// The feed shows only values of level public; the others also those without level.
 	if($channel === 'feed') $expected = array_values(array_filter($expected, static fn(int $id): bool => $adapter->fetchOne('SELECT visibility FROM itematr WHERE id = ?', [$id]) === 'public'));
@@ -166,7 +165,7 @@ $adapter->update('itematrcondition', ['published' => 0], 'id = 2');
 $adapter->update('itematrcondition', ['published' => 1], 'id = 1');
 check($decide('website') === $withCondition([null, 1]) && $named() === [1], 'A released condition changed without effect');
 $adapter->update('itematrcondition', ['deleted' => 1], 'id = 1');
-check($decide('inquiry') === $withCondition([null]) && $decide('documents') === array_keys($atCondition) && $named() === [], 'A removed condition still released');
+check($decide('inquiry') === $withCondition([null]) && $decide('documents') === $withCondition([null]) && $decide('full') === array_keys($atCondition) && $named() === [], 'A removed condition still released');
 check(Items_Service_AttributeVisibility::CONDITION_EXEMPT === ['exchange'], 'Channels without the release rule changed');
 // Only the product data export reads the exchange channel; website, shop, search, inquiry, offers, eBay and feeds never:
 // no code, view or script outside the two names the channel as a string.
@@ -177,15 +176,17 @@ foreach(['application', 'library', 'js'] as $folder) foreach(new RecursiveIterat
 }
 sort($readers);
 check($readers === ['application/modules/items/services/AttributeVisibility.php', 'application/modules/items/services/ProductExport.php'], 'The exchange channel read elsewhere: ' . json_encode($readers));
-// Fail closed: a row with a condition but without the release field is hidden publicly and shown in documents.
+// Fail closed: a row with a condition but without the release field is hidden publicly and in customer documents, and
+// shown in maintenance files, full exports and internal pages.
 $row = ['title' => 'Kälteleistung', 'visibility' => 'public', 'conditionid' => 2];
-foreach(['website', 'search', 'feed', 'marketplace', 'inquiry', 'ai'] as $channel) check(!Items_Service_AttributeVisibility::visible($channel, $row) && Items_Service_AttributeVisibility::visible($channel, ['conditionpublic' => 1] + $row), "Release not read in $channel");
-check(Items_Service_AttributeVisibility::visible('documents', $row) && Items_Service_AttributeVisibility::visible('exchange', $row) && Items_Service_AttributeVisibility::visible('full', $row) && Items_Service_AttributeVisibility::visible('internal', $row), 'A condition hides the value internally or in maintenance files');
+foreach(['website', 'search', 'feed', 'marketplace', 'inquiry', 'documents', 'ai'] as $channel) check(!Items_Service_AttributeVisibility::visible($channel, $row) && Items_Service_AttributeVisibility::visible($channel, ['conditionpublic' => 1] + $row), "Release not read in $channel");
+check(Items_Service_AttributeVisibility::visible('exchange', $row) && Items_Service_AttributeVisibility::visible('full', $row) && Items_Service_AttributeVisibility::visible('internal', $row), 'A condition hides the value internally or in maintenance files');
 // For people: 'condition' only when the release alone hides the value; a stricter level names the level.
 check(Items_Service_AttributeVisibility::decision('website', $row) === ['visible' => false, 'source' => 'condition', 'level' => null]
 	&& Items_Service_AttributeVisibility::decision('website', ['visibility' => 'internal'] + $row)['source'] === 'attribute'
 	&& Items_Service_AttributeVisibility::decision('website', ['conditionpublic' => '1'] + $row)['visible'] === true
-	&& Items_Service_AttributeVisibility::decision('documents', $row)['visible'] === true, 'Decision at a condition: ' . json_encode(Items_Service_AttributeVisibility::decision('website', $row)));
+	&& Items_Service_AttributeVisibility::decision('documents', $row) === ['visible' => false, 'source' => 'condition', 'level' => null]
+	&& Items_Service_AttributeVisibility::decision('full', $row)['visible'] === true, 'Decision at a condition: ' . json_encode(Items_Service_AttributeVisibility::decision('website', $row)));
 
 // The active identity: one active row per tenant, item, key and instance; other instances, removed rows, rows
 // without key and other tenants stay free.

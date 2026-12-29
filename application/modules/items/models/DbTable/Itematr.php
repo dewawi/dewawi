@@ -711,6 +711,16 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		return $row;
 	}
 
+	// The attributes of item $itemId in group $setId (0 without group) as getPositions() reads them, with the release of
+	// their reference condition as Items_Service_AttributeVisibility::CONDITION_FIELD, for customer documents (E-5).
+	public function getDocumentPositions(int $itemId, int $setId): array
+	{
+		$select = $this->select()->from($this->_name, ['*', Items_Service_AttributeVisibility::CONDITION_FIELD => new Zend_Db_Expr(Items_Service_AttributeVisibility::conditionPublic($this->_name))])
+			->where('parentid = ?', $itemId)->where('clientid = ?', $this->getClientId())->where('deleted = ?', 0)->where('atrsetid = ?', $setId)
+			->order('ordering ASC')->order('id ASC');
+		return $this->fetchAll($select)->toArray();
+	}
+
 	public function getPositionsBySku(
 		string $sku,
 		?int $setId = null

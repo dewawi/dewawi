@@ -1,0 +1,13 @@
+<?php
+// PIM-132 E-5: the values of the position's item that the customer document leaves out only because their reference
+// condition is not released (Items_Service_DocumentAttributes::withheld()), with the way to release them for users who
+// may; only on the internal form of a document that is not issued, never in the PDF.
+$withheld = $this->withheld;
+if (empty($withheld['count'])) return;
+$count = (int)$withheld['count'];
+$conditions = $withheld['conditions'] ?? [];
+$mayRelease = (new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'item', 'condition');
+$url = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'condition'], null, true) . (count($conditions) === 1 ? '#condition-' . (int)reset($conditions) : '');
+?>
+<p class="dw-field__description" data-position-attributes-withheld="<?php echo $count; ?>"><?php echo $this->escape($this->translate($count === 1 ? 'POSITIONS_ATTRIBUTES_WITHHELD_ONE' : 'POSITIONS_ATTRIBUTES_WITHHELD', [$count])); ?>
+	<?php if ($mayRelease) : ?><a href="<?php echo $this->escape($url); ?>"><?php echo $this->escape($this->translate('POSITIONS_ATTRIBUTES_WITHHELD_RELEASE')); ?></a><?php endif; ?></p>

@@ -46,6 +46,16 @@ class Shops_Model_DbTable_Itematr extends DEEC_Model_DbTable_SiteEntity
 		return $this->fetchAll($select);
 	}
 
+	// The attributes of item $itemId in group $setId for a shop quote (Items_Service_DocumentAttributes::groups()), with
+	// the release of their reference condition: unlike getPositions() also the values at conditions that are not
+	// released, so that visible() hides them and a group they alone fill is left out like one whose values are all hidden.
+	public function getDocumentPositions(int $itemId, int $setId): array
+	{
+		$select = parent::getPublicSelect()->from($this->_name, ['*', Items_Service_AttributeVisibility::CONDITION_FIELD => new Zend_Db_Expr(Items_Service_AttributeVisibility::conditionPublic($this->_name))])
+			->where('parentid = ?', $itemId)->where('atrsetid = ?', $setId)->order('ordering ASC');
+		return $this->fetchAll($select)->toArray();
+	}
+
 	public function getPositionsBySku(string $sku, ?int $setId = null): Zend_Db_Table_Rowset_Abstract
 	{
 		$select = $this->getPublicSelect()

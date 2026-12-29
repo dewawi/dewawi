@@ -157,6 +157,14 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			$currency
 		);
 
+		// PIM-132 E-5: at the positions of a customer document that is not issued, how many values of the item the
+		// document leaves out because their reference condition is not released (Items_Service_DocumentAttributes).
+		$attributesWithheld = [];
+		if ($params['type'] === 'pos' && DEEC_Permission::isDocument($this->getPositionModule(), $params['parent']) && !$this->isPositionParentReadonly($parent)) {
+			$withheld = Items_Service_DocumentAttributes::withheld(array_map(static fn($position): int => (int)$position->itemid, iterator_to_array($positions)));
+			foreach ($positions as $position) if (isset($withheld[(int)$position->itemid])) $attributesWithheld[(int)$position->id] = $withheld[(int)$position->itemid];
+		}
+
 		$this->formatPositionParent(
 			$parent,
 			$taxes,
@@ -175,6 +183,7 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			'pricerules' => $context['priceRules'] ?? [],
 			'calculations' => $context['calculations'] ?? [],
 			'configuration' => $context['configuration'] ?? [],
+			'attributesWithheld' => $attributesWithheld,
 			'toolbar' =>
 				$this->getPositionToolbar(),
 			'toolbarPositions' =>

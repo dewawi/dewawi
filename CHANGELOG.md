@@ -160,6 +160,13 @@
 - Website und Shop: Produkt- und Kategorieseiten, Filter und Vergleich lesen die Merkmale eines Artikels über einen
   eigenen Index statt über die ganze Merkmalstabelle; bei 2 Millionen Merkmalszeilen sinkt die Ladezeit einer
   Kategorieseite von 12–42 s auf etwa 10 ms. Datenbank-Update 006.
+- Kundendokumente: Belege aus Verkauf und Einkauf, Angebote aus Shop-Anfragen und das Artikeldatenblatt drucken einen
+  Merkmalwert an einer Bezugsbedingung erst, wenn die Bedingung freigegeben ist, und dann mit ihrem Wortlaut hinter
+  dem Wert (etwa „Schallleistung: 48 dB(A) (1 m, Freifeld (EN ISO 3744))“). Werte an internen oder nicht mehr
+  freigegebenen Bedingungen werden nicht gedruckt; Werte ohne Bedingung und die Sichtbarkeit von Merkmalen und Gruppen
+  bleiben wie bisher. Bereits ausgestellte Belege, ihre Nachdrucke und Mailanhänge bleiben unverändert. Bei einem noch
+  nicht ausgestellten Beleg nennt die Position, wie viele Werte deshalb nicht gedruckt werden, mit einem Link zur
+  Freigabe der Bezugsbedingungen.
 
 ### Fehlerbehebungen
 

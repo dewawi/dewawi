@@ -93,4 +93,7 @@
 	'POSITIONS_OPTION_REPLACE_CONFIRM' => "%1\$s wählen?\n\nDafür entfallen: %2\$s\nPreisänderung netto: %3\$s",
 	'POSITIONS_OPTION_PRICE_PENDING' => '%1$s, Preis für %2$s noch offen',
 	'POSITIONS_CONFIGURATION_CHANGED' => 'Die Ausstattung wurde inzwischen geändert. Es wurde nichts übernommen; prüfen Sie die aktualisierte Ansicht.',
+	'POSITIONS_ATTRIBUTES_WITHHELD_ONE' => '1 Merkmalwert wird nicht gedruckt, weil seine Bezugsbedingung nicht freigegeben ist.',
+	'POSITIONS_ATTRIBUTES_WITHHELD' => '%s Merkmalwerte werden nicht gedruckt, weil ihre Bezugsbedingung nicht freigegeben ist.',
+	'POSITIONS_ATTRIBUTES_WITHHELD_RELEASE' => 'Bezugsbedingungen prüfen',
 );

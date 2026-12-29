@@ -518,10 +518,12 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 			foreach ($set['attributes'] ?? [] as $attribute) {
 				$value = trim((string)($attribute['description'] ?? ''));
 				if ($value === '') continue;
+				// The public wording of the released reference condition of the value (Items_Service_DocumentAttributes).
+				$condition = ($attribute['condition'] ?? null) === null ? '' : ' ('.$attribute['condition'].')';
 				if (str_contains($value,'|')) {
-					$this->flow($attribute['title'].':',$x,$width,9,'B');
+					$this->flow($attribute['title'].$condition.':',$x,$width,9,'B');
 					foreach (array_filter(array_map('trim',explode('|',$value))) as $line) $this->flow('• '.$line,$x+5,$width-5);
-				} else $this->flow('– '.$attribute['title'].': '.$value,$x,$width);
+				} else $this->flow('– '.$attribute['title'].': '.$value.$condition,$x,$width);
 			}
 			$this->y += 2;
 		}

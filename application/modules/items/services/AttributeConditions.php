@@ -213,11 +213,21 @@ class Items_Service_AttributeConditions
 	public static function published(array $ids): array
 	{
 		if(!Zend_Registry::isRegistered('SiteContext')) throw new RuntimeException('Site context missing');
+		return self::released((int)Zend_Registry::get('SiteContext')->getClientId(), $ids);
+	}
+
+	// published() for the tenant $clientId of attribute rows the caller read through a reader scoped to that tenant, such
+	// as a customer document (Items_Service_DocumentAttributes); the condition has to be of the same tenant as the value.
+	// One query; the release is decided only by Items_Service_AttributeVisibility::conditionPublic(), over the named
+	// conditions as in publicConditions().
+	public static function released(int $clientId, array $ids): array
+	{
 		$ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
-		if(!$ids) return [];
+		if(!$ids || $clientId <= 0) return [];
 		$db = Zend_Db_Table::getDefaultAdapter();
-		$rows = $db->fetchAll('SELECT id, kind, title, basis, parameters_json FROM itematrcondition WHERE clientid = ? AND deleted = 0 AND published = 1 AND ' . $db->quoteInto('id IN (?)', $ids),
-			[(int)Zend_Registry::get('SiteContext')->getClientId()]);
+		$named = '(SELECT id AS conditionid, clientid, kind, title, basis, parameters_json FROM itematrcondition WHERE clientid = ? AND ' . $db->quoteInto('id IN (?)', $ids) . ')';
+		$rows = $db->fetchAll('SELECT dw_named.conditionid AS id, dw_named.kind, dw_named.title, dw_named.basis, dw_named.parameters_json FROM ' . $named . ' dw_named WHERE '
+			. Items_Service_AttributeVisibility::conditionPublic('dw_named'), [$clientId]);
 		$result = [];
 		foreach($rows as $row) $result[(int)$row['id']] = ['kind' => $row['kind'], 'title' => (string)$row['title'], 'basis' => $row['basis'], 'point' => self::point($row)];
 		return $result;

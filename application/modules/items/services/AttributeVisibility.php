@@ -5,9 +5,10 @@
 // applies; an attribute of the technical selection (Items_Service_BergcoldAttributes::INTERNAL_KEYS by key,
 // INTERNAL_TITLES by title) is always internal. Any other stored value counts as internal. When neither attribute nor
 // group has a level, the channel keeps its previous rule. A value at a reference condition shows on a public channel
-// only when that revision of the condition is released (PIM-132 E-5): of the value's tenant, not removed and marked
-// public; a reader that does not read the release (CONDITION_FIELD) shows no such value. visible() and where() decide
-// alike; structural rules of a channel (such as the website showing only groups with a title) stay with its reader.
+// and in customer documents only when that revision of the condition is released (PIM-132 E-5): of the value's tenant,
+// not removed and marked public; a reader that does not read the release (CONDITION_FIELD) shows no such value.
+// visible() and where() decide alike; structural rules of a channel (such as the website showing only groups with a
+// title) stay with its reader.
 class Items_Service_AttributeVisibility
 {
 	public const LEVELS = ['public', 'documents', 'internal'];
@@ -27,7 +28,8 @@ class Items_Service_AttributeVisibility
 	// The channels of level public without the release rule of reference conditions, by name: the exchange files of the
 	// product data profiles general, technical and prices carry the internal key of a condition and come back to
 	// maintain items, so they keep every value at a point (PIM-132 E-5, KO 13dfa2f). Every other public channel, also a
-	// new one, hides values at conditions that are not released.
+	// new one, and customer documents hide values at conditions that are not released; the full export and the internal
+	// views keep them.
 	public const CONDITION_EXEMPT = ['exchange'];
 
 	// The field of an attribute row that holds conditionPublic(): 1 when its reference condition is released.
@@ -65,8 +67,9 @@ class Items_Service_AttributeVisibility
 		return array_fill_keys(array_map('intval', $db->fetchCol('SELECT dw_named.conditionid FROM ' . $named . ' dw_named WHERE ' . self::conditionPublic('dw_named'), [$clientId])), true);
 	}
 
-	// A public channel shows a value at a reference condition only with the release read; other channels always. The AI
-	// export file and its import decide by it which values the file leaves out (Items_Service_ProductProfiles::aiOmitted()).
+	// A public channel and customer documents show a value at a reference condition only with the release read; the
+	// internal channels always. The AI export file and its import decide by it which values the file leaves out
+	// (Items_Service_ProductProfiles::aiOmitted()).
 	public static function conditionShown(string $channel, array $attribute): bool
 	{
 		return !self::conditionRule($channel) || ($attribute['conditionid'] ?? null) === null || (int)($attribute[self::CONDITION_FIELD] ?? 0) === 1;
@@ -74,7 +77,7 @@ class Items_Service_AttributeVisibility
 
 	private static function conditionRule(string $channel): bool
 	{
-		return self::RANK[self::channel($channel)] === 1 && !in_array($channel, self::CONDITION_EXEMPT, true);
+		return self::RANK[self::channel($channel)] <= self::RANK['documents'] && !in_array($channel, self::CONDITION_EXEMPT, true);
 	}
 
 	private static function levelVisible(string $channel, array $attribute, ?array $group): bool

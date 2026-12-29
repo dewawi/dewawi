@@ -123,6 +123,7 @@ $parentLocked = (bool)$this->parentReadonly;
 
 									<div class="dw-position-field dw-position-field--description">
 										<?php echo $position['form']->renderElement('description'); ?>
+										<?php echo $this->partial('partials/attributes-withheld.phtml', ['withheld' => $this->attributesWithheld[$positionId] ?? null]); ?>
 									</div>
 
 									<div class="dw-position-field dw-position-field--image">
@@ -261,7 +262,8 @@ $parentLocked = (bool)$this->parentReadonly;
 										<div class="dw-position-grid dw-position-grid--child">
 											<div><?php echo $child->renderElement('sku'); ?></div>
 											<div><?php echo $child->renderElement('title'); ?></div>
-											<div><?php echo $child->renderElement('description'); ?></div>
+											<div><?php echo $child->renderElement('description'); ?>
+												<?php echo $this->partial('partials/attributes-withheld.phtml', ['withheld' => $this->attributesWithheld[$childId] ?? null]); ?></div>
 											<div><?php echo $child->renderElement('price'); ?></div>
 											<div><?php echo $child->renderElement('quantity'); ?></div>
 											<div><?php echo $child->renderElement('uom'); ?></div>

@@ -383,19 +383,11 @@ class Sales_Service_DocumentPayloadService
 		];
 	}
 
-	// Only attributes that customer documents show (Items_Service_AttributeVisibility); a group whose attributes are all
-	// hidden is left out.
+	// Only attributes that customer documents show, with the wording of released reference conditions
+	// (Items_Service_DocumentAttributes).
 	protected function getAttributeGroups(int $itemId, $setsDb, $attributesDb): array
 	{
-		$groups = [];
-		foreach($setsDb->getPositionSets($itemId) as $set) {
-			$attributes = $attributesDb->getPositions($itemId, (int)$set['id']);
-			$shown = Items_Service_AttributeVisibility::filter('documents', $attributes, ['visibility' => $set['visibility'] ?? null]);
-			if(!count($attributes) || $shown) $groups[] = ['title' => $set['title'], 'description' => $set['description'], 'attributes' => $shown];
-		}
-		$other = Items_Service_AttributeVisibility::filter('documents', $attributesDb->getPositions($itemId, 0));
-		if($other) $groups[] = ['title' => 'Sonstiges', 'description' => '', 'attributes' => $other];
-		return $groups;
+		return Items_Service_DocumentAttributes::groups($itemId, $setsDb, $attributesDb);
 	}
 
 	protected function buildPaymentData(array $document, bool $signed = false): array
