@@ -32,7 +32,10 @@ try {
 		$seconds = (int)$match[1];
 	}
 	// The reader parses documents of others: never as root (process limits are no sandbox).
-	if (!function_exists('posix_geteuid') || posix_geteuid() === 0) throw new DomainException('Run as root');
+	if (!function_exists('posix_geteuid') || posix_geteuid() === 0) {
+		fwrite(STDERR, "Source worker refused (user). Run it as the user of the web server, not as root.\n");
+		exit(1);
+	}
 	DEEC_UpdateMaintenance::protectInstallation($root);
 	define('BASE_PATH', $root);
 	define('APPLICATION_PATH', $root . '/application');
@@ -64,7 +67,6 @@ try {
 	[$kind, $hint] = match (true) {
 		$error instanceof Zend_Db_Exception, $error instanceof PDOException => ['database', 'Check the database connection in configs/database.ini and the schema migration state.'],
 		$error instanceof InvalidArgumentException => ['arguments', 'See --help.'],
-		$error instanceof DomainException => ['user', 'Run it as the user of the web server, not as root.'],
 		$error instanceof Error => ['application', 'A part of the application could not be loaded or run; check that all files of the installed version are present and readable.'],
 		default => ['runtime', 'Check that the stored documents are readable for this user.'],
 	};

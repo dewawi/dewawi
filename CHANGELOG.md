@@ -73,6 +73,9 @@
 - Große Herstellerunterlagen: Grundlage für das Lesen umfangreicher Kataloge und Preislisten im Hintergrund, in Teilen
   von fünf Seiten, mit Prüfung der Rechte und der Prüfsumme vor jedem Lesen; noch ohne Oberfläche
   ([Beschreibung](docs/documents.md#large-manufacturer-documents)). <!-- intern -->
+- Große Herstellerunterlagen lassen sich mit `application/cli/source-import.php` aus einem festen Ordner der
+  Installation in die Dokumente übernehmen und einem Lesevorgang der Artikel zuordnen; der Befehl zeigt auch, wie weit
+  jede Datei gelesen ist ([Beschreibung](docs/documents.md#large-manufacturer-documents)). <!-- betrieb -->
 - Artikel › Import › Preisliste: Italienische Herstellerlisten werden ohne Umbenennen gelesen, etwa *Codice
   articolo*, *Descrizione* und *Listino*, auch wenn die Preisspalte die Version der Liste trägt („Listino 2027“). Ein
   Entsorgungsbeitrag wie RAEE oder WEEE wird als eigener Preis neben dem Listenpreis übernommen und in Vorschau und

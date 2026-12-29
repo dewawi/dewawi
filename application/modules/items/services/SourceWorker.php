@@ -154,8 +154,8 @@ final class Items_Service_SourceWorker
 	/**
 	 * Writes a part once while the claim is still ours and the case open: the heartbeat of the file and the part in one
 	 * short transaction. A part already there counts as written only when it is the same part (pages, state, checksum).
-	 * Returns written, lost (the claim is another's), conflict (a different part is stored for these pages) or closed
-	 * (the case was closed).
+	 * Returns written, lost (the claim is another's), conflict (a different part is stored for these pages), closed (the
+	 * case was closed) or busy (a lock wait or deadlock of the database, no fault of the file: it waits again).
 	 */
 	private function store(array $file, int $first, int $last, string $state, ?string $json): string
 	{
@@ -180,6 +180,8 @@ final class Items_Service_SourceWorker
 			return 'written';
 		} catch (Throwable $error) {
 			$this->db->rollBack();
+			for ($cause = $error; $cause && !($cause instanceof PDOException && in_array((int)($cause->errorInfo[1] ?? 0), [1205, 1213], true)); $cause = $cause->getPrevious());
+			if ($cause) return 'busy';
 			throw $error;
 		}
 	}
@@ -209,11 +211,11 @@ final class Items_Service_SourceWorker
 		return $set === 1 ? 'yielded' : $this->lost($count);
 	}
 
-	// A part not written: the case was closed (the file waits again), another part is stored for its pages (a defect of
-	// the file, which never counts as read) or the claim is lost.
+	// A part not written: the case was closed or the database busy (the file waits again), another part is stored for its
+	// pages (a defect of the file, which never counts as read) or the claim is lost.
 	private function stopped(array $file, string $stored, array &$count): string
 	{
-		return match ($stored) { 'closed' => $this->yield($file, $count), 'conflict' => $this->finish($file, 'failed', 'defect', $count), default => $this->lost($count) };
+		return match ($stored) { 'closed', 'busy' => $this->yield($file, $count), 'conflict' => $this->finish($file, 'failed', 'defect', $count), default => $this->lost($count) };
 	}
 
 	private function lost(array &$count): string

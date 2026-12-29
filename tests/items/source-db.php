@@ -3,8 +3,9 @@
 // Run with: python3 tests/items/source-db.py (isolated MariaDB and installation folder only).
 // The source path (Items_Service_Source, Items_Service_SourceWorker): cases and files with the rights of the creator's
 // own library, the worker in parts with claim, yield, takeover, lost claim, an error of one file, a case closed while
-// read, another part under the same pages, limits over a resume, the end the reader
-// confirms, the checks again before reading, and the read API with its rights and checksums. Synthetic PDFs only.
+// read, another part under the same pages, a busy database, limits over a resume, the end the reader confirms, the
+// checks again before reading, the read API with its rights and checksums, and the operator import from the shell.
+// Synthetic PDFs only.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $work = $argv[1] ?? '';
 if (!preg_match('#^/tmp/dewawi-source-db-[a-zA-Z0-9_]+$#D', $work) || !is_dir($work)) { echo "SKIP: start the isolated database with python3 tests/items/source-db.py\n"; exit; }
@@ -232,7 +233,16 @@ $run = $worker->run(60, true);
 $db->query('DROP TRIGGER source_twin');
 // (The other part comes in the same transaction and goes with its rollback.)
 check($run['failed'] === 1 && $run['blocks'] === 0 && $ranges($other) === [] && $file($other)['state'] === 'failed' && $file($other)['error'] === 'defect' && $file($other)['claimtoken'] === null, 'Another part under the same pages: not written, not counted, the file a defect: ' . json_encode([$run, $ranges($other), $file($other)]));
-check(str_contains(file_get_contents($root . '/application/cli/source-worker.php'), 'posix_geteuid() === 0'), 'The background reader refuses to run as root');
+// A lock wait or a deadlock while a part is written is no fault of the file: it waits again and is read later.
+foreach ([1205, 1213] as $errno) {
+	[, $waiting] = $queue(PdfTableFixtures::pdf(array_map($text, range(1, 3))), $plain);
+	$db->query("CREATE TRIGGER source_busy BEFORE INSERT ON sourcejobblock FOR EACH ROW BEGIN IF NEW.fileid = $waiting THEN SIGNAL SQLSTATE 'HY000' SET MYSQL_ERRNO = $errno, MESSAGE_TEXT = 'synthetic'; END IF; END");
+	$run = $worker->run(60, true);
+	$db->query('DROP TRIGGER source_busy');
+	check($run['yielded'] === 1 && $run['failed'] === 0 && $ranges($waiting) === [] && $file($waiting)['state'] === 'pending' && $file($waiting)['error'] === null && $file($waiting)['claimtoken'] === null, "Database busy ($errno): the file waits again: " . json_encode([$run, $file($waiting)]));
+	check($worker->run(60)['done'] === 1 && $file($waiting)['state'] === 'done', "Busy ($errno), then read to the end");
+}
+check(str_contains(file_get_contents($root . '/application/cli/source-worker.php'), 'posix_geteuid() === 0') && !str_contains(file_get_contents($root . '/application/cli/source-worker.php'), 'DomainException'), 'The background reader refuses to run as root, without an exception others could raise');
 
 // --- Limits over a resume and at the page limit -------------------------------------------------------------------------
 $fake = static function (int $file, int $job, int $first, int $last, array $values = []) use ($db): void {
@@ -269,6 +279,86 @@ $worker->run(60);
 check($file($titled)['state'] === 'done' && $file($titled)['pages'] === null && $ranges($titled) === [[1, 5, 'ok'], [6, 7, 'ok']], 'A title with a pages line: no count, all pages read');
 check(Items_Service_Source::ERRORS === array_values(array_unique(Items_Service_Source::ERRORS)) && !array_diff(array_filter($db->fetchCol('SELECT DISTINCT error FROM sourcejobfile')), Items_Service_Source::ERRORS), 'Errors are codes of the fixed list only');
 
+// --- The operator import (application/cli/source-import.php) in a mirror of the installation -----------------------------
+$mirror = $work . '/mirror';
+foreach (['/application/cli', '/configs', '/files/import/source/7', '/files/import/source/8'] as $directory) mkdir($mirror . $directory, 0770, true);
+symlink($root . '/library', $mirror . '/library');
+foreach (glob($root . '/application/*') as $entry) if (basename($entry) !== 'cli') symlink($entry, $mirror . '/application/' . basename($entry));
+foreach (['source-import.php', 'source-worker.php'] as $script) copy($root . '/application/cli/' . $script, $mirror . '/application/cli/' . $script);
+file_put_contents($mirror . '/configs/database.ini', "[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.unix_socket = \"$work/mysql.sock\"\n"
+	. "resources.db.params.username = root\nresources.db.params.password = \"\"\nresources.db.params.dbname = source_test\n");
+$script = static function (string $name, string ...$arguments) use ($mirror): array {
+	$process = proc_open(array_merge(['php', $mirror . '/application/cli/' . $name], $arguments), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+	$out = stream_get_contents($pipes[1]);
+	$err = stream_get_contents($pipes[2]);
+	return [proc_close($process), json_decode($out, true), $out . $err];
+};
+$import = static fn(string ...$arguments): array => $script('source-import.php', ...$arguments);
+$inbox = $mirror . '/files/import/source/7/';
+$catalog = PdfTableFixtures::pdf($pages);
+file_put_contents($inbox . 'Katalog 2026.pdf', $catalog);
+// Over 10 MiB: stored without its text (too large for the ordinary reader), read by the source path.
+$large = PdfTableFixtures::raw('BT /F1 9 Tf 50 780 Td (Seite 1 mit genug lesbarem Text fuer die Pruefung der Teile.) Tj ET', random_bytes(11 * 1048576));
+file_put_contents($inbox . 'gross.pdf', $large);
+file_put_contents($inbox . 'liste.csv', "a;b\n");
+file_put_contents($inbox . 'kaputt.pdf', 'kein PDF');
+file_put_contents($mirror . '/files/aussen.pdf', $catalog);
+symlink($mirror . '/files/aussen.pdf', $inbox . 'verweis.pdf');
+link($mirror . '/files/aussen.pdf', $inbox . 'hart.pdf');
+$handle = fopen($inbox . 'riesig.pdf', 'xb');
+ftruncate($handle, Items_Service_Source::limit() + 1);
+fclose($handle);
+$versions = static fn(): int => (int)$db->fetchOne('SELECT COUNT(*) FROM libraryversion');
+$cases = static fn(): int => (int)$db->fetchOne('SELECT COUNT(*) FROM sourcejob');
+check(strlen($large) > Mail_Service_Text::SIZE && strlen($large) <= Items_Service_Source::limit(), 'The large fixture lies between both limits: ' . strlen($large));
+
+[$code, $out, $raw] = $import('--client=7', '--user=71', '--title=Katalog MAXA', '--manufacturer=3', 'Katalog 2026.pdf', 'gross.pdf');
+check($code === 0 && $out['status'] === 'ok' && is_int($out['case']) && array_column($out['files'], 'result') === ['added', 'added'] && array_column($out['files'], 'text') === ['ok', 'limit'], 'Two files stored, one case: ' . $raw);
+check(array_column($out['files'], 'sha256') === [hash('sha256', $catalog), hash('sha256', $large)] && count(array_filter(array_column($out['files'], 'file'))) === 2 && !str_contains($raw, $mirror), 'Checksums and files of the case, no path in the output');
+check(hash_file('sha256', $inbox . 'Katalog 2026.pdf') === hash('sha256', $catalog) && is_file($inbox . 'gross.pdf'), 'The originals stay in the import folder');
+$case = $out['case'];
+check($db->fetchRow('SELECT clientid, title, manufacturerid, createdby FROM sourcejob WHERE id = ?', [$case]) === ['clientid' => '7', 'title' => 'Katalog MAXA', 'manufacturerid' => '3', 'createdby' => '71'], 'The case of the tenant, created by the user');
+$stored = $db->fetchRow('SELECT v.status, v.contenttype, v.createdby, v.audience, d.record FROM libraryversion v JOIN librarydocument d ON d.id = v.knowledgeid WHERE v.id = ?', [$out['files'][1]['version']]);
+check($stored === ['status' => 'limit', 'contenttype' => 'application/pdf', 'createdby' => '71', 'audience' => null, 'record' => null] && is_file($mirror . '/' . Application_Service_DocumentStorage::place(7, hash('sha256', $large))), 'Stored like an upload, below the documents of the tenant: ' . json_encode($stored));
+[$code, $read] = $script('source-worker.php', '--seconds=120');
+check($code === 0 && $read['done'] === 2 && $read['failed'] === 0, 'The background reader reads both: ' . json_encode([$read, $db->fetchAll('SELECT state, error, pages FROM sourcejobfile WHERE jobid = ?', [$case])]));
+[$code, $status, $raw] = $import('--client=7', '--user=71', '--case=' . $case, '--status');
+check($code === 0 && array_column($status['files'], 'complete') === [true, true] && $status['files'][0]['read'] === [[1, 5], [6, 10], [11, 12]] && $status['files'][0]['tables'] === 2 && !str_contains($raw, 'MX-'), 'Status: both complete, counts and ranges without content: ' . $raw);
+
+// The same content again: unchanged, and the same file of the case.
+[$code, $out] = $import('--client=7', '--user=71', '--case=' . $case, 'Katalog 2026.pdf');
+check($code === 0 && $out['files'][0]['result'] === 'unchanged' && $out['files'][0]['file'] === $status['files'][0]['file'], 'Imported again: unchanged, the file the case has');
+$before = [$versions(), $cases()];
+[$code, $out, $raw] = $import('--client=7', '--user=71', '--title=Leer', '../aussen.pdf', '..', 'verweis.pdf', 'hart.pdf', 'liste.csv', 'kaputt.pdf', 'riesig.pdf', 'fehlt.pdf');
+check($code === 2 && $out['status'] === 'incomplete' && $out['case'] === null && array_column($out['files'], 'result') === ['path', 'path', 'path', 'path', 'type', 'defect', 'size', 'path'] && [$versions(), $cases()] === $before,
+	'Outside the folder, a link, a hard link, no PDF, over the limit, missing: refused, nothing stored, no case: ' . $raw);
+check(hash_file('sha256', $mirror . '/files/aussen.pdf') === hash('sha256', $catalog) && is_link($inbox . 'verweis.pdf'), 'The target of the link is untouched');
+[$code, $out] = $import('--client=7', '--user=71', '--folder=999999', 'Katalog 2026.pdf');
+check($code === 2 && $out['files'][0]['result'] === 'folder', 'An unknown folder');
+[$code, $out] = $import('--client=7', '--user=71', '--case=999999', 'Katalog 2026.pdf');
+check($code === 2 && $out['files'][0]['source'] === 'notfound', 'An unknown case');
+foreach ([['--user=72', 'items only'], ['--user=73', 'documents view only']] as [$user, $what]) {
+	[$code, $out] = $import('--client=7', $user, 'Katalog 2026.pdf');
+	check($code === 2 && $out === ['status' => 'forbidden'], "Forbidden: $what");
+}
+[$code, $out] = $import('--client=7', '--user=74', 'Katalog 2026.pdf');
+check($code === 0 && $out['files'][0]['result'] === 'unchanged', 'A manager of the documents without item rights imports into the documents');
+[$code, $out] = $import('--client=7', '--user=74', '--title=Ohne Artikelrecht', 'Katalog 2026.pdf');
+check($code === 2 && $out === ['status' => 'forbidden'] && [$versions(), $cases()] === $before, 'A case needs the item edit right; nothing stored');
+file_put_contents($mirror . '/files/import/source/8/fremd.pdf', $catalog);
+foreach ([['--client=8', '--user=71'], ['--client=7', '--user=81'], ['--client=7', '--user=999']] as $pair) {
+	[$code, $out] = $import(...array_merge($pair, ['Katalog 2026.pdf']));
+	check($code === 2 && $out === ['status' => 'forbidden'], 'Another tenant or an unknown user: forbidden ' . implode(' ', $pair));
+}
+[$code, $out] = $import('--client=8', '--user=81', '--case=' . $case, '--status');
+check($code === 0 && $out['files'] === [], 'The status of a case of another tenant shows nothing');
+foreach ([['--user=71', 'Katalog 2026.pdf'], ['--client=7', '--user=71'], ['--client=7', '--user=71', '--case=1', '--title=x', 'a.pdf'], ['--client=7', '--user=71', '--manufacturer=3', 'a.pdf'],
+	['--client=7', '--user=71', '--case=1', '--status', 'a.pdf'], ['--client=7', '--user=71', '--client=8', 'a.pdf'], ['--client=7', '--user=71', '--force', 'a.pdf'], ['--client=07', '--user=71', 'a.pdf']] as $arguments) {
+	[$code, $out, $raw] = $import(...$arguments);
+	check($code === 1 && str_contains($raw, '(arguments)') && !str_contains($raw, $mirror), 'Invalid arguments: ' . implode(' ', $arguments));
+}
+check($versions() === $before[0] && $cases() === $before[1], 'Nothing stored by refused calls');
+
 // --- No HTTP path reads a document --------------------------------------------------------------------------------------
 $http = array_merge(glob($root . '/application/controllers/*.php'), glob($root . '/application/modules/*/controllers/*.php'), glob($root . '/application/plugins/*.php'), [$root . '/index.php']);
 $calls = array_filter($http, static fn(string $path) => preg_match('/SourceWorker|DEEC_Pdf_Tables::block|runHandle\s*\(|DEEC_Pdf_Reader::pages|DocumentStorage::open/', file_get_contents($path)));
@@ -283,4 +373,4 @@ check($code === 1 && str_contains($out, '(arguments)') && !str_contains($out, $r
 [$code, $out] = $cli('--help');
 check($code === 0 && str_contains($out, '--once'), 'Help');
 
-echo "PASS: $checks source path checks (cases, files, worker, read API)\n";
+echo "PASS: $checks source path checks (cases, files, worker, read API, import)\n";

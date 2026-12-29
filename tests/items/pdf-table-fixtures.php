@@ -43,9 +43,10 @@ final class PdfTableFixtures
 
 	/**
 	 * A one-page PDF written by hand with the content stream $content in Helvetica (F1), whose font maps the codes 0x20–0x7E
-	 * to themselves and the code 0x07 to the control character U+0007, as fonts of real documents sometimes do.
+	 * to themselves and the code 0x07 to the control character U+0007, as fonts of real documents sometimes do. $padding
+	 * goes into a stream no page uses, as the images of a large catalogue make it large without text.
 	 */
-	public static function raw(string $content): string
+	public static function raw(string $content, string $padding = ''): string
 	{
 		$cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T def 1 begincodespacerange <00> <FF> endcodespacerange\n"
 			. '2 beginbfrange <20> <7E> <0020> <07> <07> <0007> endbfrange endcmap CMapName currentdict /CMap defineresource pop end end';
@@ -53,6 +54,7 @@ final class PdfTableFixtures
 			'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
 			'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R >>',
 			'<< /Length ' . strlen($content) . " >>\nstream\n$content\nendstream", '<< /Length ' . strlen($cmap) . " >>\nstream\n$cmap\nendstream"];
+		if ($padding !== '') $objects[] = '<< /Length ' . strlen($padding) . " >>\nstream\n$padding\nendstream";
 		$pdf = "%PDF-1.4\n";
 		$offsets = [];
 		foreach ($objects as $index => $object) { $offsets[] = strlen($pdf); $pdf .= ($index + 1) . " 0 obj\n$object\nendobj\n"; }

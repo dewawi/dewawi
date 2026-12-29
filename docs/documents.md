@@ -215,6 +215,26 @@ reader time (15 minutes), words, table cells and stored results are limited as w
 shown only to users of the company of the case who read the source document; errors are short codes
 without content of the document.
 
+Until the upload in the browser takes this over, operators bring such files in from the shell. Copy the
+PDF files into `files/import/source/<company id>/` of the installation (the folder is refused to the
+web like the rest of `files/import`) and run, as the user of the web server:
+
+```
+php application/cli/source-import.php --client=ID --user=ID [--folder=ID] [--case=ID | --title=TEXT [--manufacturer=ID]] NAME.pdf ...
+```
+
+Each file is stored in the documents of the company as an upload of that user would be: private, the
+same content stored once, a folder only if given. The user must manage the documents there, and for a
+case also edit items; otherwise nothing is stored. Only plain names of regular PDF files directly in
+the folder are taken (no links, also no hard links, nothing outside it), up to the limit above; the
+originals stay where they are. The folder and the folders above it must not be links either: where
+`files/` or `files/import` is a link to shared storage, every file is refused. With `--title` a new
+case (with its manufacturer) is created once the first file is stored, with `--case` the files go
+into an open case; the background reader then reads them.
+`--case=ID --status` shows per file how far it is read: state, pages, ranges read and missing,
+whether it is complete and how many tables it holds, never content. The output is JSON with result
+codes, ids and checksums only.
+
 ## Attaching to an email
 
 In the email editor *Aus Unterlagen* attaches documents by reference, without download and upload
