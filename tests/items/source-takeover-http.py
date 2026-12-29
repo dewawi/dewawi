@@ -243,6 +243,12 @@ editor = """return {overflow: document.documentElement.scrollWidth - innerWidth,
     meanings: [...document.querySelector('select[name^=meaning]').options].map(o => o.text), text: document.body.innerText};"""
 
 
+# Room between the cards of the page and above buttons that follow a row of fields (DES V4): the gaps in px.
+spacing = """var cards = [...document.querySelectorAll('.dw-source-takeover .dw-filter-card, .dw-source-takeover > details')].filter(c => c.offsetParent && !c.parentElement.closest('.dw-filter-card'));
+    var gaps = []; for (var i = 1; i < cards.length; i++) gaps.push(Math.round(cards[i].getBoundingClientRect().top - cards[i - 1].getBoundingClientRect().bottom));
+    return {cards: gaps, bars: [...document.querySelectorAll('.dw-source-takeover .dw-form-row + .dw-toolbar__main')].filter(b => b.offsetParent).map(b => Math.round(b.getBoundingClientRect().top - b.previousElementSibling.getBoundingClientRect().bottom))};"""
+
+
 def rule(area, meanings, settings=""):
     """Builds the rule of an area on the page: the link of the area, a meaning per column head, saved and chosen."""
     submit(f"[data-source-rules] a[href*='area={area}']")
@@ -324,7 +330,9 @@ try:
         loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('Neue Artikel angelegt: 1') >= 0)")
         created = driver.execute(page)
         verify(sql(f"SELECT COUNT(*) FROM item WHERE clientid = {client_id} AND manufacturersku = 'MX-30' AND deleted = 0") == "1" and not created["raw"] and not created["errors"], f"The new item: {created}")
-        checks += 1
+        room = driver.execute(spacing)
+        verify(len(room["cards"]) >= 3 and min(room["cards"]) >= 12, f"Room between the cards: {room}")
+        checks += 2
         shot("takeover-created-1280")
         # One confirmation for item fields and prices.
         submit("button[value=confirm]")
@@ -357,7 +365,9 @@ try:
         hidden = driver.execute("return [...document.querySelectorAll('.dw-source-rule-heads select')].filter(s => s.offsetParent && s.getBoundingClientRect().right > innerWidth + 1).map(s => s.name);")
         shown = driver.execute("return [...document.querySelectorAll('.dw-source-rule-heads select')].filter(s => s.offsetParent).map(s => s.name);")
         verify(small["overflow"] <= 1 and not small["raw"] and not small["errors"] and chosen_meanings == ["manufacturersku", "", "", "attr:weight"] and not hidden and shown == ["meaning[0]", "meaning[1]", "meaning[2]", "meaning[3]", "unit[3]", "condition[3]"], f"The editor at 390 px: {small} {chosen_meanings} {hidden} {shown}")
-        checks += 1
+        room = driver.execute(spacing)
+        verify(len(room["bars"]) == 2 and min(room["bars"]) >= 8, f"Room above the buttons of the editor: {room}")
+        checks += 2
         driver.execute("document.querySelector('#source-rule-name').scrollIntoView();")
         shot("rule-attribute-390")
     finally:

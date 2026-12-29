@@ -58,6 +58,17 @@
 	}
 }
 
+/* The take-over of a read document (partials/source-file.phtml, partials/source-rule.phtml): room between its cards and
+   above the buttons that follow a row of fields. */
+.dw-source-takeover .dw-filter-card,
+.dw-source-takeover > details {
+	margin-block: var(--dw-space-4);
+}
+
+.dw-source-takeover .dw-form-row + .dw-toolbar__main {
+	margin-top: var(--dw-space-3);
+}
+
 /* From tablet width the file name takes the room; state and pages stay narrow. */
 @media (min-width: 768px) {
 	.dw-source-files th:first-child {
