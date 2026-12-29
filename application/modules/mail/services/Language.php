@@ -4,15 +4,19 @@
  * Words of the languages DEWAWI reads in mail text, by language (German, English, Turkish): the days a deadline names
  * (Mail_Service_Deadline), the lines that end the sender's own text and the greetings a preview leaves out
  * (Mail_Service_Ai::own(), Mail_Model_Inbox::preview()). A language is added by adding its entry to each table; each entry
- * is a regular expression fragment, matched case-insensitively on whole words (Turkish words with their endings, as the
- * language attaches them: "cumaya", "yarına kadar"; its dotless ı also as i, as text in capitals lowers it). Nothing here
- * decides alone: the readers stay as strict as before.
+ * is a regular expression fragment, matched case-insensitively on whole words (Turkish words with one of the case endings
+ * the language attaches, "cumaya", "yarına kadar", "sonunda", and nothing else: "pazarlama" is no "pazar", "sonucu" no
+ * "sonu"; its dotless ı also as i, as text in capitals lowers it). Nothing here decides alone: the readers stay as strict
+ * as before.
  */
 final class Mail_Service_Language
 {
 	public const LANGUAGES = ['de', 'en', 'tr'];
-	// Endings Turkish attaches to a word ("cuma" + "ya", "Ocak'a"), so its words match with them.
-	private const TR = "(?:'?\\p{L}{0,6})";
+	// The endings Turkish attaches to a word, optionally after an apostrophe: the possessive ("çeyreği", "haftası"), then a
+	// case with its joining y or n ("cuma" + "ya", "Ocak'a", "sonu" + "nda"): dative and accusative, locative, ablative,
+	// genitive and "-ki" ("yarınki"). A closed list: another continuation is another word ("pazarlama", "salıncak",
+	// "bugünlerde", "sonucu").
+	private const TR = "(?:['’]?(?:s?[ıiuü])?(?:[yn]?[aeıiuü]|n?[ıiuü]n|n?[dt][ae]n?|k[iü])?)";
 	// The day of the message. "heute Morgen" is no tomorrow (TOMORROW).
 	public const TODAY = ['de' => 'heute', 'en' => 'today', 'tr' => 'bugün' . self::TR];
 	// The next day; "heute Morgen", "am Morgen" and "jeden Morgen" are times of a day.
@@ -39,7 +43,7 @@ final class Mail_Service_Language
 		'de' => 'nicht\s+vor|ab|nach|frühestens|vor|nächst\w*|übernächst\w*|kommend\w*|woche\w*|kw|kalenderwoche|monat\w*|ende|anfang|mitte|zeitnah|bald|möglichst|quartal|jahresende',
 		'en' => 'not\s+before|from|(?<!day )after|earliest|before|next|following|week\w*|month\w*|end|beginning|middle|asap|soon|quarter',
 		'tr' => '(?!yar[ıi]ndan)\p{L}*(?:dan|den|tan|ten)\s+(?:önce|sonra|itibaren)|önce|itibaren|en\s+erken|gelecek|önümüzdeki|haftaya|hafta' . self::TR . '|ay|ay[ıi]n'
-			. '|sonu' . self::TR . '|baş[ıi]' . self::TR . '|ortas[ıi]' . self::TR . '|yak[ıi]nda|en\s+k[ıi]sa\s+sürede|çeyrek' . self::TR,
+			. '|sonu' . self::TR . '|baş[ıi]' . self::TR . '|ortas[ıi]' . self::TR . '|yak[ıi]nda|en\s+k[ıi]sa\s+sürede|çeyre[kğ]' . self::TR,
 	];
 	// A closing formula on a line of its own (the signature follows it).
 	public const CLOSING = [

@@ -33,6 +33,17 @@ foreach ([
 	'15 Mayıs 2027' => '2027-05-15', '18.12.2026 tarihine kadar' => '2026-12-18',
 	'Çarşamba' => null, '8 Ocak' => null, 'gelecek cuma' => null, 'haftaya cuma' => null, 'ay sonu' => null, 'hafta sonuna kadar' => null, 'cumadan önce' => null,
 	'pazartesiden itibaren' => null, 'en kısa sürede' => null, 'yakında' => null, 'cuma veya pazartesi' => null,
+	// Only the endings Turkish attaches (after an apostrophe, a possessive, with joining y or n), never other letters: a word
+	// that begins with a day, a month or a vague word is another word, and an unambiguous date next to it still counts.
+	'Cuma gününe kadar' => '2026-12-18', 'perşembeye' => '2026-12-17', "Pazar'a kadar" => '2026-12-20', 'Pazar’a kadar' => '2026-12-20', 'pazar günü' => '2026-12-20',
+	"Pazartesi'ye" => '2026-12-21', 'PAZARTESİYE' => '2026-12-21', 'salıya' => '2026-12-22', 'yarınki toplantı' => '2026-12-17', 'bugün içinde' => '2026-12-16',
+	'31 aralığa' => '2026-12-31', "15 Ocak 2027'ye" => '2027-01-15', "8 Şubat 2027'ye" => '2027-02-08',
+	'pazarlama' => null, 'pazarlık' => null, 'pazaryeri' => null, 'salıncak' => null, 'salınım' => null, 'bugünlerde' => null, 'cumaları' => null,
+	'pazarlama raporu cumaya kadar' => '2026-12-18', 'pazarlık sonucu pazartesiye kadar' => '2026-12-21', 'salıncak siparişi perşembeye kadar' => '2026-12-17',
+	'pazaryeri ilanı cumartesiye kadar' => '2026-12-19', 'haftalık rapor cumaya kadar' => '2026-12-18', 'başarı raporu cumaya kadar' => '2026-12-18',
+	'ortak dosya cumaya kadar' => '2026-12-18', 'yakındaki depo cumaya kadar' => '2026-12-18',
+	'test sonucu 15.01.2027 tarihine kadar' => '2027-01-15', 'sonuçları 15.01.2027 tarihine kadar' => '2027-01-15', 'sonuç 15.01.2027' => '2027-01-15',
+	'ayın sonunda 15.01.2027' => null, 'son çeyreğinde 15.01.2027' => null, 'ayın son haftasında 15.01.2027' => null, 'ayın ortasına kadar' => null,
 ] as $words => $day) check(Mail_Service_Deadline::resolve($words, $wednesday, $berlin) === $day, "Deadline \"$words\": " . var_export(Mail_Service_Deadline::resolve($words, $wednesday, $berlin), true));
 // Relative to the message in the tenant time zone: 23:30 UTC is already the next day in Berlin.
 check(Mail_Service_Deadline::resolve('morgen', '2026-12-16 23:30:00', $berlin) === '2026-12-18' && Mail_Service_Deadline::resolve('morgen', '2026-12-16 23:30:00', new DateTimeZone('UTC')) === '2026-12-17',
@@ -344,6 +355,45 @@ check($applied['changes'] === $dry['changes'] && $mine === [['id' => (int)$db->f
 	'Applied: the stale day is set and reported; decided deadlines stay: ' . json_encode($mine));
 $again = $maintenance->deadlines(true);
 check($again['changes'] === 0 && $again['changed'] === [] && $db->fetchOne('SELECT SUM(calls) FROM mailaiusage') === $calls, 'A second run changes nothing; no AI call');
+// People decide between the dry run and the run with apply: the run reads again and changes only what is still the AI's.
+$jobOf = static fn(int $id) => (int)$db->fetchOne('SELECT id FROM mailai WHERE mailmessageid = ?', [$id]);
+$staleCase = static function (string $name) use ($import, $result, $own): int {
+	$id = $import($own, $name, [], 'Müşteri <musteri@kunde.test>', 'Teslim tarihini cumaya kadar onaylar mısınız?', 3);
+	$result($id, 'Lieferung', 'normal', 'ja', 'cumaya kadar');
+	return $id;
+};
+[$kept, $confirmedLater, $removedLater] = array_map($staleCase, ['Sipariş 1', 'Sipariş 2', 'Sipariş 3']);
+$dry = $maintenance->deadlines(false);
+check($dry['changes'] === 3 && $dry['kept'] === 0, 'The dry run counts three stale days: ' . json_encode($dry));
+check($change(2901, $confirmedLater, 'deadline', $day(4), 0) === 'follow_deadline' && $change(2901, $removedLater, 'deadline', 'none', 0) === 'follow_deadline', 'Decided after the dry run');
+$applied = $maintenance->deadlines(true);
+check($applied['changes'] === 1 && $applied['kept'] === 0 && $applied['confirmed'] === $dry['confirmed'] + 2 && array_column($applied['changed'], 'message') === [$kept]
+	&& $aiDay($kept) !== null && $aiDay($confirmedLater) === null && $aiDay($removedLater) === null && $open(2901, $own)[$confirmedLater]['duedate'] === $day(4),
+	'Apply reads again: only the day still the AI\'s is changed, the two decided meanwhile stay and are counted as confirmed: ' . json_encode($applied));
+// And while the run writes: right before its first write a person confirms one deadline, removes another, and the worker
+// checks a third again (same words, new result). The run's condition finds each changed row, leaves it as it is and lists it.
+[$first, $confirmedNow, $removedNow, $recheckedNow] = array_map($staleCase, ['Sipariş 4', 'Sipariş 5', 'Sipariş 6', 'Sipariş 7']);
+$concurrent = new class($db->getConfig()) extends Zend_Db_Adapter_Pdo_Mysql {
+	public ?Closure $before = null;
+	public function query($sql, $bind = [])
+	{
+		if ($this->before && str_starts_with((string)$sql, 'UPDATE mailai')) { $before = $this->before; $this->before = null; $before(); }
+		return parent::query($sql, $bind);
+	}
+};
+$concurrent->before = static function () use ($change, $db, $day, $confirmedNow, $removedNow, $recheckedNow): void {
+	$change(2901, $confirmedNow, 'deadline', $day(5), 0);
+	$change(2901, $removedNow, 'deadline', 'none', 0);
+	$db->query('UPDATE mailai SET checked = checked + INTERVAL 1 MINUTE WHERE mailmessageid = ?', [$recheckedNow]);
+};
+$during = (new Mail_Service_Maintenance($concurrent, 1))->deadlines(true);
+$concurrent->closeConnection();
+check($concurrent->before === null && $during['changes'] === 1 && array_column($during['changed'], 'message') === [$first] && $during['kept'] === 3
+	&& $during['left'] === array_map(static fn(int $id) => ['id' => $jobOf($id), 'message' => $id], [$confirmedNow, $removedNow, $recheckedNow])
+	&& $aiDay($first) !== null && $aiDay($confirmedNow) === null && $aiDay($removedNow) === null && $aiDay($recheckedNow) === null && $open(2901, $own)[$confirmedNow]['duedate'] === $day(5),
+	'Changed while the run writes: confirmed, removed and checked again are never overwritten but listed as kept: ' . json_encode($during));
+$after = $maintenance->deadlines(true);
+check($after['changes'] === 1 && array_column($after['changed'], 'message') === [$recheckedNow] && $after['kept'] === 0, 'The next run takes the result checked again; decided ones stay: ' . json_encode($after));
 // The operator command: only with a task and an existing tenant; counts without --apply; no message words in its output.
 $cli = static function (array $arguments): array {
 	$root = (string)getenv('DEWAWI_MAIL_TEST');
@@ -354,7 +404,7 @@ $cli = static function (array $arguments): array {
 [$code, , $output] = $cli(['--task=deadlines']);
 check($code === 1 && str_contains($output, '(arguments)') && $cli(['--task=deadlines', '--client=987654'])[0] === 1 && $cli(['--task=other', '--client=1'])[0] === 1, 'Refused without tenant, for an unknown one and an unknown task: ' . $output);
 [$code, $json, $output] = $cli(['--task=deadlines', '--client=1']);
-check($code === 0 && $json['status'] === 'ok' && $json['client'] === 1 && $json['apply'] === false && $json['changes'] === 0 && !isset($json['changed']) && !str_contains($output, 'cumaya'),
+check($code === 0 && $json['status'] === 'ok' && $json['client'] === 1 && $json['apply'] === false && $json['changes'] === 0 && $json['kept'] === 0 && !isset($json['changed']) && !isset($json['left']) && !str_contains($output, 'cumaya'),
 	'The command counts only, without message words: ' . $output);
 // The tenant's time zone decides the day: a message received at 23:30 UTC is already the next day in Berlin, so "yarın"
 // (tomorrow) names the day after that. A result not checked yet (queued, failed) is neither counted nor changed. The
@@ -374,7 +424,7 @@ check($code === 0 && $json['apply'] === false && $json['changes'] === 1 && $aiDa
 	'Without --apply the command counts the stale day of the late message only and writes nothing: ' . $output);
 [$code, $json, $output] = $cli(['--task=deadlines', '--client=1', '--apply']);
 $lateJob = (int)$db->fetchOne('SELECT id FROM mailai WHERE mailmessageid = ?', [$late]);
-check($code === 0 && $json['apply'] === true && $json['changes'] === 1 && $json['changed'] === [['id' => $lateJob, 'message' => $late, 'from' => null, 'to' => '2026-12-12']]
+check($code === 0 && $json['apply'] === true && $json['changes'] === 1 && $json['changed'] === [['id' => $lateJob, 'message' => $late, 'from' => null, 'to' => '2026-12-12']] && $json['left'] === []
 	&& $aiDay($late) === '2026-12-12' && $aiDay($unchecked) === null && !str_contains($output, 'teslim') && !str_contains($output, 'Yarın'),
 	'With --apply the command writes the day in the tenant\'s time zone (received 11.12. in Berlin, tomorrow is the 12th), reports it without words and leaves the unchecked result: ' . $output);
 check($cli(['--task=deadlines', '--client=1', '--apply'])[1]['changes'] === 0, 'Run again with --apply: nothing left to change');

@@ -3,7 +3,8 @@
 // Explicit maintenance of stored mail data for one tenant (docs/mail-inbox.md, "Wartung"), started by an operator, never by
 // an update, a request or a schedule:
 //   APPLICATION_ENV=production php /path/to/dewawi/application/cli/mail-maintenance.php --task=deadlines --client=1
-// counts what would change (dry run); add --apply to change it. Keep the output: it lists each change by its ids and values.
+// counts what would change (dry run); add --apply to read again and change it. Keep the output: it lists each change by its
+// ids and values, and each row left as it is because a person or the worker changed it meanwhile.
 // Tasks: deadlines (the day of AI deadlines read again from their stored words; no AI call; confirmed or removed deadlines
 // stay). Repeatable; one run at a time; refused during update maintenance.
 // Uses configs/database.ini (APPLICATION_ENV, default production).
@@ -25,7 +26,8 @@ try {
 	foreach (array_slice($argv, 1) as $argument) {
 		if ($argument === '--help') {
 			echo "Explicit maintenance of stored mail data for one tenant: --task=deadlines --client=<id> [--apply].\n"
-				. "Without --apply only counts are shown. Output: JSON with counts, and with --apply each change by ids and values; never content.\n";
+				. "Without --apply only counts are shown. Output: JSON with counts, and with --apply each change by ids and values and each row\n"
+				. "left as it is because it changed meanwhile (kept, left); never content.\n";
 			exit(0);
 		}
 		if ($argument === '--apply') $apply = true;

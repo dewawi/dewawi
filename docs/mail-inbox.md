@@ -2624,7 +2624,8 @@ change. Nothing here sends, moves or closes a message, and no reminder leaves DE
   The day of AI words is resolved when the hint is stored (`mailai.duedate`), relative to the day of
   the message in the tenant time zone: *heute*, *morgen*, *übermorgen*, a weekday (the next one after
   the message day), `2026-12-18`, `18.12.2026`, `18.12.`, *18. Dezember*, *December 18th*, in German,
-  English and Turkish (*yarın*, *cumaya kadar*, *18 Aralık'a kadar*, with the endings Turkish attaches;
+  English and Turkish (*yarın*, *cumaya kadar*, *18 Aralık'a kadar*, with the possessive and case endings
+  Turkish attaches and nothing else, so *pazarlama* names no Sunday and *test sonucu* no period;
   `Mail_Service_Language` holds the words of each language, so a language is added there). Ranges and
   vague words (*nicht vor*, *ab*, *nach*, *bis Ende*, *nächste Woche*, *KW*, *zeitnah*, *asap*, *haftaya*,
   *ay sonu*, *-den önce*, *-den itibaren*), more than one day, a day before the message or more than a
@@ -2636,10 +2637,12 @@ change. Nothing here sends, moves or closes a message, and no reminder leaves DE
   without a day. An operator reads their days again, per tenant, without any AI call:
   `php application/cli/mail-maintenance.php --task=deadlines --client=<id>` counts what would change
   (`checked`, `changes`, `unchanged`, and `confirmed`: deadlines a person confirmed or removed, which
-  stay as they are); `--apply` changes exactly that and lists each change with the ids of the hint and
-  the message and the old and new day, never words or content. Keep that output as the record of the
-  run. A second run finds nothing to change; one run at a time; refused during update maintenance; a
-  hint the worker replaces meanwhile is left alone. Running it on a productive installation is a
+  stay as they are) at that moment. `--apply` reads again and changes what is still to change when it
+  writes; it lists each change with the ids of the hint and the message and the old and new day, never
+  words or content. Each write holds only while the hint is as read: a deadline a person confirms or
+  removes meanwhile, or a hint the worker checks again, is never overwritten but counted as `kept` and
+  listed under `left` by its ids. Keep that output as the record of the run. A second run finds nothing
+  else to change; one run at a time; refused during update maintenance. Running it on a productive installation is a
   separate decision of the operator, never part of an update.
 - **Wiedervorlage.** *Morgen*, *Nächste Woche* (its Monday) or a day, in the tenant time zone; not in
   the past, at most two years ahead; *Entfernen*. A due follow-up lists the message under
