@@ -991,6 +991,27 @@ foreach(['replace', 'clear'] as $mode) {
 $adapter->delete('itematr', ['id IN (?)' => $vmValues]);
 $adapter->delete('itematrcondition', ['id IN (?)' => array_values($vmConditions)]);
 $adapter->delete('item', ['id = ?' => $vmOnly]);
+// An unchanged number DEWAWI wrote comes back unchanged in every format and profile, also where its notation reads two
+// ways as new input (PIM-132 VM-123): no refusal and no write. A changed value is read as entered: 1.250 is refused,
+// 41,75 is 41.75.
+$vm123 = [];
+foreach([['vm123_a', '3.111'], ['vm123_b', '1.250'], ['vm123_c', '41.5']] as $index => [$key, $value]) {
+	$adapter->insert('itematr', ['parentid' => $p1Item, 'itemid' => $p1Item, 'atrsetid' => 0, 'sku' => 'DEMO-1000', 'title' => 'VM123 '.$key, 'value' => $value, 'attrkey' => $key, 'datatype' => 'number', 'unitcode' => 'kW',
+		'visibility' => 'public', 'ordering' => 130 + $index, 'clientid' => $tenant]);
+	$vm123[] = (int)$adapter->lastInsertId();
+}
+foreach(['ai', 'technical', 'full'] as $profile) {
+	$state = roundtripState($tenant); $writes = $adapter->writes;
+	$summary = exportImport($tenant, exportFile($tenant, $profile, 'xlsx')[1]);
+	$archiveImport(exportFile($tenant, $profile, 'csv')[1]);
+	checkImport($summary['changedItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, 'VM-123 '.$profile.' export with 3.111 and 1.250 did not import unchanged: writes '.($adapter->writes - $writes));
+}
+$refused = []; $writes = $adapter->writes;
+try { $archiveImport(exportFile($tenant, 'ai', 'csv')[1], $aiEdit('41.5', '1.250')); } catch(Items_Service_ImportValidation $e) { $refused = array_values(array_unique(array_column($e->report()['errors'], 'reason'))); }
+checkImport($refused === ['attribute_number_ambiguous'] && $adapter->writes === $writes, 'VM-123 a changed value 1.250 was not refused: '.json_encode($refused));
+$archiveImport(exportFile($tenant, 'ai', 'csv')[1], $aiEdit('41.5', '41,75'));
+checkImport($adapter->fetchOne("SELECT value FROM itematr WHERE clientid = ? AND parentid = ? AND attrkey = 'vm123_c' AND deleted = 0", [$tenant, $p1Item]) === '41.75', 'VM-123 a changed value 41,75 was not read as 41.75');
+$adapter->delete('itematr', ['clientid = ?' => $tenant, "attrkey LIKE 'vm123\\_%'"]);
 
 // Internal product data never reaches the AI or technical export (KO, PIM-131 completion): every internal field gets a marker
 // of its own, also with the rights to view purchase prices and contacts. The full export carries each marker, so each one is

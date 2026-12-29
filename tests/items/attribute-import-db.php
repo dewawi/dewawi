@@ -754,6 +754,45 @@ checkImport($vmOrder() === ['Leistung' => '61/71', 'Strom' => '61/73', 'Auslegun
 $writes = $adapter->writes;
 checkImport(exchangePreview($vmFile($groups), 'replace', true)['moved'] === 0 && exchangeImport($vmFile($groups), 'replace', true)['result']['unchanged'] === 4 && $adapter->writes === $writes, 'VM-122 repeated import wrote');
 foreach(['de_DE', 'en_US'] as $locale) checkImport(isset((require $root.'/languages/'.$locale.'/items/import.php')['ITEMS_EXCEL_COUNT_movedAttributes']), 'VM-122 count text missing in '.$locale);
+// Replacing the lists of several items pairs the rows of every item with its stored values, also after an item whose
+// keyless rows are paired by their values (PIM-132 VM-124): an unchanged plain or technical file keeps key, instance,
+// unit, level and reference condition and writes nothing, so an internal value stays off the website; an AI file
+// refuses a row of a value it leaves out.
+$adapter->insert('item', ['id' => 38, 'catid' => 0, 'sku' => 'MULTI-A', 'title' => 'Multi A', 'shopid' => 0, 'clientid' => 7]);
+$adapter->insert('item', ['id' => 39, 'catid' => 0, 'sku' => 'MULTI-B', 'title' => 'Multi B', 'shopid' => 0, 'clientid' => 7]);
+$adapter->insert('itematr', ['parentid' => 38, 'itemid' => 38, 'atrsetid' => 0, 'sku' => 'MULTI-A', 'title' => 'Farbe', 'value' => 'rot', 'ordering' => 1, 'clientid' => 7]);
+foreach([['Leistung', '5', 'power'], ['Gewicht', '3.111', 'weight'], ['Länge', '1.250', 'length']] as $index => [$title, $value, $key])
+	$adapter->insert('itematr', ['parentid' => 39, 'itemid' => 39, 'atrsetid' => 0, 'sku' => 'MULTI-B', 'title' => $title, 'value' => $value, 'attrkey' => $key, 'datatype' => 'number', 'unitcode' => 'kW', 'visibility' => 'public', 'ordering' => $index + 1, 'clientid' => 7]);
+$adapter->insert('itematrcondition', ['id' => 76, 'clientid' => 7, 'conditionkey' => 'vm124_point', 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'VM124', 'parameters_json' => '{}', 'created' => '2026-12-29 00:00:00', 'createdby' => 1]);
+$adapter->insert('itematr', ['parentid' => 39, 'itemid' => 39, 'atrsetid' => 0, 'sku' => 'MULTI-B', 'title' => 'Geheim', 'value' => '9', 'attrkey' => 'secret', 'instancekey' => '2', 'datatype' => 'number', 'unitcode' => 'kW', 'visibility' => 'internal', 'conditionid' => 76, 'ordering' => 4, 'clientid' => 7]);
+$secret = (int)$adapter->lastInsertId();
+$multi = static fn(): array => $adapter->fetchAll('SELECT id, parentid, title, value, attrkey, instancekey, datatype, unitcode, visibility, conditionid, origin, reviewed, ordering, deleted FROM itematr WHERE clientid = 7 AND parentid IN (38, 39) ORDER BY id');
+$multiFile = static fn(string $length = '1.250', string $extra = ''): string => "sku;title;value\nMULTI-A;Farbe;rot\nMULTI-B;Leistung;5\nMULTI-B;Gewicht;3.111\nMULTI-B;Länge;$length\nMULTI-B;Geheim;9\n$extra";
+$technicalFile = "sku;title;value;attrkey;instancekey;datatype;unitcode;condition\nMULTI-A;Farbe;rot;;;;;\nMULTI-B;Leistung;5;power;;number;kW;\nMULTI-B;Gewicht;3.111;weight;;number;kW;\nMULTI-B;Länge;1.250;length;;number;kW;\nMULTI-B;Geheim;9;secret;2;number;kW;vm124_point@1\n";
+$before = $multi(); $writes = $adapter->writes;
+foreach([['replace', $multiFile()], ['add', $multiFile()], ['replace', $technicalFile]] as [$mode, $csv]) {
+	$same = exchangeImport($csv, $mode);
+	checkImport($same['result'] === ['created' => 0, 'updated' => 0, 'unchanged' => 5, 'removed' => 0] && $adapter->writes === $writes && $multi() === $before, 'Unchanged '.$mode.' of several items changed stored values: '.json_encode([$same, $multi()]));
+}
+$hidden = $adapter->fetchRow('SELECT * FROM itematr WHERE id = ? AND deleted = 0', [$secret]);
+checkImport($hidden && !Items_Service_AttributeVisibility::visible('website', $hidden) && !Items_Service_AttributeVisibility::visible('inquiry', $hidden), 'VM-124 an internal value of a later item became public');
+exchangeRefused("sku;title;value;attrkey;instancekey\nMULTI-A;Farbe;rot;;\nMULTI-B;Geheim;9;secret;2\n", ['attribute_ai_omitted'], 'replace', true);
+// The unchanged values 3.111 and 1.250 stay as stored (PIM-132 VM-123); as a changed or new value 1.250 reads two ways,
+// 12,5 is 12.5.
+exchangeRefused($multiFile('2.500'), ['attribute_number_ambiguous'], 'replace');
+exchangeRefused("sku;title;value;attrkey;datatype;unitcode\nMULTI-B;Breite;1.250;width;number;kW\n", ['attribute_number_ambiguous'], 'add');
+$adapter->update('itematr', ['datatype' => 'number', 'unitcode' => 'mm'], ['parentid = ?' => 38]);
+exchangeRefused("sku;title;value\nMULTI-A;Farbe;1.250\n", ['attribute_number_ambiguous'], 'replace');
+$changed = exchangeImport($multiFile('12,5'), 'replace');
+checkImport($changed['result']['created'] === 1 && $adapter->fetchOne("SELECT value FROM itematr WHERE clientid = 7 AND parentid = 39 AND attrkey = 'length' AND deleted = 0") === '12.5', 'Changed value 12,5 not read as 12.5: '.json_encode($changed));
+// Stored rows at the same position keep it, also beside a kept marker at that position (PIM-132 VM-122).
+$adapter->insert('item', ['id' => 40, 'catid' => 0, 'sku' => 'TIE', 'title' => 'Tie', 'shopid' => 0, 'clientid' => 7]);
+foreach([['Auslegungsverfahren', 'intern'], ['Höhe', '7'], ['Breite', '8']] as [$title, $value]) $adapter->insert('itematr', ['parentid' => 40, 'itemid' => 40, 'atrsetid' => 0, 'sku' => 'TIE', 'title' => $title, 'value' => $value, 'ordering' => 5, 'clientid' => 7]);
+$writes = $adapter->writes;
+checkImport(exchangePreview("sku;title;value\nTIE;Höhe;7\nTIE;Breite;8\n", 'replace', true)['moved'] === 0 && exchangeImport("sku;title;value\nTIE;Höhe;7\nTIE;Breite;8\n", 'replace', true)['result']['unchanged'] === 2 && $adapter->writes === $writes,
+	'Rows at the same position were renumbered: '.json_encode($adapter->fetchPairs('SELECT title, ordering FROM itematr WHERE clientid = 7 AND parentid = 40 AND deleted = 0')));
+$moved = exchangeImport("sku;title;value\nTIE;Breite;8\nTIE;Höhe;7\n", 'replace', true);
+checkImport($moved['result']['updated'] === 1 && $adapter->fetchPairs('SELECT title, ordering FROM itematr WHERE clientid = 7 AND parentid = 40 AND deleted = 0 ORDER BY ordering, id') === ['Auslegungsverfahren' => '5', 'Breite' => '5', 'Höhe' => '6'], 'Swapped rows at the same position: '.json_encode($moved));
 $presentation->view->mapping = ['item' => '', 'attribute' => 'attributes.csv', 'option' => ''];
 $presentation->view->workbookResult = null;
 $presentation->view->workbookPreview = ['attributes' => 4, 'attributeLists' => 1, 'unchangedAttributeLists' => 0, 'movedAttributes' => 2, 'changedAttributes' => 0];

@@ -167,6 +167,9 @@
 - Artikel › Import: Beim Ersetzen der Merkmalslisten bekamen alle Merkmale und Merkmalsgruppen der Datei neue
   Positionen, auch bei unveränderter Reihenfolge; ein unveränderter Import schrieb so jeden Wert neu. Sie behalten jetzt
   ihre Position, solange die Reihenfolge der Datei es zulässt, und die Vorschau nennt die verschobenen.
+- Artikel › Import: Unveränderte Zahlen mit drei Nachkommastellen wie „3.111“ wurden beim Zurückspielen eigener
+  Exporte als mehrdeutig abgewiesen und mit ihnen die ganze Datei. Ein unveränderter Wert bleibt jetzt, wie er
+  gespeichert ist; neue oder geänderte Werte wie „1.250“ werden weiter mit Grund abgewiesen.
 - Artikel › Merkmale: Eine gespeicherte Bezugsbedingung einer Art, die DEWAWI nicht kennt (etwa aus einer direkten
   Datenübernahme), brach die Artikelseite und die Seite der Bezugsbedingungen mit einem Fehler ab. Sie erscheint jetzt
   mit ihrer Bezeichnung als „Unbekannte Art“; geändert wird nichts.
@@ -180,6 +183,13 @@
 
 ### Sicherheit
 
+- Artikel › Import: In 1.3.1 und 1.3.2 konnte ein Merkmalsimport im Modus *Ersetzen* oder *Leeren* mit mehreren
+  Artikeln bei späteren Artikeln der Datei Stufe, Schlüssel, Einheit und Bezugsbedingung der Merkmale verlieren, wenn
+  die Datei diese Spalten nicht enthielt; interne Werte konnten so öffentlich erscheinen. Jeder Artikel behält jetzt
+  seine gespeicherten Angaben.
+- Artikel › Import: Betroffene Artikel lassen sich nur lesend finden: Das Importprotokoll der Importseite nennt Zeit,
+  Listenmodus und Artikel eines Imports, und an diesen Artikeln steht der bisherige Wert mit allen Angaben als
+  gelöschter Verlauf neben dem neu geschriebenen. <!-- betrieb -->
 - E-Mail › KI: Betreiber können für ein Unternehmen auswerten, welche Übertragungen an den KI-Anbieter vor 1.3.2
   Einmalcodes oder Kennwörter enthielten, die die heutige Erkennung findet. Das Werkzeug
   `tools/mail-secret-candidates.php` liest nur, mit einem reinen Lesekonto der Datenbank, und schreibt einen neuen

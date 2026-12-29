@@ -324,7 +324,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				$attrkey = $stack[0]['attrkey'] ?? null;
 				// Replacing: rows with all values of a stored row keep it. The other rows, and in mode add all rows, whose
 				// absent columns come from their pair, take the remaining stored rows in their order.
-				if($mode !== 'add') foreach($indexes as $index) foreach($stack as $position => $stored) if($this->importSame($rows[$index], $stored)) { $claim($index, $stored); unset($stack[$position]); break; }
+				if($mode !== 'add') foreach($indexes as $index) foreach($stack as $position => $candidate) if($this->importSame($rows[$index], $candidate)) { $claim($index, $candidate); unset($stack[$position]); break; }
 				foreach($indexes as $index) if(!isset($rows[$index]['_stored']) && $stack) $claim($index, array_shift($stack));
 				if($attrkey === null) continue;
 				foreach($indexes as $index) {
@@ -353,6 +353,9 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				$choices = $datatype === 'enum' ? (new Items_Service_AttributeTemplates())->choices($itemId, (string)($row['attrkey'] ?? $match['attrkey'] ?? ''), $this->importGroups[$itemId] ?? null) : null;
 				if($datatype === 'enum' && $choices === null) { $fail($index, 'datatype', 'attribute_choice_without_template'); continue; }
 				if($datatype === null || !isset($row['value']) || trim((string)$row['value']) === '') continue;
+				// A value DEWAWI wrote that comes back unchanged stays as stored, also where its notation reads two ways as
+				// new input (PIM-132 VM-123); a new or changed value is read as entered.
+				if($match && ($match['datatype'] ?? null) === $datatype && trim((string)$row['value']) === (string)$match['value']) { $rows[$index]['value'] = (string)$match['value']; continue; }
 				try { $rows[$index]['value'] = Items_Service_AttributeIdentity::value($datatype, (string)$row['value']); }
 				catch(Items_Service_ImportValueError $e) { $fail($index, 'value', $e->reason); continue; }
 				if($datatype === 'enum' && !array_key_exists($rows[$index]['value'], $choices)) $fail($index, 'value', 'attribute_choice');
@@ -531,7 +534,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$sets = []; $byTitle = []; $orderings = []; $rows = []; $pairs = []; $levels = []; $values = [];
 		foreach($currentSets as $set) $byTitle[(string)$set['title']] ??= $set;
 		// 'replace' numbers around the kept markers, so their rows and groups need no write.
-		$taken = ['sets' => [], 'rows' => []]; $setOrdering = 0;
+		$taken = ['sets' => [], 'rows' => []]; $setLast = [0, 0];
 		$fileSets = array_map(static fn(array $row): string => (string)($row['set'] ?? ''), $itemRows);
 		$setRows = array_column($currentSets, null, 'id');
 		if($mode !== 'add') foreach($retained as $row) {
@@ -539,9 +542,14 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			if(isset($setRows[$row['atrsetid']]) && !in_array($setOf($row), $fileSets, true)) $taken['sets'][] = (int)$setRows[$row['atrsetid']]['ordering'];
 		}
 		$next = static function(int $ordering, array $taken): int { while(in_array(++$ordering, $taken, true)); return $ordering; };
-		// A stored row or group keeps its position after $ordering, the last one given in file order, unless a kept marker
-		// holds it, so that an unchanged file writes nothing (PIM-132 VM-122).
-		$place = static fn(int $ordering, int $stored, array $taken): int => $stored > $ordering && !in_array($stored, $taken, true) ? $stored : $next($ordering, $taken);
+		// A stored row or group keeps its position while it follows $last, the position and ID of the last one given in file
+		// order (the order in which the lists are read, a new one last), so that an unchanged file writes nothing (PIM-132
+		// VM-122); otherwise it takes the next position that no kept marker holds.
+		$place = static function(array &$last, ?array $stored, array $taken) use ($next): int {
+			$ordering = $stored && [(int)$stored['ordering'], (int)$stored['id']] > $last ? (int)$stored['ordering'] : $next($last[0], $taken);
+			$last = [$ordering, $stored ? (int)$stored['id'] : PHP_INT_MAX];
+			return $ordering;
+		};
 		$lastSet = $currentSets ? max(array_map('intval', array_column($currentSets, 'ordering'))) : 0;
 		foreach($itemRows as $row) {
 			$title = $itemId > 0 ? (string)($row['set'] ?? '') : '';
@@ -561,7 +569,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				$stored = $byTitle[$title] ?? null;
 				// Added groups follow the stored ones; 'replace' numbers the groups in file order, a stored group keeping its
 				// position while that order allows it (see $place).
-				$ordering = $mode === 'add' ? ($stored ? (int)$stored['ordering'] : ++$lastSet) : $setOrdering = $place($setOrdering, $stored ? (int)$stored['ordering'] : 0, $taken['sets']);
+				$ordering = $mode === 'add' ? ($stored ? (int)$stored['ordering'] : ++$lastSet) : $place($setLast, $stored, $taken['sets']);
 				$sets[$title] = [$stored ? (int)$stored['id'] : 0, $ordering, $stored ? (int)$stored['ordering'] : null, $stored['visibility'] ?? null, $stored['visibility'] ?? null];
 			}
 			unset($row['set']);
@@ -577,7 +585,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				$fill = $byId[(int)$paired['id']]['_fill'] + $keyed;
 				if($this->importIdentity($fill + $paired, $title) === $key && ($match = $take((int)$paired['id']))) $match['_fill'] = $fill;
 			}
-			$row['ordering'] = $orderings[$title] = $place($orderings[$title] ?? 0, $match ? (int)$match['ordering'] : 0, $taken['rows'][$title] ?? []);
+			$orderings[$title] ??= [0, 0];
+			$row['ordering'] = $place($orderings[$title], $match, $taken['rows'][$title] ?? []);
 			if($paired) $pairs[count($rows)] = (int)$paired['id'];
 			// A stored value the row changes: the stored row, the new one, its line and group.
 			if($paired && !$match && $itemId > 0) $values[] = [$paired, $row, $line, $title];
