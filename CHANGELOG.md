@@ -182,6 +182,11 @@
   bleiben wie bisher. Bereits ausgestellte Belege, ihre Nachdrucke und Mailanhänge bleiben unverändert. Bei einem noch
   nicht ausgestellten Beleg nennt die Position, wie viele Werte deshalb nicht gedruckt werden, mit einem Link zur
   Freigabe der Bezugsbedingungen.
+- Artikel › Herstellerunterlagen: Zeilen ohne vorhandenen Artikel werden als neue Artikel vorgeschlagen. Nach Wahl von
+  Kategorie und Steuersatz legt die Bestätigung die gewählten Zeilen beim Hersteller der Regel an, im Status
+  *In Entwicklung* und nicht im Shop; die übernommenen Werte bleiben mit Datei und Seite belegt. Zurückgehalten werden
+  Zeilen ohne Artikelnummer oder Bezeichnung, mit bereits vergebener Artikelnummer, Altnummer oder GTIN und doppelte
+  Nummern mit abweichenden Angaben. Die Herstellernummer dient nur auf ausdrückliche Wahl als Artikelnummer.
 
 ### Fehlerbehebungen
 

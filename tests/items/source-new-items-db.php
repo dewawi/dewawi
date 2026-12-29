@@ -1,0 +1,171 @@
+<?php
+
+// Run with: python3 tests/items/source-new-items-db.py (isolated MariaDB and installation folder only).
+// New items proposed from rows of a read manufacturer document without an item (Items_Service_SourceNewItems): the item
+// number of the row or, by choice, its manufacturer number; numbers, former numbers and GTINs of other items held back;
+// rows of one number with other values held back; the preview without writes; the creation through the item import with
+// the chosen category and tax rate, status in development, no shop release, the manufacturer of the rule and the records
+// of the fields taken; the fingerprint, the required choices, rights and tenants. The rows are given as the reading of
+// Items_Service_SourceItems::newRows() would return them.
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$work = $argv[1] ?? '';
+if (!preg_match('#^/tmp/dewawi-source-new-items-db-[a-zA-Z0-9_]+$#D', $work) || !is_dir($work)) { echo "SKIP: start the isolated database with python3 tests/items/source-new-items-db.py\n"; exit; }
+error_reporting(E_ALL & ~E_DEPRECATED);
+$root = dirname(__DIR__, 2);
+define('BASE_PATH', $work);
+define('APPLICATION_PATH', $root . '/application');
+set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+require $root . '/vendor/autoload.php';
+spl_autoload_register(static function (string $class) use ($root): void {
+	$path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php');
+	if (!$path && preg_match('/^([A-Z][a-z]+)_(Model|Service)_(\w+)$/D', $class, $parts)) $path = $root . '/application/' . ($parts[1] === 'Application' ? '' : 'modules/' . strtolower($parts[1]) . '/')
+		. strtolower($parts[2]) . 's/' . str_replace('_', '/', $parts[3]) . '.php';
+	if ($path && is_file($path)) require_once $path;
+});
+set_error_handler(static function (int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
+
+$checks = 0;
+function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) { fwrite(STDERR, "FAIL: $message\n"); exit(1); } }
+function fails(callable $run): string { try { $run(); return 'none'; } catch (Throwable $e) { return $e->getMessage(); } }
+
+$db = Zend_Db::factory('Pdo_Mysql', ['host' => 'localhost', 'unix_socket' => $work . '/mysql.sock', 'username' => 'root', 'password' => '', 'dbname' => 'source_new_items_test', 'charset' => 'utf8mb4']);
+Zend_Db_Table::setDefaultAdapter($db);
+Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE'));
+$required = static function (string $table) use ($db): array {
+	$values = [];
+	foreach ($db->fetchAll("SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND IS_NULLABLE = 'NO' AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE '%auto_increment%'", [$table]) as $column) {
+		$values[$column['COLUMN_NAME']] = str_contains($column['DATA_TYPE'], 'int') || in_array($column['DATA_TYPE'], ['decimal', 'float', 'double'], true) ? 0 : (in_array($column['DATA_TYPE'], ['date', 'datetime', 'timestamp'], true) ? '2026-01-01' : '');
+	}
+	return $values;
+};
+
+// Tenant 7 with 71 (items to add and edit), 73 (items only to edit) and 77 (items only to view); tenant 8 with 81.
+foreach ([7, 8] as $client) $db->insert('client', ['id' => $client, 'parentid' => 0, 'company' => 'Mandant ' . $client, 'activated' => 1] + $required('client'));
+foreach ([71 => [7, ['view', 'add', 'edit']], 73 => [7, ['view', 'edit']], 77 => [7, ['view']], 81 => [8, ['view', 'add', 'edit']]] as $id => [$client, $rights]) {
+	$db->insert('user', ['id' => $id, 'name' => 'Konto ' . $id, 'password' => 'fixture', 'clientid' => $client, 'admin' => 0, 'activated' => 1, 'deleted' => 0] + $required('user'));
+	$db->insert('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0, 'items' => json_encode(['item' => $rights])]);
+}
+$as = static function (int $user) use ($db): void {
+	$client = (int)$db->fetchOne('SELECT clientid FROM user WHERE id = ?', [$user]);
+	Zend_Registry::set('User', ['id' => $user, 'clientid' => $client, 'admin' => 0]);
+	Zend_Registry::set('Client', ['id' => $client, 'parentid' => 0, 'modules' => []]);
+};
+foreach ([[3, 7], [5, 8]] as [$id, $client]) $db->insert('manufacturer', ['id' => $id, 'name' => 'Hersteller ' . $id, 'clientid' => $client, 'deleted' => 0] + $required('manufacturer'));
+// Item category 30 (active), 31 (inactive), series 32 and the foreign category 40; tax rates 5 and 6, the foreign 9.
+foreach ([[30, 'item', 1, 7], [31, 'item', 0, 7], [32, 'series', 1, 7], [40, 'item', 1, 8]] as [$id, $type, $active, $client]) {
+	$db->insert('category', ['id' => $id, 'parentid' => 0, 'type' => $type, 'title' => 'Kategorie ' . $id, 'activated' => $active, 'ordering' => $id, 'shopid' => 0, 'clientid' => $client, 'deleted' => 0] + $required('category'));
+}
+foreach ([[5, 19, 7, 1], [6, 7, 7, 2], [9, 19, 8, 1]] as [$id, $rate, $client, $order]) $db->insert('taxrate', ['id' => $id, 'name' => 'MwSt.', 'rate' => $rate, 'ordering' => $order, 'clientid' => $client, 'deleted' => 0] + $required('taxrate'));
+$item = static function (int $id, string $sku, array $values = [], int $client = 7) use ($db, $required): void {
+	$db->insert('item', $values + ['id' => $id, 'clientid' => $client, 'sku' => $sku, 'title' => 'Artikel ' . $id, 'manufacturerid' => 3, 'currency' => 'EUR', 'deleted' => 0] + $required('item'));
+};
+$item(1, 'A-1', ['manufacturersku' => 'MX-1']);
+$item(2, 'A-2', ['gtin' => '04006381333931']);
+$item(3, 'A-3');
+$item(4, 'MX-77', [], 8);
+$db->insert('itemalias', ['clientid' => 7, 'itemid' => 3, 'type' => 'sku', 'value' => 'OLD-3', 'created' => '2026-01-01 10:00:00']);
+// The job and read file of tenant 7 the records of the fields taken refer to.
+$db->query('INSERT INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, 1, ?, NOW())', [str_repeat('a', 64), 'application/pdf']);
+$db->insert('librarydocument', ['clientid' => 7, 'title' => 'Ricambi', 'created' => '2026-01-01 10:00:00', 'createdby' => 71] + $required('librarydocument'));
+$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => 'ricambi.pdf', 'contenttype' => 'application/pdf', 'size' => 1, 'sha256' => str_repeat('a', 64), 'status' => 'ok',
+	'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71] + $required('libraryversion'));
+$version = (int)$db->lastInsertId();
+$db->insert('sourcejob', ['clientid' => 7, 'title' => 'Ricambi', 'manufacturerid' => 3, 'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
+$job = (int)$db->lastInsertId();
+$db->insert('sourcejobfile', ['clientid' => 7, 'jobid' => $job, 'sourceclientid' => 7, 'versionid' => $version, 'sha256' => str_repeat('a', 64), 'kind' => 'pdf', 'state' => 'done', 'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00']);
+$file = (int)$db->lastInsertId();
+
+// The rows without an item as the reading gives them; $context changes when the document or rule changes.
+$new = [
+	['line' => 2, 'page' => 1, 'sku' => 'N-10', 'manufacturersku' => 'MX-10', 'gtin' => '', 'values' => ['title' => 'Kühler 10', 'weight' => '9.5000', 'length' => '120.5000']],
+	['line' => 3, 'page' => 1, 'sku' => '', 'manufacturersku' => 'MX-11', 'gtin' => '', 'values' => ['title' => 'Kühler 11']],
+	['line' => 4, 'page' => 1, 'sku' => 'N-12', 'manufacturersku' => '', 'gtin' => '', 'values' => ['description' => 'Ohne Titel']],
+	['line' => 5, 'page' => 2, 'sku' => 'a-3', 'manufacturersku' => 'MX-13', 'gtin' => '', 'values' => ['title' => 'Nummer vergeben']],
+	['line' => 6, 'page' => 2, 'sku' => 'old-3', 'manufacturersku' => '', 'gtin' => '', 'values' => ['title' => 'Alte Nummer']],
+	['line' => 7, 'page' => 2, 'sku' => 'N-15', 'manufacturersku' => '', 'gtin' => '4006381333931', 'values' => ['title' => 'GTIN vergeben', 'gtin' => '4006381333931']],
+	['line' => 8, 'page' => 2, 'sku' => 'N-16', 'manufacturersku' => 'MX-16', 'gtin' => '', 'values' => ['title' => 'Doppelt']],
+	['line' => 9, 'page' => 3, 'sku' => 'N-16', 'manufacturersku' => 'MX-16', 'gtin' => '', 'values' => ['title' => 'Doppelt']],
+	['line' => 10, 'page' => 3, 'sku' => 'N-17', 'manufacturersku' => '', 'gtin' => '', 'values' => ['title' => 'Abweichend A']],
+	['line' => 11, 'page' => 3, 'sku' => 'n-17', 'manufacturersku' => '', 'gtin' => '', 'values' => ['title' => 'Abweichend B']],
+	['line' => 12, 'page' => 3, 'sku' => '', 'manufacturersku' => 'A-2', 'gtin' => '', 'values' => ['title' => 'Herstellernummer vergeben']],
+	['line' => 13, 'page' => 3, 'sku' => '', 'manufacturersku' => 'MX-77', 'gtin' => '', 'values' => ['title' => 'Nummer nur im fremden Mandanten']],
+];
+$context = ['file' => $file];
+$reader = static function (int $fileId, int $formatId, bool $lock) use (&$new, &$context, $job, $file): array {
+	check($fileId === $file && $formatId === 4, 'The reading is asked for the given file and rule');
+	return ['new' => $new, 'manufacturerid' => 3, 'document' => ['jobid' => $job, 'fileid' => $file], 'context' => $context];
+};
+$rows = static fn(): array => $db->fetchAll('SELECT * FROM item ORDER BY id');
+$records = static fn(): array => $db->fetchAll('SELECT itemid, field, value, page, createdby FROM sourcejobvalue ORDER BY id');
+$before = $rows();
+
+// --- Rights: proposals need the rights to add and to edit items ---------------------------------------------------------
+foreach ([73, 77] as $user) {
+	$as($user);
+	check(fails(static fn() => (new Items_Service_SourceNewItems($reader))->preview($file, 4, false)) === 'MESSAGES_ACCESS_DENIED', 'Proposals without the right to add items, user ' . $user);
+	check(fails(static fn() => (new Items_Service_SourceNewItems($reader))->create($file, 4, ['catid' => 30, 'taxid' => 5, 'take' => [2]], str_repeat('0', 64))) === 'MESSAGES_ACCESS_DENIED', 'Creating without the right to add items, user ' . $user);
+}
+$as(71);
+$service = new Items_Service_SourceNewItems($reader);
+
+// --- The preview: own number or nothing; numbers, former numbers and GTINs in use held; rows of one number counted once --
+$preview = $service->preview($file, 4, false);
+$reasons = array_column($preview['held'], 'reason', 'line');
+check(array_column($preview['proposals'], 'sku') === ['N-10', 'N-16'] && $preview['proposals'][1]['duplicates'] === [9], 'The proposals ' . json_encode($preview['proposals']));
+check($preview['proposals'][0]['fields'] === ['length' => '120.5000', 'manufacturersku' => 'MX-10', 'title' => 'Kühler 10', 'weight' => '9.5000'], 'The fields of a proposal ' . json_encode($preview['proposals'][0]));
+check($reasons === [3 => 'nosku', 4 => 'title', 5 => 'sku_taken', 6 => 'sku_taken', 7 => 'gtin_taken', 10 => 'duplicate_identity', 11 => 'duplicate_identity', 12 => 'nosku', 13 => 'nosku'], 'The rows held back ' . json_encode($reasons));
+$held = array_column($preview['held'], null, 'line');
+check($held[5]['items'] === [['id' => 3, 'sku' => 'A-3']] && $held[6]['items'] === [['id' => 3, 'sku' => 'A-3']] && $held[7]['items'] === [['id' => 2, 'sku' => 'A-2']] && $held[10]['lines'] === [11], 'The items and lines named with a held row ' . json_encode($held));
+check($preview['choice'] === true && $preview['usemanufacturersku'] === false && $preview['summary'] === ['rows' => 12, 'proposals' => 2, 'held' => 9, 'nosku' => 3, 'title' => 1, 'sku_taken' => 2, 'gtin_taken' => 1, 'duplicate_identity' => 2], 'The summary ' . json_encode($preview['summary']));
+check($preview['categories'] === ['30' => 'Kategorie 30'] && array_keys($preview['taxrates']) === [5, 6] && $preview['taxrates'][5] === 'MwSt. (19 %)', 'Only the active item categories and the tax rates of the tenant ' . json_encode([$preview['categories'], $preview['taxrates']]));
+check($rows() === $before && $records() === [], 'The preview wrote data');
+
+// The manufacturer number as item number by choice: free numbers are proposed, a number in use is held back, never made unique.
+$chosen = $service->preview($file, 4, true);
+$reasons = array_column($chosen['held'], 'reason', 'line');
+check(array_column($chosen['proposals'], 'sku') === ['N-10', 'MX-11', 'N-16', 'MX-77'] && $reasons[12] === 'sku_taken' && $chosen['held'][array_search(12, array_column($chosen['held'], 'line'), true)]['items'] === [['id' => 2, 'sku' => 'A-2']]
+	&& !isset($reasons[3]) && !isset($reasons[13]) && $chosen['fingerprint'] !== $preview['fingerprint'], 'Manufacturer numbers as item numbers ' . json_encode($chosen));
+check($chosen['proposals'][1]['fields'] === ['manufacturersku' => 'MX-11', 'title' => 'Kühler 11'], 'The manufacturer number stays the manufacturer number ' . json_encode($chosen['proposals'][1]));
+
+// --- Creating: category and tax rate required, the fingerprint must still match, only the lines taken ----------------------
+foreach ([[[], 'ITEMS_SOURCE_NEW_REQUIRED'], [['catid' => 30], 'ITEMS_SOURCE_NEW_REQUIRED'], [['catid' => 31, 'taxid' => 5], 'ITEMS_SOURCE_NEW_REQUIRED'], [['catid' => 32, 'taxid' => 5], 'ITEMS_SOURCE_NEW_REQUIRED'],
+	[['catid' => 40, 'taxid' => 5], 'ITEMS_SOURCE_NEW_REQUIRED'], [['catid' => 30, 'taxid' => 9], 'ITEMS_SOURCE_NEW_REQUIRED'], [['catid' => '3x', 'taxid' => 5], 'ITEMS_SOURCE_NEW_REQUIRED'], [['catid' => 30, 'taxid' => 5, 'take' => []], 'ITEMS_SOURCE_NOTHING'],
+	[['catid' => 30, 'taxid' => 5, 'take' => [3, 4]], 'ITEMS_SOURCE_NOTHING']] as [$choice, $message]) {
+	check(fails(static fn() => $service->create($file, 4, $choice, $preview['fingerprint'])) === $message, 'Refused choice ' . json_encode($choice));
+}
+check(fails(static fn() => $service->create($file, 4, ['catid' => 30, 'taxid' => 5, 'take' => [2], 'usemanufacturersku' => '1'], $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED', 'Another choice than previewed');
+// A number taken after the preview changes the plan: nothing is created.
+$item(20, 'N-10');
+check(fails(static fn() => $service->create($file, 4, ['catid' => 30, 'taxid' => 5, 'take' => [2, 8]], $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED', 'A number taken since the preview');
+$db->delete('item', 'id = 20');
+$context = ['file' => $file, 'rule' => 2];
+check(fails(static fn() => $service->create($file, 4, ['catid' => 30, 'taxid' => 5, 'take' => [2, 8]], $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED', 'Another reading since the preview');
+$context = ['file' => $file];
+check($rows() === $before && $records() === [], 'A refused creation wrote data');
+
+$preview = $service->preview($file, 4, true);
+$result = $service->create($file, 4, ['catid' => '30', 'taxid' => '6', 'take' => ['2', '3', '13'], 'usemanufacturersku' => '1'], $preview['fingerprint']);
+check($result === ['created' => 3, 'skipped' => 1, 'held' => 7], 'The creation result ' . json_encode($result));
+$created = $db->fetchAll("SELECT id, sku, title, manufacturerid, manufacturersku, catid, taxid, lifecycle, shopenabled, shopid, weight, length FROM item WHERE sku IN ('N-10', 'MX-11', 'MX-77') AND clientid = 7 ORDER BY sku");
+$bySku = array_column($created, null, 'sku');
+check(count($created) === 3 && !$db->fetchOne("SELECT COUNT(*) FROM item WHERE sku = 'N-16'"), 'Only the lines taken were created ' . json_encode($created));
+foreach ($created as $row) check($row['manufacturerid'] === '3' && $row['catid'] === '30' && $row['taxid'] === '6' && $row['lifecycle'] === 'in_development' && $row['shopenabled'] === '0' && $row['shopid'] === '0', 'The defaults of a new item ' . json_encode($row));
+check($bySku['N-10']['title'] === 'Kühler 10' && $bySku['N-10']['manufacturersku'] === 'MX-10' && (float)$bySku['N-10']['weight'] === 9.5 && (float)$bySku['N-10']['length'] === 120.5 && $bySku['MX-11']['manufacturersku'] === 'MX-11', 'The fields of the new items ' . json_encode($bySku));
+check((int)$db->fetchOne('SELECT COUNT(*) FROM itemstock') === 0 && (int)$db->fetchOne('SELECT COUNT(*) FROM itemsupplier') === 0 && (int)$db->fetchOne('SELECT COUNT(*) FROM itemlifecyclelog WHERE previous IS NOT NULL AND previous <> \'\'') === 0, 'Stock, suppliers or status history were touched');
+$recorded = array_map(static fn(array $row) => [$row['itemid'], $row['field'], $row['value'], $row['page'], $row['createdby']], $records());
+$id = static fn(string $sku): string => (string)$bySku[$sku]['id'];
+check($recorded === [[$id('N-10'), 'length', '120.5000', '1', '71'], [$id('N-10'), 'manufacturersku', 'MX-10', '1', '71'], [$id('N-10'), 'title', 'Kühler 10', '1', '71'], [$id('N-10'), 'weight', '9.5000', '1', '71'],
+	[$id('MX-11'), 'manufacturersku', 'MX-11', '1', '71'], [$id('MX-11'), 'title', 'Kühler 11', '1', '71'], [$id('MX-77'), 'manufacturersku', 'MX-77', '3', '71'], [$id('MX-77'), 'title', 'Nummer nur im fremden Mandanten', '3', '71']], 'The records of the fields taken ' . json_encode($recorded));
+check(array_filter($rows(), static fn(array $row) => (int)$row['id'] <= 4) === $before, 'Existing items changed');
+// Created items now have a number: the same rows propose nothing again.
+$again = $service->preview($file, 4, true);
+check(array_column($again['proposals'], 'sku') === ['N-16'] && array_column(array_filter($again['held'], static fn(array $row) => $row['reason'] === 'sku_taken'), 'line') === [2, 3, 5, 6, 12, 13], 'Proposals after the creation ' . json_encode($again));
+
+// --- Another tenant: its own categories and tax rates, never tenant 7's numbers ---------------------------------------
+$as(81);
+$foreign = (new Items_Service_SourceNewItems($reader))->preview($file, 4, true);
+check($foreign['categories'] === ['40' => 'Kategorie 40'] && array_keys($foreign['taxrates']) === [9] && in_array('sku_taken', array_column(array_filter($foreign['held'], static fn(array $row) => $row['line'] === 13), 'reason'), true)
+	&& in_array('N-10', array_column($foreign['proposals'], 'sku'), true), 'Another tenant ' . json_encode($foreign));
+check(fails(static fn() => (new Items_Service_SourceNewItems($reader))->create($file, 4, ['catid' => 30, 'taxid' => 5, 'take' => [2], 'usemanufacturersku' => '1'], $foreign['fingerprint'])) === 'ITEMS_SOURCE_NEW_REQUIRED', 'Another tenant cannot use the category and tax rate of tenant 7');
+
+echo "PASS: {$checks} source new item proposal, choice, conflict, creation, record, right and tenant checks\n";

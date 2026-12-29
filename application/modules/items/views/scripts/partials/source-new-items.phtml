@@ -1,0 +1,69 @@
+<?php
+// New items proposed from a manufacturer document (Items_Service_SourceNewItems::preview()): the rows without an item that
+// can become one, the category and tax rate chosen once for all of them, and the rows that cannot, with their reason. The
+// collective confirmation around it sends the fields new[...]; without category and tax rate this section is not taken over.
+$preview = $this->newItems;
+$summary = $preview['summary'];
+$e = fn($value): string => $this->escape((string)$value);
+$show = function(string $value, string $field): string {
+	if(in_array($field, array_merge(...array_values(Items_Service_SourceItems::KINDS)), true)) {
+		$plain = rtrim(rtrim($value, '0'), '.');
+		return Zend_Locale_Format::toNumber((float)$value, ['locale' => Zend_Registry::get('Zend_Locale'), 'precision' => ($point = strpos($plain, '.')) === false ? 0 : strlen($plain) - $point - 1]);
+	}
+	return mb_strlen($value) > 120 ? mb_substr($value, 0, 120).'…' : $value;
+};
+$title = $this->translate('ITEMS_SOURCE_NEW');
+$select = function(string $name, string $label, array $options) use ($e): string {
+	$html = '<div class="dw-field dw-field--col-6"><label for="source-new-'.$name.'">'.$e($this->translate($label)).'</label>'
+		.'<select id="source-new-'.$name.'" name="new['.$name.']" required><option value="">'.$e($this->translate('ITEMS_SOURCE_NEW_CHOOSE')).'</option>';
+	foreach($options as $id => $text) $html .= '<option value="'.(int)$id.'">'.$e($text).'</option>';
+	return $html.'</select></div>';
+};
+?>
+<section aria-labelledby="source-new-items" data-source-new-items>
+	<h3 id="source-new-items"><?php echo $e($title); ?></h3>
+	<p><?php foreach(['proposals' => 'info', 'held' => 'warning'] as $key => $tone): if(!$summary[$key]) continue; ?><span class="dw-badge dw-badge--<?php echo $tone; ?>"><?php echo $e($this->translate('ITEMS_SOURCE_NEW_COUNT_'.$key, [(int)$summary[$key]])); ?></span> <?php endforeach; ?></p>
+	<p><?php echo $e($this->translate('ITEMS_SOURCE_NEW_SCOPE')); ?></p>
+	<?php if($preview['choice']): ?>
+	<p><label><input type="checkbox" name="new[usemanufacturersku]" value="1" data-source-new-refresh<?php echo $preview['usemanufacturersku'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('ITEMS_SOURCE_NEW_USE_MANUFACTURER_SKU')); ?></label>
+		<br><small><?php echo $e($this->translate('ITEMS_SOURCE_NEW_USE_MANUFACTURER_SKU_HINT')); ?></small></p>
+	<?php endif; ?>
+	<?php if($preview['proposals']): ?>
+	<input type="hidden" name="new[fingerprint]" value="<?php echo $e($preview['fingerprint']); ?>">
+	<div class="dw-form-row">
+		<?php echo $select('catid', 'ITEMS_CATEGORY', $preview['categories']); ?>
+		<?php echo $select('taxid', 'ITEMS_VAT', $preview['taxrates']); ?>
+	</div>
+	<?php if(count($preview['proposals']) >= Items_Service_SourceNewItems::SHOWN): ?><p><small><?php echo $e($this->translate('ITEMS_PRICELIST_BOUNDED', [Items_Service_SourceNewItems::SHOWN])); ?></small></p><?php endif; ?>
+	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">
+		<thead><tr><th scope="col"><?php echo $e($this->translate('ITEMS_SOURCE_NEW_TAKE')); ?></th><?php foreach(['ITEMS_SKU', 'ITEMS_SOURCE_NEW_FIELDS', 'ITEMS_PRICELIST_LINE'] as $key): ?><th scope="col"><?php echo $e($this->translate($key)); ?></th><?php endforeach; ?></tr></thead>
+		<tbody>
+		<?php foreach($preview['proposals'] as $proposal): $id = 'source-new-take-'.(int)$proposal['line']; ?>
+		<tr>
+			<td><input type="checkbox" id="<?php echo $id; ?>" name="new[take][]" value="<?php echo (int)$proposal['line']; ?>" checked></td>
+			<th scope="row"><label for="<?php echo $id; ?>"><?php echo $e($proposal['sku']); ?></label><br><small><?php echo $e($proposal['fields']['title']); ?></small>
+				<?php if($proposal['duplicates']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_DUPLICATES', [implode(', ', $proposal['duplicates'])])); ?></small><?php endif; ?></th>
+			<td><?php echo implode('<br>', array_map(fn(string $field): string => $e($this->translate($field === 'manufacturersku' ? 'ITEMS_MANUFACTURER_SKU' : 'ITEMS_SOURCE_FIELD_'.$field)).': '.$e($show($proposal['fields'][$field], $field)), array_keys(array_diff_key($proposal['fields'], ['title' => true])))); ?></td>
+			<td><?php echo (int)$proposal['line']; ?><?php if($proposal['page']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_PAGE')).' '.(int)$proposal['page']; ?></small><?php endif; ?></td>
+		</tr>
+		<?php endforeach; ?>
+		</tbody>
+	</table></div>
+	<?php endif; ?>
+	<?php if($preview['held']): $label = $this->translate('ITEMS_SOURCE_NEW_HELD', [(int)$summary['held']]); ?>
+	<details>
+		<summary><?php echo $e($label); ?></summary>
+		<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($label); ?>"><table class="dw-table">
+			<thead><tr><?php foreach(['ITEMS_PRICELIST_LINE', 'ITEMS_IMPORT_REPORT_IDENTIFIER', 'ITEMS_SOURCE_REASON'] as $key): ?><th scope="col"><?php echo $e($this->translate($key)); ?></th><?php endforeach; ?></tr></thead>
+			<tbody>
+			<?php foreach($preview['held'] as $row): ?>
+			<tr><td><?php echo (int)$row['line']; ?><?php if($row['page']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_PAGE')).' '.(int)$row['page']; ?></small><?php endif; ?></td><td><?php echo $e($row['identifier']); ?></td>
+				<td><?php echo $e($this->translate('ITEMS_SOURCE_NEW_REASON_'.$row['reason'])); ?>
+				<?php if(!empty($row['lines'])): ?><br><small><?php echo $e($this->translate('ITEMS_PRICELIST_LINE').' '.implode(', ', $row['lines'])); ?></small><?php endif; ?>
+				<?php if(!empty($row['items'])): ?><br><small><?php echo implode(', ', array_map(fn(array $item): string => '<a href="'.$e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item['id']], null, true)).'">'.$e($item['sku']).'</a>', $row['items'])); ?></small><?php endif; ?></td></tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table></div>
+	</details>
+	<?php endif; ?>
+</section>
