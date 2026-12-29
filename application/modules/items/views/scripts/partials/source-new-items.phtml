@@ -14,8 +14,8 @@ $show = function(string $value, string $field): string {
 };
 $title = $this->translate('ITEMS_SOURCE_NEW');
 $select = function(string $name, string $label, array $options) use ($e): string {
-	$html = '<div class="dw-field dw-field--col-6"><label for="source-new-'.$name.'">'.$e($this->translate($label)).'</label>'
-		.'<select id="source-new-'.$name.'" name="new['.$name.']" required><option value="">'.$e($this->translate('ITEMS_SOURCE_NEW_CHOOSE')).'</option>';
+	$html = '<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-new-'.$name.'">'.$e($this->translate($label)).'</label>'
+		.'<select class="dw-select" id="source-new-'.$name.'" name="new['.$name.']" required><option value="">'.$e($this->translate('ITEMS_SOURCE_NEW_CHOOSE')).'</option>';
 	foreach($options as $id => $text) $html .= '<option value="'.(int)$id.'">'.$e($text).'</option>';
 	return $html.'</select></div>';
 };
@@ -36,15 +36,15 @@ $select = function(string $name, string $label, array $options) use ($e): string
 	</div>
 	<?php if(count($preview['proposals']) >= Items_Service_SourceNewItems::SHOWN): ?><p><small><?php echo $e($this->translate('ITEMS_PRICELIST_BOUNDED', [Items_Service_SourceNewItems::SHOWN])); ?></small></p><?php endif; ?>
 	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">
-		<thead><tr><th scope="col"><?php echo $e($this->translate('ITEMS_SOURCE_NEW_TAKE')); ?></th><?php foreach(['ITEMS_SKU', 'ITEMS_SOURCE_NEW_FIELDS', 'ITEMS_PRICELIST_LINE'] as $key): ?><th scope="col"><?php echo $e($this->translate($key)); ?></th><?php endforeach; ?></tr></thead>
+		<thead><tr><th scope="col"><?php echo $e($this->translate('ITEMS_SOURCE_NEW_TAKE')); ?></th><?php foreach(['ITEMS_SKU', 'ITEMS_SOURCE_NEW_FIELDS'] as $key): ?><th scope="col"><?php echo $e($this->translate($key)); ?></th><?php endforeach; ?></tr></thead>
 		<tbody>
 		<?php foreach($preview['proposals'] as $proposal): $id = 'source-new-take-'.(int)$proposal['line']; ?>
 		<tr>
 			<td><input type="checkbox" id="<?php echo $id; ?>" name="new[take][]" value="<?php echo (int)$proposal['line']; ?>" checked></td>
 			<th scope="row"><label for="<?php echo $id; ?>"><?php echo $e($proposal['sku']); ?></label><br><small><?php echo $e($proposal['fields']['title']); ?></small>
+				<br><small><?php echo $e($this->translate('ITEMS_PRICELIST_LINE')).' '.(int)$proposal['line'].($proposal['page'] ? ' · '.$e($this->translate('ITEMS_SOURCE_PAGE')).' '.(int)$proposal['page'] : ''); ?></small>
 				<?php if($proposal['duplicates']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_DUPLICATES', [implode(', ', $proposal['duplicates'])])); ?></small><?php endif; ?></th>
 			<td><?php echo implode('<br>', array_map(fn(string $field): string => $e($this->translate($field === 'manufacturersku' ? 'ITEMS_MANUFACTURER_SKU' : 'ITEMS_SOURCE_FIELD_'.$field)).': '.$e($show($proposal['fields'][$field], $field)), array_keys(array_diff_key($proposal['fields'], ['title' => true])))); ?></td>
-			<td><?php echo (int)$proposal['line']; ?><?php if($proposal['page']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_PAGE')).' '.(int)$proposal['page']; ?></small><?php endif; ?></td>
 		</tr>
 		<?php endforeach; ?>
 		</tbody>
