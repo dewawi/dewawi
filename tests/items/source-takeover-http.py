@@ -199,9 +199,10 @@ files.mkdir()
 subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
                 + "file_put_contents($argv[1] . '/Listino 2028.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Listino 2028 Kaelte Nord']], PdfTableFixtures::table([20, 60, 110, 150], 40, [['Codice', 'Descrizione', 'Listino', 'Peso kg'], ['MX-10', 'Kuehler A', '120.50', '96'], ['MX-12', 'Alt 2', '99.00', '98'], ['MX-30', 'Kuehler C', '50.00', '40']]))]));",
                 str(files)], check=True, cwd=repository)
-# A data sheet with the models as columns and 300 rows of values on six pages: 301 heads in the editor (VM-138).
+# A data sheet with the models as columns and 300 rows of values on six pages, the last ending with the head 'Parametro'
+# that names all others in part: 302 heads in the editor (VM-138, VM-139).
 subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
-                + "$pages = []; foreach (array_chunk(range(1, 300), 50) as $chunk) $pages[] = PdfTableFixtures::table([15, 80, 110], 20, array_merge([['Modello', 'MX-10', 'MX-12']], array_map(static fn($n) => [sprintf('Parametro %03d', $n), (string)$n, (string)($n + 1)], $chunk)), 5);"
+                + "$pages = []; foreach (array_chunk(range(1, 300), 50) as $i => $chunk) $pages[] = PdfTableFixtures::table([15, 80, 110], 20, array_merge([['Modello', 'MX-10', 'MX-12']], array_map(static fn($n) => [sprintf('Parametro %03d', $n), (string)$n, (string)($n + 1)], $chunk), $i === 5 ? [['Parametro', '0', '1']] : []), 5);"
                 + "file_put_contents($argv[1] . '/Dati tecnici.pdf', PdfTableFixtures::pdf($pages));", str(files)], check=True, cwd=repository)
 (root / "cron/cli").mkdir(parents=True)
 shutil.copy(repository / "application/cli/source-worker.php", root / "cron/cli/source-worker.php")
@@ -402,12 +403,12 @@ try:
         loaded("location.search.indexOf('models=0') > 0 && !!document.querySelector('#source-rule-search')")
         fields = "return {listed: document.querySelectorAll('.dw-source-rule-heads > li').length, fields: document.querySelectorAll('form[method=post] [name]').length, notes: [...document.querySelectorAll('[role=note]')].map(n => n.innerText), errors: window.dwTestErrors};"
         large = driver.execute(fields)
-        verify(large["listed"] == 60 and large["fields"] < 300 and any("60 von 301" in note for note in large["notes"]) and not large["errors"], f"301 heads listed in part: {large}")
+        verify(large["listed"] == 60 and large["fields"] < 300 and any("60 von 302" in note for note in large["notes"]) and not large["errors"], f"302 heads listed in part: {large}")
         driver.execute("var m = {'Modello': 'manufacturersku'}; document.querySelectorAll('.dw-source-rule-heads > li').forEach(li => { var head = li.querySelector('strong').innerText; if (head in m) li.querySelector('select[name^=meaning]').value = m[head]; });"
                        "document.querySelector('#source-rule-search').value = 'parametro 250'; document.querySelector('button[name=step][value=show]').click();")
-        loaded("[...document.querySelectorAll('.dw-source-rule-heads > li strong')].map(s => s.innerText).join('|') === 'Modello|Parametro 250'")
+        loaded("[...document.querySelectorAll('.dw-source-rule-heads > li strong')].map(s => s.innerText).join('|') === 'Parametro 250|Modello'")
         found = driver.execute(fields)
-        verify(any("2 von 301" in note for note in found["notes"]) and driver.execute("return document.querySelector('select[name^=meaning]').value;") == "manufacturersku", f"The search keeps the choice: {found}")
+        verify(any("2 von 302" in note for note in found["notes"]) and driver.execute("return document.querySelectorAll('select[name^=meaning]')[1].value;") == "manufacturersku", f"The search keeps the choice: {found}")
         checks += 2
         shot("rule-large-1280")
         driver.emulate_viewport(390)
@@ -415,13 +416,23 @@ try:
         verify(narrow["overflow"] <= 1 and not narrow["errors"] and not driver.execute("return [...document.querySelectorAll('.dw-source-rule-heads select, #source-rule-search')].filter(s => s.offsetParent && s.getBoundingClientRect().right > innerWidth + 1).length;"), f"The search at 390 px: {narrow['overflow']}")
         driver.execute("document.querySelector('#source-rule-search').scrollIntoView();")
         shot("rule-large-390")
+        # The head that is the search text leads the list, before the heads that contain it (DAT VM-139).
+        driver.execute("document.querySelector('#source-rule-search').value = 'parametro'; document.querySelector('button[name=step][value=show]').click();")
+        loaded("[...document.querySelectorAll('.dw-source-rule-heads > li strong')].map(s => s.innerText)[0] === 'Parametro'")
+        heads = driver.execute("return [...document.querySelectorAll('.dw-source-rule-heads > li strong')].map(s => s.innerText);")
+        narrow = driver.execute(editor)
+        verify(heads[:3] == ["Parametro", "Modello", "Parametro 001"] and len(heads) == 61 and narrow["overflow"] <= 1 and not narrow["errors"], f"The exact head first at 390 px: {heads[:4]} {len(heads)} {narrow['overflow']}")
+        driver.execute("document.querySelector('.dw-source-rule-heads').scrollIntoView();")
+        shot("rule-exact-390")
+        driver.execute("document.querySelector('#source-rule-search').value = 'parametro 250'; document.querySelector('button[name=step][value=show]').click();")
+        loaded("[...document.querySelectorAll('.dw-source-rule-heads > li strong')].map(s => s.innerText).join('|') === 'Parametro 250|Modello'")
         driver.emulate_viewport(1280)
-        checks += 1
+        checks += 2
         rules_before = sql("SELECT COUNT(*) FROM sourceformat")
         # A form cut off (here: one listed head missing) is refused with its message and stores nothing.
         driver.execute("document.querySelector('#source-rule-name').value = 'Kaelte Nord – Datenblatt';"
                        "var li = [...document.querySelectorAll('.dw-source-rule-heads > li')].find(li => li.querySelector('strong').innerText === 'Parametro 250'); var s = li.querySelector('select[name^=meaning]'); s.value = 'attr:weight'; s.dispatchEvent(new Event('change', {bubbles: true})); li.querySelector('select[name^=unit]').value = 'kg';"
-                       "var cut = document.querySelector('.dw-source-rule-heads > li select[name^=meaning]'); cut.disabled = true;")
+                       "var cut = [...document.querySelectorAll('.dw-source-rule-heads > li')].find(li => li.querySelector('strong').innerText === 'Modello').querySelector('select[name^=meaning]'); cut.disabled = true;")
         submit("button[name=step][value=rule]")
         loaded("[...document.querySelectorAll('[role=alert]')].some(a => a.innerText.indexOf('nicht vollständig') >= 0)")
         verify(sql("SELECT COUNT(*) FROM sourceformat") == rules_before, "A cut-off form stored a rule")
@@ -431,11 +442,38 @@ try:
         loaded("[...document.querySelectorAll('.dw-source-rule-heads > li strong')].map(s => s.innerText).join('|') === 'Modello|Parametro 250'")
         driver.execute("document.querySelector('select[name^=meaning]').value = 'manufacturersku';")
         verify(driver.execute("return [...document.querySelectorAll('.dw-source-rule-heads > li select[name^=unit]')].map(s => s.value);") == ["", "kg"], "The unit stays chosen")
+        # A form that arrived without its button (cut off at the input limit) is refused the same way (SEC on VM-138).
+        driver.execute("document.querySelector('#source-rule-name').form.submit();")
+        loaded("[...document.querySelectorAll('[role=alert]')].some(a => a.innerText.indexOf('nicht vollständig') >= 0)")
+        verify(sql("SELECT COUNT(*) FROM sourceformat") == rules_before and driver.execute("return [...document.querySelectorAll('.dw-source-rule-heads > li')].map(li => li.querySelector('strong').innerText + '=' + li.querySelector('select[name^=meaning]').value).join('|');") == "Modello=manufacturersku|Parametro 250=attr:weight",
+               "A form without its button stored a rule or lost the choices")
+        checks += 1
         submit("button[name=step][value=rule]")
         loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('gespeichert und gewählt') >= 0)")
         stored = json.loads(sql("SELECT mapping_json FROM sourceformat ORDER BY id DESC LIMIT 1"))
         verify(stored["models"] == {"row": 0} and stored["columns"] == {"manufacturersku": ["Modello"]} and [entry["headers"] for entry in stored["attributes"]] == [["Parametro 250"]]
                and sql("SELECT name FROM sourceformat ORDER BY id DESC LIMIT 1") == "Kaelte Nord – Datenblatt", f"The rule of the data sheet: {stored}")
+        checks += 2
+        # A new revision keeps heads of other documents only from a reviewed rule (SEC on VM-138): an unreviewed revision with
+        # the head 'Peso fuori' of another document is a start for the editor, not a source of heads the user does not see.
+        sheet = sql("SELECT id FROM sourceformat ORDER BY id DESC LIMIT 1")
+        sql("INSERT INTO sourceformat (clientid, manufacturerid, name, kind, revision, mapping_json, mapping_sha256, created, createdby, modified, modifiedby)"
+            " SELECT clientid, manufacturerid, name, kind, revision + 1, JSON_ARRAY_APPEND(mapping_json, '$.attributes[0].headers', 'Peso fuori'), REPEAT('0', 64), NOW(), createdby, NOW(), modifiedby"
+            f" FROM sourceformat WHERE id = {sheet}")
+        draft = sql("SELECT MAX(id) FROM sourceformat")
+
+        def from_rule(rule_id):
+            driver.execute(f"var u = new URL(document.querySelector(\"[data-source-rules] a[href*='area=attribute']\").href); u.searchParams.set('from', '{rule_id}'); location.href = u;")
+            loaded("!!document.querySelector('#source-rule-search') && document.querySelector('input[name=from]').value === '" + rule_id + "'")
+            submit("button[name=step][value=rule]")
+            loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('gespeichert und gewählt') >= 0)")
+            return sql("SELECT id, mapping_json FROM sourceformat WHERE reviewed IS NOT NULL ORDER BY id DESC LIMIT 1").split("\t", 1)
+
+        kept = from_rule(draft)
+        verify(int(kept[0]) > int(draft) and [entry["headers"] for entry in json.loads(kept[1])["attributes"]] == [["Parametro 250"]], f"Heads of an unreviewed rule carried over: {kept}")
+        sql(f"UPDATE sourceformat SET reviewed = NOW(), reviewedby = createdby WHERE id = {draft}")
+        kept = from_rule(draft)
+        verify(sorted(json.loads(kept[1])["attributes"][0]["headers"]) == ["Parametro 250", "Peso fuori"], f"Heads of a reviewed rule not carried over: {kept}")
         checks += 2
     finally:
         driver.close()

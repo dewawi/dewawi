@@ -40,7 +40,9 @@ final class Items_Service_SourceTakeoverPage
 		// The rule editor of an area: asked for, listing other heads, or kept open with what was entered when its rule was
 		// refused.
 		$area = (string)$request->getParam('area', '');
-		if(in_array($area, self::AREAS, true) && in_array($request->getParam('step'), ['rule', 'show'], true) && !isset($state['reviewed'])) {
+		// A form of the editor cut off before its button at the input limit stays open with what arrived (SEC on VM-138).
+		$step = $request->getParam('step') ?? ($request->isPost() && $request->getPost('shown') !== null ? 'rule' : null);
+		if(in_array($area, self::AREAS, true) && in_array($step, ['rule', 'show'], true) && !isset($state['reviewed'])) {
 			$view->sourceTakeover = $takeover + ['editor' => $this->editor($area, $file, $rules, $chosen, $request)];
 			return;
 		}
@@ -162,6 +164,8 @@ final class Items_Service_SourceTakeoverPage
 	private function post(array $data, array $file, array $chosen, array $price, Items_Service_SourceFormat $formats): array
 	{
 		$step = $data['step'] ?? '';
+		// Without its button the editor form did not arrive in full: nothing is stored.
+		if($step === '' && isset($data['shown'])) return ['error' => 'ITEMS_SOURCE_RULE_INCOMPLETE'];
 		if($step === 'review') {
 			$id = (int)filter_var($data['formatid'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'default' => 0]]);
 			// Only a rule of this file's manufacturer is reviewed here.
@@ -186,9 +190,10 @@ final class Items_Service_SourceTakeoverPage
 				$meanings = is_array($data['meaning'] ?? null) ? $data['meaning'] : [];
 				foreach($shown as $index) if(!ctype_digit($index) || !isset($heads[(int)$index]) || !array_key_exists((int)$index, $meanings)) throw new DomainException('ITEMS_SOURCE_RULE_INCOMPLETE');
 				if(count($shown) !== count($meanings)) throw new DomainException('ITEMS_SOURCE_RULE_INCOMPLETE');
-				// A new revision of the rule it started from keeps that rule's heads of other documents.
+				// A new revision of the reviewed rule it started from keeps that rule's heads of other documents: heads the user
+				// does not see here come only from a rule a user has reviewed (SEC on VM-138).
 				$from = (int)($data['from'] ?? 0);
-				$base = current(array_filter($formats->rules($file['manufacturerid']), static fn(array $rule) => (int)$rule['id'] === $from && $rule['rule']['area'] === $area)) ?: null;
+				$base = current(array_filter($formats->rules($file['manufacturerid']), static fn(array $rule) => (int)$rule['id'] === $from && $rule['reviewed'] !== null && $rule['rule']['area'] === $area)) ?: null;
 				$name = is_string($data['name'] ?? null) ? $data['name'] : '';
 				$same = $base && trim($name) === $base['name'] && ($base['rule']['models']['row'] ?? null) === $models;
 				$rule = Items_Service_SourceRuleForm::rule($area, $data, $heads, $same ? $base['rule'] : null);

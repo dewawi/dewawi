@@ -95,15 +95,17 @@ final class Items_Service_SourceRuleForm
 	public static function shown(array $heads, array $meanings, string $search): array
 	{
 		$search = Items_Service_SourceFormat::same($search);
-		$shown = $exact = $found = [];
+		$shown = $exact = $found = $lead = [];
 		foreach($heads as $index => $head) {
 			$same = Items_Service_SourceFormat::same($head['text']);
+			if($search !== '' && $same === $search) $lead[$index] = true;
 			if(isset($meanings[$same])) $shown[] = $index;
-			elseif($search !== '' && $same === $search) $exact[] = $index;
+			elseif(isset($lead[$index])) $exact[] = $index;
 			elseif($search === '' || str_contains($same, $search)) $found[] = $index;
 		}
 		$shown = array_merge($shown, array_slice(array_merge($exact, $found), 0, self::SHOWN));
-		sort($shown);
+		// The heads that are the search text lead, the others follow in reading order (DAT VM-139).
+		usort($shown, static fn(int $a, int $b) => [!isset($lead[$a]), $a] <=> [!isset($lead[$b]), $b]);
 		return $shown;
 	}
 

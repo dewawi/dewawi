@@ -336,7 +336,9 @@ check(count(Items_Service_SourceRuleForm::shown($many, [], '')) === Items_Servic
 // A one-letter head among more than SHOWN that contain the letter is listed (DAT: dimension heads "A", "B", "H1").
 $letters = array_merge($many, [['text' => 'A', 'tables' => [2], 'examples' => []], ['text' => 'H1', 'tables' => [2], 'examples' => []]]);
 check(in_array(300, Items_Service_SourceRuleForm::shown($letters, [], 'a'), true) && count(Items_Service_SourceRuleForm::shown($letters, [], 'a')) === Items_Service_SourceRuleForm::SHOWN
-	&& Items_Service_SourceRuleForm::shown($letters, [], 'H1') === [301], 'The head that is the search text comes first');
+	&& Items_Service_SourceRuleForm::shown($letters, [], 'H1') === [301] && array_slice(Items_Service_SourceRuleForm::shown($letters, [], 'a'), 0, 3) === [300, 0, 1]
+	&& array_slice(Items_Service_SourceRuleForm::shown($letters, [Items_Service_SourceFormat::same('A') => ['x', null, null], Items_Service_SourceFormat::same('Parametro 299') => ['x', null, null]], 'a'), 0, 3) === [300, 0, 1],
+	'The head that is the search text comes first, with or without a meaning: ' . json_encode(array_slice(Items_Service_SourceRuleForm::shown($letters, [], 'a'), 0, 5)));
 check(Items_Service_SourceRuleForm::start($attributeRule)['meanings'][Items_Service_SourceFormat::same('Potenza W A7/W35')] === ['attr:heating_capacity', 'W', 'a7_w35@1'] && Items_Service_SourceRuleForm::start($attributeRule)['number'] === ['decimal' => ',', 'thousands' => '.'],
 	'A stored rule gives the editor its meanings back');
 check(Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('attribute', ['meaning' => ['manufacturersku', 'attr:weight'], 'unit' => ['', 'kg'], 'models' => '0'] + $form, ['Modell', 'Peso kg']))['models'] === ['row' => 0]
