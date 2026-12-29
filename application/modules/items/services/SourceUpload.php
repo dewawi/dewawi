@@ -26,7 +26,7 @@ final class Items_Service_SourceUpload
 	public const HOURS = 24;
 	public const RESERVE = 1073741824;
 	public const ROOT = DEEC_Storage::LIBRARY . '/upload';
-	public const CODES = ['name', 'size', 'parts', 'quota', 'space', 'case', 'forbidden', 'notfound', 'conflict', 'type', 'incomplete', 'busy', 'expired', 'storage'];
+	public const CODES = ['name', 'size', 'parts', 'quota', 'space', 'case', 'forbidden', 'notfound', 'conflict', 'type', 'incomplete', 'busy', 'expired', 'storage', 'failed'];
 
 	private Application_Service_Documents $documents;
 	private int $userId;

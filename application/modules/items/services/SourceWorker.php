@@ -77,15 +77,21 @@ final class Items_Service_SourceWorker
 				if ($upload !== null && $upload['tenant'] !== (int)$client) continue;
 				if ($old) { $count['removed'] += (int)Items_Service_SourceUpload::remove($tenant, $token); continue; }
 				if ($upload['state'] !== 'complete') continue;
-				// Stored or refused, the parts go at once; upload.json keeps the result for its user until it is removed.
+				// Stored or refused, the parts go at once; upload.json keeps the result for its user until it is removed. An
+				// unexpected error ends only this upload, with a plain reason: the other uploads and the reader go on.
 				try {
 					$result = Items_Service_SourceUpload::locked($tenant . '/' . $token . '/lock', false, function () use ($tenant, $token, $upload): array {
-						$result = $this->upload($tenant, $token, $upload);
+						try {
+							$result = $this->upload($tenant, $token, $upload);
+						} catch (Throwable $exception) {
+							$result = ['result' => 'failed', 'version' => null, 'file' => null];
+						}
 						Items_Service_SourceUpload::save($tenant, $token, array_merge($upload, $result, ['state' => $result['file'] !== null ? 'imported' : 'failed', 'finished' => time()]));
 						for ($index = 1; $index <= $upload['parts']; $index++) @unlink($tenant . '/' . $token . '/part-' . $index);
 						return $result;
 					});
-				} catch (DomainException $exception) {
+				} catch (Throwable $exception) {
+					// Busy, or its result could not be kept: the next run tries again.
 					continue;
 				}
 				$count[$result['file'] !== null ? 'stored' : 'refused']++;

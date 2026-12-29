@@ -160,14 +160,37 @@ check($db->fetchRow('SELECT v.filename, v.createdby, v.size, v.sha256, d.record 
 check($db->fetchRow('SELECT jobid, state, createdby FROM sourcejobfile WHERE id = ?', [$stored['file']]) === ['jobid' => (string)$job, 'state' => 'pending', 'createdby' => '71'], 'Waiting in the case for the reader');
 $run = $worker->run(60);
 check($run['done'] === 1 && $source->files($job)[0]['state'] === 'done' && $source->files($job)[0]['name'] === 'Katalog 2026.pdf', 'Read; the page lists it by name: ' . json_encode($run));
+// An unexpected error with one upload (here the database refuses its file in the case) ends only that upload with a
+// plain reason; the upload of another tenant is stored, the reader runs, and the failed upload is not tried again.
+$poison = $source->create('Gestoert', 3);
+$db->query("CREATE TRIGGER source_upload_fault BEFORE INSERT ON sourcejobfile FOR EACH ROW BEGIN IF NEW.jobid = $poison THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fault'; END IF; END");
+$broken = $upload->start('Gestoert.pdf', strlen($small), $poison)['token'];
+$send($upload, $broken, $small, 1);
+$upload->finish($broken);
+$as(81);
+$eight = (new Items_Service_Source())->create('Mandant 8', 5);
+$neighbour = new Items_Service_SourceUpload();
+$healthy = $neighbour->start('Nachbar.pdf', strlen($small), $eight)['token'];
+$send($neighbour, $healthy, $small, 1);
+$neighbour->finish($healthy);
+$as(71);
+$count = $worker->uploads();
+$failed = Items_Service_SourceUpload::load($folder, $broken);
+check($count === ['stored' => 1, 'refused' => 1, 'removed' => 0] && $failed['state'] === 'failed' && $failed['result'] === 'failed' && $left($broken) === ['lock', 'upload.json'], 'One faulty upload fails alone: ' . json_encode($count));
+check($upload->status($broken)['result'] === 'failed' && in_array('failed', Items_Service_SourceUpload::CODES, true), 'Its user sees a plain reason');
+check(Items_Service_SourceUpload::load($work . '/' . Items_Service_SourceUpload::ROOT . '/8', $healthy)['state'] === 'imported', 'The upload of the other tenant is stored');
+check($worker->uploads() === ['stored' => 0, 'refused' => 0, 'removed' => 0] && is_array($worker->run(10)), 'The failed upload is not tried again, and the reader runs');
+$db->query('DROP TRIGGER source_upload_fault');
+
 // Rights withdrawn between finishing and the background step: nothing stored.
 $late = $upload->start('Spaet.pdf', strlen($small), $job)['token'];
 $send($upload, $late, $small, 1);
 $upload->finish($late);
 $db->update('user', ['admin' => 0], 'id = 71');
+$before = $versions();
 $worker->uploads();
 $db->update('user', ['admin' => 1], 'id = 71');
-check(Items_Service_SourceUpload::load($folder, $late)['result'] === 'forbidden' && $versions() === 1, 'No longer a manager: refused, nothing stored');
+check(Items_Service_SourceUpload::load($folder, $late)['result'] === 'forbidden' && $versions() === $before, 'No longer a manager: refused, nothing stored');
 // Old results are removed; a link inside an upload folder is removed, never followed.
 file_put_contents($work . '/ziel.txt', 'bleibt');
 symlink($work . '/ziel.txt', $folder . '/' . $late . '/part-2');
