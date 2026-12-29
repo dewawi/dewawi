@@ -227,7 +227,8 @@ check(refused(fn() => $settings->addFromTemplate(3, $cooling['id'], '12'), 'ITEM
 check(refused(fn() => $settings->addFromTemplate(3, $lines['betriebsart']['id'], 'heat-pump'), 'ITEMS_ATTRIBUTE_INVALID_CHOICE'), 'A code outside the choices saved from a template line');
 check((int)$adapter->fetchOne('SELECT COUNT(*) FROM itematr WHERE parentid = 3') === 0 && (int)$adapter->fetchOne('SELECT COUNT(*) FROM itematrset WHERE parentid = 3') === 0, 'A refused template value left rows');
 $added = $settings->addFromTemplate(3, $lines['cooling_capacity']['id'], '12,4');
-check($added['attrkey'] === 'cooling_capacity' && $added['value'] === '12.4' && $added['unitcode'] === 'W' && $added['uom'] === 'W' && $added['visibility'] === 'internal' && $added['datatype'] === 'number' && $added['description'] === '12,4 W', 'Value from a template line: ' . json_encode($added));
+check($added['attrkey'] === 'cooling_capacity' && $added['value'] === '12.4' && $added['unitcode'] === 'W' && $added['uom'] === 'W' && $added['visibility'] === 'internal' && $added['datatype'] === 'number' && $added['description'] === '12,4 W'
+	&& $adapter->fetchOne('SELECT origin FROM itematr WHERE id = ?', [$added['id']]) === 'manual', 'Value from a template line (a hand entry, VM-169): ' . json_encode($added));
 $choice = $settings->addFromTemplate(3, $lines['betriebsart']['id'], 'cooling');
 $flag = $settings->addFromTemplate(3, $lines['defrost']['id'], '0');
 check($flag['value'] === '0' && $flag['description'] === 'Nein' && $flag['uom'] === '', 'Boolean from a template line: ' . json_encode($flag));

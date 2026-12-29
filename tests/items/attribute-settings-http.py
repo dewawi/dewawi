@@ -635,7 +635,7 @@ try:
         taken = driver.execute(f"var d = document.querySelector('[data-attribute-template]'); return {{gaps: d.querySelector('[data-template-gaps]').textContent.trim(), voltage: d.querySelector('[data-template-line=\"{voltage}\"] .dw-item-template__value').textContent, failed: !!d.querySelector('.dw-field-error')}}")
         report.append({"templateTaken": taken})
         verify(taken == {"gaps": "2 offen", "voltage": "230 V", "failed": False}, f"values not taken over: {taken}")
-        verify(sql(f"SELECT CONCAT(value, '/', unitcode, '/', visibility, '/', datatype) FROM itematr WHERE parentid = {item} AND attrkey = 'nennspannung'") == "230/V/public/number"
+        verify(sql(f"SELECT CONCAT(value, '/', unitcode, '/', visibility, '/', datatype, '/', origin) FROM itematr WHERE parentid = {item} AND attrkey = 'nennspannung'") == "230/V/public/number/manual"
                and sql(f"SELECT CONCAT(value, '/', description) FROM itematr WHERE parentid = {item} AND attrkey = 'kaeltemittelgruppe'") == "a3/A3", "taken values stored wrong")
         shot("attributes-template-taken-1280")
         empty = save(f"/items/item/attribute/id/{item}", {"op": "add", "line": line("schutzart"), "value": " "})

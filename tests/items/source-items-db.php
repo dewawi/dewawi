@@ -289,7 +289,8 @@ $stored = static function (int $item, string $key, string $title, string $value,
 	$db->insert('itematr', $row + $required('itematr'));
 	return (int)$db->lastInsertId();
 };
-$hand = $stored(1, 'weight', 'Gewicht', '95', 'kg', 'manual');
+// 1 is entered in the template gap of the item page, which makes it a hand entry (VM-169).
+$hand = (int)(new Items_Service_AttributeSettings())->addFromTemplate(1, (int)$db->fetchOne("SELECT id FROM itematrtemplateline WHERE templateid = 41 AND attrkey = 'weight'"), '95')['id'];
 $other = $stored(2, 'heating_capacity', 'Heizleistung', '9.5', 'kW', 'document', ['conditionid' => $a7, 'sourceclientid' => 7, 'sourceversionid' => $sheetVersion, 'sourcepage' => 2]);
 $checkedRow = $stored(3, 'weight', 'Gewicht', '55', 'kg', 'import');
 $checkedHash = Items_Service_AttributeReview::hash($db->fetchRow('SELECT * FROM itematr WHERE id = ?', [$checkedRow]));

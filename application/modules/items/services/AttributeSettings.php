@@ -97,7 +97,8 @@ class Items_Service_AttributeSettings
 	// A new value of a line of the template of the item's group, entered on the item page: key, type, unit, level and the
 	// newest revision of the line's condition come from the line as defaults (a line whose condition is removed takes
 	// none), the group by its title (created if the item has none of that title), the value as
-	// entered in the form of its type. Nothing is saved without a value, and the template never writes one itself.
+	// entered in the form of its type. Nothing is saved without a value, and the template never writes one itself. The
+	// value is a hand entry (origin manual), which a document or import takes over only as a conflict (PIM-132 VM-169).
 	public function addFromTemplate(int $itemId, int $lineId, string $value): array
 	{
 		$this->requirePermission('edit');
@@ -122,7 +123,7 @@ class Items_Service_AttributeSettings
 				'number' => trim(trim($value) . ' ' . $uom), default => $value };
 			$id = (new Items_Model_DbTable_Itematr())->addPosition(['parentid' => $itemId, 'itemid' => $itemId, 'atrsetid' => $setId, 'title' => $line['title'], 'value' => $stored, 'description' => trim($display),
 				'uom' => $uom, 'attrkey' => $line['attrkey'], 'instancekey' => $instance, 'datatype' => $type,
-				'unitcode' => $line['unitcode'], 'visibility' => $line['visibility'], 'conditionid' => $line['conditionId']]);
+				'unitcode' => $line['unitcode'], 'visibility' => $line['visibility'], 'conditionid' => $line['conditionId'], 'origin' => 'manual']);
 			return $this->describe($itemId, $id);
 		});
 	}

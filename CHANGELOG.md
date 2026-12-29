@@ -131,7 +131,8 @@
   dadurch nichts.
 - Artikel › Merkmale: Ändert jemand auf der Artikelseite Wert, Anzeigetext oder Einheit eines Merkmals, gilt der Wert
   als *Von Hand erfasst*; eine Unterlage oder ein Datensatz, aus dem er stammte, bleibt als „abgeleitet von“ sichtbar.
-  So ist eine Handkorrektur eines Herstellerwerts erkennbar, auch später beim Import.
+  Das gilt auch für einen Wert, der über die Vorlage der technischen Gruppe neu eingetragen wird. So ist eine
+  Handkorrektur eines Herstellerwerts erkennbar, auch später beim Import.
 - Artikel › Merkmale: Ein Merkmal hat je Betriebspunkt einen eigenen Wert, etwa die Heizleistung bei A7/W35 und bei
   A2/W35, ohne Instanznummern. Eine Merkmalsvorlage führt dafür eine Zeile je Merkmal und Bezugsbedingung; Lücken und
   die Übernahme aus der Vorlage gelten je Betriebspunkt, und eine entfernte Bezugsbedingung bleibt an ihrer Zeile
