@@ -356,4 +356,27 @@ check($code === 1 && str_contains($output, '(arguments)') && $cli(['--task=deadl
 [$code, $json, $output] = $cli(['--task=deadlines', '--client=1']);
 check($code === 0 && $json['status'] === 'ok' && $json['client'] === 1 && $json['apply'] === false && $json['changes'] === 0 && !isset($json['changed']) && !str_contains($output, 'cumaya'),
 	'The command counts only, without message words: ' . $output);
+// The tenant's time zone decides the day: a message received at 23:30 UTC is already the next day in Berlin, so "yarın"
+// (tomorrow) names the day after that. A result not checked yet (queued, failed) is neither counted nor changed. The
+// command writes only with --apply and reports what it changed by ids and days.
+$zoneBefore = $db->fetchRow('SELECT clientid, timezone FROM config WHERE clientid = 1 LIMIT 1');
+$zoneBefore ? $db->update('config', ['timezone' => 'Europe/Berlin'], ['clientid = ?' => 1]) : $db->insert('config', ['clientid' => 1, 'timezone' => 'Europe/Berlin']);
+// Earlier results whose day differs in that zone are settled first, so the command counts the new case alone.
+$maintenance->deadlines(true);
+$late = $import($own, 'Teslim saati', [], 'Müşteri <musteri@kunde.test>', 'Yarın teslim edebilir misiniz?', 3);
+$db->update('mailmessage', ['receivedutc' => '2026-12-10 23:30:00'], ['id = ?' => $late]);
+$result($late, 'Lieferung', 'normal', 'ja', 'yarın');
+$unchecked = $import($own, 'Teslim günü', [], 'Müşteri <musteri@kunde.test>', 'Yarın teslim edebilir misiniz?', 3);
+$result($unchecked, 'Lieferung', 'normal', 'ja', '', null, 'failed');
+$db->update('mailai', ['deadline' => 'yarın'], ['mailmessageid = ?' => $unchecked]);
+[$code, $json, $output] = $cli(['--task=deadlines', '--client=1']);
+check($code === 0 && $json['apply'] === false && $json['changes'] === 1 && $aiDay($late) === null && $aiDay($unchecked) === null,
+	'Without --apply the command counts the stale day of the late message only and writes nothing: ' . $output);
+[$code, $json, $output] = $cli(['--task=deadlines', '--client=1', '--apply']);
+$lateJob = (int)$db->fetchOne('SELECT id FROM mailai WHERE mailmessageid = ?', [$late]);
+check($code === 0 && $json['apply'] === true && $json['changes'] === 1 && $json['changed'] === [['id' => $lateJob, 'message' => $late, 'from' => null, 'to' => '2026-12-12']]
+	&& $aiDay($late) === '2026-12-12' && $aiDay($unchecked) === null && !str_contains($output, 'teslim') && !str_contains($output, 'Yarın'),
+	'With --apply the command writes the day in the tenant\'s time zone (received 11.12. in Berlin, tomorrow is the 12th), reports it without words and leaves the unchecked result: ' . $output);
+check($cli(['--task=deadlines', '--client=1', '--apply'])[1]['changes'] === 0, 'Run again with --apply: nothing left to change');
+$zoneBefore ? $db->update('config', ['timezone' => $zoneBefore['timezone']], ['clientid = ?' => 1]) : $db->delete('config', ['clientid = ?' => 1]);
 echo "PASS: $checks open matter and follow-up checks\n";

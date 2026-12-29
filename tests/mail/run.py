@@ -159,6 +159,8 @@ try:
     # The overview of a conversation from stored hints and answers.
     subprocess.run(['php', str(root/'tests/mail/overview.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/suggest.php')], check=True, env=env)
+    # What a stored result leads to for the counter-cases of the review: rank, decisions, preparation and its calls.
+    subprocess.run(['php', str(root/'tests/mail/actions.php')], check=True, env=env)
     # Attachments read locally and the tenant's company knowledge for suggestions (acceptance case K40).
     subprocess.run(['php', str(root/'tests/mail/text.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/knowledge.php')], check=True, env=env)
@@ -209,6 +211,8 @@ try:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/start_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/suggest_flow.py'), str(work), address])
+        if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/actions_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/knowledge_flow.py'), str(work), address])
         if not result.returncode:

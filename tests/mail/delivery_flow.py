@@ -64,9 +64,9 @@ $other = (int)$db->lastInsertId();
 $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $other, 'userid' => 4951, 'canwork' => 0, 'created' => $now]);
 $db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $other, 'name' => 'INBOX', 'role' => 'inbox', 'pathdelimiter' => '/', 'uidvalidity' => 7, 'uidnext' => 900, 'servercount' => 1, 'pendingcount' => 0,
 	'lastsync' => $now, 'fullsync' => $now, 'syncstatus' => 'ok', 'created' => $now]);
-$dsn = static fn(int $n, string $recipient, string $reported) => "From: Mail Delivery System <mailer-daemon@relay.test>\r\nTo: <versand@mail.test>\r\nSubject: Unzustellbar: Angebot 4711\r\n"
+$dsn = static fn(int $n, string $recipient, string $reported, string $action = 'failed') => "From: Mail Delivery System <mailer-daemon@relay.test>\r\nTo: <versand@mail.test>\r\nSubject: Unzustellbar: Angebot 4711\r\n"
 	. "Message-ID: <report-$n@relay.test>\r\nDate: " . gmdate('D, d M Y H:i:s +0000') . "\r\nMIME-Version: 1.0\r\nContent-Type: multipart/report; report-type=delivery-status; boundary=\"r\"\r\n\r\n"
-	. "--r\r\nContent-Type: text/plain\r\n\r\nReport.\r\n--r\r\nContent-Type: message/delivery-status\r\n\r\nReporting-MTA: dns; relay.test\r\n\r\nFinal-Recipient: rfc822; $recipient\r\nAction: failed\r\nStatus: 5.1.1\r\n\r\n"
+	. "--r\r\nContent-Type: text/plain\r\n\r\nReport.\r\n--r\r\nContent-Type: message/delivery-status\r\n\r\nReporting-MTA: dns; relay.test\r\n\r\nFinal-Recipient: rfc822; $recipient\r\nAction: $action\r\nStatus: 5.1.1\r\n\r\n"
 	. "--r\r\nContent-Type: text/rfc822-headers\r\n\r\nMessage-ID: <$reported>\r\nSubject: Angebot 4711\r\n\r\n--r--\r\n";
 $foreign = (new Mail_Service_Import($db))->import(1, $other, $dsn(2, '<img src=x onerror=alert(1)>@kunde-nord.test', 'offer-4711@mail.test'), ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 7, 'uid' => 1, 'arrival' => true, 'seen' => false])['id'];
 $odd = [$import($dsn(3, 'einkauf@kunde-nord.test', 'angebot-büro@mail.test'), 3), $import($dsn(4, 'einkauf@kunde-nord.test', str_repeat('a', 491) . '@mail.test'), 4),
@@ -81,8 +81,18 @@ $db->insert('mailsend', ['clientid' => 1, 'userid' => 4951, 'draftid' => (int)$d
 	'state' => 'accepted', 'messageid' => 'sent-4712@mail.test', 'created' => $now, 'finished' => $now]);
 (new Mail_Service_Import($db))->import(1, $other, "From: Lager <lager@mail.test>\r\nTo: <einkauf@kunde-nord.test>\r\nSubject: Lieferschein 4711\r\nMessage-ID: <lager-4711@mail.test>\r\nDate: $date\r\n"
 	. "Content-Type: text/plain; charset=utf-8\r\n\r\nAnbei der Lieferschein.\r\n", ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 7, 'uid' => 2, 'arrival' => true, 'seen' => true]);
+// The binding to the mailbox itself: in "Lager" a copy from the address of "Versand" (Bcc) and a message sent through DEWAWI
+// from "Lager"; reports in "Versand" naming either only carry their badge. A report that all was delivered or relayed
+// (other) names our own reply sent through DEWAWI and is no matter to check either.
+(new Mail_Service_Import($db))->import(1, $other, "From: Versand <versand@mail.test>\r\nTo: <einkauf@kunde-nord.test>\r\nBcc: <lager@mail.test>\r\nSubject: Angebot 4713\r\nMessage-ID: <bcc-4713@mail.test>\r\nDate: $date\r\n"
+	. "Content-Type: text/plain; charset=utf-8\r\n\r\nAnbei unser Angebot.\r\n", ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 7, 'uid' => 3, 'arrival' => true, 'seen' => true]);
+$db->insert('maildraft', ['clientid' => 1, 'userid' => 4951, 'mailboxid' => $other, 'kind' => 'new', 'state' => 'sent', 'created' => $now, 'modified' => $now]);
+$db->insert('mailsend', ['clientid' => 1, 'userid' => 4951, 'draftid' => (int)$db->lastInsertId(), 'revision' => 1, 'fingerprint' => str_repeat('e', 64), 'mailboxid' => $other, 'kind' => 'new',
+	'state' => 'accepted', 'messageid' => 'lager-sent-1@mail.test', 'created' => $now, 'finished' => $now]);
 $signs = ['sent' => $import($dsn(6, 'einkauf@kunde-nord.test', 'sent-4712@mail.test'), 7), 'received' => $import($dsn(7, 'einkauf@kunde-nord.test', 'anfrage-4712@kunde-nord.test'), 8),
-	'unknown' => $import($dsn(8, 'einkauf@kunde-nord.test', 'unknown-1@relay.test'), 9), 'other' => $import($dsn(9, 'einkauf@kunde-nord.test', 'lager-4711@mail.test'), 10)];
+	'unknown' => $import($dsn(8, 'einkauf@kunde-nord.test', 'unknown-1@relay.test'), 9), 'other' => $import($dsn(9, 'einkauf@kunde-nord.test', 'lager-4711@mail.test'), 10),
+	'bcc' => $import($dsn(10, 'einkauf@kunde-nord.test', 'bcc-4713@mail.test'), 12), 'othersent' => $import($dsn(11, 'einkauf@kunde-nord.test', 'lager-sent-1@mail.test'), 13),
+	'delivered' => $import($dsn(12, 'einkauf@kunde-nord.test', 'sent-4712@mail.test', 'delivered'), 14)];
 $attached = $import("From: Kollege <kollege@kunde-nord.test>\r\nTo: <versand@mail.test>\r\nSubject: Unzustellbar: Angebot 4711\r\nMessage-ID: <attached-1@kunde-nord.test>\r\nDate: $date\r\n"
 	. "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"a\"\r\n\r\n--a\r\nContent-Type: text/plain\r\n\r\nSiehe Anhang.\r\n--a\r\nContent-Type: message/delivery-status\r\n"
 	. "Content-Disposition: attachment; filename=\"status.dsn\"\r\n\r\nReporting-MTA: dns; relay.test\r\n\r\nFinal-Recipient: rfc822; einkauf@kunde-nord.test\r\nAction: failed\r\nStatus: 5.1.1\r\n\r\n"
@@ -143,9 +153,12 @@ reason = 'Zustellbericht – prüfen, welche Empfänger betroffen sind'
 check(reason in rows[SIGNS['sent']], 'A report naming a message sent through DEWAWI is to check')
 check(not any(reason in rows[i] for i in [SIGNS['received'], SIGNS['unknown'], SIGNS['other'], FOREIGN, ATTACHED]),
       'Reports naming a received message, an unknown one or an own message of another mailbox, and a status part as an attachment, are not to check as a report')
+check(not any(reason in rows[SIGNS[k]] for k in ['bcc', 'othersent', 'delivered']),
+      'Only a message of the report\'s own mailbox counts, a copy from its address or a sending elsewhere does not; a report that all was delivered is no matter to check')
 status, page = owner.get('/mail/index')
 listed = {i: (re.search(r'data-mail-row="%d".*?</tr>' % i, page, re.S) or re.match('', '')).group(0) for i in [*SIGNS.values(), ATTACHED]}
-check(status == 200 and all('data-mail-delivery="failed"' in listed[i] for i in SIGNS.values()) and listed[ATTACHED] and 'data-mail-delivery' not in listed[ATTACHED],
+check(status == 200 and all('data-mail-delivery="failed"' in listed[SIGNS[k]] for k in SIGNS if k != 'delivered') and 'data-mail-delivery="other"' in listed[SIGNS['delivered']]
+      and listed[ATTACHED] and 'data-mail-delivery' not in listed[ATTACHED],
       'Every report keeps its badge, the attachment gets none')
 status, page = foreign.get(f'/mail/index/message/id/{REPORT}')
 check('dw-mail-delivery' not in page and 'kunde-nord' not in page, f'Another tenant sees nothing of the report ({status})')
