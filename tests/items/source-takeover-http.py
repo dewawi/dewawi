@@ -322,8 +322,9 @@ try:
         checks += 1
         # The price rule in euro and the rule of technical values from the same table; the prices need their date first.
         verify(not first["alerts"], f"No hint before a price rule: {first['alerts']}")
-        priced = rule("pricelist", {"Codice": "manufacturersku", "Listino": "listprice"}, "document.querySelector('#source-rule-currency').value = 'EUR';", clash=True)[1]
-        verify(any("Preisstand" in alert for alert in priced["alerts"]), f"The price date is asked for: {priced['alerts']}")
+        # The price rule with the space as thousands sign: saved as chosen (DAT E-7 F1).
+        priced = rule("pricelist", {"Codice": "manufacturersku", "Listino": "listprice"}, "document.querySelector('#source-rule-currency').value = 'EUR'; document.querySelector('#source-rule-decimal').value = '.'; document.querySelector('#source-rule-thousands').value = ' ';", clash=True)[1]
+        verify(any("Preisstand" in alert for alert in priced["alerts"]) and json.loads(sql("SELECT mapping_json FROM sourceformat ORDER BY id DESC LIMIT 1"))["number"] == {"decimal": ".", "thousands": " "}, f"The price rule with a space for thousands: {priced['alerts']}")
         # The unit is the one the document names (Peso kg); the template's unit is never assumed for a column.
         opened, valued = rule("attribute", {"Codice": "manufacturersku", "Peso kg": "attr:weight"}, "var unit = [...document.querySelectorAll('.dw-source-rule-heads > li')].find(li => li.querySelector('strong').innerText === 'Peso kg').querySelector('select[name^=unit]'); if (unit.closest('[hidden]')) throw new Error('unit hidden'); unit.value = 'kg';")
         verify("Gewicht (kg)" in opened["meanings"] and set(valued["rules"]) == {"rule[item]", "rule[pricelist]", "rule[attribute]"} and valued["rules"]["rule[item]"] == item_rule

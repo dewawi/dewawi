@@ -344,6 +344,9 @@ check(Items_Service_SourceRuleForm::start($attributeRule)['meanings'][Items_Serv
 check(Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('attribute', ['meaning' => ['manufacturersku', 'attr:weight'], 'unit' => ['', 'kg'], 'models' => '0'] + $form, ['Modell', 'Peso kg']))['models'] === ['row' => 0]
 	&& Items_Service_SourceRuleForm::rule('item', ['meaning' => ['manufacturersku', 'weight', ''], 'units' => ['weight' => 'kg', 'length' => 'mm']], ['Codice', 'Peso kg', 'Descrizione'])['units'] === ['weight' => 'kg'],
 	'Models as columns and the units of the item fields used');
+// Every thousands sign of the editor is saved, the space too (DAT E-7 F1).
+foreach (array_keys(Items_Service_SourceFormat::THOUSANDS) as $sign) check(Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('item', ['meaning' => ['manufacturersku', 'weight'], 'units' => ['weight' => 'kg'], 'decimal' => $sign === ',' ? '.' : ',', 'thousands' => $sign], ['Codice', 'Peso kg']))['number']['thousands'] === $sign,
+	'The thousands sign ' . json_encode($sign) . ' saved');
 check(array_keys(Items_Service_SourceRuleForm::catalog($db, 7)['attributes']) === ['weight', 'heating_capacity', 'refrigerant'] && Items_Service_SourceRuleForm::catalog($db, 7)['conditions'] === ['a7_w35@1' => 'A7/W35'] && Items_Service_SourceRuleForm::catalog($db, 8)['attributes'] === [],
 	'The attributes and conditions offered are those of the tenant: ' . json_encode(Items_Service_SourceRuleForm::catalog($db, 7)));
 $takeover = new Items_Service_SourceAttributeImport();

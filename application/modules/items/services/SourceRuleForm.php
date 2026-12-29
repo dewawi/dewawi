@@ -142,7 +142,8 @@ final class Items_Service_SourceRuleForm
 			$columns[$meaning][] = $head;
 		}
 		$decimal = $text($data['decimal'] ?? '');
-		$number = $decimal === '' ? null : ['decimal' => $decimal, 'thousands' => $text($data['thousands'] ?? '')];
+		// The thousands sign is a choice taken as sent: trimming would turn the space into nothing (DAT E-7 F1).
+		$number = $decimal === '' ? null : ['decimal' => $decimal, 'thousands' => is_string($data['thousands'] ?? null) ? $data['thousands'] : ''];
 		$rule = ['version' => 1, 'area' => $area];
 		if($area === 'pricelist') return $rule + ['basis' => 'net', 'currency' => $text($data['currency'] ?? '') ?: null, 'priceunit' => (int)($data['priceunit'] ?? 1), 'number' => $number, 'columns' => $columns];
 		if($area === 'item') {
