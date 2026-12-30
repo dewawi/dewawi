@@ -4,6 +4,11 @@
 
 ### Verbesserungen
 
+- Website › Produktfeed und Produktseite: Technische Merkmale, die die Produktseite zeigt, stehen jetzt auch im
+  Produktfeed (Google Merchant Center, Produktdetails) und in den strukturierten Daten der Produktseite (schema.org).
+  Übertragen werden nur Werte, die für den Produktfeed öffentlich sind, bei freigegebener Bezugsbedingung und ohne
+  Widerspruch; Werte aus Import, KI, Unterlagen oder Datensätzen erst nach ihrer Prüfung. Jeder Betriebspunkt steht mit
+  seiner Bedingung und Einheit für sich; Schlüssel, Herkunft und Quellen bleiben intern.
 - Artikel › Bezugsbedingungen: Bezeichnung und Norm einer Bezugsbedingung lassen sich in den weiteren Sprachen von
   Websites und Belegen übersetzen, auch wenn die Bedingung schon verwendet wird oder öffentlich ist; eine Übersetzung
   ändert nur den Wortlaut, nie die Messbedingungen. Kundenbelege und Bestellungen drucken sie in der Sprache des Belegs,

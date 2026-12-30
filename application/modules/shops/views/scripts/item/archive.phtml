@@ -30,6 +30,8 @@ $productSchema += $seo->productIdentifiers($item);
 if ($this->labels['brand'] !== '') $productSchema['brand'] = ['@type' => 'Brand', 'name' => $this->labels['brand']];
 $imageUrls = array_values(array_filter(array_map(static fn(array $image) => $seo->mediaUrl('images', (string)$image['url']), $itemImages)));
 if ($imageUrls) $productSchema['image'] = $imageUrls;
+// The technical values of the page that the structured data may carry (Shops_Service_ProductProperties::published()).
+if ($this->properties ?? []) $productSchema['additionalProperty'] = array_map([Shops_Service_ProductProperties::class, 'propertyValue'], $this->properties);
 
 // Questions about service, spare parts or a successor go to the inquiry form or the published contact page.
 $contactPage = !$this->siteContext->hasFeature('inquiry') && $this->siteContext->hasFeature('contact') ? $this->PageWithBlock('contact') : null;

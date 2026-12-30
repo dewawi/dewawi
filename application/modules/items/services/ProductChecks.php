@@ -160,15 +160,15 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 			. " HAVING COUNT(DISTINCT BINARY COALESCE(t.value, ''), BINARY COALESCE(t.unitcode, '')) > 1)";
 	}
 
-	// The ids of the attribute rows of one item (id, attrkey, instancekey, conditionid, value, unitcode; active ones) that
-	// take part in a contradiction of K6, for the attributes tab.
+	// The ids of the attribute rows (id, attrkey, instancekey, conditionid, value, unitcode; active ones) that take part in a
+	// contradiction of K6, for the attributes tab and the product feed; rows that carry parentid are compared per item.
 	public static function contradicting(array $rows, int $clientId): array
 	{
 		$points = array_filter(array_column($rows, 'conditionid')) ? self::pointClasses($clientId) : [];
 		$groups = [];
 		foreach($rows as $row) {
 			$point = $points[(int)$row['conditionid']] ?? null;
-			if($point !== null && $row['attrkey'] !== null) $groups[$row['attrkey'] . "\0" . $row['instancekey'] . "\0" . $point][$row['value'] . "\0" . $row['unitcode']][] = (int)$row['id'];
+			if($point !== null && $row['attrkey'] !== null) $groups[($row['parentid'] ?? '') . "\0" . $row['attrkey'] . "\0" . $row['instancekey'] . "\0" . $point][$row['value'] . "\0" . $row['unitcode']][] = (int)$row['id'];
 		}
 		$ids = [];
 		foreach($groups as $values) if(count($values) > 1) foreach($values as $same) array_push($ids, ...$same);
@@ -176,10 +176,11 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 	}
 
 	// The conditions of the tenant that share their point with another one, by the same key or the same kind and
-	// parameters (Items_Service_AttributeConditions::point()), also through a third: [condition id => id of its class].
+	// parameters (Items_Service_AttributeConditions::point()), also through a third: [condition id => id of its class]. Read
+	// without an item model, which needs a signed-in user, so that the product feed and the product page can call it.
 	private static function pointClasses(int $clientId): array
 	{
-		$rows = (new Items_Model_DbTable_Item())->getAdapter()->fetchAll('SELECT id, conditionkey, kind, parameters_json FROM itematrcondition WHERE clientid = ?', [$clientId]);
+		$rows = Zend_Db_Table::getDefaultAdapter()->fetchAll('SELECT id, conditionkey, kind, parameters_json FROM itematrcondition WHERE clientid = ?', [$clientId]);
 		$parent = $first = [];
 		$find = static function(int $id) use (&$parent, &$find): int { return $parent[$id] === $id ? $id : $parent[$id] = $find($parent[$id]); };
 		foreach($rows as $row) {

@@ -62,6 +62,8 @@ $productSchema += $seo->productIdentifiers($item);
 // The brand the product is sold under; the manufacturer is no brand.
 if ($this->labels['brand'] !== '') $productSchema['brand'] = ['@type' => 'Brand', 'name' => $this->labels['brand']];
 if ($itemImageUrls) $productSchema['image'] = $itemImageUrls;
+// The technical values of the page that the structured data may carry (Shops_Service_ProductProperties::published()).
+if ($this->properties ?? []) $productSchema['additionalProperty'] = array_map([Shops_Service_ProductProperties::class, 'propertyValue'], $this->properties);
 
 $productUrl = is_string($itemUrl) ? $seo->absoluteUrl($itemUrl) : null;
 $price = $hasSpecial && (float)($this->prices['rawspecialprice'] ?? 0) > 0

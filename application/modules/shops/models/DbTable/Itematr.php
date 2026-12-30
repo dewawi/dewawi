@@ -35,6 +35,20 @@ class Shops_Model_DbTable_Itematr extends DEEC_Model_DbTable_SiteEntity
 		return $this->fetchAll($select)->toArray();
 	}
 
+	// The public values of the given items for Shops_Service_ProductProperties, by item and ordering.
+	public function getItemsPositions(array $itemIds): array
+	{
+		return $itemIds ? $this->fetchAll($this->getPublicSelect()->where('parentid IN (?)', $itemIds)->order(['parentid ASC', 'ordering ASC', 'id ASC']))->toArray() : [];
+	}
+
+	// The active values at reference conditions of the given items, released or not, for the contradiction rule
+	// (Items_Service_ProductChecks::contradicting()): a public value that contradicts a hidden one stays off as well.
+	public function getConditionPositions(array $itemIds): array
+	{
+		return $itemIds ? $this->fetchAll(parent::getPublicSelect()->from($this->_name, ['id', 'parentid', 'attrkey', 'instancekey', 'conditionid', 'value', 'unitcode'])
+			->where('parentid IN (?)', $itemIds)->where('attrkey IS NOT NULL')->where('conditionid IS NOT NULL'))->toArray() : [];
+	}
+
 	public function getPositions(int $parentId, ?int $setId = null): Zend_Db_Table_Rowset_Abstract
 	{
 		$select = $this->getPublicSelect()

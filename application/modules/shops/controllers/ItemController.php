@@ -92,6 +92,8 @@ class Shops_ItemController extends Shops_Controller_Action
 		$this->view->prices = $prices;
 		$this->view->category = $category;
 		$this->view->attributeSets = $this->_helper->Attributes->getAttributes((int)$item['id']);
+		// The values of the page that the structured data carries (VM-92).
+		$this->view->properties = Shops_Service_ProductProperties::published([(int)$item['id'] => $this->view->attributeSets], $this->_siteContext->getClientId())[(int)$item['id']];
 		$this->view->optionSets = $this->_helper->ItemOptions->getOptions((int)$item['id']);
 		$this->view->albisPrice = DEEC_Albis::eligiblePrice($this->_siteContext, $item);
 		$this->view->availability = $itemDb->getAvailability([(int)$item['id']])[(int)$item['id']] ?? null;
@@ -133,6 +135,7 @@ class Shops_ItemController extends Shops_Controller_Action
 		$this->view->downloads = $downloads;
 		if ($category) $this->view->category = $category;
 		$this->view->attributeSets = $this->_helper->Attributes->getAttributes($id);
+		$this->view->properties = Shops_Service_ProductProperties::published([$id => $this->view->attributeSets], $this->_siteContext->getClientId())[$id];
 		$this->_helper->viewRenderer->setRender('archive');
 
 		$this->assignMessages();
@@ -211,6 +214,10 @@ class Shops_ItemController extends Shops_Controller_Action
 		$mediaDb = new Shops_Model_DbTable_Media();
 		$images['items'] = $mediaDb->getItemMedia($items);
 		$labels = $itemTable->getLabels($items->toArray());
+		// The technical values of the items, read in batches as the loop reaches them (Shops_Service_ProductProperties).
+		$batches = [];
+		foreach (array_chunk(array_map('intval', array_column($items->toArray(), 'id')), Shops_Service_ProductProperties::BATCH) as $batch) foreach ($batch as $id) $batches[$id] = $batch;
+		$properties = [];
 		$availability = $itemTable->getAvailability(array_column($items->toArray(), 'id'));
 		$metadata = $this->view->getHelper('SiteMetadata');
 
@@ -263,6 +270,12 @@ class Shops_ItemController extends Shops_Controller_Action
 				if ($labels[(int)$item->id]['brand'] !== '') echo '<g:brand>' . $xml($labels[(int)$item->id]['brand']) . '</g:brand>';
 				if ($condition !== null) echo '<g:condition>' . $condition . '</g:condition>';
 				foreach ($metadata->productIdentifiers($item->toArray()) as $name => $value) echo '<g:' . $name . '>' . $xml($value) . '</g:' . $name . '>';
+				// The technical values the product page shows and the feed may carry, one product detail each.
+				if (!array_key_exists((int)$item->id, $properties)) $properties = Shops_Service_ProductProperties::published(Shops_Service_ProductProperties::sets($batches[(int)$item->id]), $this->_siteContext->getClientId());
+				foreach ($properties[(int)$item->id] as $property) {
+					$detail = Shops_Service_ProductProperties::detail($property);
+					if ($detail) echo '<g:product_detail><g:section_name>' . $xml($detail['section']) . '</g:section_name><g:attribute_name>' . $xml($detail['name']) . '</g:attribute_name><g:attribute_value>' . $xml($detail['value']) . '</g:attribute_value></g:product_detail>';
+				}
 				$currency = strtoupper(trim((string)$item['currency']));
 				if ($priceWithTax > 0 && preg_match('/^[A-Z]{3}$/', $currency)) {
 					echo '<g:price>' . $xml(number_format((float)$priceWithTax, 2, '.', '') . ' ' . $currency) . '</g:price>';

@@ -13,4 +13,10 @@ class Shops_Model_DbTable_Itematrset extends DEEC_Model_DbTable_SiteEntity
 				->order('ordering ASC')
 		)->toArray();
 	}
+
+	// The groups of the given items, by item and ordering.
+	public function getItemsPositionSets(array $itemIds): array
+	{
+		return $itemIds ? $this->fetchAll($this->getPublicSelect()->where('parentid IN (?)', $itemIds)->order(['parentid ASC', 'ordering ASC', 'id ASC']))->toArray() : [];
+	}
 }
