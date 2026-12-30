@@ -106,7 +106,10 @@ function acknowledgeEditorSave(editor, value) {
 			fields.each(function () {
 				var field = this;
 				if (!document.documentElement.contains(field)) { delete field.dataset.dewawiEditorLoading; return; }
-				tinymce.init($.extend({}, config.options, {target: field, setup: setup, readonly: field.readOnly || field.disabled})).then(function () {
+				var options = {target: field, setup: setup, readonly: field.readOnly || field.disabled};
+				// A field may ask for a height of its own, e.g. a short text.
+				if (field.dataset.editorHeight) options.height = Number(field.dataset.editorHeight);
+				tinymce.init($.extend({}, config.options, options)).then(function () {
 					delete field.dataset.dewawiEditorLoading;
 				});
 			});
