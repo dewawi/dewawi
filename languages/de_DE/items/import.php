@@ -769,6 +769,8 @@
 	'ITEMS_SOURCE_RULE_LABEL' => 'Zeilenbeschriftung',
 	'ITEMS_SOURCE_RULE_EXAMPLES' => 'Beispiele',
 	'ITEMS_SOURCE_RULE_MEANING' => 'Bedeutung',
+	'ITEMS_SOURCE_RULE_MEANING_PROPOSED' => 'Bedeutung (vorgeschlagen)',
+	'ITEMS_SOURCE_RULE_PROPOSED_NOTE' => 'Überschriften, die genau einem Feld oder Merkmal entsprechen, haben eine vorgeschlagene Bedeutung. Bitte prüfen; gespeichert wird erst mit „Speichern und verwenden“.',
 	'ITEMS_SOURCE_RULE_IGNORE' => 'Nicht lesen',
 	'ITEMS_SOURCE_RULE_TABLES' => 'Tabelle %s',
 	'ITEMS_SOURCE_RULE_NO_HEADS' => 'In den gelesenen Tabellen wurden keine Spaltenköpfe gefunden.',

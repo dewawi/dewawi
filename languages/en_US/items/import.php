@@ -768,6 +768,8 @@
 	'ITEMS_SOURCE_RULE_LABEL' => 'Row label',
 	'ITEMS_SOURCE_RULE_EXAMPLES' => 'Examples',
 	'ITEMS_SOURCE_RULE_MEANING' => 'Meaning',
+	'ITEMS_SOURCE_RULE_MEANING_PROPOSED' => 'Meaning (proposed)',
+	'ITEMS_SOURCE_RULE_PROPOSED_NOTE' => 'Heads that match exactly one field or attribute have a proposed meaning. Please check them; nothing is stored before “Save and use”.',
 	'ITEMS_SOURCE_RULE_IGNORE' => 'Do not read',
 	'ITEMS_SOURCE_RULE_TABLES' => 'Table %s',
 	'ITEMS_SOURCE_RULE_NO_HEADS' => 'No column heads were found in the tables read.',

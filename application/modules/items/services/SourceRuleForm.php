@@ -105,6 +105,30 @@ final class Items_Service_SourceRuleForm
 	}
 
 	/**
+	 * The meanings proposed for the heads of a new rule of area $area (KO A2): a head whose folded text is exactly the label
+	 * of one field ($text translates its text key) or, with $catalog, the title of one attribute, or that title with the
+	 * symbol of its unit as the editor lists it (then with that unit). A head with the texts of several meanings, and a
+	 * meaning several heads would take, are left to the user. [meaning, unit, null] by folded head text, as start() gives.
+	 */
+	public static function proposed(array $heads, string $area, ?array $catalog, callable $text): array
+	{
+		$names = [];
+		foreach(self::fields($area) as $field => $label) $names[Items_Service_SourceFormat::same($text($label))][$field] = null;
+		foreach($catalog['attributes'] ?? [] as $key => $attribute) {
+			$names[Items_Service_SourceFormat::same($attribute['title'])]['attr:'.$key] = null;
+			$symbol = isset(Items_Service_AttributeUnits::UNITS[$attribute['unit'] ?? '']) ? Items_Service_AttributeUnits::symbol($attribute['unit']) : '';
+			if($symbol !== '') $names[Items_Service_SourceFormat::same($attribute['title'].' ('.$symbol.')')]['attr:'.$key] = $attribute['unit'];
+		}
+		$proposed = [];
+		foreach($heads as $head) {
+			$same = Items_Service_SourceFormat::same($head['text']);
+			if($same !== '' && count($names[$same] ?? []) === 1) $proposed[$same] = [array_key_first($names[$same]), current($names[$same]), null];
+		}
+		$taken = array_count_values(array_column($proposed, 0));
+		return array_filter($proposed, static fn(array $meaning): bool => $taken[$meaning[0]] === 1);
+	}
+
+	/**
 	 * The heads listed, by their index in $heads: those with a meaning in $meanings (by folded text) and SHOWN of those whose
 	 * text contains $search, the head that is the search text first (a short head such as "A" is part of many), in reading
 	 * order.

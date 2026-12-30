@@ -337,6 +337,18 @@ $sheetTables = (new Items_Service_Source())->result($sheetFile)['tables'];
 $headTexts = static fn(?array $models, ?array $tables = null): array => array_map(static fn(array $head): string => $head['text'] . ' [' . implode(',', $head['tables']) . '] ' . implode('|', $head['examples']), Items_Service_SourceRuleForm::heads($tables ?? $sheetTables, $models));
 check($headTexts(null) === ['Codice [1] MX-10|MX-12|MX-14', 'Peso kg [1] 96|98|50', 'Potenza W A7/W35 [1] 9.500|10500|8000', 'Refrigerante [1] R32|R290|R744', 'Modell [2] Potenza W A7/W35|Peso kg', 'MX-20 [2] 7000|60', 'MX-22 [2] 7500|61', 'MX-98 [2] 8000|62', 'MX-20 / MX-22 [2] 7100|63'],
 	'The column heads with examples: ' . json_encode($headTexts(null)));
+// Meanings proposed for a new rule (KO A2): only a head that is exactly one field label, one attribute title or that title
+// with the symbol of its unit; a title of two attributes, a head that is a label and a title, and a meaning two heads would
+// take are not proposed.
+$labels = ['ITEMS_SKU' => 'Art.-Nr.', 'ITEMS_PRICELIST_COLUMN_manufacturersku' => 'Herstellernummer'];
+$catalogA2 = ['attributes' => ['weight' => ['title' => 'Gewicht', 'unit' => 'kg', 'kind' => null], 'power' => ['title' => 'Leistung', 'unit' => 'W', 'kind' => null],
+	'width_a' => ['title' => 'Breite', 'unit' => null, 'kind' => null], 'width_b' => ['title' => 'Breite', 'unit' => null, 'kind' => null], 'skuattr' => ['title' => 'Art.-Nr.', 'unit' => null, 'kind' => null],
+	'cop' => ['title' => 'COP', 'unit' => null, 'kind' => null]]];
+$proposedHeads = array_map(static fn(string $text): array => ['text' => $text, 'tables' => [1], 'examples' => []], ['Herstellernummer', 'gewicht  (KG)', 'Leistung', 'Leistung (W)', 'Breite', 'Art.-Nr.', 'COP', 'Gewicht kg', '']);
+$proposedA2 = Items_Service_SourceRuleForm::proposed($proposedHeads, 'attribute', $catalogA2, static fn(string $key): string => $labels[$key] ?? $key);
+check($proposedA2 === ['herstellernummer' => ['manufacturersku', null, null], 'gewicht (kg)' => ['attr:weight', 'kg', null], 'cop' => ['attr:cop', null, null]], 'The meanings proposed: ' . json_encode($proposedA2));
+check(Items_Service_SourceRuleForm::proposed([['text' => 'Menge', 'tables' => [1], 'examples' => []], ['text' => 'Teilenummer', 'tables' => [1], 'examples' => []]], 'relation', null, static fn(string $key): string => ['ITEMS_SOURCE_FIELD_quantity' => 'Menge'][$key] ?? $key)
+	=== ['menge' => ['quantity', null, null]], 'A field label of another area proposed');
 check($headTexts(['row' => 0, 'bare' => false]) === ['Codice [1] Peso kg|Potenza W A7/W35|Refrigerante', 'MX-10 [1] 96|9.500', 'MX-12 [1] 98|10500|R32', 'MX-14 [1] 50|8000|R290', 'MX-16 [1] 1.250,5|R744', 'MX-18 [1] 0,7', 'MX-99 [1] 5', 'Modell [2] MX-20|MX-22|MX-98', 'Potenza W A7/W35 [2] 7000|7500|8000', 'Peso kg [2] 60|61|62'],
 	'With the models in the heads the row labels: ' . json_encode($headTexts(['row' => 0, 'bare' => false])));
 // A model row without label (KO L2): with a label the first model number would be taken as it and its column as the row

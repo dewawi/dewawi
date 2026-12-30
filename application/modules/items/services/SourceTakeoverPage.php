@@ -70,13 +70,18 @@ final class Items_Service_SourceTakeoverPage
 		$layout = current(array_filter($layouts, static fn(array $layout): bool => Items_Service_SourceRuleForm::stored($layout) === $models)) ?: null;
 		$heads = self::heads($file, $models);
 		$start = Items_Service_SourceRuleForm::start($request->isPost() ? Items_Service_SourceRuleForm::rule($area, $request->getPost(), array_column($heads, 'text')) : $base['rule'] ?? null, $request->isPost() ? null : $layout);
-		$search = trim((string)$request->getParam('q', ''));
 		$items = new Items_Model_DbTable_Item();
+		$catalog = $area === 'attribute' ? Items_Service_SourceRuleForm::catalog($items->getAdapter(), $items->getClientId()) : null;
+		// A new rule starts with the meanings of heads that name exactly one field or attribute, marked as proposed (KO A2);
+		// nothing is stored before the user saves.
+		$proposed = $base === null && !$request->isPost() ? Items_Service_SourceRuleForm::proposed($heads, $area, $catalog, $this->text()) : [];
+		$start['meanings'] += $proposed;
+		$search = trim((string)$request->getParam('q', ''));
 		return ['area' => $area, 'name' => $request->isPost() ? trim((string)$request->getPost('name', '')) : $base['name'] ?? null, 'manufacturer' => $file['manufacturer'], 'from' => $base['id'] ?? 0,
 			'heads' => $heads, 'shown' => Items_Service_SourceRuleForm::shown($heads, $start['meanings'], $search), 'search' => $search, 'models' => $models,
 			// The other layouts of the rule, which a new revision of the same name keeps unless removed.
 			'layouts' => $models === null ? [] : array_values(array_filter(array_map([Items_Service_SourceRuleForm::class, 'stored'], $layouts), static fn(array $other): bool => $other !== $models)),
-			'fields' => Items_Service_SourceRuleForm::fields($area), 'catalog' => $area === 'attribute' ? Items_Service_SourceRuleForm::catalog($items->getAdapter(), $items->getClientId()) : null, 'start' => $start];
+			'fields' => Items_Service_SourceRuleForm::fields($area), 'catalog' => $catalog, 'start' => $start, 'proposed' => array_keys($proposed)];
 	}
 
 	// The heads of the read file as the editor lists them, the models as columns from row $models.

@@ -194,6 +194,11 @@ group = int(sql("SELECT MAX(id) FROM category"))
 sql(f"INSERT INTO itematrtemplate (clientid, categoryid, title, created, createdby) VALUES ({client_id}, {group}, 'Vorlage', NOW(), 1)")
 sql(f"INSERT INTO itematrtemplateline (clientid, templateid, attrkey, settitle, title, datatype, unitcode, ordering, created, createdby) VALUES ({client_id}, (SELECT MAX(id) FROM itematrtemplate), 'weight', 'Abmessungen', 'Gewicht', 'number', 'kg', 1, NOW(), 1)")
 sql(f"UPDATE item SET techgroupid = {group} WHERE clientid = {client_id} AND sku IN ('A-1', 'A-2')")
+# Two attributes of another group with the title of a head of the price list: that head gets no proposed meaning (KO A2).
+sql(f"INSERT INTO category (clientid, shopid, title, type, parentid, ordering, activated, deleted) VALUES ({client_id}, 0, 'Waagen technisch', 'technical', 0, 2, 1, 0)")
+sql(f"INSERT INTO itematrtemplate (clientid, categoryid, title, created, createdby) VALUES ({client_id}, (SELECT MAX(id) FROM category), 'Waagen', NOW(), 1)")
+sql(f"INSERT INTO itematrtemplateline (clientid, templateid, attrkey, settitle, title, datatype, unitcode, ordering, created, createdby) VALUES ({client_id}, (SELECT MAX(id) FROM itematrtemplate), 'peso_netto', 'Gewichte', 'Peso kg', 'number', 'kg', 1, NOW(), 1),"
+    f" ({client_id}, (SELECT MAX(id) FROM itematrtemplate), 'peso_lordo', 'Gewichte', 'Peso kg', 'number', 'kg', 2, NOW(), 1)")
 # A series of the tenant: the attribute rule can limit its model names to its items (KO VM-160).
 sql(f"INSERT INTO category (clientid, shopid, title, type, parentid, ordering, activated, deleted) VALUES ({client_id}, 0, 'Serie Nord', 'series', 0, 1, 1, 0)")
 series = int(sql("SELECT MAX(id) FROM category"))
@@ -262,7 +267,8 @@ saved_rules = []
 next_link = "return [...document.querySelectorAll('.dw-source-takeover a')].filter(a => a.innerText.startsWith('Nächste Unterlage')).map(a => [a.innerText, new URL(a.href).searchParams.get('file'), a.getBoundingClientRect().right <= innerWidth + 1]);"
 editor = """return {overflow: document.documentElement.scrollWidth - innerWidth, raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText), errors: window.dwTestErrors,
     name: document.querySelector('#source-rule-name').value, heads: [...document.querySelectorAll('.dw-source-rule-heads > li strong')].map(i => i.innerText),
-    meanings: [...document.querySelector('select[name^=meaning]').options].map(o => o.text), text: document.body.innerText};"""
+    meanings: [...document.querySelector('select[name^=meaning]').options].map(o => o.text), text: document.body.innerText,
+    proposed: [...document.querySelectorAll('.dw-source-rule-heads > li[data-source-rule-proposed]')].map(li => li.querySelector('strong').innerText + '=' + li.querySelector('select[name^=meaning]').value + '=' + li.querySelector('label').innerText)};"""
 
 
 # Room between the cards of the page and above buttons that follow a row of fields (DES V4): the gaps in px.
@@ -344,7 +350,7 @@ try:
         verify(any("Preisstand" in note for note in priced["notes"]) and not priced["alerts"] and json.loads(sql("SELECT mapping_json FROM sourceformat ORDER BY id DESC LIMIT 1"))["number"] == {"decimal": ".", "thousands": " "}, f"The price rule with a space for thousands: {priced['alerts']}")
         # The unit is the one the document names (Peso kg); the template's unit is never assumed for a column.
         opened, valued = rule("attribute", {"Codice": "manufacturersku", "Peso kg": "attr:weight"}, "var unit = [...document.querySelectorAll('.dw-source-rule-heads > li')].find(li => li.querySelector('strong').innerText === 'Peso kg').querySelector('select[name^=unit]'); if (unit.closest('[hidden]')) throw new Error('unit hidden'); unit.value = 'kg';")
-        verify("Gewicht (kg)" in opened["meanings"] and set(valued["rules"]) == {"rule[item]", "rule[pricelist]", "rule[attribute]"} and valued["rules"]["rule[item]"] == item_rule
+        verify("Gewicht (kg)" in opened["meanings"] and opened["proposed"] == [] and set(valued["rules"]) == {"rule[item]", "rule[pricelist]", "rule[attribute]"} and valued["rules"]["rule[item]"] == item_rule
                and sql("SELECT COUNT(*) FROM sourceformat WHERE reviewed IS NOT NULL") == "3", f"Three rules chosen: {valued['rules']}")
         held = driver.execute("return [...document.querySelectorAll('details')].map(d => { d.open = true; return d.innerText; }).join('\\n');")
         verify("Gewicht" in valued["text"] and "96" in valued["text"] and sql("SELECT COUNT(*) FROM itematr") == "0", f"The technical values in the preview: {valued['text'][-2500:]}\n{held}")
@@ -653,12 +659,19 @@ try:
         verify(opened["heads"] == ["Teilenummer", "Beschreibung", "Menge", "Empfohlen"] and opened["name"] == "Kaelte Nord – Zubehör und Ersatzteile" and "Menge" in opened["meanings"] and "Empfohlen" in opened["meanings"]
                and not driver.execute("return !!document.querySelector('#source-rule-decimal');") and driver.execute("return document.querySelector('#source-rule-type').value;") == "sparepart"
                and not opened["raw"] and not opened["errors"] and opened["overflow"] <= 1, f"The rule editor of the parts: {opened}")
-        driver.execute("var m = {'Teilenummer': 'manufacturersku', 'Menge': 'quantity', 'Empfohlen': 'recommended'}; document.querySelectorAll('.dw-source-rule-heads > li').forEach(li => { var head = li.querySelector('strong').innerText; if (head in m) li.querySelector('select[name^=meaning]').value = m[head]; });")
+        # The heads that are exactly the label of a field start with that meaning, marked as proposed; the number of the part is
+        # chosen by the user, and the rule is stored only with the button (KO A2).
+        verify(opened["proposed"] == ["Menge=quantity=Bedeutung (vorgeschlagen)", "Empfohlen=recommended=Bedeutung (vorgeschlagen)"] and "haben eine vorgeschlagene Bedeutung" in opened["text"]
+               and sql("SELECT COUNT(*) FROM sourceformat WHERE JSON_VALUE(mapping_json, '$.area') = 'relation'") == "0", f"The proposed meanings: {opened['proposed']}")
+        checks += 1
+        driver.execute("var m = {'Teilenummer': 'manufacturersku'}; document.querySelectorAll('.dw-source-rule-heads > li').forEach(li => { var head = li.querySelector('strong').innerText; if (head in m) li.querySelector('select[name^=meaning]').value = m[head]; });")
         driver.emulate_viewport(390)
         narrow = driver.execute(editor)
         verify(narrow["overflow"] <= 1 and not narrow["errors"], f"The rule editor of the parts at 390 px: {narrow['overflow']}")
+        driver.execute("document.querySelector('li[data-source-rule-proposed]').scrollIntoView({block: 'center'});")
         shot("rule-relation-390")
         driver.emulate_viewport(1280)
+        driver.execute("document.querySelector('li[data-source-rule-proposed]').scrollIntoView({block: 'center'});")
         shot("rule-relation-1280")
         submit("button[name=step][value=rule]")
         loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('gespeichert und gewählt') >= 0) && !!document.querySelector('section[aria-labelledby=source-relations]')")
