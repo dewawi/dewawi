@@ -391,9 +391,10 @@ shots.mkdir(exist_ok=True)
 chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']
 
 
+# Tall enough at 1280 to show the first matters and the rows below them with their kinds (VM-131).
 def shoot(name, path, width, height=None):
     target = shots/f'{name}-{width}.png'
-    subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{height or (900 if width > 500 else 2400)}', '--screenshot='+str(target),
+    subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{height or (2000 if width > 500 else 2400)}', '--screenshot='+str(target),
                                '--user-data-dir='+str(work/f'chromium-start-shot-{width}'), address+path], capture_output=True, timeout=60)
     check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
 
