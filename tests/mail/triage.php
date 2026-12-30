@@ -1194,6 +1194,17 @@ $readDoubtsOf = static function () use ($inbox, $rowsOf, $firmBox, $firmMails): 
 $withoutDoubts = $readDoubtsOf();
 $db->insert('permission', ['userid' => 2110, 'clientid' => 1, 'deleted' => 0, 'contacts' => json_encode(['contact' => ['view']])]);
 [$withSigns, $withRanks] = $signsOf();
+// Each rank of the overview lists exactly the messages of that rank and as many as its number, also those a contact's
+// company (a pattern of the website's host) decides.
+$firmRanks = array_map(static fn(array $row) => (int)$row['openrank'], $rowsOf(2110, $firmBox, ['view' => 'open']));
+$firmChips = $inbox(2110)->ranks($firmBox, null, [], $utc);
+foreach (Mail_Model_Inbox::OPEN_RANKS as $number => $key) {
+	$listed = array_keys($rowsOf(2110, $firmBox, ['view' => 'open', 'rank' => $key]));
+	sort($listed);
+	$ranked = array_keys($firmRanks, $number, true);
+	sort($ranked);
+	check($listed === $ranked && count($listed) === ($firmChips[$number] ?? 0), "The filter $key lists the messages of rank $number, as many as its number: " . json_encode([$listed, $firmChips]));
+}
 $withDoubts = $readDoubtsOf();
 $companyState = $inbox(2110)->tidyState($inbox(2110)->message($firmMails['company']));
 check($tenant !== false && $withSigns === array_map(static fn(string $sign) => [7, $sign], $expectSigns) && $withDoubts === $expectSigns && $withRanks === ['company' => 6, 'free mail' => 7],
