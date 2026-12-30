@@ -228,6 +228,13 @@ documents of the company, adds it to the case and then reads it as above; it rem
 later. The page lists per file its state and how many pages are read, refreshes itself while files
 wait or are read, and shows a file that the person may not read without its name.
 
+With the models as columns, the row that holds the model numbers (*Wo stehen die Werte?*) belongs
+to the format rule of the take-over, not to the document: a revision saved on a data sheet with the
+models in row 1 becomes the newest revision of a rule built on a catalogue with the models in row 3,
+and on the catalogue that revision finds no table and is not chosen. Where a manufacturer uses
+several layouts, choose the fitting revision by hand on the next visit, or save a rule with a name of
+its own for each layout.
+
 Operators can also bring such files in from the shell. Copy the
 PDF files into `files/import/source/<company id>/` of the installation (the folder is refused to the
 web like the rest of `files/import`) and run, as the user of the web server:
