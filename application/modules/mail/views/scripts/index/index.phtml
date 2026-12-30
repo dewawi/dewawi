@@ -388,8 +388,9 @@ if ($moved):
 	// Overview of the INBOX list: all messages, what is open (in total and per rank) and what can be tidied up, each
 	// counted with the place and filters of the list, so a number shows exactly its messages; "Alle" undoes it.
 	$chips = [['MAIL_VIEW_ALL', [], $filter['view'] === '', null, ''], ['MAIL_VIEW_OPEN', ['view' => 'open'], $filter['view'] === 'open' && $filter['rank'] === '', array_sum($triage['ranks']), 'open']];
+	// The chip of the urgent rank is named apart from the AI's rating of the quick filters (MAIL_AI_QUICK_URGENT).
 	foreach (Mail_Model_Inbox::OPEN_RANKS as $rank => $name) if (($triage['ranks'][$rank] ?? 0) > 0 || $filter['rank'] === $name)
-		$chips[] = ['MAIL_OPEN_CHIP_' . strtoupper($name), ['view' => 'open', 'rank' => $name], $filter['rank'] === $name, (int)($triage['ranks'][$rank] ?? 0), $name];
+		$chips[] = [$name === 'urgent' ? 'MAIL_OPEN_FILTER_URGENT' : 'MAIL_OPEN_CHIP_' . strtoupper($name), ['view' => 'open', 'rank' => $name], $filter['rank'] === $name, (int)($triage['ranks'][$rank] ?? 0), $name];
 	// Its part to check (view single) is a switch of the tidy view.
 	$chips[] = ['MAIL_VIEW_TIDY', ['view' => 'tidy'], in_array($filter['view'], ['tidy', 'single'], true) && $filter['group'] === '', $tidy['total'], 'tidy'];
 ?>

@@ -4,6 +4,8 @@
 
 ### Verbesserungen
 
+- E-Mail: Der Filter des Arbeitsrangs heißt jetzt *Dringende Vorgänge*, der KI-Schnellfilter *Als dringend
+  eingestuft*; bisher hießen beide *Dringend*. Der Grund in der Zeile bleibt *Dringend*.
 - Verwaltung › Benutzer › Benutzerrechte: Auf dem Smartphone erscheint jeder Bereich als Block mit seinen Rechten in zwei
   Spalten und deren Namen neben den Kästchen, statt dass die Tabellen seitlich scrollen; Bildschirmleser nennen zu jedem
   Kästchen Bereich und Recht.

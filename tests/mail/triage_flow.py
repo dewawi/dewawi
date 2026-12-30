@@ -187,7 +187,7 @@ check(set(re.findall(r'(?:Kälte-News KW|Backup erfolgreich|Verbandsnews) \d+', 
       and body.count('Automatisch versandt – kurz prüfen, ob etwas zu tun ist') == 3 and f'href="/mail?view=tidy&amp;group={GROUP}">Ganze Reihe anzeigen</a>' in body,
       'Mass mail: each new series once, with its whole series one click away')
 chip = lambda name, label, count, page=None: re.search(r'data-mail-view="%s">%s <strong class="dw-mail-views__count">%d</strong>' % (name, re.escape(label), count), body if page is None else page) is not None
-check(body.count('<tr class="dw-mail-list__section ') == 4 and chip('due', 'Fällig', 1) and chip('urgent', 'Dringend', 1) and chip('check', 'Zu prüfen', 5) and chip('tidy', 'Aufräumen', 43)
+check(body.count('<tr class="dw-mail-list__section ') == 4 and chip('due', 'Fällig', 1) and chip('urgent', 'Dringende Vorgänge', 1) and chip('check', 'Zu prüfen', 5) and chip('tidy', 'Aufräumen', 43)
       and 'aria-current="page" data-mail-view="open">Was ist offen?' in body and 'Aktion Kältemittel bis Freitag' not in body,
       'Sections, counts per rank and for tidying up, the active view; advertising with a deadline only under "Aufräumen" (C); the newest unread'
       ' message of each new series is open to check only, not counted under "Aufräumen"')
