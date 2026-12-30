@@ -72,6 +72,19 @@ final class Mail_Service_Language
 	// The header of a quoted message as mail programs write it: the sender, then on the next line the sending date.
 	public const QUOTE_FROM = ['de' => 'von', 'en' => 'from', 'tr' => 'kimden|gönderen'];
 	public const QUOTE_SENT = ['de' => 'gesendet|datum', 'en' => 'sent|date', 'tr' => 'gönderildi|gönderilme\s+tarihi|tarih'];
+	// A notice about an account or its security: a password, a sign-in, a code or link to confirm it, two factors, access
+	// nobody asked for. Lowered text (MariaDB lowers a Turkish İ to i); a word alone such as "Konto" or "Login" is none, as
+	// a newsletter names it in its header. Only a doubt before tidying up (Mail_Model_Inbox::tidyDoubt()), never a decision.
+	public const ACCOUNT = [
+		'de' => 'passw(?:ort|örter)\p{L}*|kennw(?:ort|örter)\p{L}*|zugangsdaten|konto(?:sicherheit|zugriff|sperre|sperrung|übernahme)|konto\s+(?:gesperrt|gehackt)'
+			. '|sicherheits(?:hinweis|warnung|meldung|benachrichtigung|code|abfrage)\p{L}*|anmelde(?:versuch|link|code|bestätigung|benachrichtigung)\p{L}*|neue\s+anmeldung'
+			. '|(?:bestätigungs|verifizierungs|einmal|zugangs)(?:code|link)\p{L}*|zwei-?faktor\p{L}*|unbefugt\p{L}*|unberechtigt\p{L}*|verdächtig\p{L}*',
+		'en' => 'passwords?|passcodes?|credentials|security\s+(?:alert|notice|notification|warning|code|check)s?|account\s+(?:security|access|locked|suspended|compromised|recovery)'
+			. '|(?:sign|log)[- ]?in\s+(?:attempt|alert|link|code)s?|new\s+(?:sign|log)[- ]?in|verification\s+(?:code|link)s?|verify\s+your\s+(?:account|e-?mail|identity)'
+			. '|one[- ]time\s+(?:code|password)s?|two[- ](?:factor|step)|unauthori[sz]ed|suspicious',
+		'tr' => '[şs]ifre\p{L}*|parola\p{L}*|g[üu]venlik\s+(?:uyar[ıi]s[ıi]|bildirimi|kodu)|hesap\s+g[üu]venli[ğg]i|giri[şs]\s+(?:denemesi|ba[ğg]lant[ıi]s[ıi]|kodu)|yeni\s+giri[şs]'
+			. '|do[ğg]rulama\s+(?:kodu|ba[ğg]lant[ıi]s[ıi])|tek\s+kullan[ıi]ml[ıi]k|iki\s+ad[ıi]ml[ıi]|yetkisiz|[şs][üu]pheli',
+	];
 
 	/** The fragments of a table (of a table of named words: their patterns) as one alternation over all languages. */
 	public static function any(array $table): string

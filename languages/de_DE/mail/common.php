@@ -1239,6 +1239,7 @@ return [
 	'MAIL_TIDY_DOUBT' => 'Zu prüfen: %s',
 	'MAIL_TIDY_DOUBT_DOCUMENT' => 'Dokument angehängt',
 	'MAIL_TIDY_DOUBT_FILETYPE' => 'Datei unbekannter Art',
+	'MAIL_TIDY_DOUBT_ACCOUNT' => 'Hinweis zu Konto oder Sicherheit',
 	'MAIL_TIDY_DOUBT_DEADLINE' => 'Frist genannt – Aktionsende?',
 	'MAIL_TIDY_DOUBT_OMITTED' => 'Frist unklar',
 	'MAIL_TIDY_DOUBT_UNCLEAR' => 'KI-Ergebnis unklar',

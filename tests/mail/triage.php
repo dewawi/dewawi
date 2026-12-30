@@ -1454,6 +1454,41 @@ check($groupKeep['count'] === 7 && $keptGroup === $groupMembers && $inbox(2110)-
 	&& CountingProvider::$calls === $callsBefore && (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder NOT IN ('INBOX', 'Gesendet')", [$releaseBox]) === 0,
 	'Kept as a group: the released one too; undone, all to check again; no AI request, nothing moved');
 
+// --- A notice about an account or its security (L1) -------------------------------------------------------------------
+// A list or advertising message that names a password, a sign-in, a code to confirm, two factors or access nobody asked for
+// in its subject or the start of its text is checked one by one: never part of "all", whatever the AI found and also after
+// a release of its series; plain advertising goes as before, suspected spam stays spam. Own mailboxes of 2113, personal
+// and shared; neutral texts in German, English and Turkish.
+$db->insert('user', ['id' => 2113, 'name' => 'Triage 2113', 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$accountBoxes = ['personal' => $box('Konten', 'personal', 2113, [2113 => 0]), 'shared' => $box('Kontenteam', 'shared', null, [2113 => 1])];
+// The shared one on the server, with the right to move: "all" is offered in both.
+$db->update('mailbox', ['imaphost' => 'mail.test', 'imapport' => 993, 'imapsecurity' => 'tls', 'imapuser' => 'x'], ['id = ?' => $accountBoxes['shared']]);
+$db->update('mailboxuser', ['canmove' => 1], ['mailboxid = ?' => $accountBoxes['shared']]);
+foreach ($accountBoxes as $mailbox) foreach (['INBOX' => 'inbox', 'Papierkorb' => 'trash'] as $folder => $role)
+	$db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $mailbox, 'name' => $folder, 'role' => $role, 'pathdelimiter' => '/', 'selectable' => 1, 'created' => $now]);
+foreach ($accountBoxes as $type => $accountBox) {
+	$series = 0;
+	$news = static function (string $subject, string $body = 'Text', array $headers = []) use ($import, $raw, $date, $accountBox, $type, &$series): int {
+		$series++;
+		return $import($accountBox, $raw("Dienst <news$series@dienst.test>", $subject, $date(5), $headers ?: ["List-Id: <s$series.$type.dienst.test>"], $body), true);
+	};
+	$cases = ['advert' => $news('Winteraktion: 20 % auf Zubehör'), 'valves' => $news('Sicherheitsventile im Angebot'), 'header' => $news('Unser Dezember', "Mein Konto | Login | Warenkorb\nNeue Modelle im Shop"),
+		'late' => $news('Neuheiten', str_repeat('Neue Modelle im Shop. ', 80) . 'Passwort vergessen?'), 'signin' => $news('Neue Anmeldung bei Ihrem Kundenportal'),
+		'text' => $news('Information', "Guten Tag,\nIhr Passwort wurde soeben geändert."), 'english' => $news('Security alert for your account', 'Text', ['Auto-Submitted: auto-generated']),
+		'turkish' => $news('ŞÜPHELİ GİRİŞ DENEMESİ'), 'released' => $news('Ihr Bestätigungscode'), 'plainreleased' => $news('Wochenangebote'),
+		'spam' => $news('Passwort abgelaufen', 'Text', ['X-Spam-Flag: YES'])];
+	foreach (['advert', 'valves', 'header', 'late', 'signin', 'text', 'turkish'] as $name) $result($cases[$name], 'Werbung');
+	$db->update('mailmessage', ['mark' => 'release', 'markby' => 2113, 'marked' => $now], ['id IN (?)' => [$cases['released'], $cases['plainreleased']]]);
+	$accountRows = $rowsOf(2113, $accountBox, ['view' => 'tidy']);
+	$accountDoubts = array_map(static fn(int $id) => array_key_exists($id, $accountRows) ? $accountRows[$id]['tidydoubt'] : 'missing', $cases);
+	$accountOffer = $inbox(2113)->moveOffer($accountBox, null, ['view' => 'tidy'] + Mail_Model_Inbox::filter([]), $utc);
+	$accountState = $inbox(2113)->tidyState($inbox(2113)->message($cases['text']));
+	check($accountDoubts === ['advert' => null, 'valves' => null, 'header' => null, 'late' => null, 'signin' => 'account', 'text' => 'account', 'english' => 'account', 'turkish' => 'account',
+		'released' => 'account', 'plainreleased' => null, 'spam' => null] && $accountRows[$cases['spam']]['tidykind'] === 'spam' && $accountOffer['count'] === 6 && $accountOffer['doubts'] === 5
+		&& $accountState['doubt'] === 'account' && Mail_Model_Inbox::doubtKeys('account', []) === ['MAIL_TIDY_DOUBT_ACCOUNT'],
+		"A notice about an account is to check one by one, not part of \"all\" ($type): " . json_encode([$accountDoubts, $accountOffer['count'] ?? null, $accountOffer['doubts'] ?? null]));
+}
+
 // The same at the end, in the mailboxes of the later cases (the personal mailbox of 2101 then holds 20,000 more).
 $overlap = $inBoth([2102, 2103, 2106, 2107, 2108, 2109, 2110, 2111, 2112], [$trip]);
 check(!$overlap['both'] && $overlap['open'] > 300 && $overlap['tidy'] > 200 && $overlap['check'] > 0, 'Also in the later mailboxes: ' . json_encode($overlap));

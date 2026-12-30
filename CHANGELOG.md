@@ -305,6 +305,10 @@
 
 ### Fehlerbehebungen
 
+- E-Mail › Aufräumen: Ein Hinweis zu Konto oder Sicherheit (neue Anmeldung, Passwort, Bestätigungscode, verdächtiger
+  Zugriff) wird nicht mehr mit *Alle* verschoben, auch wenn er über eine Mailingliste kam oder die KI ihn als Werbung
+  einstufte; er bleibt in seiner Gruppe und ist einzeln zu prüfen. Gewöhnliche Werbung lässt sich weiter
+  gesammelt aufräumen. Ohne KI und ohne Datenbank-Update. [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - Lager › Inventur: Die Brotkrumen der Inventurseite enden jetzt mit „Inventur“ statt mit „Neu“.
 - Lager › Lagerbuch: Lässt sich eine Buchung beim Löschen aus der Liste nicht zurücknehmen, weil der Bestand im Lager
   sonst unter null fiele, nennt die Meldung jetzt diesen Grund und die Korrekturbuchung als Weg, statt nur „kann nicht

@@ -67,12 +67,15 @@ class Mail_Model_Inbox
 	// case: a reply in a conversation of which a message is assigned or has a matter (conversation()).
 	public const TIDY_HOLDS = ['keep', 'important', 'work', 'link', 'matter', 'case', 'pending', 'business', 'urgent', 'reply', 'deadline', 'unsub'];
 	public const TIDY_BOUND = ['work', 'link', 'matter'];
+	// The characters of a message's search text in which account() looks for a notice about an account.
+	private const ACCOUNT_TEXT = 1500;
 	// Why a message to tidy up is to be checked before it is moved (tidyDoubt()): a document or a file of unknown kind
-	// attached, a deadline of advertising (end of an offer?), a deadline left out, an unclear result, and the signs of
-	// business (business()): a delivery report of a failure or delay, a reply to an own message, a sender answered before, a
-	// known contact or a sender from the company of one (companySender(); both unchecked to users who may not see contacts),
-	// a series with an earlier action, an AI result that found no advertising.
-	public const TIDY_DOUBTS = ['document', 'filetype', 'deadline', 'omitted', 'unclear', 'delivery', 'answer', 'correspondence', 'contact', 'company', 'unchecked', 'series', 'notadvert'];
+	// attached, a notice about an account or its security (account()), a deadline of advertising (end of an offer?), a
+	// deadline left out, an unclear result, and the signs of business (business()): a delivery report of a failure or delay,
+	// a reply to an own message, a sender answered before, a known contact or a sender from the company of one
+	// (companySender(); both unchecked to users who may not see contacts), a series with an earlier action, an AI result
+	// that found no advertising.
+	public const TIDY_DOUBTS = ['document', 'filetype', 'account', 'deadline', 'omitted', 'unclear', 'delivery', 'answer', 'correspondence', 'contact', 'company', 'unchecked', 'series', 'notadvert'];
 	// Attached images that need no check: these types, with a file name extension of the same type or none.
 	private const IMAGE_TYPES = ['image/png' => ['png'], 'image/jpeg' => ['jpg', 'jpeg', 'jpe', 'jfif'], 'image/gif' => ['gif'], 'image/webp' => ['webp']];
 	// Attached documents (MAIL_TIDY_DOUBT_DOCUMENT); any other part that is no such image is a file of unknown kind.
@@ -863,6 +866,7 @@ class Mail_Model_Inbox
 	 * Why a candidate (tidyKind() not NULL) is to be checked before it is moved (TIDY_DOUBTS), in order; NULL when it is
 	 * clear and goes with "all" of its list. A person's tidy mark has no doubt. Files: images of IMAGE_TYPES only are clear,
 	 * a document or any other part (no or another type, an extension of another type, a part not stored) is a doubt. Then
+	 * a notice about an account or its security (account()), whatever the AI found and before a release of its series; then
 	 * the deadline of advertising (advert()) or a deadline left out that no person confirmed, an unclear result, and a sign
 	 * of business of a notification or list message (business()): its headers alone never make it part of "all". Only fields
 	 * the rule of the kind reads count: a newsletter recognized by its header and nothing else needs no AI result.
@@ -878,9 +882,18 @@ class Mail_Model_Inbox
 		foreach (self::DOCUMENT_PREFIXES as $prefix) $document .= $this->db->quoteInto(" OR $type LIKE ?", $prefix . '%');
 		$files = '(SELECT COALESCE(MIN(CASE WHEN ' . $document . " THEN 'document' WHEN NOT ((" . implode(') OR (', $image) . ")) THEN 'filetype' END), IF(COUNT(*) < m.attachmentcount, 'filetype', NULL))"
 			. ' FROM mailattachment a WHERE a.clientid = m.clientid AND a.mailmessageid = m.id)';
-		return '(CASE WHEN ' . $this->tidied() . ' THEN NULL ELSE COALESCE(IF(' . self::files() . " > 0, $files, NULL), CASE"
+		return '(CASE WHEN ' . $this->tidied() . ' THEN NULL ELSE COALESCE(IF(' . self::files() . " > 0, $files, NULL), CASE WHEN " . $this->account() . " THEN 'account'"
 			. " WHEN $ai AND ait.deadline <> '' AND NOT (mf.deadlineset <=> 1) THEN 'deadline' WHEN $ai AND FIND_IN_SET('deadline', ait.omitted) > 0 AND NOT (mf.deadlineset <=> 1) THEN 'omitted'"
 			. " WHEN $ai AND (ait.category = 'Unklar' OR ait.priority <> 'normal' OR ait.reply <> 'nein') THEN 'unclear' END, " . $this->business() . ') END)';
+	}
+
+	// m names an account or its security (Mail_Service_Language::ACCOUNT) in its subject or the start of its text (ACCOUNT_TEXT
+	// characters of the search text, recipients first): mass mail by its headers or advertising by the AI, it is checked one
+	// by one, as a list sends such notices too. Not for suspected spam, whose senders are forged as a rule.
+	private function account(): string
+	{
+		$words = '(*UCP)\\b(?:' . Mail_Service_Language::any(Mail_Service_Language::ACCOUNT) . ')\\b';
+		return "(NOT (m.bulkkind <=> 'spam') AND LOWER(CONCAT_WS(' ', m.subject, LEFT(m.searchtext, " . self::ACCOUNT_TEXT . '))) REGEXP ' . $this->db->quote($words) . ')';
 	}
 
 	/**

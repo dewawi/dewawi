@@ -1239,6 +1239,7 @@ return [
 	'MAIL_TIDY_DOUBT' => 'To check: %s',
 	'MAIL_TIDY_DOUBT_DOCUMENT' => 'document attached',
 	'MAIL_TIDY_DOUBT_FILETYPE' => 'file of unknown kind',
+	'MAIL_TIDY_DOUBT_ACCOUNT' => 'notice about an account or security',
 	'MAIL_TIDY_DOUBT_DEADLINE' => 'deadline named – end of an offer?',
 	'MAIL_TIDY_DOUBT_OMITTED' => 'deadline unclear',
 	'MAIL_TIDY_DOUBT_UNCLEAR' => 'AI result unclear',
