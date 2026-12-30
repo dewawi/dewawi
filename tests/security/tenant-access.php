@@ -37,7 +37,7 @@ $adapter = tenantAccessFixture();
 Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0]);
 $models = [
     'Application' => ['Category', 'Comment', 'Media'],
-    'Admin' => ['Category', 'Config', 'Country', 'Currency', 'Deliverytime', 'Exchangerate', 'Footer', 'Language', 'Manufacturer', 'Page', 'Paymentmethod', 'Shippingmethod', 'Shop', 'Tag', 'Tagentity', 'Taxrate', 'Template', 'Textblock', 'Uom', 'User'],
+    'Admin' => ['Category', 'Config', 'Country', 'Currency', 'Deliverytime', 'Exchangerate', 'Footer', 'Language', 'Manufacturer', 'Page', 'Paymentmethod', 'Shippingmethod', 'Shop', 'Tag', 'Tagentity', 'Taxrate', 'Template', 'Uom', 'User'],
     'Contacts' => ['Downloadset', 'Emailmessage', 'Emailtracking'],
     'Items' => ['Item', 'Inventory', 'Itemlist', 'Pricerule'],
     'Processes' => ['Process'], 'Tasks' => ['Task'],
@@ -61,7 +61,7 @@ foreach ($models as $module => $names) {
             }
         }
         $update = 'update' . $name;
-        if (method_exists($db, $update) && !in_array($name, ['Media', 'Textblock'], true)) {
+        if (method_exists($db, $update) && $name !== 'Media') {
             $db->$update(2, ['notes' => 'tampered']);
             check($adapter->rows[$table][1]['notes'] === 'foreign', 'Legacy foreign write: ' . $class);
             $db->$update(1, ['notes' => 'saved']);
@@ -69,6 +69,11 @@ foreach ($models as $module => $names) {
         }
     }
 }
+// Text blocks have no deleted column and no legacy wrappers; the inherited read stays tenant-bound.
+$adapter->rows['textblock'] = [['id' => 1, 'clientid' => 7, 'text' => 'own'], ['id' => 2, 'clientid' => 9, 'text' => 'foreign']];
+$textblocks = new Admin_Model_DbTable_Textblock();
+check(($textblocks->getById(1)['id'] ?? 0) === 1, 'Own text block denied');
+check($textblocks->getById(2) === null, 'Foreign text block readable');
 // The admin wrappers exclude internal catalogs but retain ordinary shop and nullable legacy tags.
 $adapter->rows['tag'] = [];
 $adapter->rows['tagentity'] = [];

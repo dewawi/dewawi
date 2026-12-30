@@ -21,32 +21,6 @@ class Admin_Model_DbTable_Textblock extends DEEC_Model_DbTable_Entity
 		$this->_client = Zend_Registry::get('Client');
 	}
 
-	public function getTextblock($id)
-	{
-		$id = (int)$id;
-		$row = $this->fetchRow($this->getEntityWhere($id));
-		if (!$row) {
-			throw new Exception("Could not find row $id");
-		}
-		return $row->toArray();
-	}
-
-	public function getTextblocks($controller)
-	{
-		$where = array();
-		$where[] = $this->getAdapter()->quoteInto('controller = ?', $controller);
-		$where[] = $this->getAdapter()->quoteInto('clientid = ?', $this->_client['id']);
-		//$where[] = $this->getAdapter()->quoteInto('deleted = ?', 0);
-		$data = $this->fetchAll($where, 'ordering');
-		if (!$data) {
-			throw new Exception("Could not find row");
-		}
-		$textblocks = array();
-		foreach($data as $textblock)
-			$textblocks[$textblock->section] = $textblock->text;
-		return $textblocks;
-	}
-
 	public function addTextblock($data, $clientid = 0)
 	{
 		if(isset($data['id'])) unset($data['id']);
@@ -59,22 +33,5 @@ class Admin_Model_DbTable_Textblock extends DEEC_Model_DbTable_Entity
 		}
 		$this->insert($data);
 		return $this->getAdapter()->lastInsertId();
-	}
-
-	public function updateTextblock($data, $controller, $section)
-	{
-		$where = array();
-		$where[] = "controller = '".$controller."'";
-		$where[] = "section = '".$section."'";
-		$data['modified'] = $this->_date;
-		$data['modifiedby'] = $this->_user['id'];
-		$this->update($data, $where);
-	}
-
-	public function deleteTextblock($id)
-	{
-		$data = array();
-		$data['deleted'] = 1;
-		$this->updateById((int)$id, $data);
 	}
 }

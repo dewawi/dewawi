@@ -33,15 +33,4 @@ class Sales_Model_DbTable_Textblock extends DEEC_Model_DbTable_Entity
 			$textblocks[$textblock->section] = $textblock->text;
 		return $textblocks;
 	}
-
-	public function updateTextblock($data, $controller, $section)
-	{
-		$data['modified'] = $this->_date;
-		$data['modifiedby'] = $this->_user['id'];
-		$where = array();
-		$where[] = $this->getAdapter()->quoteInto('controller = ?', $controller);
-		$where[] = $this->getAdapter()->quoteInto('section = ?', $section);
-		$where[] = $this->getAdapter()->quoteInto('clientid = ?', $this->_client['id']);
-		$this->update($data, $where);
-	}
 }

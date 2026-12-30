@@ -1,9 +1,9 @@
 {
     "counts": {
         "routes": 94,
-        "methods": 232,
-        "mutation_candidates": 245,
-        "button_candidates": 462
+        "methods": 231,
+        "mutation_candidates": 244,
+        "button_candidates": 461
     },
     "families": {
         "blocked": 9,
