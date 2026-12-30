@@ -622,7 +622,7 @@
 .dw-mail-hint strong { margin-right: var(--dw-space-2); }
 /* Message: the text with attachments and the folded details in the first column; the brief (AI result, the matter) and the
    reply suggestion in the second on wide screens. Narrower, one column: the brief above the text, the suggestion after it. */
-.dw-mail-detail__grid, .dw-mail-detail__primary, .dw-mail-detail__secondary, .dw-mail-detail__main, .dw-mail-detail__more, .dw-mail-detail__brief { display: flex; flex-direction: column; gap: var(--dw-space-3); min-width: 0; }
+.dw-mail-detail__grid, .dw-mail-detail__primary, .dw-mail-detail__secondary, .dw-mail-detail__main, .dw-mail-detail__more, .dw-mail-detail__brief, .dw-mail-detail__side { display: flex; flex-direction: column; gap: var(--dw-space-3); min-width: 0; }
 .dw-mail-detail__brief > .dw-mail-follow { margin: 0; }
 .dw-mail-detail__side > .dw-mail-reply-suggest { margin: 0; }
 .dw-mail-fold { margin: 0; }
