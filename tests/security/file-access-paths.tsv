@@ -81,10 +81,6 @@ application/modules/shops/controllers/ItemController.php	182	echo '<g:image_link
 application/modules/shops/controllers/ItemController.php	184	echo '<g:additional_image_link>' . $shop['url'] . '/media/images/' . $image['url'] . '</g:additional_image_link>';
 application/modules/purchases/services/QuoterequestEditViewModel.php	54	$path = BASE_PATH . '/files/contacts/' . $contactId;
 application/modules/processes/services/ProcessEditViewModel.php	43	$path = BASE_PATH . '/files/contacts/' . $contactId;
-application/modules/items/views/scripts/inventory/edit.phtml	63	<?php if($this->form->getElement('image') && file_exists(BASE_PATH."/files/images/".$this->form->getElement('image'))); { ?>
-application/modules/items/views/scripts/inventory/edit.phtml	64	<p><img src="<?php echo $this->baseUrl().'/files/images/'.$this->form->getValue('image'); ?>"></p>
-application/modules/items/views/scripts/inventory/edit.phtml	90	<?php if($this->form->getElement('image') && file_exists(BASE_PATH."/files/images/".$this->form->getElement('image'))); { ?>
-application/modules/items/views/scripts/inventory/edit.phtml	91	<p><img id="preview" src="<?php echo $this->baseUrl().'/files/images/'.$this->form->getValue('image'); ?>"></p>
 application/modules/purchases/services/PurchaseorderEditViewModel.php	54	$path = BASE_PATH . '/files/contacts/' . $contactId;
 application/modules/items/services/ItemEditViewModel.php	10	// Files in /files/items/{id}
 application/modules/items/services/ItemEditViewModel.php	22	$path = BASE_PATH . '/files/items/' . $itemId;

@@ -43,7 +43,7 @@ try { $item->create(['catid' => 0, 'shopid' => null]); throw new LogicException(
 catch(Zend_Db_Statement_Exception $e) { verifyWrite(str_contains($e->getMessage(), 'cannot be null'), 'NULL must not become zero'); }
 $adapter->insert('currency', ['code' => 'EUR', 'name' => 'Euro', 'symbol' => 'EUR', 'clientid' => 1]);
 $adapter->insert('taxrate', ['name' => 'Synthetic tax', 'rate' => 19, 'clientid' => 1]);
-foreach(['Item', 'Option', 'Attribute', 'Inventory'] as $controller) require_once $root.'/application/modules/items/controllers/'.$controller.'Controller.php';
+foreach(['Item', 'Option', 'Attribute'] as $controller) require_once $root.'/application/modules/items/controllers/'.$controller.'Controller.php';
 $normal = new class(new Zend_Controller_Request_Simple('add','item','items'), new Zend_Controller_Response_Http()) extends Items_ItemController {
 	public function init() {}
 	public function createData(): array { return $this->getCreateData(); }
@@ -62,7 +62,6 @@ foreach($legacy as $controller) {
 	$controller->addAction();
 	verifyWrite((int)$adapter->fetchOne('SELECT COUNT(*) FROM item') === $before+1 && (int)$adapter->fetchOne('SELECT shopid FROM item ORDER BY id DESC LIMIT 1') === 0, 'Legacy article action');
 }
-$legacy[] = new class($request, new Zend_Controller_Response_Http()) extends Items_InventoryController { public function init() { $this->_flashMessenger = $this->_helper->getHelper('FlashMessenger'); } };
 $source = $item->create(['catid' => 0, 'shopid' => 77, 'title' => 'Legacy copy source']);
 foreach($legacy as $controller) {
 	$controller->getRequest()->setParam('id', $source);

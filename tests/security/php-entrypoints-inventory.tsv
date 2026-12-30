@@ -380,7 +380,6 @@ application/modules/ebay/views/scripts/log/index.phtml	Internal ZF1 bootstrap/co
 application/modules/ebay/views/scripts/order/index.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/Bootstrap.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/controllers/AttributeController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/items/controllers/InventoryController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/controllers/ItemController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/controllers/ItemlistController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/controllers/LedgerController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
@@ -408,7 +407,6 @@ application/modules/items/forms/ToolbarInline.php	Internal ZF1 bootstrap/control
 application/modules/items/forms/ToolbarItemlist.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/forms/ToolbarPositions.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/forms/ToolbarStock.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/items/models/DbTable/Inventory.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/models/DbTable/Item.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/models/DbTable/Itematr.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/models/DbTable/Itematrset.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
@@ -420,14 +418,12 @@ application/modules/items/models/DbTable/Itemvariantopt.php	Internal ZF1 bootstr
 application/modules/items/models/DbTable/Ledger.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/models/DbTable/Pricerule.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/models/DbTable/Pricerulepos.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/items/models/Entity/Inventory.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/models/Entity/Item.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/models/Entity/Itemlist.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/models/Entity/Ledger.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/models/Entity/Pricerule.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/models/Entity/Stock.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/models/Get.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/items/models/List/Inventories.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/models/List/Itemlists.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/models/List/Items.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/models/List/Ledgers.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
@@ -448,11 +444,6 @@ application/modules/items/views/helpers/Options.php	Internal ZF1 bootstrap/contr
 application/modules/items/views/helpers/ToolbarPositionSets.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/views/helpers/Variants.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/views/scripts/attribute/import.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/items/views/scripts/inventory/add.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/items/views/scripts/inventory/edit.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/items/views/scripts/inventory/import.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/items/views/scripts/inventory/index.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/items/views/scripts/inventory/upload.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/views/scripts/item/attributes.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/views/scripts/item/edit.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/items/views/scripts/item/import.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained

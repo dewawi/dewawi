@@ -1,12 +1,12 @@
 {
     "counts": {
-        "routes": 94,
-        "methods": 231,
-        "mutation_candidates": 244,
-        "button_candidates": 461
+        "routes": 93,
+        "methods": 229,
+        "mutation_candidates": 243,
+        "button_candidates": 458
     },
     "families": {
-        "blocked": 9,
+        "blocked": 8,
         "group": 4,
         "pipeline": 51,
         "position": 6,
@@ -758,19 +758,6 @@
             "class": "Items_AttributeController",
             "file": "application/modules/items/controllers/AttributeController.php",
             "implementation": "Items_AttributeController",
-            "line": 154,
-            "hooks": {
-                "canDeleteRow": "DEEC_Controller_Action",
-                "beforeDelete": "DEEC_Controller_Action",
-                "afterDelete": "DEEC_Controller_Action"
-            },
-            "family": "blocked"
-        },
-        {
-            "route": "items/inventory/delete",
-            "class": "Items_InventoryController",
-            "file": "application/modules/items/controllers/InventoryController.php",
-            "implementation": "Items_InventoryController",
             "line": 154,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",

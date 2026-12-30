@@ -39,7 +39,7 @@ $models = [
     'Application' => ['Category', 'Comment', 'Media'],
     'Admin' => ['Category', 'Config', 'Country', 'Currency', 'Deliverytime', 'Exchangerate', 'Footer', 'Language', 'Manufacturer', 'Page', 'Paymentmethod', 'Shippingmethod', 'Shop', 'Tag', 'Tagentity', 'Taxrate', 'Template', 'Uom', 'User'],
     'Contacts' => ['Downloadset', 'Emailmessage', 'Emailtracking'],
-    'Items' => ['Item', 'Inventory', 'Itemlist', 'Pricerule'],
+    'Items' => ['Item', 'Itemlist', 'Pricerule'],
     'Processes' => ['Process'], 'Tasks' => ['Task'],
 ];
 foreach ($models as $module => $names) {

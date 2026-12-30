@@ -6,7 +6,7 @@ class Application_Plugin_Csrf extends Zend_Controller_Plugin_Abstract
 		'bergcold', 'selection', 'inquiryform', 'history', 'map', 'mapdata', 'geocodingstatus', 'suggest', 'download', 'file', 'technical', 'shipping', 'toolbar',
 		'recipients', 'errors', 'reminders', 'contacts', 'preview', 'correction', 'correctionpdf', 'correctionexport',
 		'xrechnung', 'reconstructed', 'reviewdownload', 'error', 'forbidden', 'session', 'request'];
-	public const ADD_FORMS = ['calendar/index', 'contacts/download', 'contacts/inquiry', 'contacts/downloadset', 'items/ledger', 'items/inventory'];
+	public const ADD_FORMS = ['calendar/index', 'contacts/download', 'contacts/inquiry', 'contacts/downloadset', 'items/ledger'];
 	// Read-only routes whose action names are not generic read actions.
 	public const READ_ROUTES = ['mail/index/message', 'mail/index/attachment', 'mail/index/hint', 'mail/index/knowledge', 'mail/index/moveresult', 'mail/index/state', 'mail/index/expand', 'default/documents/package', 'default/documents/record', 'default/documents/pick', 'default/documents/usefile', 'mail/compose/documents', 'contacts/contact/documentfiles', 'items/item/condition', 'items/item/template', 'items/item/units'];
 	public const PUBLIC_ROUTES = [

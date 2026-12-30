@@ -83,7 +83,7 @@ class Zend_View_Helper_MainMenu extends Zend_View_Helper_Abstract
 				'type' => 'group',
 				'label' => 'MENU_ITEMS',
 				'active' => function () {
-					return in_array($this->view->controller, ['item', 'attribute', 'option', 'itemlist', 'inventory', 'ledger', 'stockplanning', 'stock'], true);
+					return in_array($this->view->controller, ['item', 'attribute', 'option', 'itemlist', 'ledger', 'stockplanning', 'stock'], true);
 				},
 				'children' => [
 					[
@@ -96,12 +96,6 @@ class Zend_View_Helper_MainMenu extends Zend_View_Helper_Abstract
 						'label' => 'MENU_ITEM_LISTS',
 						'module' => 'items',
 						'controller' => 'itemlist',
-						'action' => 'index',
-					],*/
-					/*[
-						'label' => 'MENU_INVENTORY',
-						'module' => 'items',
-						'controller' => 'inventory',
 						'action' => 'index',
 					],*/
 					[

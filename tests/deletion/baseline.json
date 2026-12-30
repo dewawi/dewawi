@@ -651,17 +651,6 @@
             }
         },
         {
-            "route": "items/inventory/delete",
-            "class": "Items_InventoryController",
-            "file": "application/modules/items/controllers/InventoryController.php",
-            "implementation": "Items_InventoryController",
-            "line": 147,
-            "hooks": {
-                "canDeleteRow": "DEEC_Controller_Action",
-                "afterDelete": "DEEC_Controller_Action"
-            }
-        },
-        {
             "route": "items/item/delete",
             "class": "Items_ItemController",
             "file": "application/modules/items/controllers/ItemController.php",

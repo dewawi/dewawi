@@ -84,6 +84,10 @@ foreach (Application_Plugin_Csrf::ADD_FORMS as $route) {
     $plugin->preDispatch($request);
     checkCsrf($response->getHttpResponseCode() === 200, 'Creation form blocked: '.$route);
 }
+// The retired stock taking pages (VM-04) are no creation form any more: GET add is refused like on any other route.
+[$request, $response, $plugin] = csrfRequest('GET', 'add', [], ['items', 'inventory']);
+$plugin->preDispatch($request);
+checkCsrf(!in_array('items/inventory', Application_Plugin_Csrf::ADD_FORMS, true) && $response->getHttpResponseCode() === 405, 'Retired stock taking form still exempt');
 // Mail message views and attachment downloads are read-only GET routes; the same action names elsewhere stay protected.
 foreach ([['mail', 'index', 'message', 200], ['mail', 'index', 'attachment', 200], ['mail', 'index', 'moveresult', 200], ['mail', 'index', 'move', 405], ['mail', 'mailbox', 'message', 405], ['sales', 'index', 'message', 405], ['contacts', 'contact', 'attachment', 405],
 	['mail', 'mailbox', 'sync', 405], ['mail', 'mailbox', 'save', 405], ['mail', 'mailbox', 'remove', 405], ['mail', 'index', 'read', 405], ['mail', 'index', 'readall', 405],

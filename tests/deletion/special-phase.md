@@ -92,7 +92,7 @@ Die Tabelle beschreibt den belegten UI-Ausgangszustand, nicht 26 behauptete funk
 | `statistics/turnover` | Statistics-Toolbar ohne Delete; Umsatzprojektion und Filter/Export erhalten |
 | `items/attribute` | Legacy-Artikel-/Standardtoolbar darf keinen falschen Itemdelete auslösen; Delete jetzt verborgen. Echte Attributpositionen weiterhin über `items/position` im geprüften Itemkontext |
 | `items/option` | Legacy-Artikel-/Standardtoolbar Delete verborgen. Echte Optionspositionen weiter über den bestehenden Positionsablauf; keine Freigabe dieser Alt-Action |
-| `items/inventory` | Items-Toolbar/Inline bot Delete bei falschem Modellvertrag; jetzt ausgeblendet. Inventur-/Bearbeitungsfunktionen bleiben erhalten |
+| `items/inventory` | Items-Toolbar/Inline bot Delete bei falschem Modellvertrag; jetzt ausgeblendet. Inventur-/Bearbeitungsfunktionen bleiben erhalten. Nachtrag: die seit 1.1.3 tabellenlose Altinventur nach 1.3.2 entfernt (VM-04); die Inventur läuft über das Lagerbuch |
 | `ebay/account` | Roher Deletebutton in Accountliste entfernt; generische Toolbar verborgen. Kontoansicht/-bearbeitung erhalten |
 | `ebay/index` | Übersicht ohne eigenen verifizierten Deleteworkflow; generischer Delete verborgen. Account-/Listingnavigation erhalten |
 | `ebay/listing` | Roher Deletebutton entfernt, generischer Delete verborgen. Kein geratenes lokales/Remote-Listingdelete |

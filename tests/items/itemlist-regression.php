@@ -134,7 +134,6 @@ Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0]);
 
 foreach([
 	Items_Model_Entity_Item::class => 'item',
-	Items_Model_Entity_Inventory::class => 'item',
 	Items_Model_Entity_Pricerule::class => 'item',
 	Sales_Model_Entity_Quote::class => 'contact',
 	Sales_Model_Entity_Salesorder::class => 'contact',

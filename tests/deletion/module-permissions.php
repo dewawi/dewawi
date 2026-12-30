@@ -110,7 +110,7 @@ foreach (['tasks' => ['task', ModuleTaskController::class, ModuleTaskPositionCon
 	[$result] = deletionRequest([32], ModuleCommentController::class, 'default', 'comment');
 	deletionCheck($result['deletedIds'] === [32], 'Explicit child comment deletion was lost');
 }
-foreach (['Attribute', 'Option', 'Inventory'] as $name) {
+foreach (['Attribute', 'Option'] as $name) {
 	require_once $root . '/application/modules/items/controllers/' . $name . 'Controller.php';
 	$class = 'DeniedLegacy' . $name . 'Controller';
 	eval('class ' . $class . ' extends Items_' . $name . 'Controller { use ModuleDeleteInit; }');

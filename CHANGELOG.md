@@ -4,6 +4,8 @@
 
 ### Verbesserungen
 
+- Die alte Inventurseite unter Artikel (nur über die Adresse erreichbar, ohne Tabelle seit 1.1.3) ist mit ihren Ansichten,
+  Modellen und Texten entfernt; die Inventur läuft über das Lagerbuch. Gespeicherte Daten bleiben unverändert. <!-- intern -->
 - E-Mail › Was ist offen?: Beantworten Sie die Nachfrage eines Kunden zu einer früheren Nachricht, gilt auch die frühere
   als beantwortet, wie in der Unterhaltung auf der Nachrichtenseite; sie steht nicht mehr unter *Antwort nötig*,
   *Rückmeldung prüfen* oder *Unbeantwortet*. Ihre eigene Frist, Handlung, Dringlichkeit und Entscheidung bleiben sichtbar,

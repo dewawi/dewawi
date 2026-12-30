@@ -3605,7 +3605,7 @@ function markFieldSaved($field) {
 					}
 				});
 
-				var formRoutes = ['calendar/index', 'contacts/download', 'contacts/downloadset', 'items/ledger', 'items/inventory'];
+				var formRoutes = ['calendar/index', 'contacts/download', 'contacts/downloadset', 'items/ledger'];
 				setLocation(url, formRoutes.indexOf(targetModule + '/' + targetController) === -1 ? 'POST' : 'GET');
 			},
 

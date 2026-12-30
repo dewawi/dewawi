@@ -251,9 +251,11 @@ try:
         verify_footer(request(route), route, route in monetary_routes)
         checks += 1
 
-    # Stock taking moved to the ledger in 1.1.3 and its table is gone; the old list page stays closed.
-    request("/items/inventory", expected=404)
-    checks += 1
+    # Stock taking moved to the ledger in 1.1.3 and its table is gone; the old pages were removed with VM-04 and stay closed:
+    # no page answers, and the former creation form is refused as a GET like any other add action.
+    for route, status in [("/items/inventory", 404), ("/items/inventory/add", 405), ("/items/inventory/edit/id/1", 404)]:
+        request(route, expected=status)
+        checks += 1
 
     for route in [
         "/items/stock",
