@@ -45,6 +45,9 @@ class Items_Service_WorkbookImport
 		// Translated website texts have a plan of their own (Items_Service_TextImport); the item columns never see them.
 		$texts = new Items_Service_TextImport($this->adapter, $this->clientId);
 		[$rows['item'], $textRows] = $texts->split($rows['item']);
+		// Model names become aliases of the items (Items_Service_AliasImport); the item columns never see them either.
+		$aliases = new Items_Service_AliasImport($this->adapter, $this->clientId);
+		[$rows['item'], $aliasRows] = Items_Service_AliasImport::split($rows['item']);
 		$tables = array_values(array_unique(array_merge($this->items->importTables($rows['item']), ['itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'category', 'shop', 'taxrate', 'currency', 'manufacturer', 'brand', 'deliverytime', 'uom', 'warehouse'])));
 		if(in_array('ebaylisting', $tables, true)) $tables[] = 'ebayaccount';
 		if($mapping['relation'] !== '') $tables[] = 'itemrelation';
@@ -52,10 +55,11 @@ class Items_Service_WorkbookImport
 		if($mapping['supplier'] !== '') $tables[] = 'itemsupplier';
 		if($mapping['term'] !== '') $tables[] = 'supplierterms';
 		if($textRows) $tables[] = 'itemtext';
+		if($aliasRows) $tables[] = 'itemalias';
 		// The documents sheet uses and publishes documents of the library; one instance stages the copies of this import.
 		// An empty sheet (as in a full export without documents) changes nothing and needs no library.
 		$documents = $mapping['document'] !== '' && $rows['document'] ? new Application_Service_DocumentList($this->adapter, $this->clientId) : null;
-		$import = function() use ($workbook, $mapping, $rows, $tables, $confirmation, $clear, $existing, $modes, $documents, $texts, $textRows) {
+		$import = function() use ($workbook, $mapping, $rows, $tables, $confirmation, $clear, $existing, $modes, $documents, $texts, $textRows, $aliases, $aliasRows) {
 			// Relation and document writes lock the tenant row before items (Items_Service_ItemRelation), supplier terms before
 			// their rows: so does the import, before the state below locks the rows of the items and terms.
 			if($mapping['relation'] !== '' || $mapping['term'] !== '' || $documents) $this->adapter->fetchOne('SELECT id FROM client WHERE id = ? FOR UPDATE', [$this->clientId]);
@@ -78,7 +82,7 @@ class Items_Service_WorkbookImport
 			[$identities, $ambiguous, $spaced] = $this->identities($rows);
 			$reliable = $mapping['item'] === '' || $sheets['item']['identities'];
 			$unlisted = $this->unlisted($rows, $sheets, $identities);
-			$attributes = $items = $options = $emptied = $relations = $documentPlan = $supplierPlan = $termPlan = $textPlan = [];
+			$attributes = $items = $options = $emptied = $relations = $documentPlan = $supplierPlan = $termPlan = $textPlan = $aliasPlan = [];
 			$aborted = false;
 			try {
 				// Attributes: references must be planned in this import or exist in the effective tenant.
@@ -109,6 +113,7 @@ class Items_Service_WorkbookImport
 					}
 					$items = $this->items->prepareImport($check, $bySku, $checks['item']['validation'], $clear, $existing, $modes, !$literal);
 					if($textRows) $textPlan = $texts->prepare($textRows, $identities, array_flip(array_column($check, '_line')), $checks['item']['validation'], $clear);
+					if($aliasRows) $aliasPlan = $aliases->prepare($aliasRows, $items, $identities, $checks['item']['validation']);
 				}
 				// New parents without incoming attributes have an explicitly empty placeholder set.
 				foreach($identities as $item) if($item['id'] < 0 && !isset($attributeValues[$item['id']]) && !isset($unreliable[$item['id']])) $attributeValues[$item['id']] = [];
@@ -143,6 +148,7 @@ class Items_Service_WorkbookImport
 			if(isset($checks['supplier'])) $summary += Items_Service_SupplierImport::summary($supplierPlan);
 			if(isset($checks['term'])) $summary += Items_Service_TermImport::summary($termPlan);
 			if($textRows) $summary += Items_Service_TextImport::summary($textPlan);
+			if($aliasRows) $summary += Items_Service_AliasImport::summary($aliasPlan);
 			// The library rows the documents plan relies on, locked after the tenant and the items, are part of the fingerprint.
 			$documentState = [];
 			if(isset($checks['document'])) {
@@ -153,7 +159,7 @@ class Items_Service_WorkbookImport
 			// Hash the normalized scope as well as the exact upload and the complete locked input state, row by row, so that no
 			// serialized copy of the whole import is held.
 			$context = hash_init('sha256');
-			self::hash($context, [$this->clientId, $workbook['sha256'], $literal, $ai, $mapping, $clear, $existing, $modes, $rows, $textRows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $relations, $documentPlan, $documentState, $supplierPlan, $termPlan, $textPlan, $summary], 3);
+			self::hash($context, [$this->clientId, $workbook['sha256'], $literal, $ai, $mapping, $clear, $existing, $modes, $rows, $textRows, $aliasRows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $relations, $documentPlan, $documentState, $supplierPlan, $termPlan, $textPlan, $aliasPlan, $summary], 3);
 			$fingerprint = hash_final($context);
 			if($confirmation !== null) {
 				if(!hash_equals($fingerprint, $confirmation)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
@@ -167,6 +173,7 @@ class Items_Service_WorkbookImport
 				if($supplierPlan) (new Items_Service_SupplierImport($this->clientId))->save($supplierPlan, $resolved);
 				if($termPlan) (new Items_Service_TermImport($this->adapter, $this->clientId))->save($termPlan);
 				if($textPlan) $texts->save($textPlan, $resolved);
+				if($aliasPlan) $aliases->save($aliasPlan, $resolved);
 				if($documents) $documents->save($documentPlan, $resolved);
 				// The log names the uploaded file (SHA-256 and format; without an upload the read workbook) and the items of the file.
 				if(Items_Service_ImportLog::changed($summary)) (new Items_Service_ImportLog($this->adapter, $this->clientId))->write($workbook['source'] ?? ['sha256' => $workbook['sha256'], 'format' => ''], $mapping, $modes, $summary, array_merge(array_column($identities, 'id'), array_values($resolved)));
@@ -174,7 +181,7 @@ class Items_Service_WorkbookImport
 			$notices = [];
 			foreach($checks as $type => $check) foreach($check['validation']->notices()['notices'] as $notice) $notices[] = ['sheet' => $mapping[$type]] + $notice;
 			$count = array_sum(array_map(static fn($check) => $check['validation']->notices()['count'], $checks));
-			$changes = $this->changes($items, $mapping['item'], $rows['item'], $textPlan);
+			$changes = $this->changes($items, $mapping['item'], $rows['item'], $textPlan, $aliasPlan);
 			[$changes['attributes'], $changes['count']['attributes']] = $this->attributeChanges($values, $mapping['attribute'] ?? '');
 			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $changes, 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'existing' => $existing, 'modes' => $modes, 'formulas' => $formulas, 'retained' => $retained, 'similar' => $similar, 'literal' => $literal, 'ai' => $ai, 'publications' => Application_Service_DocumentList::publications($documentPlan), 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
 		};
@@ -383,7 +390,7 @@ class Items_Service_WorkbookImport
 	// Preview details of existing items: cleared values, empty cells that kept a stored value, financial and other changes,
 	// and every new or existing item whose public visibility changes (public, archive page only or not public) or that loses
 	// its website address: an active item's address then is not found, an ended item's answers "permanently removed".
-	private function changes(array $items, string $sheet, array $rows, array $texts = []): array
+	private function changes(array $items, string $sheet, array $rows, array $texts = [], array $models = []): array
 	{
 		$result = ['cleared' => [], 'kept' => [], 'deviation' => [], 'financial' => [], 'other' => [], 'visibility' => [], 'fields' => [], 'count' => ['cleared' => 0, 'kept' => 0, 'deviation' => 0, 'financial' => 0, 'other' => 0, 'visibility' => 0]];
 		$lines = array_column($rows, '_line', 'sku');
@@ -458,6 +465,13 @@ class Items_Service_WorkbookImport
 				$add('kept', $base + ['field' => $field, 'old' => $show($field, $old), 'new' => $show($field, $old)]);
 			}
 		}
+		// Model names of existing items: the names they have and those added; names held back are notices.
+		foreach($models as $entry) {
+			if($entry['item'] < 0 || !$entry['add']) continue;
+			$field = Items_Service_AliasImport::COLUMN;
+			$result['fields'][$field]['changed'] = ($result['fields'][$field]['changed'] ?? 0) + 1;
+			$add('other', ['sheet' => $sheet, 'line' => $entry['line'], 'sku' => $entry['sku'], 'field' => $field, 'old' => implode('; ', $entry['stored']), 'new' => implode('; ', array_merge($entry['stored'], $entry['add']))]);
+		}
 		ksort($result['fields']);
 		return $result;
 	}
@@ -528,7 +542,7 @@ class Items_Service_WorkbookImport
 		if($type === 'item') {
 			self::$columns['item'] ??= array_keys(array_diff_key(Items_Service_CsvImport::columns(Zend_Db_Table::getDefaultAdapter(), 'item'), array_flip(Items_Model_DbTable_Item::IMPORT_EXCLUDED)));
 			// The list prices of the full and prices exports are read without effect; they change only through a price list.
-			if(in_array($column, array_merge(self::$columns['item'], Items_Model_DbTable_Item::IMPORT_ALIASES, Items_Service_ProductProfiles::LIST_PRICES), true) || Items_Model_DbTable_Item::mediaColumn($column)) return true;
+			if(in_array($column, array_merge(self::$columns['item'], Items_Model_DbTable_Item::IMPORT_ALIASES, Items_Service_ProductProfiles::LIST_PRICES, [Items_Service_AliasImport::COLUMN]), true) || Items_Model_DbTable_Item::mediaColumn($column)) return true;
 			// A translated text of a language of the current tenant's websites (Items_Service_TextImport).
 			$translation = Items_Service_ProductProfiles::translation($column);
 			return $translation !== null && isset((new Items_Service_ItemText())->languages()[$translation['language']]);

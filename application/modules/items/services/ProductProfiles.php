@@ -41,7 +41,7 @@ class Items_Service_ProductProfiles
 
 	// The common columns of the templates, with names instead of IDs.
 	const GENERAL = [
-		'items' => ['sku', 'variantof', 'gtin', 'title', 'subtitle', 'type', 'description', 'cost', 'price', 'currency', 'manufacturersku', 'ctn', 'origincountry', 'length', 'width', 'height', 'weight', 'lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'manufacturer', 'tax', 'uom', 'category'],
+		'items' => ['sku', 'variantof', 'gtin', 'title', 'subtitle', 'type', 'description', 'cost', 'price', 'currency', 'manufacturersku', 'ctn', 'origincountry', 'length', 'width', 'height', 'weight', 'lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'manufacturer', 'tax', 'uom', 'category', 'modelnames'],
 		'attributes' => ['sku', 'set', 'title', 'value', 'description', 'uom'],
 		'options' => ['parentsku', 'sku', 'set', 'title', 'description', 'price', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
 		'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil', 'note'],
@@ -52,7 +52,7 @@ class Items_Service_ProductProfiles
 
 	// Technical item columns and the technical part of the attributes: no attribute prices or price conditions.
 	const TECHNICAL = [
-		'items' => ['sku', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'ctn', 'origincountry', 'originregion', 'manufacturerid', 'manufacturersku', 'manufacturergtin'],
+		'items' => ['sku', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'ctn', 'origincountry', 'originregion', 'manufacturerid', 'manufacturersku', 'manufacturergtin', 'modelnames'],
 		'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'uom', 'manufacturerid', 'manufacturersku', 'attrkey', 'instancekey', 'datatype', 'unitcode', 'condition'],
 	];
 
@@ -92,7 +92,7 @@ class Items_Service_ProductProfiles
 	public static function columns(string $sheet, array $itemColumns): array
 	{
 		return array_values(array_unique(match($sheet) {
-			'items' => array_merge(['id'], array_diff($itemColumns, Items_Model_DbTable_Item::IMPORT_EXCLUDED), array_diff(Items_Model_DbTable_Item::IMPORT_ALIASES, ['id']), self::MEDIA),
+			'items' => array_merge(['id'], array_diff($itemColumns, Items_Model_DbTable_Item::IMPORT_EXCLUDED), array_diff(Items_Model_DbTable_Item::IMPORT_ALIASES, ['id']), [Items_Service_AliasImport::COLUMN], self::MEDIA),
 			'attributes' => array_merge(['sku', 'set'], Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['setvisibility', 'dewawidiscount']),
 			'options' => array_merge(['parentsku', 'sku', 'set'], Items_Model_DbTable_Itemopt::IMPORT_FIELDS, Items_Service_OptionRules::FIELDS, ['dewawidiscount']),
 			'relations' => Items_Service_RelationImport::FIELDS,

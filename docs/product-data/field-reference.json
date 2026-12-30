@@ -2515,6 +2515,33 @@
                     "notes": "Nur Export, nur im Profil Vollständig und nur mit dem Recht, Kontakte anzusehen: Kontaktnummer und Name des Produktionspartners wie auf der Artikelseite, leer ohne Partner. Der Import liest die Spalte ohne Wirkung; der Partner wird auf der Artikelseite zugeordnet."
                 },
                 {
+                    "name": "modelnames",
+                    "label": {
+                        "de": "Modellnamen",
+                        "en": "Model names"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "keeps",
+                        "excel": "keeps"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": null,
+                    "notes": "Modellnamen und Baugrößen, unter denen Herstellerunterlagen den Artikel nennen (Aliase vom Typ „Modellbezeichnung“ unter „Frühere und weitere Nummern“), mehrere durch Semikolon getrennt, z. B. „12; MX 12“. Namen werden nur ergänzt: vorhandene bleiben, auch wenn die Zelle sie nicht nennt; leer: keine Änderung. Entfernen nur auf der Artikelseite. Hat ein anderer Artikel desselben Herstellers und derselben Baureihe den Namen schon oder bekommt ihn in der Datei, wird er zurückgehalten und die Vorschau nennt ihn."
+                },
+                {
                     "name": "image{n}url",
                     "label": {
                         "de": "Bild n: Datei",
@@ -5672,6 +5699,7 @@
                 "slug",
                 "shippingclass",
                 "producer",
+                "modelnames",
                 "image{n}url",
                 "image{n}title",
                 "image{n}ordering",
@@ -5937,7 +5965,8 @@
                 "tax",
                 "uom",
                 "category",
-                "variantof"
+                "variantof",
+                "modelnames"
             ],
             "attributes": [
                 "sku",
@@ -5987,7 +6016,8 @@
                 "packlength",
                 "packwidth",
                 "packheight",
-                "packweight"
+                "packweight",
+                "modelnames"
             ],
             "attributes": [
                 "sku",

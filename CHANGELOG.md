@@ -250,6 +250,12 @@
   ihre Artikel über den Modellnamen, der beim Artikel als Alias hinterlegt ist. Die Formatregel kann die Baureihe nennen;
   dann zählen nur Artikel dieser Baureihe. Ein Modellname mehrerer Artikel wird als mehrdeutig zurückgehalten. Artikel-
   und Herstellernummern haben Vorrang; Preislisten und neue Artikel nutzen weiterhin nur die Nummern.
+- Produktdaten-Import: Modellnamen und Baugrößen, unter denen Herstellerunterlagen die Artikel nennen, lassen sich
+  in der Spalte `modelnames` des Artikelblatts für viele Artikel auf einmal pflegen, mehrere durch Semikolon getrennt.
+  Namen werden nur ergänzt; die Vorschau zeigt je Artikel die bisherigen und neuen Namen. Hat ein anderer Artikel
+  desselben Herstellers und derselben Baureihe den Namen schon oder bekommt ihn in derselben Datei, wird er
+  zurückgehalten und in der Vorschau genannt. Die Exporte *Vollständig*, *Allgemein* und *Technisch* enthalten die Spalte.
+  [Details](docs/product-data/README.md)
 - E-Mail: Große Postfächer brauchen einen InnoDB-Pufferspeicher der Datenbank, der ihre Tabellen fasst; die Messwerte
   zur Orientierung (100.000 Nachrichten: Startansicht etwa 30 s mit 32 MB, etwa 5 s mit 256 MB) stehen in der
   Beschreibung. DEWAWI ändert keine Servereinstellung. [Details](docs/mail-inbox.md#scale-measurements-vm-159) <!-- betrieb -->
@@ -425,10 +431,6 @@ Sieben Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migratio
 
 ### Bekannte Einschränkungen
 
-- Artikel › Herstellerunterlagen: Nennt eine Unterlage ein Gerät nur mit seiner Baugröße (etwa „0121“), findet sie den
-  Artikel nur über eine von Hand eingetragene Herstellernummer unter *Frühere und weitere Nummern*; Varianten gleicher
-  Baugröße lassen sich so nicht unterscheiden.
-  [Details](docs/documents.md#limits-of-the-take-over)
 - Artikel › Herstellerunterlagen: Neue Artikel werden nur aus Tabellen mit einer Zeile je Artikel vorgeschlagen, etwa
   aus Ersatzteillisten; Geräte, die eine Unterlage nur als Spalte nennt, werden von Hand angelegt.
   [Details](docs/documents.md#limits-of-the-take-over)

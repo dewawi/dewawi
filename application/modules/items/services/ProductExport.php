@@ -381,6 +381,12 @@ class Items_Service_ProductExport
 			// slug, as the shop takes it) and the title of its shipping class there. A parent, slug or class of another
 			// tenant or website, or a removed one, leaves the cell empty.
 			$read = [];
+			// The model names of the items (aliases of type model, Items_Service_AliasImport), as the import reads them. A name
+			// with the separator would read back as two: it stays out, and the import, which never removes a name, keeps it.
+			if(in_array(Items_Service_AliasImport::COLUMN, $columns, true)) foreach($this->adapter->fetchAll("SELECT itemid, value FROM itemalias WHERE clientid = ? AND type = 'model' AND deleted = 0 AND itemid IN (".$in.') ORDER BY itemid, value, id', [$this->clientId]) as $alias) {
+				if(str_contains($alias['value'], Items_Service_AliasImport::SEPARATOR)) continue;
+				$read[Items_Service_AliasImport::COLUMN][$alias['itemid']] = isset($read[Items_Service_AliasImport::COLUMN][$alias['itemid']]) ? $read[Items_Service_AliasImport::COLUMN][$alias['itemid']].Items_Service_AliasImport::SEPARATOR.' '.$alias['value'] : $alias['value'];
+			}
 			if(in_array('variantof', $columns, true)) $read['variantof'] = $this->adapter->fetchPairs('SELECT i.id, p.sku FROM item i JOIN item p ON p.id = i.parentid AND p.clientid = i.clientid AND p.deleted = 0 WHERE i.clientid = ? AND i.id IN ('.$in.')', [$this->clientId]);
 			if(in_array('slug', $columns, true)) foreach($this->adapter->fetchAll("SELECT s.entityid, s.slug FROM slug s JOIN item i ON i.id = s.entityid AND i.clientid = s.clientid AND i.shopid = s.shopid WHERE s.clientid = ? AND s.module = 'shops' AND s.controller = 'item' AND s.deleted = 0 AND i.shopid > 0 AND s.entityid IN (".$in.') ORDER BY s.id', [$this->clientId]) as $slug) $read['slug'][$slug['entityid']] ??= $slug['slug'];
 			if(in_array('shippingclass', $columns, true)) $read['shippingclass'] = $this->adapter->fetchPairs('SELECT i.id, c.title FROM item i JOIN shopitemshipping a ON a.itemid = i.id AND a.clientid = i.clientid AND a.shopid = i.shopid AND a.deleted = 0'

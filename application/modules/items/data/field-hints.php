@@ -729,6 +729,16 @@ return [
 				'en' => 'Export only, only in the profile Full and only with the right to view contacts: contact number and name of the production partner as on the item page, empty without a partner. The import reads the column without effect; the partner is assigned on the item page.',
 			],
 		],
+		'modelnames' => [
+			'label' => [
+				'de' => 'Modellnamen',
+				'en' => 'Model names',
+			],
+			'note' => [
+				'de' => 'Modellnamen und Baugrößen, unter denen Herstellerunterlagen den Artikel nennen (Aliase vom Typ „Modellbezeichnung“ unter „Frühere und weitere Nummern“), mehrere durch Semikolon getrennt, z. B. „12; MX 12“. Namen werden nur ergänzt: vorhandene bleiben, auch wenn die Zelle sie nicht nennt; leer: keine Änderung. Entfernen nur auf der Artikelseite. Hat ein anderer Artikel desselben Herstellers und derselben Baureihe den Namen schon oder bekommt ihn in der Datei, wird er zurückgehalten und die Vorschau nennt ihn.',
+				'en' => 'Model names and sizes by which manufacturer documents name the item (aliases of type “Model name” under “Frühere und weitere Nummern”), several separated by a semicolon, e.g. “12; MX 12”. Names are only added: existing ones stay, also when the cell does not name them; empty: no change. Removing only on the item page. If another item of the same manufacturer and series already has the name or gets it in the file, it is held back and the preview names it.',
+			],
+		],
 		'image{n}url' => [
 			'label' => [
 				'de' => 'Bild n: Datei',

@@ -572,6 +572,25 @@ foreach(['full' => ['variantof', 'slug', 'shippingclass'], 'general' => ['varian
 		&& $values('DEMO-1001') === array_intersect_key($readOnly, array_flip(array_diff($expected, ['variantof']))), $profile.' read-only item columns wrong: '.json_encode([$plan['sheets']['items'], $values('000123-V'), $values('DEMO-1001')]));
 	checkImport(!in_array('variantof', $notices, true) && $summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, $profile.' export with read-only columns did not import unchanged: '.json_encode([$notices, $summary]));
 }
+// Model names (P-A): the full, general and technical exports list them, "; "-separated, a name with the separator stays
+// out, and the file imports unchanged; the names of another tenant's item never appear.
+$demo = (int)$adapter->fetchOne("SELECT id FROM item WHERE sku = 'DEMO-1001' AND clientid = ? AND deleted = 0", [$tenant]);
+foreach(['MX 8', '8 kW', 'A; B'] as $name) $adapter->insert('itemalias', ['clientid' => $tenant, 'itemid' => $demo, 'type' => 'model', 'value' => $name, 'created' => '2027-01-01 08:00:00']);
+$adapter->insert('itemalias', ['clientid' => $tenant, 'itemid' => $demo, 'type' => 'sku', 'value' => 'ALT-8', 'created' => '2027-01-01 08:00:00']);
+$foreign = (int)$adapter->fetchOne("SELECT id FROM item WHERE clientid <> ? AND deleted = 0 ORDER BY id LIMIT 1", [$tenant]);
+$adapter->insert('itemalias', ['clientid' => (int)$adapter->fetchOne('SELECT clientid FROM item WHERE id = ?', [$foreign]), 'itemid' => $foreign, 'type' => 'model', 'value' => 'FREMD-1', 'created' => '2027-01-01 08:00:00']);
+$aliasState = $adapter->fetchAll('SELECT * FROM itemalias ORDER BY id');
+foreach(['full', 'general', 'technical'] as $profile) {
+	[$plan, $path] = exportFile($tenant, $profile, 'xlsx');
+	$rows = array_column(exportWorkbook($path)['items']['rows'], null, 'sku');
+	$archiveRows = array_column(exportArchive(exportFile($tenant, $profile, 'csv')[1])[0]['items']['rows'], null, 'sku');
+	$writes = $adapter->writes;
+	$summary = exportImport($tenant, $path);
+	checkImport(in_array('modelnames', $plan['sheets']['items'], true) && ($rows['DEMO-1001']['modelnames'] ?? null) === '8 kW; MX 8' && ($archiveRows['DEMO-1001']['modelnames'] ?? null) === '8 kW; MX 8' && !isset($rows['DEMO-1000']['modelnames'])
+		&& !array_filter(array_merge($rows, $archiveRows), static fn(array $row): bool => str_contains($row['modelnames'] ?? '', 'FREMD')) && $summary['newModelNames'] === 0 && $summary['heldModelNames'] === 0 && $adapter->writes === $writes && $adapter->fetchAll('SELECT * FROM itemalias ORDER BY id') === $aliasState, $profile.' model names wrong: '.json_encode([$rows['DEMO-1001'] ?? null, $summary]));
+}
+foreach(['ai', 'prices', 'text', 'status'] as $profile) checkImport(!in_array('modelnames', exportFile($tenant, $profile, 'csv')[0]['sheets']['items'] ?? [], true), $profile.' export holds model names');
+$adapter->delete('itemalias', ['value IN (?)' => ['MX 8', '8 kW', 'A; B', 'ALT-8', 'FREMD-1']]);
 $adapter->delete('slug', ['id IN (?)' => $slugs]);
 $adapter->delete('shopitemshipping', ['itemid = ?' => $shopItem]);
 $adapter->delete('shopshippingclass', ['shopid = ?' => $shop]);

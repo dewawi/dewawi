@@ -110,7 +110,16 @@
   check(!!values&&values.open&&cells.includes('12,5 → 13,5')&&region.scrollWidth<=region.clientWidth+1&&values.getBoundingClientRect().right<=width+1&&!overflow(doc)&&!doc.body.textContent.includes('ITEMS_'),'changed attribute values listed without overflow at '+width);
   if(params.get('shot')==='values')values.scrollIntoView();
  }
- if(params.get('shot')&&!['texts','values'].includes(params.get('shot')))({relations:relationModes,suppliers:supplierModes,terms:termModes}[params.get('shot')]||modes).scrollIntoView();
+ // Model names: the added name in the other changes and the held one among the notices, without overflow (P-A).
+ if(!params.get('shot')||params.get('shot')==='models'){
+  result=await post({step:'upload',import_csrf:result.token},await fixture('http-models.xlsx'));doc=await display(result.html);
+  const other=doc.querySelector('#excel-other'),held=Array.from(doc.querySelectorAll('li')).find(li=>li.textContent.includes('HTTP-HELD')&&!li.querySelector('li'));
+  check(!!other&&other.textContent.includes('modelnames')&&other.textContent.includes('MX 7')&&other.getBoundingClientRect().right<=width+1,'model names listed among the other changes at '+width);
+  check(!!held&&held.textContent.includes('ALIAS-C'),'held model name named with its item at '+width);
+  check(!overflow(doc)&&!doc.body.textContent.includes('ITEMS_'),'model names preview without overflow at '+width);
+  if(params.get('shot')==='models'){held.closest('details').open=true;other.scrollIntoView();}
+ }
+ if(params.get('shot')&&!['texts','values','models'].includes(params.get('shot')))({relations:relationModes,suppliers:supplierModes,terms:termModes}[params.get('shot')]||modes).scrollIntoView();
  } catch(error) { failures.push(String(error)); }
  document.getElementById('metrics').textContent=JSON.stringify({checks,failures});
 })();

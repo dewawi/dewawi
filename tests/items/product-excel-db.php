@@ -1208,6 +1208,50 @@ $adapter->update('supplierterms', ['deleted' => 1], ['clientid = ?' => 7, 'conta
 [$book, $map] = sheetWorkbook(['Lieferanten' => [['sku', 'supplier'], ['REL-B', '20006']], 'Konditionen' => [['supplier', 'type', 'value'], ['20006', 'discount', '2']]]);
 $preview = sheetImport($book, $map);
 checkImport($preview['summary']['createdSuppliers'] === 1 && $preview['summary']['createdTerms'] === 1 && array_column($termStored(), 'supplier') === ['20002', '20001', '20006'], 'Terms of a new supplier of the same file: '.json_encode([$preview['summary'], $termStored()]));
+// Model names (P-A): the column adds aliases of type model and never removes one; a name another item of the same
+// manufacturer and series has or gets in the file is held back with a notice, other manufacturers and tenants do not count.
+$aliases = static fn(string $sku, int $tenant = 7): array => $adapter->fetchCol("SELECT a.value FROM itemalias a JOIN item i ON i.id = a.itemid AND i.clientid = a.clientid WHERE i.sku = ? AND a.clientid = ? AND a.type = 'model' AND a.deleted = 0 ORDER BY a.id", [$sku, $tenant]);
+$aliasRows = static fn() => $adapter->fetchAll('SELECT * FROM itemalias ORDER BY id');
+$modelHeld = static fn(array $preview): array => array_map(static fn(array $notice): string => $notice['identifier'].':'.$notice['context']['name'].'<'.$notice['context']['items'], array_values(array_filter($preview['notices']['notices'], static fn(array $notice): bool => $notice['reason'] === 'model_name_held')));
+sheetImport(...sheetWorkbook(['Artikel' => [['sku', 'title', 'manufacturerid'], ['ALIAS-A', 'Modell A', '1'], ['ALIAS-B', 'Modell B', '1'], ['ALIAS-D', 'Modell D', '9201']]]));
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'modelnames'], ['ALIAS-A', ' 12 ;MX 12; mx 12;'], ['ALIAS-B', '']]]);
+$before = productSnapshot(); $stored = $aliasRows(); $writes = $adapter->writes;
+$preview = $import->process($book, $map);
+$other = array_values(array_filter($preview['changes']['other'], static fn(array $entry): bool => $entry['field'] === 'modelnames'));
+checkImport(!$preview['saved'] && $adapter->writes === $writes && $aliasRows() === $stored && productSnapshot() === $before, 'Model name preview wrote data');
+checkImport($preview['summary']['newModelNames'] === 2 && $preview['summary']['heldModelNames'] === 0 && $preview['summary']['unchangedItems'] === 2
+	&& array_map(static fn(array $entry): array => [$entry['sku'], $entry['old'], $entry['new']], $other) === [['ALIAS-A', '', '12; MX 12']] && $preview['changes']['fields']['modelnames']['changed'] === 1, 'Model name preview: '.json_encode([$preview['summary'], $other]));
+$import->process($book, $map, $preview['fingerprint']);
+checkImport($aliases('ALIAS-A') === ['12', 'MX 12'] && $aliases('ALIAS-B') === [] && (int)$adapter->fetchOne("SELECT COUNT(*) FROM itemalias WHERE clientid = 7 AND createdby = 11 AND source IS NULL AND validfrom IS NULL") === 2, 'Model names not stored: '.json_encode($aliasRows()));
+// The same file again adds nothing; a cell without a stored name keeps it, as does a missing column.
+$stored = $aliasRows();
+$preview = sheetImport($book, $map);
+checkImport($preview['summary']['newModelNames'] === 0 && !array_filter($preview['changes']['other'], static fn(array $entry): bool => $entry['field'] === 'modelnames') && $aliasRows() === $stored, 'Repeated model names wrote: '.json_encode($preview['summary']));
+$preview = sheetImport(...sheetWorkbook(['Artikel' => [['sku', 'modelnames'], ['ALIAS-A', '12']]]));
+sheetImport(...sheetWorkbook(['Artikel' => [['sku', 'title'], ['ALIAS-A', 'Modell A']]]));
+checkImport($preview['summary']['newModelNames'] === 0 && $aliasRows() === $stored, 'A cell without a stored model name removed it');
+// A name of another item of the manufacturer and series is held; another manufacturer and another tenant do not count.
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => 'ALIAS-F', 'title' => 'Fremd', 'manufacturerid' => 1, 'clientid' => 8]);
+$adapter->insert('itemalias', ['clientid' => 8, 'itemid' => (int)$adapter->lastInsertId(), 'type' => 'model', 'value' => '14', 'created' => '2027-01-01 08:00:00']);
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'modelnames'], ['ALIAS-B', 'mx 12; 14'], ['ALIAS-D', '12']]]);
+$preview = sheetImport($book, $map);
+checkImport($preview['summary']['newModelNames'] === 2 && $preview['summary']['heldModelNames'] === 1 && $modelHeld($preview) === ['ALIAS-B:mx 12<ALIAS-A']
+	&& $aliases('ALIAS-B') === ['14'] && $aliases('ALIAS-D') === ['12'] && $aliases('ALIAS-A') === ['12', 'MX 12'] && $aliases('ALIAS-F', 8) === ['14'], 'Held model names: '.json_encode([$preview['summary'], $preview['notices'], $aliasRows()]));
+// A name the file gives to two items of the scope is given to neither; a new item gets its names under its new id.
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'title', 'manufacturerid', 'modelnames'], ['ALIAS-B', 'Modell B', '1', '20'], ['ALIAS-C', 'Modell C', '1', '20'], ['ALIAS-E', 'Modell E', '1', '30; 31']]]);
+$preview = sheetImport($book, $map);
+checkImport($preview['summary']['newItems'] === 2 && $preview['summary']['newModelNames'] === 2 && $preview['summary']['heldModelNames'] === 2 && $modelHeld($preview) === ['ALIAS-B:20<ALIAS-C', 'ALIAS-C:20<ALIAS-B']
+	&& $aliases('ALIAS-B') === ['14'] && $aliases('ALIAS-C') === [] && $aliases('ALIAS-E') === ['30', '31'], 'Model names of the same file: '.json_encode([$preview['summary'], $preview['notices'], $aliasRows()]));
+// A name longer than an alias may be is an error of its row; nothing is written.
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'modelnames'], ['ALIAS-B', '15; '.str_repeat('L', 256)]]]);
+checkImport(sheetReasons($book, $map) === ['modelnames:model_name_long'], 'A long model name was accepted');
+// A name given to another item of the scope between preview and confirmation refuses the confirmation.
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'modelnames'], ['ALIAS-B', '40']]]);
+$preview = $import->process($book, $map);
+(new Items_Service_ItemAlias())->add((int)$adapter->fetchOne("SELECT id FROM item WHERE sku = 'ALIAS-A' AND clientid = 7 AND deleted = 0"), 'model', '40');
+$stored = $aliasRows();
+try { $import->process($book, $map, $preview['fingerprint']); $refused = false; } catch(InvalidArgumentException $e) { $refused = $e->getMessage() === 'ITEMS_EXCEL_CHANGED'; }
+checkImport($refused && $aliasRows() === $stored, 'A model name was given to a second item from an older preview');
 // Leave a small real upload fixture for the isolated HTTP/browser tests.
 excelFixture(dirname($socket).'/http-workbook.xlsx');
 // Optional-area, multi-sheet error and rounding uploads for the HTTP/browser tests (synthetic data only).
@@ -1256,4 +1300,11 @@ excelFixture(dirname($socket).'/http-address.xlsx', 'Xlsx', static function($boo
 // The shop-enabled item ends and shows only its archive page: one entry in the visibility group of the preview.
 $adapter->update('item', ['shopenabled' => 1], ["sku = '000123'", 'clientid = 7']);
 excelFixture(dirname($socket).'/http-visibility.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'lifecycle', 'archivepublic', null, null, null], null, 'A3')->fromArray(['000123', 'discontinued', '1', null, null, null], null, 'A4'); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
+// Model names of 000123 for the HTTP preview: one is added, one held back because another item of its manufacturer and
+// series has it.
+$scope = $adapter->fetchRow("SELECT manufacturerid, seriesid FROM item WHERE sku = '000123' AND clientid = 7 AND deleted = 0");
+$adapter->update('item', $scope, ["sku = 'ALIAS-C'", 'clientid = 7']);
+$adapter->insert('itemalias', ['clientid' => 7, 'itemid' => (int)$adapter->fetchOne("SELECT id FROM item WHERE sku = 'ALIAS-C' AND clientid = 7 AND deleted = 0"), 'type' => 'model', 'value' => 'HTTP-HELD', 'created' => '2027-01-01 08:00:00']);
+sheetWorkbook(['Artikel' => [['sku', 'modelnames'], ['000123', 'MX 7; HTTP-HELD']]]);
+copy(dirname($path).'/sheets.xlsx', dirname($socket).'/http-models.xlsx');
 echo "PASS: $checks Excel workbook preview, atomicity, identity, replacement, tenant and load checks (+ $csvChecks product and $attributeChecks attribute checks)\n";

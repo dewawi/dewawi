@@ -91,6 +91,10 @@
 			"de": "Variante von (Artikelnummer, nur Prüfung)",
 			"en": "Variant of (item number, check only)"
 		},
+		"items.modelnames": {
+			"de": "Modellnamen",
+			"en": "Model names"
+		},
 		"items.slug": {
 			"de": "Shop-Adresse (nur Export)",
 			"en": "Shop address (export only)"
@@ -543,6 +547,10 @@
 		"items.variantof": {
 			"de": "Prüfspalte: Artikelnummer des Elternartikels einer Variante. Weicht sie vom gespeicherten Elternartikel ab, ist sie unbekannt oder ist der Artikel neu, nennt die Vorschau einen Hinweis; der Import legt nie Varianten an, verschiebt oder löst sie. Leer: keine Angabe.",
 			"en": "Check column: item number of the parent item of a variant. If it differs from the stored parent, is unknown or the item is new, the preview shows a notice; the import never creates, moves or detaches variants. Empty: not given."
+		},
+		"items.modelnames": {
+			"de": "Modellnamen und Baugrößen, unter denen Herstellerunterlagen den Artikel nennen (Aliase vom Typ „Modellbezeichnung“ unter „Frühere und weitere Nummern“), mehrere durch Semikolon getrennt, z. B. „12; MX 12“. Namen werden nur ergänzt: vorhandene bleiben, auch wenn die Zelle sie nicht nennt; leer: keine Änderung. Entfernen nur auf der Artikelseite. Hat ein anderer Artikel desselben Herstellers und derselben Baureihe den Namen schon oder bekommt ihn in der Datei, wird er zurückgehalten und die Vorschau nennt ihn.",
+			"en": "Model names and sizes by which manufacturer documents name the item (aliases of type “Model name” under “Frühere und weitere Nummern”), several separated by a semicolon, e.g. “12; MX 12”. Names are only added: existing ones stay, also when the cell does not name them; empty: no change. Removing only on the item page. If another item of the same manufacturer and series already has the name or gets it in the file, it is held back and the preview names it."
 		},
 		"items.slug": {
 			"de": "Nur Export: aktuelle Adresse des Artikels auf seiner Website, leer ohne Website. Der Import liest die Spalte ohne Wirkung; die Adresse ändert sich über Website, Shop-Kategorie und Artikelnummer.",

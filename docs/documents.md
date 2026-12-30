@@ -248,15 +248,19 @@ into an open case; the background reader then reads them.
 whether it is complete and how many tables it holds, never content. The output is JSON with result
 codes, ids and checksums only.
 
+### Finding the items of a document
+
+A column that names a device only by its size or model name (such as *0121*) finds its item through
+the aliases of type *Modellbezeichnung* (item page, *Frühere und weitere Nummern*), or, for many
+items at once, through the column `modelnames` of the product import
+([Produktdaten](product-data/README.md)). A format rule with a series (*Baureihe der Modellnamen*)
+counts only the items of that series. A name that several items share, such as the standard and BT
+variant of one size, is held back as ambiguous.
+
 ### Limits of the take-over
 
 What the take-over of a manufacturer document does not do yet, and what to do by hand instead:
 
-- **Devices named by their size only.** Data sheets, performance tables and catalogue pages often
-  name a device only by its size (such as *0121*), not by its full manufacturer number. Such a
-  column finds its item only by an alias entered on the item page under *Frühere und weitere
-  Nummern* (type *Herstellernummer*); the take-over derives no aliases. Several devices of the same
-  size, such as the variants of a series, cannot be told apart this way.
 - **New devices from column tables.** New items are proposed only from tables with one row per item
   (a number and a title in each row), such as spare-part lists. A device that the documents name
   only as a column is created by hand; its values and list prices are then taken over like those of
