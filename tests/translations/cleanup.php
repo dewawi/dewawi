@@ -23,6 +23,12 @@ require_once $root . '/application/modules/shops/views/helpers/SiteMetadata.php'
 foreach (['Media', 'MainMenu', 'MultiForm', 'Messages'] as $helper) require_once $root . '/application/views/helpers/' . $helper . '.php';
 require_once $root . '/install/helper.php';
 restore_exception_handler();
+// A warning while rendering, such as a template variable this script does not set, fails the audit instead of passing unseen.
+set_error_handler(static function(int $level, string $message, string $file, int $line): bool {
+	if (!(error_reporting() & $level)) return false;
+	verifyCleanup(false, 'all', 'PHP warning: ' . $message . ' in ' . basename($file) . ':' . $line);
+	return true;
+});
 
 class TranslationCleanupView extends Zend_View
 {
@@ -50,6 +56,7 @@ function renderInstallerCleanup(string $template, bool $success): string
     $product = 'DEWAWI'; $productVersion = '1.1.7'; $company = 'Synthetic company';
     $step = 'introduction'; $header = installerText('INSTALL_TITLE');
     $goToNextStep = $success; $phpVersion = '8.0'; $currentPhpVersion = '8.2'; $phpVersionOk = $success;
+    $is64Bit = $success; $librariesOk = $success; $libraries = 'vendor/autoload.php'; $adminError = $success ? false : '<script>synthetic</script>';
     $showExtensions = ['pdo_mysql' => $success];
     $showPermissions = ['fixture' => ['realpath' => '/fixture', 'showRequired' => 'r/w', 'error' => $success ? '' : installerTranslate('INSTALL_NOT_READABLE')]];
     $license = 'Synthetic license'; $error = $success ? '' : '<script>synthetic</script>';
