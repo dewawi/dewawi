@@ -291,7 +291,8 @@ $adapter->rows['quote'] = [array_replace($parent, ['state' => 100]) + ['quoteid'
 $adapter->rows['quotepos'] = [array_replace($position, ['itemid' => 31]), array_replace($child, ['itemid' => 31, 'sku' => 'OPT-ADDED'])];
 $adapter->rows['quoteposset'] = [];
 $adapter->rows['pricerulepos'] = [];
-$option = ['clientid' => 7, 'parentid' => 31, 'itemid' => 31, 'deleted' => 0, 'optsetid' => 1, 'masterid' => null, 'title' => 'Option', 'description' => '', 'uom' => 'Piece'];
+// Like the real schema, an option without its own currency (NULL) is shown in the currency of its position (VM-70).
+$option = ['clientid' => 7, 'parentid' => 31, 'itemid' => 31, 'deleted' => 0, 'optsetid' => 1, 'masterid' => null, 'title' => 'Option', 'description' => '', 'uom' => 'Piece', 'currency' => null];
 $adapter->rows['itemopt'] = [
     $option + ['id' => 1, 'ordering' => 1, 'sku' => 'OPT-INCLUDED', 'price' => '0.0000'],
     $option + ['id' => 2, 'ordering' => 2, 'sku' => 'OPT-PRICED', 'price' => '25.5000'],
