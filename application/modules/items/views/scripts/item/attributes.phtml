@@ -6,8 +6,9 @@ $asset = fn(string $path): string => $this->baseUrl($path) . '?v=' . substr(hash
 $this->headLink()->appendStylesheet($asset('/css/item-attributes.css'));
 $this->headScript()->appendFile($asset('/js/item-attributes.js'));
 // One select of the settings; the stored value is the chosen option, '' stands for "as before" or text.
+// The fields of this area save themselves (item-attributes.js); marked so, the positions autosave of global.js leaves them alone (VM-168).
 $select = function(string $id, array $options, $value, array $attribs): string {
-	$html = '<select class="dw-select" id="' . $this->escape($id) . '"';
+	$html = '<select class="dw-select" id="' . $this->escape($id) . '" data-autocomplete-skip-autosave="1"';
 	foreach($attribs as $name => $attrib) $html .= ' ' . $name . '="' . $this->escape($attrib) . '"';
 	$html .= '>';
 	foreach($options as $key => $label) $html .= '<option value="' . $this->escape($key) . '"' . ((string)$key === (string)$value ? ' selected' : '') . '>' . $this->escape($label) . '</option>';
@@ -56,12 +57,12 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 								<?php if($inactive): ?><span class="dw-field__description" id="<?php echo $field; ?>-inactive"><?php echo $this->escape($this->translate('ITEMS_TEMPLATE_LINE_POINT_INACTIVE')); ?></span><?php endif; ?>
 								<span class="dw-item-template__input">
 									<?php if($line['datatype'] === 'boolean' || $line['datatype'] === 'enum'): $options = $line['datatype'] === 'boolean' ? ['1' => $this->translate('ITEMS_TEMPLATE_YES'), '0' => $this->translate('ITEMS_TEMPLATE_NO')] : (array)$line['allowed']; ?>
-										<select class="dw-select" id="<?php echo $field; ?>" data-template-value<?php if($inactive) echo ' disabled aria-describedby="' . $field . '-inactive"'; ?>>
+										<select class="dw-select" id="<?php echo $field; ?>" data-template-value data-autocomplete-skip-autosave="1"<?php if($inactive) echo ' disabled aria-describedby="' . $field . '-inactive"'; ?>>
 											<option value=""></option>
 											<?php foreach($options as $code => $label): ?><option value="<?php echo $this->escape($code); ?>"><?php echo $this->escape($label); ?></option><?php endforeach; ?>
 										</select>
 									<?php else: ?>
-										<input class="dw-input" type="text" id="<?php echo $field; ?>" data-template-value<?php if($line['datatype'] === 'number') echo ' inputmode="decimal"'; if($inactive) echo ' disabled aria-describedby="' . $field . '-inactive"'; ?>>
+										<input class="dw-input" type="text" id="<?php echo $field; ?>" data-template-value data-autocomplete-skip-autosave="1"<?php if($line['datatype'] === 'number') echo ' inputmode="decimal"'; if($inactive) echo ' disabled aria-describedby="' . $field . '-inactive"'; ?>>
 									<?php endif; ?>
 									<?php if($unit !== ''): ?><span><?php echo $this->escape($unit); ?></span><?php endif; ?>
 								</span>
@@ -140,7 +141,7 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 									</div>
 									<div class="dw-field" data-attribute-unit<?php if($attribute['datatype'] !== 'number' && (string)$attribute['unitcode'] === '') echo ' hidden'; ?>>
 											<label class="dw-label" for="attribute-unit-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_UNIT'); ?></label>
-											<select class="dw-select" id="attribute-unit-<?php echo $id; ?>" data-attribute-field="unitcode" aria-describedby="attribute-unit-hint-<?php echo $id; ?>">
+											<select class="dw-select" id="attribute-unit-<?php echo $id; ?>" data-attribute-field="unitcode" data-autocomplete-skip-autosave="1" aria-describedby="attribute-unit-hint-<?php echo $id; ?>">
 												<option value=""<?php if((string)$attribute['unitcode'] === '') echo ' selected'; ?>><?php echo $this->translate('ITEMS_ATTRIBUTE_UNIT_NONE'); ?></option>
 												<?php foreach($settings['units'] as $quantity): ?>
 													<optgroup label="<?php echo $this->escape($quantity['title']); ?>">
@@ -156,7 +157,7 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 									<?php $condition = $attribute['condition']; ?>
 									<div class="dw-field" data-attribute-condition<?php if($attribute['attrkey'] === null) echo ' hidden'; ?>>
 											<label class="dw-label" for="attribute-condition-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_CONDITION'); ?></label>
-											<select class="dw-select" id="attribute-condition-<?php echo $id; ?>" data-attribute-field="conditionid">
+											<select class="dw-select" id="attribute-condition-<?php echo $id; ?>" data-attribute-field="conditionid" data-autocomplete-skip-autosave="1">
 												<option value=""><?php echo $this->translate('ITEMS_ATTRIBUTE_CONDITION_NONE'); ?></option>
 												<?php $listed = false; foreach($settings['conditions'] as $kind): ?>
 													<optgroup label="<?php echo $this->escape($kind['title']); ?>">
@@ -176,7 +177,7 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 											<span><?php echo $this->translate('ITEMS_ATTRIBUTE_SOURCE_HIDDEN'); ?></span>
 											<?php else: $listed = false; ?>
 											<label class="dw-label" for="attribute-source-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_SOURCE'); ?></label>
-											<select class="dw-select" id="attribute-source-<?php echo $id; ?>" data-attribute-field="sourcedatasetid">
+											<select class="dw-select" id="attribute-source-<?php echo $id; ?>" data-attribute-field="sourcedatasetid" data-autocomplete-skip-autosave="1">
 												<option value=""><?php echo $this->translate('ITEMS_ATTRIBUTE_SOURCE_NONE'); ?></option>
 												<?php foreach($settings['sources'] as $option): $listed = $listed || ($source && $source['id'] === $option['id']); ?>
 													<option value="<?php echo (int)$option['id']; ?>"<?php if($source && $source['id'] === $option['id']) echo ' selected'; ?>><?php echo $this->escape($option['label']); ?></option>

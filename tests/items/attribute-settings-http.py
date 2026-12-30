@@ -288,6 +288,9 @@ try:
         return m
     def wait_idle():
         driver.wait("return !window.jQuery || jQuery.active === 0", 15)
+    # The fields of the attributes save themselves; no generic position save may follow them, and the page stays clean
+    # (VM-168: an unnamed field inside the positions area posted an empty position field and kept the page dirty).
+    STRAY = """return {positions: performance.getEntriesByType('resource').map(e => e.name).filter(n => n.indexOf('/position/edit') >= 0).length, dirty: !!(window.Dewawi && Dewawi.isDirty), leave: !window.onbeforeunload || window.onbeforeunload({}) == null, message: (e => e && e.offsetParent ? e.textContent.trim() : '')(document.getElementById('messages'))};"""
     try:
         driver.navigate(f"http://127.0.0.1:{port}/admin")
         driver.add_cookie("PHPSESSID", session_id)
@@ -347,6 +350,8 @@ try:
         unit = driver.execute(f"var li = document.querySelector('[data-attribute=\"{current}\"]'); return {{value: li.querySelector('[data-attribute-value]').textContent.trim(), hint: !li.querySelector('[data-attribute-unit-hint]').hidden, valid: document.getElementById('attribute-unit-{current}').classList.contains('is-valid')}};")
         report.append({"unit": unit})
         verify(sql(f"SELECT unitcode FROM itematr WHERE id = {current}") == "A" and unit["value"] == "16 A" and not unit["hint"], f"unit not saved: {unit}")
+        stray = driver.execute(STRAY)
+        verify(stray["positions"] == 0 and stray["message"] == "", f"saving the unit also posted a position: {stray}")
         wrong = save(f"/items/item/attribute/id/{item}", {"attribute": str(current), "field": "unitcode", "value": "furlong"})
         verify(not wrong.get("ok") and wrong.get("message") and sql(f"SELECT unitcode FROM itematr WHERE id = {current}") == "A", f"unknown unit not refused: {wrong}")
         driver.execute(f"var s = document.getElementById('attribute-unit-{current}'); s.value = ''; s.dispatchEvent(new Event('change', {{bubbles: true}}));")
@@ -628,13 +633,15 @@ try:
         wait_idle()
         wrong = driver.execute(f"var l = document.querySelector('[data-template-line=\"{voltage}\"]'); var e = l.querySelector('.dw-field-error'); return e ? e.textContent : null")
         verify(wrong and sql("SELECT COUNT(*) FROM itematr WHERE attrkey = 'nennspannung'") == "0", f"an invalid number was taken over: {wrong}")
-        driver.execute(f"var e = document.querySelector('[data-template-line=\"{voltage}\"] [data-template-value]'); e.value = '230'; e.dispatchEvent(new Event('change', {{bubbles: true}}));")
+        driver.execute(f"var e = document.querySelector('[data-template-line=\"{voltage}\"] [data-template-value]'); e.value = '230'; e.dispatchEvent(new Event('input', {{bubbles: true}})); e.dispatchEvent(new Event('change', {{bubbles: true}}));")
         wait_idle()
         driver.execute(f"var e = document.querySelector('[data-template-line=\"{line('kaeltemittelgruppe')}\"] [data-template-value]'); e.value = 'a3'; e.dispatchEvent(new Event('change', {{bubbles: true}}));")
         wait_idle()
         taken = driver.execute(f"var d = document.querySelector('[data-attribute-template]'); return {{gaps: d.querySelector('[data-template-gaps]').textContent.trim(), voltage: d.querySelector('[data-template-line=\"{voltage}\"] .dw-item-template__value').textContent, failed: !!d.querySelector('.dw-field-error')}}")
         report.append({"templateTaken": taken})
         verify(taken == {"gaps": "2 offen", "voltage": "230 V", "failed": False}, f"values not taken over: {taken}")
+        stray = driver.execute(STRAY)
+        verify(stray == {"positions": 0, "dirty": False, "leave": True, "message": ""}, f"a template value also posted a position or left the page dirty: {stray}")
         verify(sql(f"SELECT CONCAT(value, '/', unitcode, '/', visibility, '/', datatype, '/', origin) FROM itematr WHERE parentid = {item} AND attrkey = 'nennspannung'") == "230/V/public/number/manual"
                and sql(f"SELECT CONCAT(value, '/', description) FROM itematr WHERE parentid = {item} AND attrkey = 'kaeltemittelgruppe'") == "a3/A3", "taken values stored wrong")
         shot("attributes-template-taken-1280")

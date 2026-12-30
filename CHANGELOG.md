@@ -315,6 +315,9 @@
   lassen sich deshalb nicht mehr löschen und nicht in Artikel, Lager, Art oder Menge ändern, weil das den heutigen Bestand
   still um eine nie gebuchte Menge verfälscht hätte. Die Meldung, auch beim Löschen aus der Liste, verweist auf die
   Korrekturbuchung mit Kommentar; Kommentar und Datum bleiben änderbar, Altdaten bleiben unverändert.
+- Artikel › Merkmale: Wer eine Einheit, Bedingung, Quelle oder Sichtbarkeit wählt oder eine Lücke der Vorlage füllt,
+  wird beim Verlassen der Seite nicht mehr nach ungespeicherten Änderungen gefragt; diese Felder lösen keine zweite,
+  abgelehnte Speicherung mehr aus.
 
 ### Sicherheit
 
