@@ -238,6 +238,11 @@
   Artikelmerkmalen und in der Merkmaltabelle der Beschreibung, etwa „Schalldruck (In 1 m (EN ISO 3744))“. Werte gleichen
   Titels an verschiedenen Bedingungen erscheinen so getrennt; ein Merkmalname kommt in den Artikelmerkmalen nur einmal
   vor, längere Namen als 65 Zeichen stehen nur in der Tabelle.
+- Website › Anfrage mit Katalogauswahl: Artikel mit mehreren Werten eines Merkmals an verschiedenen Bezugsbedingungen,
+  etwa der Heizleistung an mehreren Betriebspunkten, fielen als mehrdeutig aus den Vorschlägen. Ein Katalogfilter kann
+  jetzt die Bezugsbedingung über ihren Schlüssel nennen (`condition`) und vergleicht dann genau den dort freigegebenen
+  Wert; ohne Angabe bleibt es beim bisherigen sicheren Verhalten.
+  [Details](tests/security/inquiry-configuration.md#catalog-suggestions) <!-- betrieb -->
 - Listen: Der Zeitraumfilter „Letzter Monat“ zeigte am Monatsende den laufenden Monat, etwa am 31.12. den Dezember
   statt des Novembers (ebenso am 29.–31.03., 31.05., 31.07. und 31.10.). Er nennt jetzt immer den Vormonat; die
   Umsatzgrafik der Startseite zeigt am Monatsende wieder die vollen zwölf Monate.

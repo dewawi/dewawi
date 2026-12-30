@@ -514,6 +514,8 @@ class Shops_Service_InquirySelection
 				if($condition['status'] !== 'inactive') {
 					$found = $attributes[$item['id']][$condition['attribute']] ?? [];
 					if(isset($condition['set_id'])) $found = array_values(array_filter($found, static fn(array $row): bool => (int)$row['atrsetid'] === (int)$condition['set_id']));
+					// A named reference condition takes only the value released at it; without one, several values stay ambiguous.
+					if(isset($condition['condition'])) $found = array_values(array_filter($found, static fn(array $row): bool => $row['conditionkey'] === $condition['condition']));
 					$check['status'] = !$found ? 'missing_attribute' : (count($found) > 1 ? 'ambiguous_attribute' : 'matched');
 					// A value the public inquiry may not show neither filters nor tells its outcome (Items_Service_AttributeVisibility).
 					if(count($found) === 1 && !Items_Service_AttributeVisibility::visible('inquiry', $found[0], (int)$found[0]['atrsetid'] ? ['visibility' => $found[0]['groupvisibility']] : null)) $check['status'] = 'not_public';

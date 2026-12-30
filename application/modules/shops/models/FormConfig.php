@@ -229,7 +229,7 @@ class Shops_Model_FormConfig
 		$filters = $selection['filters'] ?? [];
 		if(!is_array($filters) || array_values($filters) !== $filters || count($filters) > 10) throw new InvalidArgumentException('Invalid catalog filters');
 		foreach($filters as &$filter) {
-			if(!is_array($filter) || array_diff(array_keys($filter), ['field', 'values', 'value_map', 'attribute', 'attrkey', 'column', 'type', 'operator', 'unit', 'set_id', 'label'])) throw new InvalidArgumentException('Unknown catalog filter setting');
+			if(!is_array($filter) || array_diff(array_keys($filter), ['field', 'values', 'value_map', 'attribute', 'attrkey', 'condition', 'column', 'type', 'operator', 'unit', 'set_id', 'label'])) throw new InvalidArgumentException('Unknown catalog filter setting');
 			if(!is_string($filter['attribute'] ?? null) || trim($filter['attribute']) === '' || strlen($filter['attribute']) > 255
 				|| !in_array($filter['column'] ?? '', ['value', 'description'], true) || !in_array($filter['type'] ?? '', ['text', 'number'], true)
 				|| !in_array($filter['operator'] ?? '', $filter['type'] === 'number' ? ['eq', 'gte', 'lte'] : ['eq'], true)) throw new InvalidArgumentException('Invalid catalog attribute comparison');
@@ -239,6 +239,8 @@ class Shops_Model_FormConfig
 			if(isset($filter['label']) && (!is_string($filter['label']) || strlen($filter['label']) > 255)) throw new InvalidArgumentException('Invalid catalog filter label');
 			// The attribute by its key, so that a renamed title still filters; 'attribute' stays its title, label and fallback.
 			if(array_key_exists('attrkey', $filter) && (!is_string($filter['attrkey']) || !preg_match(Items_Service_AttributeIdentity::KEY, $filter['attrkey']))) throw new InvalidArgumentException('Invalid catalog attribute key');
+			// The value at one reference condition, by its key, for attributes with several values such as operating points.
+			if(array_key_exists('condition', $filter) && (!is_string($filter['condition']) || !preg_match(Items_Service_AttributeIdentity::KEY, $filter['condition']))) throw new InvalidArgumentException('Invalid catalog reference condition');
 			if(isset($filter['field']) === isset($filter['values'])) throw new InvalidArgumentException('Catalog filter needs a field or fixed values');
 			if(isset($filter['field'])) {
 				$name = $filter['field'];

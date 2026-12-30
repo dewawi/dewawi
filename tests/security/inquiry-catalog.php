@@ -129,6 +129,33 @@ $grouped = $config;
 $grouped['_settings']['selection']['filters'][0]['set_id'] = 30;
 checkCatalog(array_column(catalogResult($grouped, $values)['candidates'], 'itemid') === [1000], 'Explicit attribute group did not resolve ambiguity');
 $adapter->delete('itematr', 'parentid = 1000 AND atrsetid = 30');
+// Values at several reference conditions (operating points, VM-113a): without a named condition they stay ambiguous; a
+// filter that names one by its key takes only the value released at it, so another point, a superseded or withdrawn
+// revision and a value without condition never decide, and an invalid key fails the configuration.
+foreach([[901, 'a7w35', 1, null, 0], [902, 'a7w35', 2, 901, 1], [903, 'a2w35', 1, null, 1]] as [$id, $key, $revision, $previous, $published]) $adapter->insert('itematrcondition',
+    ['id' => $id, 'clientid' => 100, 'conditionkey' => $key, 'revision' => $revision, 'supersedesid' => $previous, 'kind' => 'performance_air_water', 'title' => 'Point '.$key, 'parameters_json' => '{}',
+    'created' => '2026-12-29 00:00:00', 'createdby' => 1, 'published' => $published]);
+foreach([[901, '99'], [902, '14'], [903, '11']] as [$conditionId, $value]) $adapter->insert('itematr', ['parentid' => 1000, 'atrsetid' => 0, 'title' => 'Power', 'value' => $value, 'uom' => 'kW', 'conditionid' => $conditionId, 'clientid' => 100]);
+checkCatalog(array_column(catalogResult($config, $values)['candidates'], 'itemid') === [1001], 'Values at several conditions were not ambiguous');
+$atPoint = static function(string $key) use ($config, $values): array {
+    $named = $config;
+    $named['_settings']['selection']['filters'][0]['condition'] = $key;
+    return catalogResult($named, $values);
+};
+$point = $atPoint('a7w35');
+$outcomes = array_column(array_merge($point['candidates'], $point['rejected']), 'conditions', 'itemid');
+checkCatalog(array_column($point['candidates'], 'itemid') === [1000] && $outcomes[1000][0]['status'] === 'matched' && (float)$outcomes[1000][0]['actual'] === 14.0
+    && $outcomes[1001][0]['status'] === 'missing_attribute', 'A named condition did not take the value released at it: '.json_encode($point['candidates']));
+checkCatalog(!array_column($atPoint('a2w35')['candidates'], 'itemid') && !empty($atPoint('a2w35')['summary']['not_matched']), 'A named condition took another point');
+$adapter->update('itematrcondition', ['published' => 0], 'id = 902');
+checkCatalog(!$atPoint('a7w35')['candidates'] && !empty($atPoint('a7w35')['summary']['missing_attribute']), 'A withdrawn or superseded revision decided the filter');
+foreach(['A7W35', 'a7w35;', '', 7] as $invalid) {
+    try { $atPoint($invalid); $accepted = true; } catch(InvalidArgumentException $e) { $accepted = false; }
+    checkCatalog(!$accepted, 'Invalid catalog reference condition accepted: '.json_encode($invalid));
+}
+$adapter->delete('itematr', 'parentid = 1000 AND conditionid IS NOT NULL');
+$adapter->delete('itematrcondition', 'id IN (902, 903)');
+$adapter->delete('itematrcondition', 'id = 901');
 $conditional = $config;
 $conditional['requirements'][0]['depends_on'] = 'material';
 $conditional['requirements'][0]['depends_value'] = '1';

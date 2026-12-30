@@ -24,9 +24,11 @@ class Shops_Model_DbTable_Itematr extends DEEC_Model_DbTable_SiteEntity
 	public function getInquiryAttributes(array $itemIds, array $fields): array
 	{
 		if(!$itemIds || !$fields) return [];
-		// With the levels of attribute and group, so that a filter over a value the inquiry may not show filters nothing.
+		// With the levels of attribute and group, so that a filter over a value the inquiry may not show filters nothing, and
+		// the key of the released reference condition (getPublicSelect() reads no other) for a filter that names one.
 		$select = $this->getPublicSelect()->reset(Zend_Db_Select::COLUMNS)->columns(['id', 'parentid', 'atrsetid', 'attrkey', 'title', 'value', 'description' => new Zend_Db_Expr('LEFT(description, 1001)'), 'uom', 'visibility',
-			'groupvisibility' => new Zend_Db_Expr('(SELECT s.visibility FROM itematrset s WHERE s.id = itematr.atrsetid AND s.parentid = itematr.parentid AND s.clientid = itematr.clientid AND s.deleted = 0)')], $this->_name)
+			'groupvisibility' => new Zend_Db_Expr('(SELECT s.visibility FROM itematrset s WHERE s.id = itematr.atrsetid AND s.parentid = itematr.parentid AND s.clientid = itematr.clientid AND s.deleted = 0)'),
+			'conditionkey' => new Zend_Db_Expr('(SELECT c.conditionkey FROM itematrcondition c WHERE c.id = itematr.conditionid AND c.clientid = itematr.clientid)')], $this->_name)
 			->where('parentid IN (?)', $itemIds)->where(Items_Service_AttributeIdentity::fieldWhere($fields, $this->_name))
 			->where('(atrsetid = 0 OR EXISTS (SELECT 1 FROM itematrset s WHERE s.id = itematr.atrsetid AND s.parentid = itematr.parentid AND s.clientid = itematr.clientid AND s.deleted = 0))')
 			->order('parentid ASC')->order('id ASC')->limit(self::INQUIRY_SCAN_LIMIT + 1);
