@@ -74,7 +74,8 @@ class Items_Service_ItemAlias
 	{
 		$this->requirePermission('edit');
 		$this->alias($aliasId);
-		$this->db->update('itemalias', ['deleted' => 1, 'modified' => date('Y-m-d H:i:s'), 'modifiedby' => $this->userId()], ['id = ?' => $aliasId]);
+		// The write names the tenant too, not only the alias it was read as (VM-65).
+		$this->db->update('itemalias', ['deleted' => 1, 'modified' => date('Y-m-d H:i:s'), 'modifiedby' => $this->userId()], ['id = ?' => $aliasId, 'clientid = ?' => $this->clientId()]);
 	}
 
 	// The alias's item, so callers can refresh its page.

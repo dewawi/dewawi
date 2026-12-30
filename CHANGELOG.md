@@ -417,6 +417,8 @@
   `tools/mail-secret-candidates.php` liest nur, mit einem reinen Lesekonto der Datenbank, und schreibt einen neuen
   privaten Bericht ohne Werte, Betreffe, Namen oder Dateinamen; er nennt Nachricht, Postfach, Tag, Weg und ob die
   Übertragung sicher, möglich oder nicht erfolgt ist ([E-Mail-Dokumentation](docs/mail-inbox.md)). <!-- betrieb -->
+- Artikel › Frühere und weitere Nummern: Beim Entfernen einer Nummer schränkt DEWAWI auch das Schreiben selbst auf den
+  eigenen Mandanten ein, nicht nur das vorherige Lesen.
 
 ### Datenbank und Migrationen
 

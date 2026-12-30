@@ -117,7 +117,7 @@ check(refused(fn() => $aliases->remove($second), DomainException::class, 'ITEMS_
 $adapter->insert('itemalias', ['clientid' => 8, 'itemid' => 6, 'type' => 'sku', 'value' => 'FOREIGN-1', 'created' => date('Y-m-d H:i:s')]);
 $foreign = (int)$adapter->lastInsertId();
 check($aliases->find('FOREIGN-1') === [] && $aliases->resolve('sku', 'FOREIGN-1') === null && $aliases->forItem(6) === [], 'A foreign alias is visible');
-check(refused(fn() => $aliases->remove($foreign), DomainException::class, 'ITEMS_ALIAS_NOT_FOUND'), 'A foreign alias was removed');
+check(refused(fn() => $aliases->remove($foreign), DomainException::class, 'ITEMS_ALIAS_NOT_FOUND') && $adapter->fetchOne('SELECT deleted FROM itemalias WHERE id = ?', [$foreign]) === '0', 'A foreign alias was removed');
 $adapter->update('item', ['deleted' => 1], 'id = 3');
 $adapter->insert('itemalias', ['clientid' => 7, 'itemid' => 3, 'type' => 'sku', 'value' => 'GONE-3', 'created' => date('Y-m-d H:i:s')]);
 check($aliases->find('GONE-3') === [] && $aliases->resolve('sku', 'GONE-3') === null, 'An alias of a removed item matches');
