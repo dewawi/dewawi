@@ -87,3 +87,14 @@
 .dw-source-held-number {
 	white-space: nowrap;
 }
+
+/* The parts of a spare-part list (partials/source-relations.phtml): the short quantity leaves room to part and state,
+   and the state wraps inside its column on a phone. */
+.dw-source-relations thead th:nth-child(2) {
+	width: 20%;
+}
+
+.dw-source-relations .dw-badge {
+	white-space: normal;
+	max-width: 100%;
+}

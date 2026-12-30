@@ -3,8 +3,8 @@
 price list uploaded on the page of manufacturer documents and read by the background step, its link to the take-over,
 the format rules of a manufacturer without any built there from the columns read (item fields, list prices, technical
 values), the price header, a new item for a row without one, and technical values, item fields and list prices taken
-over with one confirmation (purchase and sales prices unchanged), in Chromium at 1280/390 px in German. Synthetic data
-only."""
+over with one confirmation (purchase and sales prices unchanged), and the spare parts of a device from a spare-part list
+(P-D), in Chromium at 1280/390 px in German. Synthetic data only."""
 
 from pathlib import Path
 import atexit
@@ -210,6 +210,10 @@ subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/au
                 + "$pages = []; foreach (array_chunk(range(1, 300), 50) as $i => $chunk) $pages[] = PdfTableFixtures::table([15, 80, 110], 20, array_merge([['Modello', 'MX-10', 'MX-12']], array_map(static fn($n) => [sprintf('Parametro %03d', $n), $n === 250 ? '1 250' : (string)$n, $n === 250 ? 'circa' : (string)($n + 1)], $chunk), $i === 5 ? [['Parametro', '0', '1']] : []), 5);"
                 + "$pages[] = PdfTableFixtures::table([15, 80], 20, [['Modello', 'MX-10 / MX-12'], ['Parametro 249', '7'], ['Parametro 250', '8'], ['Parametro 251', '9']], 5);"
                 + "file_put_contents($argv[1] . '/Dati tecnici.pdf', PdfTableFixtures::pdf($pages));", str(files)], check=True, cwd=repository)
+# A spare-part list of the device MX-10, named in its file name: two parts with an item, one without (P-D).
+subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
+                + "file_put_contents($argv[1] . '/Ersatzteile MX-10.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Ersatzteilliste MX-10']], PdfTableFixtures::table([20, 60, 120, 150], 40, [['Teilenummer', 'Beschreibung', 'Menge', 'Empfohlen'], ['MX-12', 'Ventil', '2', 'SI/YES'], ['MX-30', 'Dichtung', '1', 'NO'], ['MX-99', 'Fremd', '1', 'NO']]))]));",
+                str(files)], check=True, cwd=repository)
 (root / "cron/cli").mkdir(parents=True)
 shutil.copy(repository / "application/cli/source-worker.php", root / "cron/cli/source-worker.php")
 
@@ -544,6 +548,69 @@ try:
         sql(f"UPDATE sourceformat SET reviewed = NOW(), reviewedby = createdby WHERE id = {draft}")
         kept = from_rule(draft)
         verify(sorted(json.loads(kept[1])["attributes"][0]["headers"]) == ["Parametro 250", "Peso fuori"], f"Heads of a reviewed rule not carried over: {kept}")
+        checks += 2
+        # A spare-part list (P-D): its rule built on the page, the device proposed from the file name, the parts added at once.
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&manufacturerid={manufacturer}")
+        loaded("!!document.querySelector('#source-files')")
+        driver.command("POST", f"/element/{driver.element('#source-files')}/value", {"text": str(files / "Ersatzteile MX-10.pdf")})
+        wait("return document.querySelectorAll('.dw-source-progress li[data-state=sent]').length === 1", 60)
+        worker()
+        wait("return [...document.querySelectorAll('[data-source-state=done] a')].some(a => a.innerText.indexOf('Ersatzteile') >= 0)", 30)
+        driver.execute("[...document.querySelectorAll('[data-source-state=done] a')].find(a => a.innerText.indexOf('Ersatzteile') >= 0).click();")
+        loaded("!!document.querySelector('[data-source-rules]')")
+        verify("Formatregel für Zubehör und Ersatzteile anlegen" in driver.execute(page)["text"] and not driver.execute("return !!document.querySelector('#source-relation-device');"), "The relation rule offered")
+        submit("[data-source-rules] a[href*='area=relation']")
+        loaded("!!document.querySelector('#source-rule-type')")
+        opened = driver.execute(editor)
+        verify(opened["heads"] == ["Teilenummer", "Beschreibung", "Menge", "Empfohlen"] and opened["name"] == "Kaelte Nord – Zubehör und Ersatzteile" and "Menge" in opened["meanings"] and "Empfohlen" in opened["meanings"]
+               and not driver.execute("return !!document.querySelector('#source-rule-decimal');") and driver.execute("return document.querySelector('#source-rule-type').value;") == "sparepart"
+               and not opened["raw"] and not opened["errors"] and opened["overflow"] <= 1, f"The rule editor of the parts: {opened}")
+        driver.execute("var m = {'Teilenummer': 'manufacturersku', 'Menge': 'quantity', 'Empfohlen': 'recommended'}; document.querySelectorAll('.dw-source-rule-heads > li').forEach(li => { var head = li.querySelector('strong').innerText; if (head in m) li.querySelector('select[name^=meaning]').value = m[head]; });")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(editor)
+        verify(narrow["overflow"] <= 1 and not narrow["errors"], f"The rule editor of the parts at 390 px: {narrow['overflow']}")
+        shot("rule-relation-390")
+        driver.emulate_viewport(1280)
+        shot("rule-relation-1280")
+        submit("button[name=step][value=rule]")
+        loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('gespeichert und gewählt') >= 0) && !!document.querySelector('section[aria-labelledby=source-relations]')")
+        parts = driver.execute(page)
+        section = driver.execute("return document.querySelector('section[aria-labelledby=source-relations]').innerText;")
+        verify(json.loads(sql("SELECT mapping_json FROM sourceformat ORDER BY id DESC LIMIT 1")) == {"version": 1, "area": "relation", "type": "sparepart", "columns": {"manufacturersku": ["Teilenummer"], "quantity": ["Menge"], "recommended": ["Empfohlen"]}}
+               and driver.execute("return document.querySelector('#source-relation-device').value;") == "MX-10" and "Ersatzteile für A-1" in section and "Neue Teile: 2" in section and "gelten nach der Übernahme sofort" in section
+               and "Zurückgestellte Zeilen (1)" in section and driver.execute("return document.querySelector('input[name=\"take[relation]\"]').checked;") and not parts["alerts"] and not parts["raw"] and not parts["errors"] and parts["overflow"] <= 1, f"The parts of the device: {parts['alerts']} {section}")
+        checks += 3
+        driver.execute("document.querySelector('section[aria-labelledby=source-relations]').scrollIntoView();")
+        shot("takeover-relations-1280")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(page)
+        # Each badge and note of a part stays inside its cell, so no column runs into the next.
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and driver.execute("return [...document.querySelectorAll('section[aria-labelledby=source-relations] tbody td > *')].every(n => n.getBoundingClientRect().right <= n.closest('td').getBoundingClientRect().right + 1);"),
+               f"The parts at 390 px: {narrow['overflow']}")
+        driver.execute("document.querySelector('#source-relation-device').scrollIntoView();")
+        shot("takeover-relations-device-390")
+        driver.execute("document.querySelector('section[aria-labelledby=source-relations] details').open = true; document.querySelector('section[aria-labelledby=source-relations]').scrollIntoView();")
+        shot("takeover-relations-390")
+        driver.emulate_viewport(1280)
+        # Without a device the parts are asked for quietly; with it again they are taken over with one confirmation.
+        driver.execute("document.querySelector('#source-relation-device').value = '';")
+        submit("[data-source-rules] button[type=submit]")
+        loaded("document.querySelector('#source-relation-device').value === '' && [...document.querySelectorAll('[role=note]')].some(n => n.innerText.indexOf('Gerät eintragen') >= 0)")
+        driver.execute("[...document.querySelectorAll('[role=note]')].find(n => n.innerText.indexOf('Gerät eintragen') >= 0).scrollIntoView();")
+        shot("takeover-relations-nodevice-1280")
+        verify(not driver.execute(page)["alerts"] and not driver.execute("return !!document.querySelector('input[name=\"take[relation]\"]');"), "No device, no take-over")
+        driver.execute("document.querySelector('#source-relation-device').value = 'A-1';")
+        submit("[data-source-rules] button[type=submit]")
+        loaded("!!document.querySelector('input[name=\"take[relation]\"]')")
+        driver.execute("document.querySelectorAll('input[name^=take]').forEach(box => box.checked = box.name === 'take[relation]');")
+        submit("button[value=confirm]")
+        loaded("!!document.querySelector('ul[role=status]')")
+        taken = driver.execute(page)
+        verify(any("Zubehör und Ersatzteile: ergänzte Teile: 2" in s for s in taken["status"]) and not taken["alerts"] and not taken["raw"]
+               and sql("SELECT GROUP_CONCAT(CONCAT(i.sku, '>', p.manufacturersku, ':', r.type, ':', r.approved, ':', r.note) ORDER BY p.manufacturersku SEPARATOR '|') FROM itemrelation r JOIN item i ON i.id = r.itemid JOIN item p ON p.id = r.relateditemid WHERE r.deleted = 0")
+               == "A-1>MX-12:sparepart:0:Aus „Ersatzteile MX-10.pdf“, Seite 1 · Menge 2 · empfohlen|A-1>MX-30:sparepart:0:Aus „Ersatzteile MX-10.pdf“, Seite 1 · Menge 1", f"The parts taken over: {taken['status']} " + sql("SELECT GROUP_CONCAT(note) FROM itemrelation"))
+        verify(driver.execute("return document.querySelector('section[aria-labelledby=source-relations]').innerText.indexOf('Schon eingetragen: 2') >= 0 && !document.querySelector('input[name=\"take[relation]\"]');"), "Nothing left to add")
+        shot("takeover-relations-done-1280")
         checks += 2
         # The link to the Excel price list of the manufacturer chooses it on the price list page; a manufacturer that is not
         # the tenant's is not chosen (VM-145).

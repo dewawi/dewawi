@@ -1,0 +1,53 @@
+<?php
+// The spare parts or accessories of one device from a manufacturer document (Items_Service_SourceRelations::preview()):
+// which relations the take-over adds, which exist and which rows are held back. The page around it asks for the confirmation.
+$preview = $this->sourceRelations;
+$summary = $preview['summary'];
+$device = $preview['device'];
+$e = fn($value): string => $this->escape((string)$value);
+$link = fn(int $id, string $sku): string => '<a href="'.$e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $id], null, true)).'">'.$e($sku).'</a>';
+$title = $this->translate('ITEMS_SOURCE_RELATIONS');
+?>
+<section aria-labelledby="source-relations" class="dw-source-relations">
+	<h3 id="source-relations"><?php echo $e($title); ?></h3>
+	<p><small><?php echo $e($this->translate('ITEMS_SOURCE_RULE_REVISION', [$preview['rule']['name'], (int)$preview['rule']['revision']])); ?></small></p>
+	<p><?php echo $this->translate('ITEMS_SOURCE_RELATION_FOR_'.$preview['type']); ?> <?php echo $link($device['id'], $device['sku']); ?> <small><?php echo $e($device['title']); ?></small></p>
+	<p><?php foreach(['new' => 'info', 'existing' => 'default', 'held' => 'warning'] as $key => $tone): if(!$summary[$key]) continue; ?><span class="dw-badge dw-badge--<?php echo $tone; ?>"><?php echo $this->translate('ITEMS_SOURCE_RELATION_COUNT_'.$key, [(int)$summary[$key]]); ?></span> <?php endforeach; ?></p>
+	<?php if($preview['partial']): ?><p role="note"><?php echo $this->translate('ITEMS_SOURCE_PARTIAL'); ?></p><?php endif; ?>
+	<p><?php echo $this->translate('ITEMS_SOURCE_RELATION_SCOPE'); ?></p>
+	<?php if($preview['relations']): ?>
+	<?php if(count($preview['relations']) >= Items_Service_SourceRelations::SHOWN): ?><p><small><?php echo $this->translate('ITEMS_PRICELIST_BOUNDED', [Items_Service_SourceRelations::SHOWN]); ?></small></p><?php endif; ?>
+	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">
+		<thead><tr><?php foreach(['ITEMS_PRICELIST_ITEM', 'ITEMS_SOURCE_FIELD_quantity', 'ITEMS_PRICELIST_NOTES'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
+		<tbody>
+		<?php foreach($preview['relations'] as $relation): ?>
+		<tr>
+			<?php // The place in the document under the part, so the table keeps three columns on a phone. ?>
+			<th scope="row"><?php echo $link($relation['itemid'], $relation['sku']); ?><br><small><?php echo $e($relation['title']); ?></small>
+				<br><small><?php echo $e(implode(' · ', array_filter([$this->translate('ITEMS_PRICELIST_LINE').' '.(int)$relation['line'], $relation['page'] ? $this->translate('ITEMS_SOURCE_PAGE').' '.(int)$relation['page'] : null]))); ?></small></th>
+			<td><?php echo $e($relation['quantity'] !== '' ? $relation['quantity'] : '–'); ?></td>
+			<td><span class="dw-badge dw-badge--<?php echo $relation['state'] === 'new' ? 'info' : 'default'; ?>"><?php echo $this->translate('ITEMS_SOURCE_RELATION_STATE_'.$relation['state']); ?></span>
+				<?php if($relation['recommended']): ?><br><small><?php echo $this->translate('ITEMS_SOURCE_RELATION_NOTE_RECOMMENDED'); ?></small><?php endif; ?>
+				<?php if($relation['duplicates']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_DUPLICATES', [implode(', ', $relation['duplicates'])])); ?></small><?php endif; ?></td>
+		</tr>
+		<?php endforeach; ?>
+		</tbody>
+	</table></div>
+	<?php endif; ?>
+	<?php if($preview['held']): $label = $this->translate('ITEMS_SOURCE_HELD', [(int)$preview['heldcount']]); ?>
+	<details>
+		<summary><?php echo $e($label); ?></summary>
+		<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($label); ?>"><table class="dw-table">
+			<thead><tr><?php foreach(['ITEMS_PRICELIST_LINE', 'ITEMS_IMPORT_REPORT_IDENTIFIER', 'ITEMS_SOURCE_REASON'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
+			<tbody>
+			<?php foreach($preview['held'] as $row): ?>
+			<tr><td><?php echo (int)$row['line']; ?><?php if($row['page']): ?><br><small><?php echo $this->translate('ITEMS_SOURCE_PAGE').' '.(int)$row['page']; ?></small><?php endif; ?></td><td><?php echo $e($row['identifier']); ?></td>
+				<td><?php echo $e($this->translate('ITEMS_IMPORT_REASON_'.$row['reason'])); ?>
+				<?php if(!empty($row['lines'])): ?><br><small><?php echo $e($this->translate('ITEMS_PRICELIST_LINE').' '.implode(', ', $row['lines'])); ?></small><?php endif; ?>
+				<?php if(!empty($row['items'])): ?><br><small><?php echo implode(', ', array_map(fn(array $item): string => $link($item['id'], $item['sku']), $row['items'])); ?></small><?php endif; ?></td></tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table></div>
+	</details>
+	<?php endif; ?>
+</section>

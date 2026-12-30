@@ -261,10 +261,16 @@ What the take-over of a manufacturer document does not do yet, and what to do by
   (a number and a title in each row), such as spare-part lists. A device that the documents name
   only as a column is created by hand; its values and list prices are then taken over like those of
   any other item.
-- **Spare-part prices and relations.** Items created from a spare-part list have no prices until a
-  price list names them. Relations between devices, accessories and spare parts never come from a
-  document; they are entered on the item page or with the sheet *Beziehungen* of the product import
-  ([Produktdaten](product-data/README.md#beziehungen-im-import)).
+- **Spare parts and accessories of several devices.** A format rule of the area *Zubehör und
+  Ersatzteile* reads the parts of one device per file, as spare parts or as accessories: the device
+  is entered once on the page and proposed only when the file name names exactly one item of the
+  manufacturer. Parts are found by their numbers like the rows of a price list; a row without a
+  unique item is held back. The take-over only adds relations, never changes or removes one, and
+  they apply at once; quantity and *empfohlen* go into the note of the relation. A list that names
+  the sizes or devices a part fits only in its description text (such as *für 0121–0161*) is not
+  split by device: such parts are entered for the other devices on the item page or with the sheet
+  *Beziehungen* of the product import ([Produktdaten](product-data/README.md#beziehungen-im-import)).
+  Items created from a spare-part list have no prices until a price list names them.
 - **Several layouts of one manufacturer.** With the models as columns, the row that holds the model
   numbers (*Wo stehen die Werte?*) belongs to the format rule, not to the document: a revision saved
   on a data sheet with the models in row 1 becomes the newest revision of a rule built on a

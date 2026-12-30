@@ -83,7 +83,7 @@ final class Items_Service_SourceRuleForm
 	public static function fields(string $area): array
 	{
 		$label = static fn(string $field) => match($field) { 'sku' => 'ITEMS_SKU', 'manufacturersku' => 'ITEMS_PRICELIST_COLUMN_manufacturersku', default => ($area === 'pricelist' ? 'ITEMS_PRICELIST_COLUMN_' : 'ITEMS_SOURCE_FIELD_').$field };
-		$fields = match($area) { 'pricelist' => Items_Service_PriceList::FIELDS, 'item' => Items_Service_SourceItems::FIELDS, 'attribute' => ['sku', 'manufacturersku'] };
+		$fields = match($area) { 'pricelist' => Items_Service_PriceList::FIELDS, 'item' => Items_Service_SourceItems::FIELDS, 'attribute' => ['sku', 'manufacturersku'], 'relation' => Items_Service_SourceRelations::FIELDS };
 		return array_combine($fields, array_map($label, $fields));
 	}
 
@@ -166,6 +166,7 @@ final class Items_Service_SourceRuleForm
 		// The thousands sign is a choice taken as sent: trimming would turn the space into nothing (DAT E-7 F1).
 		$number = $decimal === '' ? null : ['decimal' => $decimal, 'thousands' => is_string($data['thousands'] ?? null) ? $data['thousands'] : ''];
 		$rule = ['version' => 1, 'area' => $area];
+		if($area === 'relation') return $rule + ['type' => $text($data['type'] ?? ''), 'columns' => $columns];
 		if($area === 'pricelist') return $rule + ['basis' => 'net', 'currency' => $text($data['currency'] ?? '') ?: null, 'priceunit' => (int)($data['priceunit'] ?? 1), 'number' => $number, 'columns' => $columns];
 		if($area === 'item') {
 			$units = [];
@@ -213,6 +214,6 @@ final class Items_Service_SourceRuleForm
 			if(isset($rule['models']['field'])) $meanings[''] = [$rule['models']['field'], null, null];
 		}
 		return ['meanings' => $meanings, 'number' => $rule['number'] ?? null, 'units' => $rule['units'] ?? [], 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'] ?? 1,
-			'models' => self::stored($rule['models'] ?? null), 'series' => $rule['series'] ?? null];
+			'models' => self::stored($rule['models'] ?? null), 'series' => $rule['series'] ?? null, 'type' => $rule['type'] ?? 'sparepart'];
 	}
 }

@@ -3,15 +3,15 @@
 /**
  * One read file of a manufacturer's open processing case on the page "Herstellerunterlagen"
  * (items/item/import?format=source&file=<id>, Items_Service_SourcePage): the reviewed format rules of the manufacturer
- * per area, the proposals of new items, and the previews of technical values, item fields and list prices with one
- * confirmation for all of them. GET only reads; every POST is checked by the CSRF plugin and takes ids only from the
+ * per area, the proposals of new items, and the previews of technical values, item fields, list prices and the spare parts
+ * or accessories of one device with one confirmation for all of them. GET only reads; every POST is checked by the CSRF plugin and takes ids only from the
  * request. Each area is read again under its lock and must give the fingerprint of the preview shown.
  */
 final class Items_Service_SourceTakeoverPage
 {
-	// The areas in the order they are taken over: item fields last, since their titles and numbers are part of what the
-	// previews of values and prices show and check.
-	public const AREAS = ['attribute', 'pricelist', 'item'];
+	// The areas in the order they are taken over: item fields after values and prices, since their titles and numbers are
+	// part of what those previews show and check; the relations of the parts, which change no item, at the end.
+	public const AREAS = ['attribute', 'pricelist', 'item', 'relation'];
 	// The errors of a price header not entered yet.
 	private const HEADER = ['ITEMS_PRICELIST_TITLE', 'ITEMS_PRICELIST_VERSION', 'ITEMS_PRICELIST_DATE', 'ITEMS_PRICELIST_CURRENCY'];
 
@@ -30,15 +30,17 @@ final class Items_Service_SourceTakeoverPage
 		$chosen = $this->chosen((array)$request->getParam('rule', []), $rules, $request->isPost());
 		$price = $this->price((array)$request->getParam('price', []), $file);
 		$useSku = (bool)$request->getParam('usemanufacturersku');
+		$device = $this->device($request->getParam('device'), $file, $chosen);
 		$state = ['result' => [], 'created' => null, 'error' => null];
-		if($request->isPost()) $state = $this->post($request->getPost(), $file, $chosen, $price, $formats) + $state;
+		if($request->isPost()) $state = $this->post($request->getPost(), $file, $chosen, $price, $device, $formats) + $state;
 		// A rule just reviewed is listed as usable and chosen for its area.
 		if(isset($state['reviewed'])) {
 			$rules = $this->rules($formats, $file);
 			foreach($rules as $area => $list) if(in_array($state['reviewed'], array_column($list, 'id'), true)) $chosen[$area] = $state['reviewed'];
+			$device = $this->device($request->getParam('device'), $file, $chosen);
 		}
-		$takeover = ['file' => $file, 'rules' => $rules, 'chosen' => $chosen, 'price' => $price, 'currencies' => Items_Service_PriceList::allowed() ? (new Items_Service_PriceList())->currencies() : [],
-			'usemanufacturersku' => $useSku, 'editable' => ['attribute' => Items_Service_SourceItems::allowed(), 'pricelist' => Items_Service_PriceList::allowed(), 'item' => Items_Service_SourceItems::allowed()]] + $state;
+		$takeover = ['file' => $file, 'rules' => $rules, 'chosen' => $chosen, 'price' => $price, 'device' => $device, 'currencies' => Items_Service_PriceList::allowed() ? (new Items_Service_PriceList())->currencies() : [],
+			'usemanufacturersku' => $useSku, 'editable' => ['attribute' => Items_Service_SourceItems::allowed(), 'pricelist' => Items_Service_PriceList::allowed(), 'item' => Items_Service_SourceItems::allowed(), 'relation' => Items_Service_SourceRelations::allowed()]] + $state;
 		// The rule editor of an area: asked for, listing other heads, or kept open with what was entered when its rule was
 		// refused.
 		$area = (string)$request->getParam('area', '');
@@ -48,7 +50,7 @@ final class Items_Service_SourceTakeoverPage
 			$view->sourceTakeover = $takeover + ['editor' => $this->editor($area, $file, $rules, $chosen, $request)];
 			return;
 		}
-		[$sections, $newItems] = $this->previews($file, $rules, $chosen, $price, $useSku, (bool)$request->getParam('preview'));
+		[$sections, $newItems] = $this->previews($file, $rules, $chosen, $price, $device, $useSku, (bool)$request->getParam('preview'));
 		$view->sourceTakeover = ['chosen' => $chosen] + $takeover + ['sections' => $sections, 'newItems' => $newItems];
 	}
 
@@ -127,21 +129,30 @@ final class Items_Service_SourceTakeoverPage
 		return ['title' => (string)$title, 'version' => (string)$text('version'), 'pricedate' => (string)$text('pricedate'), 'currency' => (string)$text('currency')];
 	}
 
+	// The device of the spare parts or accessories as entered, else the one the file name names (proposal()); '' for none.
+	private function device($value, array $file, array $chosen): string
+	{
+		if(is_string($value)) return mb_substr(trim($value), 0, 255);
+		if($chosen['relation'] === null) return '';
+		return self::attempt(static fn() => ['device' => (new Items_Service_SourceRelations())->proposal($file['id'], $chosen['relation'])])['device'] ?? '';
+	}
+
 	// The previews of the chosen rules, each with its own error, and the proposals of new items from the item rule. A rule
 	// that finds no table in this document is not chosen here: a manufacturer's rules of other documents are the normal case,
-	// said quietly (KO VM-142). The price header is asked for quietly until it is sent with the preview button (KO VM-143).
-	private function previews(array $file, array $rules, array &$chosen, array $price, bool $useSku, bool $sent): array
+	// said quietly (KO VM-142). The price header is asked for quietly until it is sent with the preview button (KO VM-143),
+	// the device of the parts when the file name names none (P-D).
+	private function previews(array $file, array $rules, array &$chosen, array $price, string $device, bool $useSku, bool $sent): array
 	{
 		$sections = [];
 		foreach(self::AREAS as $area) {
 			if($chosen[$area] === null) continue;
-			$section = self::attempt(fn() => ['preview' => $this->preview($area, $file['id'], $chosen[$area], $price)]);
+			$section = self::attempt(fn() => ['preview' => $this->preview($area, $file['id'], $chosen[$area], $price, $device)]);
 			$error = $section['error'] ?? null;
 			if($error === 'ITEMS_SOURCE_NO_TABLE') {
 				$rule = current(array_filter($rules[$area], static fn(array $rule) => $rule['id'] === $chosen[$area]));
 				$section = ['note' => ['ITEMS_SOURCE_TAKEOVER_NO_TABLE', [$rule['name']]]];
 				$chosen[$area] = null;
-			} elseif(!$sent && in_array($error, self::HEADER, true)) $section = ['note' => [$error, []]];
+			} elseif(!$sent && in_array($error, self::HEADER, true) || $error === 'ITEMS_SOURCE_RELATION_DEVICE') $section = ['note' => [$error, []]];
 			$sections[$area] = $section;
 		}
 		$newItems = $chosen['item'] !== null && Items_Service_SourceNewItems::allowed()
@@ -150,13 +161,21 @@ final class Items_Service_SourceTakeoverPage
 		return [$sections, $newItems];
 	}
 
-	private function preview(string $area, int $fileId, int $formatId, array $price): array
+	private function preview(string $area, int $fileId, int $formatId, array $price, string $device): array
 	{
 		return match($area) {
+			'relation' => (new Items_Service_SourceRelations())->preview($fileId, $formatId, $device, $this->text()),
 			'attribute' => (new Items_Service_SourceAttributeImport())->preview($fileId, $formatId),
 			'item' => (new Items_Service_SourceItems())->preview($fileId, $formatId),
 			'pricelist' => (new Items_Service_SourcePrices())->preview($fileId, $formatId, array_filter($price, 'strlen')),
 		};
+	}
+
+	// The translation of a text key with its arguments, for the note a relation keeps of its document.
+	private function text(): callable
+	{
+		$view = $this->controller->view;
+		return static fn(string $key, array $args = []): string => (string)$view->translate($key, $args);
 	}
 
 	// A step of the page with its error as a text key: known codes as they are, anything else logged and shown as failed.
@@ -172,7 +191,7 @@ final class Items_Service_SourceTakeoverPage
 		}
 	}
 
-	private function post(array $data, array $file, array $chosen, array $price, Items_Service_SourceFormat $formats): array
+	private function post(array $data, array $file, array $chosen, array $price, string $device, Items_Service_SourceFormat $formats): array
 	{
 		$step = $data['step'] ?? '';
 		// Without its button the editor form did not arrive in full: nothing is stored.
@@ -209,7 +228,7 @@ final class Items_Service_SourceTakeoverPage
 				$same = $base && trim($name) === $base['name'] && Items_Service_SourceRuleForm::stored($base['rule']['models'] ?? null) === $models;
 				$rule = Items_Service_SourceRuleForm::rule($area, $data, $heads, $same ? $base['rule'] : null);
 				// The one choice of the page the rule check only refuses in general: say which (KO VM-136).
-				if($rule['number'] !== null && $rule['number']['decimal'] === $rule['number']['thousands']) throw new DomainException('ITEMS_SOURCE_RULE_SIGNS');
+				if(($rule['number'] ?? null) !== null && $rule['number']['decimal'] === $rule['number']['thousands']) throw new DomainException('ITEMS_SOURCE_RULE_SIGNS');
 				$id = $formats->save($file['manufacturerid'], $name, $rule);
 				$formats->review($id);
 				return ['reviewed' => $id, 'saved' => true];
@@ -226,7 +245,7 @@ final class Items_Service_SourceTakeoverPage
 		if(!$take) return ['error' => 'ITEMS_SOURCE_NOTHING'];
 		// Every area taken must still read as shown before any is written; each save checks again under its lock.
 		foreach($take as $area) {
-			$check = self::attempt(fn() => ['preview' => $this->preview($area, $file['id'], $chosen[$area], $price)]);
+			$check = self::attempt(fn() => ['preview' => $this->preview($area, $file['id'], $chosen[$area], $price, $device)]);
 			if(isset($check['error'])) return ['error' => $check['error']];
 			if(!is_string($prints[$area] ?? null) || !hash_equals($check['preview']['fingerprint'], $prints[$area])) return ['error' => 'ITEMS_EXCEL_CHANGED'];
 		}
@@ -236,6 +255,7 @@ final class Items_Service_SourceTakeoverPage
 				'attribute' => (new Items_Service_SourceAttributeImport())->save($file['id'], $chosen[$area], $prints[$area]),
 				'item' => (new Items_Service_SourceItems())->save($file['id'], $chosen[$area], $prints[$area]),
 				'pricelist' => (new Items_Service_SourcePrices())->save($file['id'], $chosen[$area], array_filter($price, 'strlen'), $prints[$area]),
+				'relation' => (new Items_Service_SourceRelations())->save($file['id'], $chosen[$area], $device, $this->text(), $prints[$area]),
 			}]);
 		}
 		return ['result' => $result];

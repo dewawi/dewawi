@@ -6,7 +6,7 @@ $editor = $this->editor;
 $area = $editor['area'];
 $start = $editor['start'];
 $e = fn($value): string => $this->escape((string)$value);
-$titles = ['attribute' => 'ITEMS_SOURCE_ATTRIBUTES', 'item' => 'ITEMS_SOURCE_ITEMS', 'pricelist' => 'ITEMS_SOURCE_PRICES'];
+$titles = ['attribute' => 'ITEMS_SOURCE_ATTRIBUTES', 'item' => 'ITEMS_SOURCE_ITEMS', 'pricelist' => 'ITEMS_SOURCE_PRICES', 'relation' => 'ITEMS_SOURCE_RELATIONS'];
 $catalog = $editor['catalog'];
 $option = fn(string $value, string $label, bool $selected): string => '<option value="'.$e($value).'"'.($selected ? ' selected' : '').'>'.$e($label).'</option>';
 $units = array_map(static fn(string $code) => [$code, Items_Service_AttributeUnits::symbol($code) ?: $code], array_keys(Items_Service_AttributeUnits::UNITS));
@@ -100,11 +100,16 @@ $number = $start['number'];
 				<select class="dw-select" id="source-rule-series" name="series"><?php echo $option('', $this->translate('ITEMS_SOURCE_RULE_SERIES_ALL'), $start['series'] === null);
 				foreach($catalog['series'] as $id => $title) echo $option((string)$id, $title, $start['series'] === (int)$id); ?></select></div>
 			<?php endif; ?>
+			<?php if($area === 'relation'): // What the parts are to the device of the document; quantities stay text, so no number format. ?>
+			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-type"><?php echo $this->translate('ITEMS_SOURCE_RULE_TYPE'); ?></label>
+				<select class="dw-select" id="source-rule-type" name="type"><?php foreach(Items_Service_SourceRelations::TYPES as $type) echo $option($type, $this->translate('ITEMS_RELATION_TYPE_'.strtoupper($type)), $start['type'] === $type); ?></select></div>
+			<?php else: ?>
 			<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-rule-decimal"><?php echo $this->translate('ITEMS_SOURCE_RULE_DECIMAL'); ?></label>
 				<select class="dw-select" id="source-rule-decimal" name="decimal"><?php echo $option('', $this->translate('ITEMS_SOURCE_RULE_DECIMAL_PLAIN'), $number === null);
 				foreach(Items_Service_SourceFormat::DECIMALS as $sign) echo $option($sign, $this->translate('ITEMS_SOURCE_RULE_SIGN_'.($sign === ',' ? 'comma' : 'point')), ($number['decimal'] ?? null) === $sign); ?></select></div>
 			<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-rule-thousands"><?php echo $this->translate('ITEMS_SOURCE_RULE_THOUSANDS'); ?></label>
 				<select class="dw-select" id="source-rule-thousands" name="thousands"><?php foreach(['.' => 'point', ',' => 'comma', ' ' => 'space', "'" => 'apostrophe'] as $sign => $name) echo $option($sign, $this->translate('ITEMS_SOURCE_RULE_SIGN_'.$name), ($number['thousands'] ?? '.') === $sign); ?></select></div>
+			<?php endif; ?>
 		</div>
 		<div class="dw-toolbar__main">
 			<button class="dw-btn dw-btn--primary" type="submit" name="step" value="rule"><?php echo $this->translate('ITEMS_SOURCE_RULE_SAVE'); ?></button>

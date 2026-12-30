@@ -4,6 +4,12 @@
 
 ### Verbesserungen
 
+- Artikel › Herstellerunterlagen: Ersatzteil- und Zubehörlisten tragen ihre Teile beim Gerät ein. Eine Formatregel
+  *Zubehör und Ersatzteile* nennt die Spalte der Teilenummern, wahlweise Menge und Empfehlung; das Gerät wird einmal je
+  Datei gewählt und nur vorgeschlagen, wenn der Dateiname genau einen Artikel des Herstellers nennt. Die Vorschau zeigt
+  neue und schon eingetragene Teile sowie zurückgestellte Zeilen; übernommen werden nur neue Beziehungen, sie gelten
+  sofort, und Menge, Empfehlung und Fundstelle stehen in ihrer Notiz. Nichts wird geändert oder entfernt, Preise werden
+  nicht gelesen. [Details](docs/documents.md#limits-of-the-take-over)
 - E-Mail › Posteingang: Die Startansicht liest die Nachrichten des Postfachs nur noch einmal statt in sechs
   Durchgängen, und die Freigabe der KI-Hinweise wird je Abfrage einmal statt für jede Nachricht geprüft. Bei 100 000
   Nachrichten öffnet sie sich so etwa vier- bis sechsmal schneller; Inhalt, Reihenfolge und Zahlen bleiben gleich.
@@ -426,8 +432,9 @@ Sieben Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migratio
 - Artikel › Herstellerunterlagen: Neue Artikel werden nur aus Tabellen mit einer Zeile je Artikel vorgeschlagen, etwa
   aus Ersatzteillisten; Geräte, die eine Unterlage nur als Spalte nennt, werden von Hand angelegt.
   [Details](docs/documents.md#limits-of-the-take-over)
-- Artikel › Herstellerunterlagen: Aus Unterlagen kommen keine Preise für Ersatzteile und keine Beziehungen zwischen
-  Geräten, Zubehör und Ersatzteilen; diese kommen aus Preislisten bzw. dem Blatt *Beziehungen* des Produktimports.
+- Artikel › Herstellerunterlagen: Eine Ersatzteil- oder Zubehörliste ergänzt die Teile eines Geräts je Datei. Nennt sie
+  die passenden Baugrößen oder Geräte nur im Beschreibungstext, werden die Teile weiterer Geräte von Hand oder mit dem
+  Blatt *Beziehungen* des Produktimports eingetragen; Preise für Ersatzteile kommen weiter aus Preislisten.
   [Details](docs/documents.md#limits-of-the-take-over)
 - Artikel › Herstellerunterlagen: Verwendet ein Hersteller mehrere Tabellenformen, gilt die Zeile der Modellnummern je
   Formatregel; beim nächsten Besuch die passende Revision von Hand wählen oder je Form eine eigene Regel benennen.

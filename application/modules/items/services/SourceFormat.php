@@ -2,7 +2,8 @@
 
 // Format rules of manufacturer documents (Q2a, table sourceformat): which columns of a table read from a document are which
 // fields of a price list (area pricelist), of the items (area item) or which attributes (area attribute, read by
-// Items_Service_SourceAttributes, PIM-132 Q3). A rule belongs to the owner tenant of the items and one
+// Items_Service_SourceAttributes, PIM-132 Q3) or the spare parts or accessories of one device (area relation, read by
+// Items_Service_SourceRelations, P-D). A rule belongs to the owner tenant of the items and one
 // of its manufacturers; it is data in the fixed schema of check(), never executed. A saved revision never changes: a changed
 // rule is the next revision of its name, and only a revision a user marked as reviewed is used. Version 1 knows one price
 // type only, the net list price of a manufacturer list (Q5 price types): never a purchase, supplier or sales price, never a
@@ -10,13 +11,13 @@
 final class Items_Service_SourceFormat
 {
 	public const VERSION = 1;
-	public const AREAS = ['pricelist', 'item', 'attribute'];
+	public const AREAS = ['pricelist', 'item', 'attribute', 'relation'];
 	// Header texts per field and their length; a table column is the field when its header is one of them (same() rules).
 	public const HEADERS = 10;
 	private const LENGTH = 255;
 	private const NAME = 128;
 	private const KEYS = ['pricelist' => ['version', 'area', 'basis', 'currency', 'priceunit', 'number', 'columns'], 'item' => ['version', 'area', 'units', 'number', 'columns'],
-		'attribute' => ['version', 'area', 'number', 'columns', 'attributes', 'models', 'series']];
+		'attribute' => ['version', 'area', 'number', 'columns', 'attributes', 'models', 'series'], 'relation' => ['version', 'area', 'type', 'columns']];
 	// The attributes an attribute rule names at most, and the fields of each.
 	public const ATTRIBUTES = 200;
 	private const ATTRIBUTE = ['headers', 'attrkey', 'unit', 'condition'];
@@ -51,11 +52,12 @@ final class Items_Service_SourceFormat
 	 *   one attribute at one point once. Whether key and condition exist for the items is decided when reading.
 	 *   models: none, or the row of the model numbers when every model is a column (row, from 0).
 	 *   number: the number format of the values, like a price list rule.
+	 * - relation: the type of the parts (spare part or accessory); quantity and recommended are read as text only.
 	 */
 	public static function check(array $rule): array
 	{
 		$area = $rule['area'] ?? null;
-		$fields = match($area) { 'pricelist' => Items_Service_PriceList::FIELDS, 'item' => Items_Service_SourceItems::FIELDS, 'attribute' => ['sku', 'manufacturersku'], default => [] };
+		$fields = match($area) { 'pricelist' => Items_Service_PriceList::FIELDS, 'item' => Items_Service_SourceItems::FIELDS, 'attribute' => ['sku', 'manufacturersku'], 'relation' => Items_Service_SourceRelations::FIELDS, default => [] };
 		// The numbers of a model row without label stand under no column head: its field names them (KO L2).
 		$bare = $area === 'attribute' && is_array($rule['models'] ?? null) && isset($rule['models']['field']);
 		$valid = $fields && !array_diff(array_keys($rule), self::KEYS[$area]) && ($rule['version'] ?? null) === self::VERSION
@@ -65,6 +67,7 @@ final class Items_Service_SourceFormat
 				'attribute' => is_array($rule['attributes'] ?? null) && array_is_list($rule['attributes']) && $rule['attributes'] && count($rule['attributes']) <= self::ATTRIBUTES,
 				'pricelist' => ($rule['basis'] ?? null) === 'net' && in_array($rule['priceunit'] ?? null, Items_Service_PriceList::UNITS, true)
 					&& (($rule['currency'] ?? null) === null || is_string($rule['currency']) && preg_match('/^[A-Z]{3}$/D', $rule['currency'])) && isset($rule['columns']['listprice']),
+				'relation' => in_array($rule['type'] ?? null, Items_Service_SourceRelations::TYPES, true),
 			};
 		if(!$valid) throw new DomainException('ITEMS_SOURCE_RULE');
 		// 1 to HEADERS header texts, trimmed; one text names one field or attribute only.
@@ -109,6 +112,7 @@ final class Items_Service_SourceFormat
 			if($series !== null && (!is_int($series) || $series <= 0)) throw new DomainException('ITEMS_SOURCE_RULE');
 			return ['version' => self::VERSION, 'area' => $area, 'number' => $number, 'columns' => $columns, 'attributes' => $attributes, 'models' => $models] + ($series === null ? [] : ['series' => $series]);
 		}
+		if($area === 'relation') return ['version' => self::VERSION, 'area' => $area, 'type' => $rule['type'], 'columns' => $columns];
 		if($area === 'pricelist') return ['version' => self::VERSION, 'area' => $area, 'basis' => 'net', 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'], 'number' => $number, 'columns' => $columns];
 		// The units the read lengths and weights are given in: exactly those of the kinds read.
 		$units = $rule['units'] ?? [];
