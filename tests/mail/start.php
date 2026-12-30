@@ -314,6 +314,27 @@ foreach (["Ihr Bestätigungscode lautet 482913. Er ist 10 Minuten gültig.", "Ha
 check($preview("Unser Rabattcode SOMMER2027 gilt bis Sonntag.")['line'] === 'Unser Rabattcode SOMMER2027 gilt bis Sonntag.' && $preview("Bitte liefern Sie Bestellung 4711 bis Freitag.")['line'] === 'Bitte liefern Sie Bestellung 4711 bis Freitag.',
 	'Vouchers and numbers of business stay visible');
 check(!$preview("Bitte prüfen.\n\nAm 12.12.2026 um 10:00 schrieb Bank <a@b.test>:\n> Ihr Code lautet 482913")['secret'], 'A code only in the quoted history hides nothing (it is not shown)');
+// Credentials are looked for only where a preview can come from (VM-111): a value across the edge of the longer preview,
+// or shown before a code word behind the edge, still hides it; a code far behind it neither hides the preview nor shows in
+// it (the check before the AI still reads the whole text); rows full of such words no longer cost seconds per list.
+$filler = static fn(int $words): string => implode(' ', array_fill(0, $words, 'Lieferung'));
+$across = $filler(57) . ' Passwort: Sommer2027!xyz-mit-langem-Wert';
+$before = $filler(57) . ' 48291307 und so weiter, das ist der neue Code.';
+check(mb_strpos($across, 'Sommer') < Mail_Model_Inbox::PREVIEW && mb_strlen($across) > Mail_Model_Inbox::PREVIEW && $preview($across)['secret']
+	&& mb_strpos($before, '48291307') < Mail_Model_Inbox::PREVIEW && mb_strpos($before, 'Code') > Mail_Model_Inbox::PREVIEW && $preview($before)['secret'],
+	'A password across the edge of the longer preview, a code shown before its word behind the edge: preview hidden');
+$far = $filler(400) . "\n\nIhr Bestätigungscode lautet 482913.";
+$farPreview = $preview($far);
+check(!$farPreview['secret'] && $farPreview['more'] !== '' && !str_contains(json_encode($farPreview), '482913') && Mail_Service_Ai::secret($far),
+	'A code far behind the preview: the preview stays and does not show it; the check before the AI still finds it');
+$prepared = '<p>' . str_repeat('Code PIN TAN Passwort Kennwort ', 1000) . '</p>';
+$normal = "Guten Tag,\n\nanbei die Unterlagen zu Vorgang 4711 wie besprochen.\n\nMit freundlichen Grüßen\nMax Muster";
+$timer = static function (callable $row): float { $start = hrtime(true); for ($i = 0; $i < 200; $i++) $row(); return round((hrtime(true) - $start) / 1e6, 1); };
+$secretCost = ['prepared_200' => $timer(static fn() => $preview('', $prepared)), 'normal_200' => $timer(static fn() => $preview($normal)),
+	'whole_text_200' => $timer(static fn() => Mail_Service_Ai::secret(Mail_Service_Ai::own(Mail_Service_Ai::plain(Mail_Service_Ai::visible($prepared))))), 'prepared_length' => mb_strlen($prepared)];
+echo json_encode(['preview_secret' => $secretCost]) . "\n";
+check(!$preview('', $prepared)['secret'] && Mail_Service_Ai::secret(Mail_Service_Ai::visible($prepared)), 'A text full of code words: its preview shows no value and is shown; the check before the AI keeps it back');
+if ($timed) check($secretCost['prepared_200'] < 1000, 'Previews of 200 rows full of code words in under a second: ' . json_encode($secretCost));
 // HTML source sent as plain text: its visible text, never tags, styles, scripts or images; real plain text unchanged.
 $source = $preview('<!DOCTYPE html><html><head><style>body{color:red}</style></head><body><table><tr><td><p>Guten Tag,</p><p>anbei die <b>Rechnung</b> &amp; der Lieferschein.</p>'
 	. '<img src="https://tracker.test/open.gif"><script>alert(1)</script></td></tr></table></body></html>');

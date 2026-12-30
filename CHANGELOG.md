@@ -4,6 +4,10 @@
 
 ### Verbesserungen
 
+- E-Mail › Posteingang: Die Vorschau einer Zeile wird nur noch dort auf Zugangsdaten und Codes geprüft, woher sie stammt,
+  mit reichlich Abstand darüber hinaus. Lange Nachrichten voller solcher Wörter bremsen die Liste nicht mehr (200 solche
+  Zeilen etwa 0,3 statt 3 Sekunden). Steht ein Code erst weit hinter der Vorschau, bleibt die Vorschau sichtbar und zeigt
+  ihn nicht; vor einer KI-Prüfung wird weiterhin der ganze Text geprüft. Ohne Datenbank-Update.
 - E-Mail › Posteingang: Unter der Liste wählen Sie bei *Anzeigen*, wie viele Nachrichten eine Seite zeigt: 50, 100 oder
   200. Die Wahl gilt auf diesem Gerät für den Posteingang, *Was ist offen?* und *Aufräumen* und beginnt die Liste wieder
   auf der ersten Seite; ohne eigene Wahl bleiben es 50. *Mit KI prüfen* prüft weiterhin höchstens 55 Nachrichten auf

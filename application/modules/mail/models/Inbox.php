@@ -58,6 +58,10 @@ class Mail_Model_Inbox
 	// Preview of a listed message from its stored text: a line under the subject and a longer text on hover or focus.
 	public const PREVIEW_LINE = 160;
 	public const PREVIEW = 600;
+	// Credentials are looked for where a preview can come from (preview()): the first PREVIEW + PREVIEW_MARGIN visible
+	// characters of the own text (a greeting taken off moves it by less) and PREVIEW_MARGIN characters beyond, more than any
+	// window of Mail_Service_Ai::secret() reaches. A long text is not read to its end for each row of a list (VM-111).
+	public const PREVIEW_MARGIN = 200;
 	// Marks of a message: important (never suggested for tidying, listed as open), keep (never suggested for tidying, no
 	// urgency: a person decided it is no mass mail), tidy (a person decided it is: suggested for tidying, nothing open) and
 	// done (personal mailboxes; shared ones use their processing state).
@@ -2289,7 +2293,8 @@ class Mail_Model_Inbox
 	 * no change of the read state. The sender's own words without quoted history, signature and a bare greeting, as plain
 	 * text: a line of at most PREVIEW_LINE characters and, when there is more, a text of at most PREVIEW characters.
 	 * A message with attachments and no text of its own says so. HTML source sent as plain text shows its visible text.
-	 * Own text with credentials or a code (the check before the AI) is not shown: secret says so. Only messages of this tenant.
+	 * Own text with credentials or a code (the check before the AI) where the preview comes from is not shown: secret says
+	 * so (PREVIEW_MARGIN). Only messages of this tenant.
 	 * @param list<int> $ids messages the user may see (rows of a list)
 	 * @return array<int, array{line: string, more: string, attachment: bool, secret: bool}>
 	 */
@@ -2308,7 +2313,9 @@ class Mail_Model_Inbox
 	public static function preview(string $text, string $html, int $attachments): array
 	{
 		$own = Mail_Service_Ai::own(Mail_Service_Ai::plain(trim($text) !== '' ? $text : Mail_Service_Ai::visible($html)));
-		if (Mail_Service_Ai::secret($own)) return ['line' => '', 'more' => '', 'attachment' => false, 'secret' => true];
+		$shown = preg_match('/^(?:[\p{Cc}\p{Cf}\s]*+[^\p{Cc}\p{Cf}\s]){1,' . (self::PREVIEW + self::PREVIEW_MARGIN) . '}/u', $own, $lead) === 1
+			? $lead[0] . mb_substr(substr($own, strlen($lead[0])), 0, self::PREVIEW_MARGIN, 'UTF-8') : $own;
+		if (Mail_Service_Ai::secret($shown)) return ['line' => '', 'more' => '', 'attachment' => false, 'secret' => true];
 		$lines = preg_split('/\R/u', $own) ?: [];
 		// The closing formula that ends the own text says nothing about the matter either.
 		if ($lines && preg_match(Mail_Service_Language::line(Mail_Service_Language::CLOSING), (string)end($lines))) array_pop($lines);
