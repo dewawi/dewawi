@@ -151,6 +151,18 @@ check(array_column($result['unclear'], 'reason') === ['header_unknown', 'unit_am
 $twice = $table([['Heizleistung kW', 'A7/W35'], ['Heizleistung (kW)', 'A7/W35'], ['Altwert kg']], [['9', '9,5', '3'], ['8', '8', '3'], ['7', '7', '3'], ['6', '6', '3']]);
 $result = $service->values($twice, null, [1 => 1, 3 => 4, 4 => 5]);
 check($result['values'] === [] && $reasons($result) === [[4, 't1.r3.c0', 'item_group'], [5, 't1.r4.c0', 'item_group'], [1, 't1.r1.c0', 'point_twice'], [1, 't1.r1.c1', 'point_twice']], 'Twice, without group, foreign: ' . json_encode([$short($result), $reasons($result)]));
+// The same value of one point twice, as in the Italian and the English block of a data sheet, is taken once from its first
+// place, the other kept beside it: a number in any notation, a choice by its code. Another value, another unit, a third place
+// that differs or a line of several values, whose equal cells may be two of them, keep all places unclear (KO VM-162, PRO).
+$adapter->insert('itematrtemplateline', ['clientid' => 7, 'templateid' => 71, 'attrkey' => 'connection', 'settitle' => 'Allgemein', 'title' => 'Anschluss', 'datatype' => 'text', 'multivalue' => 1, 'created' => '2026-12-28 10:00:00', 'createdby' => 1]);
+$connection = (int)$adapter->lastInsertId();
+$languages = $table([['Heizleistung kW', 'A7/W35'], ['Heizleistung (kW)', 'A7/W35'], ['Gewicht kg'], ['Gewicht (g)'], ['Kältemittel'], ['Kältemittel'], ['Anschluss'], ['Anschluss'], ['Schallleistung dB(A)'], ['Schallleistung dB(A)'], ['Schallleistung dB(A)']],
+	[['9,5', '9.50', '120', '120', 'R290', 'r290', 'DN 25', 'DN 25', '61', '61', '62']]);
+$result = $service->values($languages, null, [1 => 1]);
+check($short($result) === [[1, 'heating_capacity', 'a7_w35@1', '9.5', 'kW'], [1, 'refrigerant', null, 'R290', null]] && array_column(array_merge(...array_column($result['values'], 'also')), 'id') === ['t1.r1.c1', 't1.r1.c5']
+	&& $result['values'][0]['source']['id'] === 't1.r1.c0' && $reasons($result) === [[1, 't1.r1.c2', 'point_twice'], [1, 't1.r1.c3', 'point_twice'], [1, 't1.r1.c6', 'point_twice'], [1, 't1.r1.c7', 'point_twice'], [1, 't1.r1.c8', 'point_twice'], [1, 't1.r1.c9', 'point_twice'], [1, 't1.r1.c10', 'point_twice']],
+	'The same value twice taken once: ' . json_encode([$short($result), $reasons($result)]));
+$adapter->update('itematrtemplateline', ['deleted' => 1], ['id = ?' => $connection]);
 // The other tenant's condition title, template and items are never used.
 Zend_Registry::set('Client', ['id' => 8, 'parentid' => 0, 'modules' => []]);
 $result = (new Items_Service_SourceAttributes())->values($table([['Heizleistung kW', 'A20/W20']], [['5']]), null, [1 => 1]);

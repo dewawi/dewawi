@@ -658,6 +658,7 @@
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_manufacturer' => 'The item belongs to another manufacturer than the format rule.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_gtin' => 'The GTIN differs from the item.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_import' => 'The value does not clearly match the stored attributes of the item, for example several values of the same attribute or another revision of the reference condition. Please check the item.',
+	'ITEMS_SOURCE_ATTRIBUTE_ALSO' => 'Same value also: %s',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_point_twice' => 'The document gives this value for the item more than once; none is taken over.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_item_group' => 'The item has no technical group; without its template nothing is read.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_cell_unclear' => 'The cell was not read reliably or belongs to no column.',

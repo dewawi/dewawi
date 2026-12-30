@@ -226,6 +226,10 @@
   übernehmen. Im Regeleditor wird dafür die Modellzeile „ohne Beschriftung“ gewählt und angegeben, ob die Nummern Artikel-
   oder Herstellernummern sind; Merkmalszeilen werden wie bisher an ihrer Beschriftung erkannt, auch mit der Einheit in
   einer eigenen Spalte.
+- Artikel › Herstellerunterlagen: Nennt eine Unterlage denselben Merkmalswert eines Artikels zweimal, in einer Tabelle
+  oder in zwei Tabellen, etwa im italienischen und im englischen Block eines Datenblatts, wird er einmal übernommen und
+  die zweite Fundstelle in der Vorschau genannt. Widersprechen sich die Angaben, wird der Wert an allen Stellen
+  zurückgehalten.
 - E-Mail: Große Postfächer brauchen einen InnoDB-Pufferspeicher der Datenbank, der ihre Tabellen fasst; die Messwerte
   zur Orientierung (100.000 Nachrichten: Startansicht etwa 30 s mit 32 MB, etwa 5 s mit 256 MB) stehen in der
   Beschreibung. DEWAWI ändert keine Servereinstellung. [Details](docs/mail-inbox.md#scale-measurements-vm-159) <!-- betrieb -->

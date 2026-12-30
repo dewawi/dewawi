@@ -19,7 +19,8 @@
  *   unit of its column; empty and '-' give none, never 0. A possible thousands separator, two numbers, another unit or a
  *   choice the line does not offer is unclear. Under the number format of a rule a number reads as
  *   Items_Service_SourceFormat::plain() reads it, with thousands signs in that format only. One point of an item named
- *   twice in a table is unclear in both places.
+ *   twice in a table, as in the two language blocks of a data sheet, is taken once where both say the same (once()), else
+ *   unclear in both places.
  * - Models as columns (rule 'models'): every column with an item is one model and the attribute of a row comes from its
  *   label, the cells of the columns without item; a row never takes the label or a value of another row.
  * Every value keeps its page, box and cell id as its source, and the unit of its template line (lineunit) beside the unit
@@ -47,7 +48,7 @@ final class Items_Service_SourceAttributes
 	 * The values of $table (a table of Items_Service_Source::result(), or a sheet in its shape) for $items: row number =>
 	 * item id, or with models as columns column => item id or null (a model without its item, whose cells are no label).
 	 * $rule is the 'attribute' area of a reviewed format rule or null.
-	 * @return array{values: list<array>, unclear: list<array>}
+	 * @return array{values: list<array>, unclear: list<array>, twice: list<string>}
 	 */
 	public function values(array $table, ?array $rule, array $items): array
 	{
@@ -97,15 +98,54 @@ final class Items_Service_SourceAttributes
 				}
 			}
 		}
-		// One point of an item twice in a table: neither place decides.
-		$count = [];
-		foreach($values as $value) $count[$value['item'] . ':' . $value['attrkey'] . ':' . $value['conditionid']] = ($count[$value['item'] . ':' . $value['attrkey'] . ':' . $value['conditionid']] ?? 0) + 1;
-		foreach($values as $index => $value) {
-			if($count[$value['item'] . ':' . $value['attrkey'] . ':' . $value['conditionid']] < 2) continue;
-			$unclear[] = ['item' => $value['item'], 'reason' => 'point_twice'] + $value['source'];
-			unset($values[$index]);
+		// One point of an item twice in a table: the same value once, differing values in neither place.
+		[$values, $twice] = self::once($values);
+		foreach($twice as $value) foreach(array_merge([$value['source']], $value['also']) as $source) $unclear[] = ['item' => $value['item'], 'reason' => 'point_twice'] + $source;
+		// The points this table contradicts itself on: another table of the document gives none of them either (PRO, KO VM-162).
+		return ['values' => $values, 'unclear' => $unclear, 'twice' => array_values(array_unique(array_map([self::class, 'point'], $twice)))];
+	}
+
+	/** The point of an item a value is of: item, attribute and condition. */
+	public static function point(array $value): string
+	{
+		return $value['item'] . ':' . $value['attrkey'] . ':' . $value['conditionid'];
+	}
+
+	/**
+	 * Values of the same point of an item (item, attribute, condition) named more than once, in one table or in several (KO
+	 * VM-162, PRO): the same value read in the same unit is taken once, from its first place in reading order, the others
+	 * kept beside it in 'also'; differing values or units, or a line of several values (multivalue), whose equal cells may be
+	 * two instances, decide in none of their places. Values may already have 'also'. Returns [taken, twice], in reading order.
+	 */
+	public static function once(array $values): array
+	{
+		$key = [self::class, 'point'];
+		$normal = static fn(array $value): array => [$value['datatype'], (string)$value['unitcode'], $value['datatype'] === 'number' ? self::canonical((string)$value['value']) : (string)$value['value']];
+		$groups = [];
+		foreach($values as $value) $groups[$key($value)][] = $value;
+		$taken = $twice = [];
+		foreach($values as $value) {
+			$group = $groups[$key($value)];
+			if($group === null) continue;
+			$groups[$key($value)] = null;
+			$first = $group[0] + ['also' => []];
+			if(count($group) > 1 && ($first['multivalue'] || array_filter($group, static fn(array $other): bool => $normal($other) !== $normal($first)))) {
+				foreach($group as $other) $twice[] = $other + ['also' => []];
+				continue;
+			}
+			foreach(array_slice($group, 1) as $other) $first['also'] = array_merge($first['also'], [$other['source']], $other['also'] ?? []);
+			$taken[] = $first;
 		}
-		return ['values' => array_values($values), 'unclear' => $unclear];
+		return [$taken, $twice];
+	}
+
+	// A plain number as one text per amount: 12.50, 12.5 and 012.5 are 12.5.
+	private static function canonical(string $number): string
+	{
+		if(!preg_match('/^(-?)0*(\d+?)(?:\.(\d*?)0*)?$/D', $number, $match)) return $number;
+		$whole = $match[2] === '' ? '0' : $match[2];
+		$text = $whole . (($match[3] ?? '') !== '' ? '.' . $match[3] : '');
+		return ($match[1] === '-' && $text !== '0' ? '-' : '') . $text;
 	}
 
 	// The meaning of a column from its header levels: null (no attribute column), a reason, or attribute, unit and point.
@@ -195,7 +235,8 @@ final class Items_Service_SourceAttributes
 			if(!Items_Service_AttributeUnits::convertible($unit, $line['unitcode'])) return 'unit_mismatch';
 		}
 		return ['attrkey' => $attrkey, 'set' => $line['settitle'], 'title' => $line['title'], 'datatype' => $line['datatype'], 'unitcode' => $unit, 'lineunit' => $line['unitcode'],
-			'condition' => $condition ? $condition['conditionkey'] . '@' . $condition['revision'] : null, 'conditionid' => $condition ? (int)$condition['id'] : null, 'allowed' => $line['allowed']];
+			'condition' => $condition ? $condition['conditionkey'] . '@' . $condition['revision'] : null, 'conditionid' => $condition ? (int)$condition['id'] : null, 'allowed' => $line['allowed'],
+			'multivalue' => (int)$line['multivalue'] === 1];
 	}
 
 	// The value of a clear cell for its meaning: ['value' => text], ['none' => true] or ['unclear' => reason]; numbers under
@@ -270,7 +311,7 @@ final class Items_Service_SourceAttributes
 	{
 		if(!$groupIds) return [];
 		$lines = [];
-		foreach($this->db->fetchAll("SELECT t.categoryid, l.attrkey, l.settitle, l.title, l.datatype, l.allowed_json, l.unitcode, l.conditionkind, l.conditionkey FROM category g JOIN itematrtemplate t ON t.clientid = g.clientid AND t.categoryid = g.id AND t.deleted = 0"
+		foreach($this->db->fetchAll("SELECT t.categoryid, l.attrkey, l.settitle, l.title, l.datatype, l.allowed_json, l.unitcode, l.conditionkind, l.conditionkey, l.multivalue FROM category g JOIN itematrtemplate t ON t.clientid = g.clientid AND t.categoryid = g.id AND t.deleted = 0"
 			. ' JOIN itematrtemplateline l ON l.clientid = t.clientid AND l.templateid = t.id AND l.deleted = 0'
 			. " WHERE g.clientid = ? AND g.type = 'technical' AND g.deleted = 0 AND " . $this->db->quoteInto('g.id IN (?)', $groupIds) . ' ORDER BY l.ordering, l.id', [$this->clientId]) as $row) {
 			$lines[(int)$row['categoryid']][] = ['allowed' => $row['allowed_json'] === null ? null : (array)json_decode($row['allowed_json'], true)] + $row;

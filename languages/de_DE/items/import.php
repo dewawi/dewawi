@@ -659,6 +659,7 @@
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_manufacturer' => 'Der Artikel gehört zu einem anderen Hersteller als die Formatregel.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_gtin' => 'Die GTIN weicht vom Artikel ab.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_import' => 'Der Wert passt nicht eindeutig zu den gespeicherten Merkmalen des Artikels, etwa mehrere Werte desselben Merkmals oder eine andere Revision der Bezugsbedingung. Bitte am Artikel prüfen.',
+	'ITEMS_SOURCE_ATTRIBUTE_ALSO' => 'Gleicher Wert auch: %s',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_point_twice' => 'Die Unterlage nennt diesen Wert für den Artikel mehrmals; keiner wird übernommen.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_item_group' => 'Der Artikel hat keine technische Gruppe; ohne ihre Vorlage wird nichts gelesen.',
 	'ITEMS_SOURCE_ATTRIBUTE_REASON_cell_unclear' => 'Die Zelle ist nicht sicher gelesen oder keiner Spalte zuzuordnen.',

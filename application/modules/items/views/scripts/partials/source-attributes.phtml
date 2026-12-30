@@ -46,7 +46,9 @@ $title = $this->translate('ITEMS_SOURCE_ATTRIBUTES');
 			<td><?php echo $e($show($value['old'], $value['datatype'])); ?></td>
 			<td><span class="dw-badge dw-badge--<?php echo $tones[$value['state']]; ?>"><?php echo $this->translate('ITEMS_SOURCE_ATTRIBUTE_STATE_'.$value['state']); ?></span>
 				<?php if($value['conflict'] !== null): ?><br><small><?php echo $this->translate('ITEMS_SOURCE_ATTRIBUTE_CONFLICT_'.$value['conflict']); ?></small><?php endif; ?>
-				<br><small><?php echo $e($place((int)$value['page'], $value['cell'])); ?></small></td>
+				<br><small><?php echo $e($place((int)$value['page'], $value['cell'])); ?></small>
+				<?php // The same value named again, as in the other language block, is taken once (KO VM-162). ?>
+				<?php foreach($value['also'] as $also): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_ATTRIBUTE_ALSO', [$place((int)$also['page'], $also['cell'])])); ?></small><?php endforeach; ?></td>
 		</tr>
 		<?php endforeach; ?>
 		</tbody>

@@ -494,6 +494,27 @@ check($barePreview['tables'] === [['table' => 1, 'pages' => [1], 'state' => 'use
 check(fails(static fn() => $takeover->preview($sheetFile, $bareFormat)) === 'ITEMS_SOURCE_NO_TABLE' && fails(static fn() => $takeover->preview($bareFile, $modelRule)) === 'ITEMS_SOURCE_NO_TABLE' && $attributeRows() === $after,
 	'A bare rule reads no labelled table, a labelled rule no bare one; a preview writes nothing');
 
+// One point of an item in two tables, as the language blocks of a data sheet on two pages: the same value once, with its other
+// place beside it in the preview, another value in neither (KO VM-162). The second block has its own columns, so the reader
+// does not continue the first table with it.
+// A point one table names twice with two values is held back in the other table too (PRO, KO): MX-18 in table 1 twice.
+$blocks = PdfTableFixtures::pdf([PdfTableFixtures::table([15, 60], 40, [['Codice', 'Refrigerante'], ['MX-20', 'R32'], ['MX-22', 'R290'], ['MX-18', 'R32'], ['MX-18', 'R290']]), PdfTableFixtures::table([15, 60, 105], 40, [['Codice', 'Descrizione', 'Refrigerante'], ['MX-20', 'Unit A', 'R32'], ['MX-22', 'Unit B', 'R32'], ['MX-18', 'Unit C', 'R32']])]);
+$db->query('INSERT INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $blocks), strlen($blocks), 'application/pdf']);
+$path = DEEC_Storage::library(7, hash('sha256', $blocks));
+if (!is_dir(dirname(BASE_PATH . '/' . $path))) mkdir(dirname(BASE_PATH . '/' . $path), 0770, true);
+file_put_contents(BASE_PATH . '/' . $path, $blocks);
+$db->insert('librarydocument', ['clientid' => 7, 'title' => 'Scheda IT/EN', 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
+$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => 'scheda.pdf', 'contenttype' => 'application/pdf', 'size' => strlen($blocks), 'sha256' => hash('sha256', $blocks), 'status' => 'ok',
+	'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
+$blocksFile = $source->capture($job, (int)$db->lastInsertId());
+check((new Items_Service_SourceWorker($db))->run(60)['done'] === 1, 'The worker read the sheet in two languages');
+$blocksPreview = $takeover->preview($blocksFile, $sheetRule);
+check($states($blocksPreview) === [[6, [['refrigerant', null, 'r32', 'new', null]]]] && $blocksPreview['changes'][0]['values'][0]['also'] === [['page' => 2, 'cell' => 't2.r1.c2']]
+	&& array_map(static fn(array $row): array => [$row['page'], $row['cell'], $row['identifier'], $row['reason']], $blocksPreview['held']) === [[1, 't1.r2.c1', 'MX-22', 'point_twice'], [1, 't1.r3.c1', 'MX-18', 'point_twice'], [1, 't1.r4.c1', 'MX-18', 'point_twice'], [2, 't2.r2.c2', 'MX-22', 'point_twice'], [2, 't2.r3.c2', 'MX-18', 'point_twice']] && $attributeRows() === $after,
+	'Two tables, the same value once and two values in neither: ' . json_encode([$states($blocksPreview), $blocksPreview['changes'][0]['values'][0]['also'] ?? null, $blocksPreview['held']]));
+$view->sourceAttributes = $blocksPreview;
+check(str_contains($view->render('partials/source-attributes.phtml'), 'Gleicher Wert auch: Seite 2'), 'The other place of the same value in the preview');
+
 // New items from the rows without an item (ART): proposed only with the manufacturer number chosen as item number, created in
 // the chosen category, tax rate and technical group, then found by the next previews of the documents: its item fields and,
 // through the group, its data sheet values (VM-146).

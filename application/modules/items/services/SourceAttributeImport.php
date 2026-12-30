@@ -112,20 +112,22 @@ final class Items_Service_SourceAttributeImport
 			$held[] = array_intersect_key($entry, array_flip(['page', 'cell', 'identifier'])) + ['reason' => $reason];
 			if($reason === 'missing' && $entry['manufacturersku'] !== '') $missing[] = $entry['manufacturersku'];
 		}
-		// The values of each table for its items; one point of an item in two tables decides in neither.
+		// The values of each table for its items; one point of an item in two tables, as the two language blocks of a data
+		// sheet, is taken once where both say the same, else decides in neither (KO VM-162).
 		$reader = new Items_Service_SourceAttributes();
-		$values = [];
+		$values = $contested = [];
 		foreach($document['tables'] as $table) {
 			if(!isset($places[(int)$table['table']])) continue;
 			$result = $reader->values($table, $rule, $rule['models'] === null ? array_filter($places[(int)$table['table']]) : $places[(int)$table['table']]);
 			foreach($result['unclear'] as $cell) $held[] = ['page' => $cell['page'], 'cell' => $cell['id'], 'identifier' => $named[$cell['item']], 'sku' => (string)$found[$cell['item']]['sku'], 'reason' => $cell['reason']];
-			foreach($result['values'] as $value) $values[$value['item'] . ':' . $value['attrkey'] . ':' . $value['conditionid']][] = $value;
+			foreach($result['values'] as $value) $values[] = $value;
+			foreach($result['twice'] as $point) $contested[$point] = true;
 		}
-		$read = [];
-		foreach($values as $list) {
-			if(count($list) === 1) { $read[] = $list[0]; continue; }
-			foreach($list as $value) $held[] = ['page' => $value['source']['page'], 'cell' => $value['source']['id'], 'identifier' => $named[$value['item']], 'sku' => (string)$found[$value['item']]['sku'], 'reason' => 'point_twice'];
-		}
+		[$read, $twice] = Items_Service_SourceAttributes::once($values);
+		// A point one table contradicts itself on is held back in every table: one contradiction decides it nowhere.
+		$twice = array_merge($twice, array_filter($read, static fn(array $value): bool => isset($contested[Items_Service_SourceAttributes::point($value)])));
+		$read = array_values(array_filter($read, static fn(array $value): bool => !isset($contested[Items_Service_SourceAttributes::point($value)])));
+		foreach($twice as $value) foreach(array_merge([$value['source']], $value['also']) as $source) $held[] = ['page' => $source['page'], 'cell' => $source['id'], 'identifier' => $named[$value['item']], 'sku' => (string)$found[$value['item']]['sku'], 'reason' => 'point_twice'];
 		// The rows of the attribute import, a number in the unit of its template line; the import pairs them with the stored
 		// values, refuses what it cannot pair and gives each value the stored form of its data type.
 		$rows = [];
@@ -168,7 +170,8 @@ final class Items_Service_SourceAttributeImport
 				$entry['values'][] = ['line' => $row['_line'], 'page' => $value['source']['page'], 'cell' => $value['source']['id'], 'attrkey' => $value['attrkey'], 'set' => $value['set'], 'title' => $value['title'],
 					'condition' => $value['conditionid'] === null ? null : ($conditions[$value['conditionid']] ?? $value['condition']), 'datatype' => $incoming['datatype'],
 					'old' => $old ? $label(self::show($old['value'], $old['unitcode'], $old['description'])) : null, 'new' => $label(self::show($incoming['value'], $incoming['unitcode'])),
-					'read' => $value['unitcode'] !== $incoming['unitcode'] ? self::show($value['value'], $value['unitcode']) : null, 'state' => $state, 'conflict' => $conflict];
+					'read' => $value['unitcode'] !== $incoming['unitcode'] ? self::show($value['value'], $value['unitcode']) : null, 'state' => $state, 'conflict' => $conflict,
+					'also' => array_map(static fn(array $source): array => ['page' => $source['page'], 'cell' => $source['id']], $value['also'])];
 				if(!$old || $state === 'change') { $written++; continue; }
 				// An unchanged or contradicting value stays exactly as stored: the row names the stored one only, so the import
 				// keeps it without a write.
