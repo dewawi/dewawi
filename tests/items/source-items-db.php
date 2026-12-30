@@ -379,8 +379,13 @@ check($bareRule['models'] === ['row' => 1, 'field' => 'manufacturersku'] && $bar
 	&& Items_Service_SourceRuleForm::start($bareRule)['meanings'][''] === ['manufacturersku', null, null] && Items_Service_SourceRuleForm::value(Items_Service_SourceRuleForm::start($bareRule)['models']) === '1b'
 	&& Items_Service_SourceRuleForm::models('0') === ['row' => 0, 'bare' => false] && Items_Service_SourceRuleForm::models('1x') === null && Items_Service_SourceRuleForm::stored(['row' => 0]) === ['row' => 0, 'bare' => false],
 	'A bare model row in the rule: ' . json_encode($bareRule));
-foreach ([['meaning' => ['', 'attr:weight']], ['meaning' => ['attr:weight', 'attr:weight']], ['meaning' => ['title', 'attr:weight']]] as $change) check(fails(static fn() => Items_Service_SourceRuleForm::rule('attribute', $change + $bareForm, ['', 'Peso kg'])) === 'ITEMS_SOURCE_RULE_MODELS_FIELD',
-	'The model numbers need item or manufacturer numbers: ' . json_encode($change));
+// Without such a field the form still gives the rule for the editor to show again; the check refuses it, and the save step
+// says why (KO VM-186, source-takeover-http).
+foreach ([['meaning' => ['', 'attr:weight']], ['meaning' => ['attr:weight', 'attr:weight']], ['meaning' => ['title', 'attr:weight']]] as $change) {
+	$refused = Items_Service_SourceRuleForm::rule('attribute', $change + $bareForm, ['', 'Peso kg']);
+	check($refused['models']['row'] === 1 && !in_array($refused['models']['field'], Items_Service_SourceFormat::BARE, true) && fails(static fn() => Items_Service_SourceFormat::check($refused)) === 'ITEMS_SOURCE_RULE',
+		'The model numbers need item or manufacturer numbers or model names: ' . json_encode($change));
+}
 // Every thousands sign of the editor is saved, the space too (DAT E-7 F1).
 foreach (array_keys(Items_Service_SourceFormat::THOUSANDS) as $sign) check(Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('item', ['meaning' => ['manufacturersku', 'weight'], 'units' => ['weight' => 'kg'], 'decimal' => $sign === ',' ? '.' : ',', 'thousands' => $sign], ['Codice', 'Peso kg']))['number']['thousands'] === $sign,
 	'The thousands sign ' . json_encode($sign) . ' saved');

@@ -242,6 +242,9 @@ final class Items_Service_SourceTakeoverPage
 				// Another layout of the same rule is added to it (KO P-B); models as columns and one row per item are not combined.
 				$same = $base && trim($name) === $base['name'] && (($base['rule']['models'] ?? null) === null) === ($models === null);
 				$rule = Items_Service_SourceRuleForm::rule($area, $data, $heads, $same ? $base['rule'] : null);
+				// What the numbers of a model row without label are must be chosen; refused here, not in rule(), so that the editor
+				// shows the form again with what was entered (KO VM-186).
+				if($models !== null && $models['bare'] && !in_array(Items_Service_SourceFormat::layouts($rule['models'])[0]['field'] ?? null, Items_Service_SourceFormat::BARE, true)) throw new DomainException('ITEMS_SOURCE_RULE_MODELS_FIELD');
 				// The one choice of the page the rule check only refuses in general: say which (KO VM-136).
 				if(($rule['number'] ?? null) !== null && $rule['number']['decimal'] === $rule['number']['thousands']) throw new DomainException('ITEMS_SOURCE_RULE_SIGNS');
 				if(($rule['devices'] ?? null) === 'matrix' && isset($rule['columns']['fits'])) throw new DomainException('ITEMS_SOURCE_RULE_DEVICES_FITS');

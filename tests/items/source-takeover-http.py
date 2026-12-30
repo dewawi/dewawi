@@ -459,6 +459,25 @@ try:
         shot("rule-bare-390")
         driver.emulate_viewport(1280)
         checks += 3
+        # Saved without saying what the numbers of the row are: the editor again with the reason and what was entered, not an
+        # error page, and nothing saved (KO VM-186).
+        driver.execute("var f = document.querySelector('#source-rule-name').form; f.querySelector('#source-rule-name').value = 'Ohne Nummernart'; f.querySelector('select[name^=meaning]').value = '';"
+                       " f.querySelector('button[name=step][value=rule]').click();")
+        loaded("location.search.indexOf('models=0b') < 0 && !!document.querySelector('[role=alert]') && !!document.querySelector('#source-rule-name')")
+        refused = driver.execute("return {alert: document.querySelector('[role=alert]').innerText, name: document.querySelector('#source-rule-name').value, models: document.querySelector('form[method=post] input[name=models]').value,"
+                                 " series: document.querySelector('#source-rule-series').value, bare: document.querySelector('.dw-source-rule-heads > li strong').innerText, errors: window.dwTestErrors};")
+        verify(refused["alert"] == "Bitte bei den Modellnummern wählen, ob es Artikelnummern, Herstellernummern oder Modellnamen sind." and refused["name"] == "Ohne Nummernart" and refused["models"] == "0b"
+               and refused["series"] == str(series) and refused["bare"] == "Modellnummern der Zeile ohne Beschriftung" and not refused["errors"], f"A bare row without its kind of numbers: {refused}")
+        verify(sql("SELECT COUNT(*) FROM sourceformat WHERE name = 'Ohne Nummernart'") == "0", "The refused rule is not saved")
+        driver.execute("document.querySelector('[role=alert]').scrollIntoView();")
+        shot("rule-bare-refused-1280")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(editor)
+        verify(narrow["overflow"] <= 1 and not narrow["raw"] and not narrow["errors"], f"The refused rule at 390 px: {narrow['overflow']}")
+        driver.execute("document.querySelector('[role=alert]').scrollIntoView();")
+        shot("rule-bare-refused-390")
+        driver.emulate_viewport(1280)
+        checks += 3
         driver.execute("document.querySelector('#source-rule-models').value = '0'; document.querySelector('#source-rule-models').form.querySelector('button[type=submit]').click();")
         loaded("location.search.indexOf('models=0') > 0 && !!document.querySelector('#source-rule-search')")
         fields = "return {listed: document.querySelectorAll('.dw-source-rule-heads > li').length, fields: document.querySelectorAll('form[method=post] [name]').length, notes: [...document.querySelectorAll('[role=note]')].map(n => n.innerText), errors: window.dwTestErrors};"
