@@ -1,6 +1,6 @@
 <?php return array(
 	'ITEMS_EXPORT_TITLE' => 'Export product data',
-	'ITEMS_EXPORT_HINT' => 'Excel and CSV files have the format of this import and can be imported here again; JSON Lines is only for passing on, for example to other programs. Variants follow their item as rows of their own; importing keeps their assignment. Internal attributes are only in the full export.',
+	'ITEMS_EXPORT_HINT' => 'Excel and CSV files have the format of this import and can be imported here again; JSON Lines is only for passing on, for example to other programs. Variants follow their item as rows of their own; importing keeps their assignment. Only the content “For external AI” is meant for passing on outside the company. The others may contain internal data, such as values at internal operating points; internal attributes are only in the full export.',
 	'ITEMS_EXPORT_PROFILE' => 'Content',
 	'ITEMS_EXPORT_PROFILE_full' => 'Full, with purchase prices, notes and internal attributes',
 	'ITEMS_EXPORT_PROFILE_ai' => 'For external AI, without purchase prices, margins, notes and price rules',
@@ -20,7 +20,7 @@
 	'ITEMS_EXPORT_BUTTON' => 'Export product data',
 	'ITEMS_EXPORT_SCOPE_SELECTED' => 'Selected items (%d)',
 	'ITEMS_EXPORT_SCOPE_FILTER' => 'All matches of the filter',
-	'ITEMS_EXPORT_LIST_HINT' => 'Variants come with their item. Excel and CSV files can be imported again through the Excel import; JSON Lines is only for passing on.',
+	'ITEMS_EXPORT_LIST_HINT' => 'Variants come with their item. Excel and CSV files can be imported again through the Excel import; JSON Lines is only for passing on. Only the content “For external AI” is meant for passing on outside the company.',
 	'ITEMS_EXPORT_SELECTION_EMPTY' => 'The selection contains no items.',
 	'ITEMS_EXPORT_SELECTION_INVALID' => 'The selection could not be read. Please reload the list and choose again.',
 	'ITEMS_EXPORT_SELECTION_LIMIT' => 'With variants the selection has %1$d items; an export takes at most %2$d. Please narrow the filter.',

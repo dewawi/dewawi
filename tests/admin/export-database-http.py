@@ -712,9 +712,12 @@ php_admin_value max_execution_time 3
             driver.navigate(base + '/items/item/import?format=excel')
             form = driver.execute("""const form = document.querySelector('#product-export + p + form, section[aria-labelledby=product-export] form');
                 if (!form) return null;
+                document.querySelector('#product-export').scrollIntoView({block: 'start'});
                 const box = form.getBoundingClientRect();
-                return {csrf: !!form.querySelector('input[name=_csrf]'), profiles: form.querySelectorAll('select[name=profile] option').length, formats: [...form.querySelectorAll('select[name=format] option')].map(o => o.value), labels: [...form.querySelectorAll('label')].map(l => l.innerText.trim()),
+                return {hint: document.querySelector('#product-export-hint').innerText, first: document.querySelector('#export-profile').getBoundingClientRect().bottom <= innerHeight, csrf: !!form.querySelector('input[name=_csrf]'), profiles: form.querySelectorAll('select[name=profile] option').length, formats: [...form.querySelectorAll('select[name=format] option')].map(o => o.value), labels: [...form.querySelectorAll('label')].map(l => l.innerText.trim()),
                     fits: document.documentElement.scrollWidth <= innerWidth && box.right <= innerWidth, untranslated: /ITEMS_EXPORT/.test(document.body.innerText)}""")
+            # VM-120: the hint says which content is meant for outside the company; the first field stays on the first screen.
+            check(form and 'Zur Weitergabe außerhalb des Unternehmens ist nur der Inhalt „Für externe KI“ gedacht.' in form['hint'] and form['first'], f'Product export hint wrong at {width}px: {form}')
             check(form and form['csrf'] and form['profiles'] == 7 and form['formats'] == ['xlsx', 'csv', 'jsonl'] and form['labels'] == ['Inhalt', 'Artikel', 'Format'] and form['fits'] and not form['untranslated'], f'Product export form wrong at {width}px: {form}')
             shot(f'product-export-{width}')
         # The export dialog of the item list: the selection or all filter matches, profile and format, posted as a form
@@ -733,7 +736,7 @@ php_admin_value max_execution_time 3
                 driver.wait("return getComputedStyle(document.querySelector('#itemProductExport')).display !== 'none'", 5)
                 opened.append(driver.execute("""const d = document.querySelector('#itemProductExport'), r = d.getBoundingClientRect(), ids = d.querySelector('[name=scope][value=ids]');
                     return {ids: ids.checked, disabled: ids.disabled, filter: d.querySelector('[name=scope][value=filter]').checked, label: d.querySelector('[data-item-export-selected]').textContent,
-                        profile: d.querySelector('[name=profile]').value, formats: [...d.querySelectorAll('[name=format] option')].map(o => o.value),
+                        hint: d.querySelector('.dw-item-bulk-dialog__hint').innerText, profile: d.querySelector('[name=profile]').value, formats: [...d.querySelectorAll('[name=format] option')].map(o => o.value),
                         inside: r.left >= 0 && r.right <= innerWidth + 1, overflow: d.scrollWidth - d.clientWidth, page: document.documentElement.scrollWidth - innerWidth,
                         labelled: [...d.querySelectorAll('select, input')].filter(f => f.offsetParent).every(f => f.labels && f.labels.length > 0),
                         focus: d.contains(document.activeElement), raw: /\b(ITEMS|MESSAGES)_[A-Z_]{3,}\b/.test(d.innerText), errors: window.dwTestErrors};"""))
@@ -741,7 +744,7 @@ php_admin_value max_execution_time 3
             none, one = opened
             check(not none['ids'] and none['disabled'] and none['filter'] and none['label'] == 'Ausgewählte Artikel (0)' and one['ids'] and not one['disabled'] and one['label'] == 'Ausgewählte Artikel (1)',
                   f'List export dialog scope wrong at {width}px: {opened}')
-            check(all(state['profile'] == 'general' and state['formats'] == ['xlsx', 'csv', 'jsonl'] and state['inside'] and state['overflow'] <= 1 and state['page'] <= 1
+            check(all(state['hint'].endswith('Zur Weitergabe außerhalb des Unternehmens ist nur der Inhalt „Für externe KI“ gedacht.') and state['profile'] == 'general' and state['formats'] == ['xlsx', 'csv', 'jsonl'] and state['inside'] and state['overflow'] <= 1 and state['page'] <= 1
                       and state['labelled'] and state['focus'] and not state['raw'] and not state['errors'] for state in opened), f'List export dialog layout wrong at {width}px: {opened}')
             posted = []
             for scope in ['ids', 'filter']:

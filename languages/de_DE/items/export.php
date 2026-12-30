@@ -1,6 +1,6 @@
 <?php return array(
 	'ITEMS_EXPORT_TITLE' => 'Produktdaten exportieren',
-	'ITEMS_EXPORT_HINT' => 'Excel- und CSV-Dateien haben das Format dieses Imports und lassen sich hier wieder einlesen; JSON Lines ist nur zum Weitergeben, etwa an andere Programme. Varianten stehen als eigene Zeile nach ihrem Artikel; ihre Zuordnung bleibt beim Einlesen erhalten. Interne Merkmale stehen nur im vollständigen Export.',
+	'ITEMS_EXPORT_HINT' => 'Excel- und CSV-Dateien haben das Format dieses Imports und lassen sich hier wieder einlesen; JSON Lines ist nur zum Weitergeben, etwa an andere Programme. Varianten stehen als eigene Zeile nach ihrem Artikel; ihre Zuordnung bleibt beim Einlesen erhalten. Zur Weitergabe außerhalb des Unternehmens ist nur der Inhalt „Für externe KI“ gedacht. Die anderen Inhalte können interne Angaben enthalten, etwa Werte an internen Betriebspunkten; interne Merkmale stehen nur im vollständigen Export.',
 	'ITEMS_EXPORT_PROFILE' => 'Inhalt',
 	'ITEMS_EXPORT_PROFILE_full' => 'Vollständig, mit Einkaufspreisen, Notizen und internen Merkmalen',
 	'ITEMS_EXPORT_PROFILE_ai' => 'Für externe KI, ohne Einkaufspreise, Margen, Notizen und Preisregeln',
@@ -20,7 +20,7 @@
 	'ITEMS_EXPORT_BUTTON' => 'Produktdaten exportieren',
 	'ITEMS_EXPORT_SCOPE_SELECTED' => 'Ausgewählte Artikel (%d)',
 	'ITEMS_EXPORT_SCOPE_FILTER' => 'Alle Treffer des Filters',
-	'ITEMS_EXPORT_LIST_HINT' => 'Varianten kommen mit ihrem Artikel. Excel- und CSV-Dateien lassen sich über den Excel-Import wieder einlesen; JSON Lines ist nur zum Weitergeben.',
+	'ITEMS_EXPORT_LIST_HINT' => 'Varianten kommen mit ihrem Artikel. Excel- und CSV-Dateien lassen sich über den Excel-Import wieder einlesen; JSON Lines ist nur zum Weitergeben. Zur Weitergabe außerhalb des Unternehmens ist nur der Inhalt „Für externe KI“ gedacht.',
 	'ITEMS_EXPORT_SELECTION_EMPTY' => 'Die Auswahl enthält keine Artikel.',
 	'ITEMS_EXPORT_SELECTION_INVALID' => 'Die Auswahl ließ sich nicht lesen. Bitte die Liste neu laden und erneut wählen.',
 	'ITEMS_EXPORT_SELECTION_LIMIT' => 'Die Auswahl umfasst mit Varianten %1$d Artikel; ein Export nimmt höchstens %2$d auf. Bitte den Filter eingrenzen.',

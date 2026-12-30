@@ -1380,6 +1380,12 @@ try {
 	};
 	try { $archiveImport(exportFile($tenant, 'ai', 'csv')[1], $fillArchive); $refused = ''; } catch(InvalidArgumentException $e) { $refused = $e->getMessage(); }
 	checkImport(str_contains($refused, 'ITEMS_ZIP_INVALID') && str_contains($refused, 'ITEMS_ZIP_REASON_rows') && $filled() === [], 'A CSV archive with a new row is not refused: '.$refused);
+	// VM-120: both export hints name the AI profile as its label begins, so it can be found in the choice.
+	foreach(['de_DE', 'en_US'] as $locale) {
+		$texts = require dirname(__DIR__, 2).'/languages/'.$locale.'/items/export.php';
+		$aiName = explode(',', $texts['ITEMS_EXPORT_PROFILE_ai'])[0];
+		checkImport(str_contains($texts['ITEMS_EXPORT_HINT'], $aiName) && str_contains($texts['ITEMS_EXPORT_LIST_HINT'], $aiName), 'Export hints do not name the AI profile in '.$locale);
+	}
 	// PIM-132 K6 L2: the AI workbook and archive carry the read-only hints, in the language of the user: the editing rules,
 	// then label and note of every column of their data sheets in file order (a numbered media column and a translation
 	// column by their pattern). Every column has a label; JSON Lines carry no hints.

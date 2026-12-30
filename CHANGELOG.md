@@ -4,6 +4,9 @@
 
 ### Verbesserungen
 
+- Artikel › Import › Produktdaten exportieren und Artikelliste › Exportieren: Der Hinweis sagt, dass zur Weitergabe
+  außerhalb des Unternehmens nur der Inhalt „Für externe KI“ gedacht ist; die anderen Inhalte können interne Angaben
+  enthalten, etwa Werte an internen Betriebspunkten.
 - E-Mail › Posteingang auf dem Smartphone: Suche und *Suchen* stehen in einer Zeile, die Häkchen der Suche und die
   KI-Schnellfilter erscheinen mit *Weitere Filter* oder solange einer gesetzt ist, und die Ansichten stehen in einer
   seitlich verschiebbaren Zeile mit der gewählten Ansicht im Blick. Die erste Nachricht beginnt so schon im ersten
