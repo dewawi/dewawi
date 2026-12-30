@@ -520,6 +520,16 @@ span.dw-mail-views__item, span.dw-mail-views__item:hover { border-color: transpa
 .dw-mail-symbols { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 .dw-mail-list__subject { position: relative; }
 .dw-mail-preview { margin: 2px 0 0; color: var(--dw-color-text-muted); font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
+.dw-mail-about { margin: 2px 0 0; font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
+.dw-mail-original.dw-mail-inline-text { display: inline-block; margin-top: 2px; font-size: var(--dw-font-size-sm); }
+.dw-mail-original.dw-btn { margin-top: var(--dw-space-1); }
+a.dw-mail-badge--link { color: inherit; text-decoration: none; }
+a.dw-mail-badge--link:hover, a.dw-mail-badge--link:focus-visible { text-decoration: underline; }
+/* At most two lines on a phone; the whole summary once the message is unfolded (VM-194). */
+@media (max-width: 767px) {
+	.dw-mail-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+	.dw-mail-list__subject:has(.dw-mail-expand-toggle[aria-expanded="true"]) .dw-mail-about { display: block; overflow: visible; }
+}
 .dw-mail-preview__more { min-height: 24px; padding: 0 var(--dw-space-1); border: 0; background: none; color: var(--dw-color-primary); font: inherit; text-decoration: underline; cursor: pointer; }
 .dw-mail-peek { position: absolute; z-index: 30; top: 100%; left: 0; width: min(40rem, 90vw); margin: 0; padding: var(--dw-space-3); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm);
 	background: var(--dw-color-surface); box-shadow: 0 8px 24px rgba(15, 23, 42, .14); color: var(--dw-color-text); font-size: var(--dw-font-size-sm); line-height: 1.5; overflow-wrap: anywhere; }

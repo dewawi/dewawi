@@ -233,6 +233,11 @@ expired = short.get('/mail/index?view=open&rank=check')[1]
 rated = short.get('/mail/index?aiurgent=1')[1]
 check(rowids(expired) == [ids['expired']] and 'Frist „innerhalb von 2 Stunden“ abgelaufen' in html.unescape(expired) and tag(expired) == ('', 'KI · Service · Rückmeldung nötig')
       and ids['expired'] in rowids(rated) and tag(rated)[0] == ' is-urgent' and 'Dringend' in tag(rated)[1], f'Expired: to check, not marked urgent; urgent where the AI rating is asked for: {tag(expired)} {tag(rated)}')
+# In a list without ranks the row names its state too (VM-194), but no deadline of the period that ran out; its tag keeps the AI's rating.
+plain = short.get('/mail/index?q=' + urllib.parse.quote('Rückruf'))[1]
+row = (re.search(r'<tr [^>]*data-mail-row="%d">(.*?)</tr>' % ids['expired'], plain, re.S) or [None, ''])[1]
+check(ids['expired'] in rowids(plain) and 'dw-mail-list__need' not in plain and tag(plain)[0] == ' is-urgent' and 'Dringend' in tag(plain)[1] and 'dw-mail-reason__deadline' not in row
+      and 'innerhalb von 2 Stunden' not in row and 'Antwort erbeten – keine gesendete Antwort bekannt' in row, f'Expired in a list without ranks: no deadline, the reply state, the AI rating: {tag(plain)} {row[:600]}')
 
 # No first matters while searching, on another page or in another folder; numbers follow the search.
 search = owner.get('/mail/index?q=Angebot')[1]

@@ -1234,6 +1234,7 @@ return [
 	'MAIL_ROW_CLOSE' => 'Schließen',
 	'MAIL_PREVIEW_ATTACHMENT' => 'Inhalt im Anhang',
 	'MAIL_PREVIEW_SECRET' => 'Vorschau ausgeblendet: Zugangsdaten oder Code vermutet',
+	'MAIL_ORIGINAL_OPEN' => 'Original öffnen',
 	'MAIL_PREVIEW_MORE' => 'Mehr',
 	'MAIL_GROUPS' => 'Zum Aufräumen',
 	'MAIL_GROUPS_ALL' => 'Nach Absender gruppiert',

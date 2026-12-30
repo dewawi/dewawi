@@ -1444,7 +1444,7 @@ class Mail_Model_Inbox
 			'aireleased' => $this->aiReleased(), 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')]))
 			// Messages without a state: the latest stored in DEWAWI first, so one retrieved late with an old server date is found.
 			->order($this->ordered($open, $filter, $reversed))->limit($limit, $offset);
-		$rows = $this->db->fetchAll($open ? $this->earlier($select, $zone, $filter, $reversed) : $select);
+		$rows = $this->db->fetchAll($open ? $this->earlier($select, $zone, $filter, $reversed) : $this->stated($select, $filter, $reversed));
 		foreach ($rows as &$row) {
 			if (isset($row['earlier'])) $row['earlier'] = (int)$row['earlier'];
 			unset($row['inreplyto']);
@@ -1470,6 +1470,23 @@ class Mail_Model_Inbox
 		foreach ($this->sortKey(true, $filter) as $alias => $kind) $order[] = ($alias === 'openfirst' ? self::SORT_COLUMNS[$alias] : "pg.$alias") . (str_starts_with($kind, '-') !== $reversed ? ' DESC' : ' ASC');
 		// Only a row that replies to a message looks one up.
 		return "SELECT pg.*, IF(pg.inreplyto <> '', (" . $parent->assemble() . '), NULL) AS earlier FROM (' . $select->assemble() . ') pg ORDER BY ' . implode(', ', $order);
+	}
+
+	/**
+	 * The rows of a list without ranks with what the open view names of each (VM-194): its deadline, follow-ups, what people
+	 * decided, whether it was answered and an AI period that ran out. Read in an outer query over the page already limited
+	 * ($select), so only the rows shown are looked up, in their order (sortKey(), $reversed).
+	 */
+	private function stated(Zend_Db_Select $select, array $filter, bool $reversed): string
+	{
+		$state = $this->viewJoins($this->db->select()->from(['pg' => $select], ['*'])
+			->join(['m' => 'mailmessage'], 'm.clientid = ' . $this->clientId . ' AND m.id = pg.id', [])->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', []))
+			// Whether it was answered is named only for a reply the AI read as asked for while people decided nothing else.
+			->columns(['replied' => new Zend_Db_Expr('IF(' . $this->aiResult() . " AND ait.reply = 'ja' AND (mf.need IS NULL OR mf.need = 'reply'), " . $this->replied() . ", '')"), 'aiexpired' => new Zend_Db_Expr('IF(' . $this->expired() . ', IF(' . $this->account() . ', 2, 1), 0)'), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon',
+				'duedate' => new Zend_Db_Expr($this->deadline()), 'deadlineset' => 'mf.deadlineset', 'teamfollowup' => 'mf.followup', 'privatefollowup' => 'mp.followup',
+				'answerid' => new Zend_Db_Expr("IF(mf.need = 'waiting' AND m.messageid IS NOT NULL AND m.messageid <> '', " . $this->answer(true) . ', NULL)')]);
+		foreach ($this->sortKey(false, $filter) as $alias => $kind) $state->order(new Zend_Db_Expr("pg.$alias" . (str_starts_with($kind, '-') !== $reversed ? ' DESC' : ' ASC')));
+		return $state->assemble();
 	}
 
 	/** Read state of this user for one message; only for messages the user may read. */
@@ -1827,7 +1844,10 @@ class Mail_Model_Inbox
 	{
 		$ids = $this->hinted($rows);
 		if (!$ids) return [];
-		return $this->db->fetchAssoc("SELECT mailmessageid, category, priority, reply, replykind, nextstep, deadline, duedate, omitted FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ') AND checked IS NOT NULL', [$this->clientId]);
+		$hints = $this->db->fetchAssoc("SELECT mailmessageid, category, priority, reply, replykind, summary, nextstep, deadline, duedate, omitted FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ') AND checked IS NOT NULL', [$this->clientId]);
+		// A summary or next step that looks like credentials is not listed (as a preview, previews()).
+		foreach ($hints as &$hint) foreach (['summary', 'nextstep'] as $field) if ($hint[$field] !== null && Mail_Service_Ai::secret($hint[$field])) $hint[$field] = null;
+		return $hints;
 	}
 
 	/**

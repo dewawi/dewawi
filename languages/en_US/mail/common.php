@@ -1234,6 +1234,7 @@ return [
 	'MAIL_ROW_CLOSE' => 'Close',
 	'MAIL_PREVIEW_ATTACHMENT' => 'Content in the attachment',
 	'MAIL_PREVIEW_SECRET' => 'Preview hidden: credentials or a code suspected',
+	'MAIL_ORIGINAL_OPEN' => 'Open original',
 	'MAIL_PREVIEW_MORE' => 'More',
 	'MAIL_GROUPS' => 'To tidy up',
 	'MAIL_GROUPS_ALL' => 'Grouped by sender',

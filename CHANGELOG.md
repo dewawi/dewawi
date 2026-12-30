@@ -6,6 +6,11 @@
 
 - E-Mail › Aufräumen: Die Filter der Aufräumansicht hängen ihre Werte zitiert an, statt sie in zusammengesetzte Ausdrücke
   einzusetzen, wie schon der Rangfilter der offenen Ansicht; das Ergebnis bleibt gleich. <!-- intern -->
+- E-Mail › Posteingang: Jede Zeile nennt jetzt die gespeicherte KI-Zusammenfassung, eine Frist, was entschieden ist,
+  den Antwortstand und den nächsten Schritt, nicht mehr nur die ersten fünf Anliegen; auf dem Telefon ist die
+  Zusammenfassung auf zwei Zeilen gekürzt. Nachrichten, die von Hand zu prüfen sind (etwa nur ein Anhang oder kein
+  eigener Text), bieten „Original öffnen“ an, und der Anhangszähler führt zu den Anhängen der Nachricht. Wirkt die
+  Zusammenfassung wie Zugangsdaten, wird sie nicht angezeigt. Ohne Datenbank-Update.
 - Website › Produktfeed und Kategorielisten: Bilder und Freigabe der Artikel werden gebündelt gelesen statt einzeln je
   Artikel. Ein Produktfeed mit rund 500 Artikeln braucht 43 statt 2.710 Datenbankabfragen und entsteht in etwa 0,1 statt
   0,4 Sekunden; sein Inhalt bleibt unverändert.

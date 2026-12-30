@@ -115,8 +115,9 @@ $hint = function (array $row, bool $reasoned = false) use ($e): string {
 	$prepared = $this->prepared[(int)$row['id']] ?? null;
 	if ($prepared) $state .= '<span class="dw-mail-ai-tag" data-mail-reply-prepared="' . $e($prepared) . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . $this->translate('MAIL_SUGGEST_LIST_' . strtoupper($prepared))) . '</span>';
 	if (!$hint) return $state;
-	// A period the AI named that has run out (Mail_Model_Inbox::expired(), the open view) no longer makes it urgent.
-	$urgent = $hint['priority'] === 'dringend' && !(int)($row['aiexpired'] ?? 0);
+	// A period the AI named that has run out (Mail_Model_Inbox::expired()) no longer makes it urgent in the open view; other
+	// lists and the quick filter keep the AI's rating (VM-191).
+	$urgent = $hint['priority'] === 'dringend' && !($reasoned && (int)($row['aiexpired'] ?? 0));
 	$parts = array_filter([$this->translate('MAIL_AI_CATEGORY_' . strtoupper($hint['category'])), $urgent ? $this->translate('MAIL_AI_PRIORITY_DRINGEND') : null,
 		...($hint['replykind'] ?? '') !== '' ? ($reasoned && $row['need'] === null ? [] : array_map(fn(string $kind) => $this->translate('MAIL_AI_KIND_' . strtoupper($kind)), explode(',', $hint['replykind']))) : [$hint['reply'] === 'ja' ? $this->translate('MAIL_AI_REPLY_JA') : null]]);
 	return '<span class="dw-mail-ai-tag' . ($urgent ? ' is-urgent' : '') . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . implode(' · ', $parts)) . '</span>' . $state;
@@ -167,7 +168,7 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 	// The earlier message of the other side this one replies to, listed here for its reply alone (Mail_Model_Inbox::earlier()).
 	if (($row['earlier'] ?? null) !== null) $parts[] = '<a class="dw-mail-reason__earlier" href="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['earlier']], 'default', true))
 		. '" data-mail-earlier="' . (int)$row['earlier'] . '">' . $e($this->translate('MAIL_OPEN_EARLIER')) . '</a>';
-	$rankName = Mail_Model_Inbox::OPEN_RANKS[(int)$row['openrank']] ?? '';
+	$rankName = Mail_Model_Inbox::OPEN_RANKS[(int)($row['openrank'] ?? 0)] ?? '';
 	// A known contact waited one working day without an answer and without an AI result (Mail_Model_Inbox::responseSince()).
 	if ($rankName === 'response') $parts[] = $e($this->translate('MAIL_OPEN_RESPONSE'));
 	if ($rankName === 'check') $parts[] = $e(sprintf($this->translate('MAIL_OPEN_CHECK_' . strtoupper($check = match (true) {
@@ -645,6 +646,21 @@ $preview = function (array $row) use ($e): string {
 	if ($preview['more'] !== '') $html .= '<p class="dw-mail-peek" id="mail-peek-' . (int)$row['id'] . '" hidden>' . $e($preview['more']) . '</p>';
 	return $html;
 };
+// What a listed message is about and where it stands (VM-194): the AI's summary under the preview (not when the preview is
+// withheld for credentials), and in a row without the column "Handlungsbedarf" the same reason a ranked row names there.
+// A message whose content the row cannot show (only an attachment, no own text, a preview withheld) links its original
+// on the message page, prominently when it is to be checked by a person; nothing of it is sent to the AI.
+$about = function (array $row, bool $ranked, string $view) use ($e, $reason): string {
+	$id = (int)$row['id'];
+	$preview = $this->previews[$id] ?? null;
+	$summary = (string)($this->hints[$id]['summary'] ?? '');
+	$html = $summary !== '' && !($preview['secret'] ?? false) ? '<p class="dw-mail-about" data-mail-summary>' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . $summary) . '</p>' : '';
+	if (!$ranked) $html .= $reason($row);
+	$manual = ($this->checks[$id]['state'] ?? null) === 'manual';
+	if ($manual || $preview && ($preview['secret'] || $preview['attachment'] || $preview['line'] === '')) $html .= '<a class="' . ($manual ? 'dw-btn dw-btn--control dw-mail-original' : 'dw-mail-original dw-mail-inline-text')
+		. '" href="' . $e($view) . '" data-mail-original' . ($manual ? '="manual"' : '') . '>' . $e($this->translate('MAIL_ORIGINAL_OPEN')) . '</a>';
+	return $html;
+};
 // Direct actions of a row, each derived from the message and its mailbox (also in the list of all inboxes): answering the
 // customer's current message (the existing draft of the editor; only with a usable sender), and moving it on the mail
 // server to the archive, spam or trash (only with the move permission and an existing target, from the location shown).
@@ -699,7 +715,7 @@ $acts = function (array $row) use ($e, $placeParam, $state, $pageState, $outgoin
 // One row of a list: sender (recipients in sent and draft folders), subject with its marks and a preview line, the reason
 // and next step of a ranked row, the team's state, the time and the direct actions.
 // A row of the start view's messages to tidy up ticks into the form of that section ($tidyPick: form and ids it may move).
-$line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list, $url, $placeParam, $state, $pageState, $base, $outgoing, $picking, $pickable, $why, $shown, $checkable, $multiple, $hint, $reason, $actions, $badge, $shared, $work, $formatter, $filter, $firstIds, $preview, $acts): void {
+$line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list, $url, $placeParam, $state, $pageState, $base, $outgoing, $picking, $pickable, $why, $shown, $checkable, $multiple, $hint, $reason, $actions, $badge, $shared, $work, $formatter, $filter, $firstIds, $preview, $acts, $about): void {
 	if ($tidyPick !== null) {
 		$picking = $tidyPick['ids'] !== [];
 		$shown = $tidyPick['ids'];
@@ -739,7 +755,8 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 						<?php // Unfolds the message below its row (js/mail.js, Mail_IndexController::expandAction()); without scripts the link above opens it. ?>
 						<button type="button" class="dw-mail-expand-toggle" aria-expanded="false" aria-controls="mail-expand-<?php echo (int)$row['id']; ?>" data-mail-expand="<?php echo $e($expand); ?>" hidden><span data-mail-expand-label><?php echo $e($this->translate('MAIL_EXPAND')); ?></span><span class="dw-mail-sr">: <?php echo $e(trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></span></button>
 						<?php if ($top) echo $badge($row); ?>
-						<?php if ((int)$row['attachmentcount'] > 0): ?><span class="dw-mail-badge" title="<?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?>">📎 <?php echo (int)$row['attachmentcount']; ?></span><?php endif; ?>
+						<?php // Its attachments on the message page, which alone decides which of them can be opened. ?>
+						<?php if ((int)$row['attachmentcount'] > 0): ?><a class="dw-mail-badge dw-mail-badge--link" href="<?php echo $e($view . '#mail-attachments'); ?>" title="<?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?>" data-mail-attachments>📎 <?php echo (int)$row['attachmentcount']; ?></a><?php endif; ?>
 						<?php // What a delivery report says, read from its status part (Mail_Model_Inbox::delivery()), never from its type alone. ?>
 						<?php if ($row['deliveryreport'] !== null): ?><span class="dw-mail-badge" data-mail-delivery="<?php echo $e($row['deliveryreport']); ?>"><?php echo $e($this->translate('MAIL_DELIVERY_' . strtoupper($row['deliveryreport']))); ?></span><?php endif; ?>
 						<?php if ($row['serverremoved']): ?><span class="dw-mail-badge"><?php echo $e($this->translate('MAIL_SERVER_REMOVED')); ?></span><?php elseif ($row['serverdeleted']): ?><span class="dw-mail-badge"><?php echo $e($this->translate('MAIL_SERVER_DELETED')); ?></span><?php endif; ?>
@@ -749,6 +766,7 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 						<?php if ($unpicked !== null): ?><span class="dw-mail-why" id="mail-why-<?php echo (int)$row['id']; ?>"><?php echo $e($this->translate('MAIL_PICK_WHY_' . strtoupper($unpicked))); ?></span><?php endif; ?>
 						<?php echo $preview($row); ?>
 						<?php echo $hint($row, $ranked); ?>
+						<?php echo $about($row, $ranked, $view); ?>
 						<?php // Why a message is suggested for tidying up, and why one that looks like mass mail is not (Mail_Model_Inbox::tidyHold()). ?>
 						<?php if (isset($row['tidykind'])): ?><span class="dw-mail-reason dw-mail-reason--tidy"><span class="dw-badge dw-badge--default dw-badge--wrap"><?php echo $e($this->translate('MAIL_TIDY_KIND_' . strtoupper($row['tidykind']))); ?></span></span><?php endif; ?>
 						<?php if ($doubt !== null): ?><span class="dw-mail-reason dw-mail-reason--doubt" id="mail-doubt-<?php echo (int)$row['id']; ?>" data-mail-doubt-reason="<?php echo $e($doubt); ?>"><?php echo $e(sprintf($this->translate('MAIL_TIDY_DOUBT'), implode(' · ', array_map(fn(string $key) => $this->translate($key), Mail_Model_Inbox::doubtKeys($doubt, $row['tidyunclear'] ?? []))))); ?></span><?php endif; ?>

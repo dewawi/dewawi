@@ -369,6 +369,26 @@ check($profiler->getTotalNumQueries() === 1 && count($listed) === 50 && $listed[
 $profiler->setEnabled(false);
 check($inbox(4404, 2)->previews($stock) === [], 'Other tenant: no preview');
 check((int)$db->fetchOne('SELECT COUNT(*) FROM mailmessageuser WHERE mailmessageid IN (' . implode(',', $stock) . ')') === 0, 'Previews change no read state');
+// Every row of a list names its deadline, what people decided and the reply state as a ranked one does, and its AI hint
+// the stored summary (VM-194); a summary or next step that looks like credentials is not listed; nothing is guessed.
+$rowed = $import($sales, 'Kunde Zeile <zeile@kunde.test>', 'Zeileninhalt Verflüssiger', 5, [], 'Bitte um Angebot für zwei Verflüssiger.', true);
+$secretRow = $import($sales, 'Kunde Zeile <zeile@kunde.test>', 'Zeileninhalt Portal', 6, [], 'Der Zugang zum Portal.', true);
+$bare = $import($sales, 'Kunde Zeile <zeile@kunde.test>', 'Zeileninhalt ohne alles', 7, [], 'Nur zur Info.', true);
+$result($rowed, 'Angebotsanfrage', 'normal', 'ja');
+$result($secretRow, 'Sonstiges');
+$db->query("UPDATE mailai SET summary = 'Angebot für zwei Verflüssiger erbeten', nextstep = 'Angebot erstellen' WHERE mailmessageid = ?", [$rowed]);
+$db->query("UPDATE mailai SET summary = 'Passwort: Sommer2027!xyz', nextstep = 'Code 48291307 eingeben' WHERE mailmessageid = ?", [$secretRow]);
+$db->insert('mailfollow', ['clientid' => 1, 'mailboxid' => $sales, 'mailmessageid' => $rowed, 'userid' => 0, 'need' => 'waiting', 'waitingon' => 'customer', 'deadlineset' => 1, 'deadline' => $day(3), 'changedby' => 4401, 'changed' => $now]);
+$searched = array_column($inbox(4401)->messages($sales, 1, ['q' => 'Zeileninhalt'], $berlin)['rows'], null, 'id');
+$rowHints = $inbox(4401)->hints(array_values($searched));
+$fields = static fn(array $row): array => array_intersect_key($row, array_flip(['duedate', 'deadlineset', 'need', 'waitingon', 'replied', 'answerid', 'aiexpired', 'teamfollowup', 'privatefollowup']));
+check(count($searched) === 3 && !isset($searched[$rowed]['openrank']) && $fields($searched[$rowed]) == ['duedate' => $day(3), 'deadlineset' => 1, 'need' => 'waiting', 'waitingon' => 'customer', 'replied' => '', 'answerid' => null,
+	'aiexpired' => 0, 'teamfollowup' => null, 'privatefollowup' => null] && $fields($searched[$bare]) == ['duedate' => null, 'deadlineset' => null, 'need' => null, 'waitingon' => null, 'replied' => '', 'answerid' => null,
+	'aiexpired' => 0, 'teamfollowup' => null, 'privatefollowup' => null], 'A search row names its deadline, decision and reply state; one without any names none: ' . json_encode(array_map($fields, $searched)));
+check($rowHints[$rowed]['summary'] === 'Angebot für zwei Verflüssiger erbeten' && $rowHints[$rowed]['nextstep'] === 'Angebot erstellen' && $rowHints[$secretRow]['summary'] === null && $rowHints[$secretRow]['nextstep'] === null
+	&& !isset($rowHints[$bare]), 'The summary and next step of a row, none that looks like credentials, none without a result: ' . json_encode($rowHints, JSON_UNESCAPED_UNICODE));
+foreach (['mailmessagelinklog', 'mailmessagelink', 'mailmessageuser', 'mailmessagesource', 'mailattachment'] as $table) $db->query("DELETE FROM $table WHERE mailmessageid IN ($rowed, $secretRow, $bare)");
+$db->query("DELETE FROM mailmessage WHERE id IN ($rowed, $secretRow, $bare)");
 // Direct actions: the targets per mailbox of the rows (not per row); without the move permission none.
 check($inbox(4401)->rowMoves([['mailboxid' => $sales, 'mailboxtype' => 'personal'], ['mailboxid' => $team, 'mailboxtype' => 'shared']]) === [], 'Without a mail server folder of the targets: no row move');
 
