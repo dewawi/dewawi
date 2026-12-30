@@ -142,7 +142,7 @@ $joined = static fn(array $plans): bool => $plans && array_unique(array_merge(..
 // The start view in one pass equals the separate queries (the state without its hour), of all inboxes and of one.
 $parts = static function (Mail_Model_Inbox $model, ?int $mailbox) use ($berlin): array {
 	return ['list' => $model->messages($mailbox, 1, Mail_Model_Inbox::rest([], null), $berlin), 'first' => $model->first($mailbox, null, [], $berlin), 'tidyFirst' => $model->tidyFirst($mailbox, null, [], $berlin),
-		'triage' => $model->triage($mailbox, null, [], $berlin), 'tidy' => $model->tidy($mailbox, null, [], $berlin, 0), 'state' => substr($model->state($mailbox, null, [], $berlin), 0, -14)];
+		'triage' => $model->triage($mailbox, null, [], $berlin) + $model->settled($mailbox, null, [], $berlin), 'tidy' => $model->tidy($mailbox, null, [], $berlin, 0), 'state' => substr($model->state($mailbox, null, [], $berlin), 0, -14)];
 };
 $same = static function (string $profile) use ($defined, $shown, $parts, $berlin, $large, $small): void {
 	foreach ([4901, 4902] as $user) {
