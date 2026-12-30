@@ -235,6 +235,12 @@ $controls = '#!' . PHP_BINARY . "\n<?php\n" . '$control = implode("", array_map(
 	. "\necho '</page></doc></body></html>';\n";
 check($status($fake, sprintf($controls, '')) === 'ok', 'Control characters of every kind in the words of the reader');
 check($status($fake, sprintf($controls, '\\xC3')) === 'defect', 'A byte that is not UTF-8 is still a defect');
+// A month name the pattern of validity folds but the months do not know (long s, SEC): the page is read, without a date.
+$folded = '#!' . PHP_BINARY . "\n<?php\necho '<html><body><doc><page width=\"600\" height=\"900\">';\n"
+	. 'foreach ([["Preisliste", "gültig", "ab", "1.", "\u{17F}eptember", "2026"], ["Prices", "valid", "from", "\u{17F}eptember", "1,", "2026"]] as $line => $words) foreach ($words as $word => $text)'
+	. ' echo "<word xMin=\"" . ($word * 60) . "\" yMin=\"" . (10 + 30 * $line) . "\" xMax=\"" . ($word * 60 + 50) . "\" yMax=\"" . (20 + 30 * $line) . "\">$text</word>";'
+	. "\necho '</page></doc></body></html>';\n";
+check($status($fake, $folded) === 'ok', 'A month name with a long s is no date and does not end the reading');
 
 // --- Dates of validity (B1) ----------------------------------------------------------------------------------------------------
 // A date directly after a word that states the validity, in the languages of manufacturer documents, kept per page; a page

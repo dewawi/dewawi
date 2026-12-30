@@ -576,8 +576,8 @@ final class DEEC_Pdf_Tables
 				[$year, $month, $day] = match (true) {
 					$match['y'] !== null => [(int)$match['y'], (int)$match['m'], (int)$match['d']],
 					$match['iy'] !== null => [(int)$match['iy'], (int)$match['im'], (int)$match['id']],
-					$match['ny'] !== null => [(int)$match['ny'], self::MONTHS[mb_strtolower($match['nm'])], (int)$match['nd']],
-					default => [(int)$match['ey'], self::MONTHS[mb_strtolower($match['em'])], (int)$match['ed']],
+					$match['ny'] !== null => [(int)$match['ny'], self::MONTHS[mb_strtolower($match['nm'])] ?? 0, (int)$match['nd']],
+					default => [(int)$match['ey'], self::MONTHS[mb_strtolower($match['em'])] ?? 0, (int)$match['ed']],
 				};
 				if ($match['y'] !== null && $match['s'] !== '.' && isset($english[mb_strtolower((string)preg_replace('/\s+/u', ' ', $match['word']))]) && $day <= 12 && $day !== $month) continue;
 				if ($year >= 1990 && $year <= 2099 && checkdate($month, $day, $year)) $dates[sprintf('%04d-%02d-%02d', $year, $month, $day)] = true;
