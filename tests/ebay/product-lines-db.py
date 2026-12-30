@@ -5,7 +5,8 @@ Each item gets only its own texts, brand and tax rate: an item without manufactu
 brand of the item before it, an item without valid tax rate is not listed instead of taking the tax of the item before it
 (0 % is a valid rate), and title, SKU and attribute values reach the offer description as text. Stored texts pass the rich
 text rules: shop texts those of the website, eBay and manufacturer texts also keep tables and https pictures; scripts and
-event handlers never reach eBay."""
+event handlers never reach eBay. An offer has at most 99 attribute name and value pairs, the brand pairs first, as the
+article file has columns for; the attributes beyond are named in the log and the item is listed with the others."""
 import json
 import subprocess
 import sys
@@ -44,7 +45,7 @@ $connection = mysqli_connect(null, 'root', '', 'site', 0, $argv[2]);
 mysqli_set_charset($connection, 'utf8mb4'); // as DEEC_eBay connects
 $account = ['id' => 3, 'clientid' => 1, 'userid' => 'fixture', 'locale' => 'de_DE', 'shippingpolicy' => 'Versand', 'paymentpolicy' => 'Zahlung', 'returnpolicy' => 'Rückgabe', 'measurementsystem' => 'Metric'];
 $lines = [];
-foreach ((new eBay(1))->getProductLines($connection, $account, 1) ?: [] as $line) $lines[$line[0]] = ['text' => $line[3], 'price' => $line[46], 'vat' => $line[48], 'brand' => $line[51] ?? null];
+foreach ((new eBay(1))->getProductLines($connection, $account, 1) ?: [] as $line) $lines[$line[0]] = ['text' => $line[3], 'price' => $line[46], 'vat' => $line[48], 'brand' => $line[51] ?? null, 'fields' => array_values($line)];
 $listed = mysqli_fetch_all(mysqli_query($connection, 'SELECT i.sku, e.listedby FROM ebaylisting e JOIN item i ON i.id = e.itemid ORDER BY e.id'), MYSQLI_ASSOC);
 echo json_encode(['lines' => $lines, 'listed' => array_column($listed, 'listedby', 'sku'), 'log' => (string)@file_get_contents(BASE_PATH . '/logs/ebay-1.log'), 'shared' => is_file(BASE_PATH . '/logs/ebay.log'), 'files' => array_map('basename', glob(BASE_PATH . '/logs/ebay*.log'))]);
 '''
@@ -69,17 +70,30 @@ INSERT INTO media (parentid, module, controller, type, title, url, ordering, cli
   (25, 'items', 'item', 'image', '', 'big.png', 1, 1), (26, 'items', 'item', 'image', '', 'big.png', 1, 1);
 INSERT INTO itematrset (id, parentid, title, ordering, clientid) VALUES (51, 21, 'Technik', 1, 1);
 INSERT INTO itematr (parentid, itemid, atrsetid, title, description, ordering, clientid) VALUES (21, 21, 51, 'Bauform', '<b>Kompakt</b>', 1, 1);
-""")
+-- More attributes than the article file has pairs for: 120 beside the brand, and exactly 99 without a brand.
+INSERT INTO item (id, catid, shopid, title, sku, price, currency, manufacturerid, taxid, clientid) VALUES
+  (27, 0, 0, 'Chiller 99 kW', 'CH-99', 100, 'EUR', 5, 31, 1), (28, 0, 0, 'Chiller 98 kW', 'CH-98', 100, 'EUR', NULL, 31, 1);
+INSERT INTO ebaylisting (id, accountid, itemid, clientid, listedby) VALUES (7, 3, 27, 1, 0), (8, 3, 28, 1, 0);
+INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid) VALUES (27, 'items', 'item', 'image', '', 'big.png', 1, 1), (28, 'items', 'item', 'image', '', 'big.png', 1, 1);
+INSERT INTO itematr (parentid, itemid, atrsetid, title, description, ordering, clientid) VALUES
+""" + ',\n'.join("  (%d, %d, 0, 'Merkmal %03d', 'Wert %d', %d, 1)" % (item, item, n, n, n) for item, count in [(27, 120), (28, 99)] for n in range(1, count + 1)) + ';')
     run = subprocess.run(['php', '-r', PROBE, str(site.work / 'm'), site.socket], capture_output=True, text=True)
     check(run.returncode == 0, 'Export failed: %s' % run.stderr[-800:])
     result = json.loads(run.stdout)
     lines = result['lines']
-    check(sorted(lines) == ['CH-0', 'CH-5', 'CH-9', 'K<b>&1'], 'Offers missing or listed without tax rate: %s' % list(lines))
+    check(sorted(lines) == ['CH-0', 'CH-5', 'CH-9', 'CH-98', 'CH-99', 'K<b>&1'], 'Offers missing or listed without tax rate: %s' % list(lines))
     check('<div>Kühler &lt;b&gt;fett&lt;/b&gt; &amp; leise</div><div>K&lt;b&gt;&amp;1</div>' in lines['K<b>&1']['text'] and '<b>' not in lines['K<b>&1']['text'], 'Title or SKU as markup in the offer: %s' % lines['K<b>&1'])
     check('Herstellertext Luchs' in lines['CH-5']['text'] and 'Fixture Maker' not in lines['CH-9']['text'] and 'Luchs' not in lines['CH-9']['text'], 'Manufacturer text of another item in the offer: %s' % lines['CH-9'])
     check(lines['CH-5']['brand'] == 'Fixture Maker' and lines['CH-9']['brand'] is None, 'Brand of another item in the offer: %s' % lines)
     check((lines['CH-5']['price'], float(lines['CH-5']['vat'])) == (119, 19) and (lines['CH-9']['price'], float(lines['CH-9']['vat'])) == (107, 7) and (lines['CH-0']['price'], float(lines['CH-0']['vat'])) == (100, 0), 'Offer price not taxed with its own rate: %s' % lines)
-    check(result['listed'] == {'CH-5': '1', 'CH-9': '1', 'CH-12': '0', 'CH-15': '0', 'K<b>&1': '1', 'CH-0': '1'}, 'Listing state of items without tax rate: %s' % result['listed'])
+    check(result['listed'] == {'CH-5': '1', 'CH-9': '1', 'CH-12': '0', 'CH-15': '0', 'K<b>&1': '1', 'CH-0': '1', 'CH-99': '1', 'CH-98': '1'}, 'Listing state of items without tax rate: %s' % result['listed'])
+    # 99 pairs at most, the brand pairs first: the line ends with the last column of the header (245 fields).
+    fields = lines['CH-99']['fields']
+    check(len(fields) == 245 and fields[47:51] == ['Marke', 'Fixture Maker', 'Herstellernummer', 'CH-99'] and fields[51:53] == ['Merkmal 001', 'Wert 1'] and fields[-2:] == ['Merkmal 097', 'Wert 97'], 'Attribute pairs beyond the header columns: %d fields, %s' % (len(fields), fields[47:53] + fields[-2:]))
+    check('Warning: 23 attributes of CH-99 not listed, the article file takes 99 per item: Merkmal 098, Merkmal 099, ' in result['log'] and result['log'].count('Merkmal 120') == 1, 'Attributes not listed are not named in the eBay log: %s' % result['log'][-600:])
+    fields = lines['CH-98']['fields']
+    check(len(fields) == 245 and fields[47:49] == ['Merkmal 001', 'Wert 1'] and fields[-2:] == ['Merkmal 099', 'Wert 99'] and 'CH-98' not in result['log'], 'Item with exactly 99 attributes cut or named in the log: %d fields' % len(fields))
+    check(len(lines['CH-5']['fields']) == 53, 'Offer line of an item with few attributes changed: %d fields' % len(lines['CH-5']['fields']))
     # The tenant's own log file only; nothing goes into the shared file of earlier versions.
     check(not result['shared'] and result['files'] == ['ebay-1.log'], 'eBay log not written to the tenant file: %s' % result['files'])
     check('Error: no tax rate set for: CH-12' in result['log'] and 'Error: no tax rate set for: CH-15' in result['log'], 'Item without tax rate not named in the eBay log: %s' % result['log'])

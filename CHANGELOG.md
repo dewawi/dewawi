@@ -299,6 +299,10 @@
 
 ### Fehlerbehebungen
 
+- eBay-Artikeldatei: Jede Zeile hat so viele Spalten wie die Kopfzeile, auch wenn die letzten leer sind; bisher
+  endete sie nach der letzten belegten Spalte. Ein Artikel überträgt höchstens die 99 Merkmale, für die die Datei
+  Spalten hat, Marke und Herstellernummer zuerst; die übrigen nennt das eBay-Protokoll mit Artikelnummer und Namen,
+  statt sie über die Kopfzeile hinaus zu schreiben.
 - E-Mail › Liste: Zeilen ohne Rangfolge erzeugten im Serverprotokoll bei jedem Aufruf eine PHP-Warnung zur fehlenden
   Bearbeitungsentscheidung; die Anzeige war richtig. Ein Testablauf scheitert jetzt an jeder PHP-Warnung seiner Seiten. <!-- intern -->
 - Lager › Lagerbuch: Eine Umlagerung in ein nicht vorhandenes oder fremdes Ziellager führte zur allgemeinen

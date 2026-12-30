@@ -36,7 +36,8 @@ class DEEC_eBay {
 			array_unshift($productLines, $productIndex);
 			$productFile = fopen($filePath.'/'.$productFileCsv, 'w');
 			foreach($productLines as $fields) {
-				fputcsv($productFile, $fields, ',', '"', ''); // RFC 4180: quotes doubled, backslash not special
+				// Every line has as many fields as the header, also when its last columns are empty.
+				fputcsv($productFile, array_pad($fields, count($productIndex), ''), ',', '"', ''); // RFC 4180: quotes doubled, backslash not special
 			}
 			fclose($productFile);
 			$eBay->log('CSV file created: '.$productFileCsv);

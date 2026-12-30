@@ -4,6 +4,9 @@ require_once(__DIR__.'/../DEEC/HtmlSanitizer.php');
 
 // Feed generation of the eBay export; the upload is DEEC_Ebay_Sftp.
 class eBay {
+	// Attribute name and value pairs the article file has columns for.
+	const ATTRIBUTE_PAIRS = 99;
+
 	private int $clientId;
 
 	// Each tenant has its own log file: the log names articles and accounts of the tenant.
@@ -77,9 +80,8 @@ class eBay {
 		$productIndex[49] = 'Total Ship To Home Quantity';
 
 		//Set attributes
-		$maxAttributes = 100;
 		$attributeIndex = 1;
-		while($attributeIndex < $maxAttributes) {
+		while($attributeIndex <= self::ATTRIBUTE_PAIRS) {
 			$productIndex[($attributeIndex*2)+100] = 'Attribute Name '.$attributeIndex;
 			$productIndex[($attributeIndex*2)+101] = 'Attribute Value '.$attributeIndex;
 			++$attributeIndex;
@@ -338,9 +340,14 @@ class eBay {
 									$productLines[$productCount][53] = $sku;
 								}
 
+								// The brand pairs come first; attributes beyond the columns of the file are named in the log.
+								$specifics = self::specifics($attributes ?: []);
+								$room = self::ATTRIBUTE_PAIRS - (isset($brand) ? 2 : 0);
+								if(count($specifics) > $room) {
+									$this->log('Warning: '.(count($specifics) - $room).' attributes of '.$item['sku'].' not listed, the article file takes '.self::ATTRIBUTE_PAIRS.' per item: '.implode(', ', array_keys(array_slice($specifics, $room, null, true))));
+								}
 								$i = 1;
-								//Get attributes
-								foreach(self::specifics($attributes ?: []) as $name => $value) {
+								foreach(array_slice($specifics, 0, $room, true) as $name => $value) {
 									$productLines[$productCount][$i+100] = $name;
 									$productLines[$productCount][$i+101] = $value;
 									$i = $i + 2;

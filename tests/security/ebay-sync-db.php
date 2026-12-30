@@ -250,9 +250,10 @@ fgetcsv($handle, null, ',', '"', '');
 $read = [];
 while (($row = fgetcsv($handle, null, ',', '"', '')) !== false) $read[$row[0]] = $row;
 fclose($handle);
-// Article lines are shorter than the header; all of them have the same number of fields.
-$width = count($read['OWN-101'] ?? []);
-foreach ($read as $sku => $row) check($width > 0 && count($row) === $width, 'Article file line split into a different number of fields: ' . $sku . ' ' . count($row) . '/' . $width);
+// Every article line has as many fields as the header (245), also when its last columns are empty.
+$width = count(str_getcsv(strtok($csv, "\n"), ',', '"', ''));
+check($width === 245, 'Article file header changed: ' . $width . ' fields');
+foreach ($read as $sku => $row) check(count($row) === $width, 'Article file line not as long as the header: ' . $sku . ' ' . count($row) . '/' . $width);
 $eBay = new eBay(7);
 // The title is written as entered; the listing template of the account (<h1>%TITLE%</h1>) escapes it as HTML.
 foreach (['QUOTE-108' => 'Kabel 3/4\\" "Profi"', 'QUOTE-109' => 'Ventil "Standard"'] as $sku => $title) {
