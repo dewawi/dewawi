@@ -23,6 +23,8 @@ foreach (['A', 'B', 'C', 'readonly'] as $case) {
 	$view->assign(['module' => 'sales', 'controller' => 'quote']);
 	$view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
 	$view->addHelperPath($root . '/application/modules/sales/views/helpers', 'Zend_View_Helper');
+	// The application's shared partials, as the layout of a request finds them, then the module's own scripts.
+	$view->addScriptPath($root . '/application/views/scripts');
 	$view->addScriptPath($root . '/application/modules/sales/views/scripts');
 	$content = $view->render('position/index.phtml');
 	$html = '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="file://' . $root . '/css/ui.css"><body class="edit"><div id="messages"></div><div id="content"><div class="dw-positions" data-parent="quote" data-type="pos">' . $content . '</div></div>';

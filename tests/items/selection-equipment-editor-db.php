@@ -40,7 +40,7 @@ $editor = function(int $quote, ?string $locale = null) use ($root) {
 	(new ReflectionMethod($controller, 'buildIndexView'))->invoke($controller);
 	if($locale === null) return $controller->view;
 	$view = $controller->view; $view->assign(['module' => 'sales', 'controller' => 'quote']);
-	$view->addHelperPath($root.'/application/modules/sales/views/helpers', 'Zend_View_Helper'); $view->addScriptPath($root.'/application/modules/sales/views/scripts');
+	$view->addHelperPath($root.'/application/modules/sales/views/helpers', 'Zend_View_Helper'); $view->addScriptPath($root.'/application/views/scripts'); $view->addScriptPath($root.'/application/modules/sales/views/scripts');
 	return $view->render('position/index.phtml');
 };
 $codes = fn(array $options, string $state) => array_values(array_map(fn($o) => $o->sku, array_filter($options, fn($o) => $o->state === $state)));

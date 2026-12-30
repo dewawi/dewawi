@@ -134,6 +134,12 @@ class PositionReadTestAdapter extends Zend_Db_Adapter_Pdo_Mysql
     }
     public function query($sql, $bind = [])
     {
+        // The values a draft does not print because their reference condition is not released
+        // (Items_Service_DocumentAttributes::withheld()): the fixture's attributes carry no reference condition.
+        if (is_string($sql) && str_starts_with($sql, 'SELECT a.parentid, a.title, a.attrkey, a.visibility, a.conditionid, ') && str_contains($sql, ' AND a.conditionid IS NOT NULL ')) {
+            if (array_filter($this->rows['itematr'] ?? [], static fn(array $row): bool => !empty($row['conditionid']))) throw new RuntimeException('Fixture attributes with a reference condition need their own withheld answer');
+            return new class { public function fetchAll($mode) { return []; } };
+        }
         if (!$sql instanceof Zend_Db_Table_Select || $bind) throw new RuntimeException('Unexpected database access');
         $sql->assemble();
         $from = $sql->getPart(Zend_Db_Select::FROM);
