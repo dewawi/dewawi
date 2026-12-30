@@ -66,6 +66,7 @@ class Items_Form_Item extends DEEC_Form
 			'label' => 'ITEMS_CATEGORY',
 			'options'=> ['0' => 'CATEGORIES_MAIN_CATEGORY'],
 			'source' => 'category:item',
+			'format' => ['type' => 'int'],
 			'tab' => 'overview',
 			'col' => 6,
 		]);

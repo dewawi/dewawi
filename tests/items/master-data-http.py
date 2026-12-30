@@ -350,6 +350,21 @@ try:
     verify(save(f"/items/item/edit/id/{item}", {"brandid": "0", "seriesid": "0"})["ok"] and sql(f"SELECT brandid, seriesid FROM item WHERE id = {item}") == "NULL\tNULL", "Removing brand and series does not store NULL")
     verify(save(f"/items/item/edit/id/{item}", {"brandid": str(brand), "seriesid": str(series)})["ok"], "Brand and series were not saved again")
     checks += 1
+    # A changed item category is saved like the other references; a foreign tenant's, a non-item or a missing category is
+    # refused and leaves it as it is (VM-170: the category was posted as text and every change was refused).
+    category = created("/admin/category/add/type/item")
+    verify(save(f"/admin/category/edit/id/{category}", {"title": "Verdichter", "activated": "1"})["ok"], "Item category was not saved")
+    foreign_category = created("/admin/category/add/type/item")
+    other_type = created("/admin/category/add/type/item")
+    sql(f"UPDATE category SET clientid = {client_id + 100} WHERE id = {foreign_category}")
+    sql(f"UPDATE category SET type = 'contact' WHERE id = {other_type}")
+    verify(re.search(r'<option value="' + str(category) + r'"[^>]*>Verdichter</option>', request(f"/items/item/edit/id/{item}")), "The item form does not offer the item category")
+    verify(save(f"/items/item/edit/id/{item}", {"catid": str(category)})["ok"] and sql(f"SELECT catid FROM item WHERE id = {item}") == str(category), "The item category was not saved")
+    for value in [foreign_category, other_type, 999999]:
+        verify(not save(f"/items/item/edit/id/{item}", {"catid": str(value)})["ok"], f"Category {value} was accepted")
+    verify(sql(f"SELECT catid FROM item WHERE id = {item}") == str(category), "A refused category changed the item")
+    verify(save(f"/items/item/edit/id/{item}", {"catid": "0"})["ok"] and sql(f"SELECT catid FROM item WHERE id = {item}") == "0", "The main category could not be chosen again")
+    checks += 1
 
     # The list leaves archived items out of the current range, but a search or the status filter finds them.
     current = request("/items/item/index")

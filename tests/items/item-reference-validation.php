@@ -142,6 +142,21 @@ $legacy = array_replace($row, ['catid' => 999, 'currency' => 'LEGACY']);
 checkItemReference($controller->validateReferences(['catid' => 999, 'currency' => 'LEGACY', 'title' => 'Saved'], $legacy)['title'] === 'Saved', 'Unchanged legacy references blocked an unrelated edit');
 
 $form = new Items_Form_Item();
+// A select posts its value as a string; only an int format casts it, so every reference the controller checks needs one (VM-170).
+$schema = $form->getFormatSchema();
+foreach(['catid', 'taxid', 'warehouseid', 'uomid', 'manufacturerid', 'brandid', 'seriesid', 'techgroupid', 'deliverytime', 'deliverytimeoos'] as $field) {
+	checkItemReference(($schema[$field]['type'] ?? null) === 'int', "Item reference $field is not posted as an integer");
+}
+$posted = $form->getFilteredValuesPartial(['catid' => '10']);
+checkItemReference($posted === ['catid' => 10] && $controller->validateReferences($posted, $row) === $posted, 'A posted item category was not accepted');
+foreach([['catid' => '12'], ['catid' => '11'], ['catid' => '999']] as $invalid) {
+	try {
+		$controller->validateReferences($form->getFilteredValuesPartial($invalid), $row);
+		checkItemReference(false, 'A posted foreign, non-item or missing category was accepted');
+	} catch(InvalidArgumentException $exception) {
+		checkItemReference(true, '');
+	}
+}
 checkItemReference($form->getElement('warehouseid')['source'] === 'warehouse', 'Warehouse options are not loaded into the item form');
 checkItemReference($form->getElement('brandid')['source'] === 'brand' && $form->getElement('seriesid')['source'] === 'category:series', 'Brand or series options are not loaded into the item form');
 checkItemReference(array_keys($form->getElement('lifecycle')['options']) === Items_Model_DbTable_Item::LIFECYCLES && $form->getDefault('lifecycle') === 'active', 'Product status options or default changed');

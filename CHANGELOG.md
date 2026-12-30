@@ -225,6 +225,9 @@
 
 ### Fehlerbehebungen
 
+- Artikel › Bearbeiten: Eine geänderte Artikelkategorie ließ sich nicht speichern, die Änderung endete mit einem
+  Speicherfehler. Sie wird jetzt übernommen; Kategorien anderer Mandanten, anderer Art oder nicht vorhandene bleiben
+  abgelehnt.
 - Rechnungen › Rechnungsberichtigung: Die Übergangsregelungen nach § 27 Abs. 38 UStG gelten nach dem Leistungsdatum der
   Rechnung und bis zu ihrer Frist für Freigabe und elektronischen Versand. Umsätze 2025 und 2026 sind bis 30.06.2027
   berichtigbar (BMF-Schreiben vom 03.12.2026); für Umsätze 2027 gibt es neu die Grundlage „Vorjahresumsatz bis
