@@ -294,8 +294,10 @@ def rule(area, meanings, settings="", clash=False):
         driver.execute("document.querySelector('#source-rule-decimal').value = ','; document.querySelector('#source-rule-thousands').value = ',';")
         submit("button[name=step][value=rule]")
         loaded("[...document.querySelectorAll('[role=alert]')].some(a => a.innerText.indexOf('verschieden') >= 0) && !!document.querySelector('#source-rule-name')")
-        kept = driver.execute("return [document.querySelector('#source-rule-decimal').value, document.querySelector('#source-rule-thousands').value, [...document.querySelectorAll('select[name^=meaning]')].map(s => s.value)];")
-        verify(kept[:2] == [",", ","] and [value for value in kept[2] if value] == list(meanings.values()) and sql("SELECT COUNT(*) FROM sourceformat") == str(len(saved_rules)), f"The clash refused with the choices kept: {kept}")
+        # The refusal stands out as an alert box above the editor (VM-188).
+        shot(f"rule-refused-{area}-{driver.execute('return innerWidth;')}")
+        kept = driver.execute("return [document.querySelector('#source-rule-decimal').value, document.querySelector('#source-rule-thousands').value, [...document.querySelectorAll('select[name^=meaning]')].map(s => s.value), document.querySelector('[role=alert]').className];")
+        verify(kept[:2] == [",", ","] and [value for value in kept[2] if value] == list(meanings.values()) and kept[3] == "dw-alert dw-alert--danger" and sql("SELECT COUNT(*) FROM sourceformat") == str(len(saved_rules)), f"The clash refused as an alert with the choices kept: {kept}")
         driver.execute("document.querySelector('#source-rule-decimal').value = '';" + settings)
     submit("button[name=step][value=rule]")
     loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('gespeichert und gewählt') >= 0)")

@@ -37,7 +37,7 @@ $hasRules = (bool)array_filter($t['rules']);
 <p><?php echo $e(implode(' · ', array_filter([$file['manufacturer'], $file['pages'] !== null ? $this->translate('ITEMS_SOURCE_TAKEOVER_PAGES', [min($file['read'], $file['pages']), $file['pages']])
 	.($file['scan'] ? ', '.$this->translate('ITEMS_SOURCE_PAGES_SCAN', [$file['scan']]) : '') : null]))); ?></p>
 <?php if($file['state'] === 'partial'): ?><p role="note"><?php echo $this->translate('ITEMS_SOURCE_PARTIAL'); ?></p><?php endif; ?>
-<?php if($t['error']): ?><p role="alert"><?php echo $e($this->translate($t['error'])); ?></p><?php endif; ?>
+<?php if($t['error']): ?><p role="alert" class="dw-alert dw-alert--danger"><?php echo $e($this->translate($t['error'])); ?></p><?php endif; ?>
 <?php if(!empty($t['reviewed'])): ?><p role="status"><?php echo $this->translate(!empty($t['saved']) ? 'ITEMS_SOURCE_TAKEOVER_RULE_SAVED' : 'ITEMS_SOURCE_TAKEOVER_REVIEWED'); ?></p><?php endif; ?>
 <?php if($created = $t['created']): ?><p role="status"><?php echo $e($this->translate('ITEMS_SOURCE_TAKEOVER_CREATED', [(int)$created['created']])); ?></p><?php endif; ?>
 <?php if($t['result']): ?>
