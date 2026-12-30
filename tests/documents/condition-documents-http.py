@@ -10,8 +10,8 @@ px; the PDF never carries that hint. An issued quote keeps its archived original
 byte-identical to the archive after the release changes, and its positions carry no hint, while a draft follows the
 change at once. A shop quote reads the same groups through the site's models, and the payload of processes (which has
 no PDF route of its own) the tenant's. A document in another language prints the condition's wording in that language
-where it is translated, field by field (VM-93); an issued English quote keeps its archived original when a translation is
-added later, and the data sheet stays in the main language. Every value that must not be printed carries a unique marker."""
+where it is translated, field by field (VM-93), and so are the titles of attributes and groups (VM-187); an issued English
+quote keeps its archived original when a translation is added later, and the data sheet stays in the main language. Every value that must not be printed carries a unique marker."""
 import importlib.util
 import json
 import os
@@ -223,19 +223,20 @@ INSERT INTO purchaseorderpos (id, parentid, possetid, itemid, sku, title, price,
     check(status == 200 and answer.get('ok') is True and len(archived) == 1, 'English quote not issued: %s %s %s' % (status, answer, archived))
     check(RELEASED in pdf_text(pdf(admin, '/sales/quote/download/id/56')), 'English quote before translation lost the main wording')
     site.sql("INSERT INTO itematrconditiontext (clientid, conditionid, language, title, basis, created, createdby) VALUES (1, 2, 'en_US', 'At 1 m', NULL, NOW(), 1), (1, 6, 'en_US', 'MHTEXT-d5e2', NULL, NOW(), 1)")
+    site.sql("INSERT INTO itematrtitletext (clientid, kind, name, language, title, created, createdby) VALUES (1, 'attribute', 'sound_pressure', 'en_US', 'Sound pressure', NOW(), 1), (1, 'group', 'Akustik', 'en_US', 'Acoustics', NOW(), 1), (2, 'group', 'Akustik', 'en_US', 'MHTITLE-d5e2', NOW(), 1)")
     for path in ['/sales/quote/download/id/56', '/sales/quote/preview/id/56']:
         check(hashlib.sha256(pdf(admin, path)).hexdigest() == archived[0][0], 'Issued English quote changed with a later translation: %s' % path)
-    english = 'Schalldruck: 45 dB(A) (At 1 m (EN ISO 3744))'
+    english = 'Sound pressure: 45 dB(A) (At 1 m (EN ISO 3744))'
     for module, parent, parentid in [('sales', 'quote', 57), ('purchases', 'purchaseorder', 58)]:
         admin.get('/%s/%s/edit/id/%d' % (module, parent, parentid))
         text = pdf_text(pdf(admin, '/%s/%s/download/id/%d' % (module, parent, parentid)))
-        check(english in text and RELEASED not in text and 'MHTEXT-d5e2' not in text, 'English %s without the translated wording: %s' % (parent, text[:1500]))
+        check(english in text and 'Acoustics' in text and RELEASED not in text and 'Akustik' not in text and 'MHTEXT-d5e2' not in text and 'MHTITLE-d5e2' not in text, 'English %s without the translated wording: %s' % (parent, text[:1500]))
     admin.get('/sales/quote/edit/id/54')
     text = pdf_text(pdf(admin, '/sales/quote/download/id/54'))
-    check(RELEASED in text and 'At 1 m' not in text, 'German draft printed the translation: %s' % text[:1500])
+    check(RELEASED in text and 'Akustik' in text and 'At 1 m' not in text and 'Sound pressure' not in text and 'Acoustics' not in text, 'German draft printed the translation: %s' % text[:1500])
     text = pdf_text(pdf(admin, '/items/item/download/id/21'))
-    check('Schalldruck (In 1 m (EN ISO 3744))' in text and 'At 1 m' not in text, 'Data sheet left the main language: %s' % text[:1500])
-    site.sql('DELETE FROM itematrconditiontext')
+    check('Schalldruck (In 1 m (EN ISO 3744))' in text and 'At 1 m' not in text and 'Sound pressure' not in text and 'Acoustics' not in text, 'Data sheet left the main language: %s' % text[:1500])
+    site.sql('DELETE FROM itematrconditiontext; DELETE FROM itematrtitletext')
 
     driver = browser.WebDriver()
     try:

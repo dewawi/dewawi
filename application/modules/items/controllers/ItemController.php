@@ -799,8 +799,8 @@ class Items_ItemController extends DEEC_Controller_Action
 		return $this->_helper->redirector->gotoSimple('edit', 'item', 'items', ['id' => $id]);
 	}
 
-	// Saves one comparison or visibility field (attrkey, visibility, datatype) of an attribute, or the level of a group, of
-	// the item from its edit page, one field per request like the item's auto-save and under its record lock. The answer
+	// Saves one comparison or visibility field (attrkey, visibility, datatype) of an attribute, the level of a group, or
+	// (op=title) a title in a further language of an attribute's key or a group's title, of the item from its edit page, one field per request like the item's auto-save and under its record lock. The answer
 	// describes the attribute, or the group with its attributes, per channel in words.
 	public function attributeAction()
 	{
@@ -815,6 +815,11 @@ class Items_ItemController extends DEEC_Controller_Action
 		$post = fn(string $name): string => is_string($value = $request->getPost($name, '')) ? $value : '';
 		$settings = new Items_Service_AttributeSettings();
 		try {
+			// A title in a further language (VM-187): of the attribute's key or the group's title, for the whole tenant.
+			if($post('op') === 'title') {
+				$kind = (int)$post('group') > 0 ? 'group' : 'attribute';
+				return $this->_helper->json(['ok' => true, 'titles' => (new Items_Service_AttributeTitles())->save($id, $kind, (int)$post($kind), $post('language'), $post('value'))]);
+			}
 			if((int)$post('group') > 0) return $this->_helper->json(['ok' => true, 'group' => $settings->setGroup($id, (int)$post('group'), $post('value'))]);
 			if($post('op') === 'add') return $this->_helper->json(['ok' => true, 'attribute' => $settings->addFromTemplate($id, (int)$post('line'), $post('value'))]);
 			return $this->_helper->json(['ok' => true, 'attribute' => $settings->setAttribute($id, (int)$post('attribute'), $post('field'), $post('value'))]);

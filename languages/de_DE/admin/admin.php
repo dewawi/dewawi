@@ -330,6 +330,7 @@
 	'ADMIN_EXPORT_TABLE_ITEMTEXT' => 'Artikel – Übersetzungen der Websitetexte',
 	'ADMIN_EXPORT_TABLE_ITEMATRCONDITION' => 'Artikel – Bezugsbedingungen technischer Merkmale',
 	'ADMIN_EXPORT_TABLE_ITEMATRCONDITIONTEXT' => 'Artikel – Übersetzungen der Bezugsbedingungen',
+	'ADMIN_EXPORT_TABLE_ITEMATRTITLETEXT' => 'Artikel – Übersetzungen der Merkmals- und Gruppentitel',
 	'ADMIN_EXPORT_TABLE_ITEMATRTEMPLATE' => 'Artikel – Merkmalsvorlagen',
 	'ADMIN_EXPORT_TABLE_ITEMATRTEMPLATELINE' => 'Artikel – Zeilen der Merkmalsvorlagen',
 	'ADMIN_EXPORT_TABLE_MENUITEM' => 'Menüeinträge',

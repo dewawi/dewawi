@@ -4,25 +4,27 @@
 // (Items_Service_AttributeVisibility, channel documents), and a value at a reference condition is printed only while
 // that revision of the condition is released, with its public wording. Issued documents keep their archived original;
 // only what is rendered anew reads this: documents that are not issued, the item data sheet, the shop quote and the
-// marked reconstruction. The wording is that of the document's language where the condition is translated (VM-93).
+// marked reconstruction. The wording is that of the document's language where the condition is translated (VM-93), and so
+// are the titles of attributes and groups (VM-187).
 class Items_Service_DocumentAttributes
 {
 	// The attribute groups of item $itemId read through $setsDb and $attributesDb (the tenant's item models, or the site's
 	// for a shop quote), as [title, description, attributes]; each attribute carries 'condition', the public wording of its
 	// released reference condition or null without one. A group whose attributes are all hidden is left out, and a group
 	// without attributes prints its title and description only at a level documents show (PIM-132 VM-126); values without
-	// group follow under 'Sonstiges'. $language: the document's language; null or the main language prints the main wording.
+	// group follow under 'Sonstiges'. $language: the document's language; null or the main language prints the main wording
+	// and titles.
 	public static function groups(int $itemId, $setsDb, $attributesDb, ?string $language = null): array
 	{
 		$groups = [];
 		foreach($setsDb->getPositionSets($itemId) as $set) {
 			$attributes = $attributesDb->getDocumentPositions($itemId, (int)$set['id']);
 			$shown = Items_Service_AttributeVisibility::filter('documents', $attributes, ['visibility' => $set['visibility'] ?? null]);
-			if($attributes ? $shown : Items_Service_AttributeVisibility::visible('documents', [], ['visibility' => $set['visibility'] ?? null])) $groups[] = ['title' => $set['title'], 'description' => $set['description'], 'attributes' => $shown];
+			if($attributes ? $shown : Items_Service_AttributeVisibility::visible('documents', [], ['visibility' => $set['visibility'] ?? null])) $groups[] = ['title' => $set['title'], 'description' => $set['description'], 'attributes' => $shown, 'clientid' => (int)$set['clientid']];
 		}
 		$other = Items_Service_AttributeVisibility::filter('documents', $attributesDb->getDocumentPositions($itemId, 0));
-		if($other) $groups[] = ['title' => 'Sonstiges', 'description' => '', 'attributes' => $other];
-		return self::worded($groups, $language);
+		if($other) $groups[] = ['title' => 'Sonstiges', 'description' => '', 'attributes' => $other, 'clientid' => 0];
+		return self::titled(self::worded($groups, $language), $language);
 	}
 
 	// Per item of $itemIds of the signed-in user's tenant, the printable values (with a text) that customer documents leave
@@ -71,5 +73,25 @@ class Items_Service_DocumentAttributes
 		}
 		unset($group);
 		return array_values($groups);
+	}
+
+	// The groups with the titles of their groups and attributes in $language, read for the tenant of each (VM-187); the
+	// group 'Sonstiges' keeps its title.
+	private static function titled(array $groups, ?string $language): array
+	{
+		$names = [];
+		foreach($groups as $group) {
+			if($group['clientid']) $names[$group['clientid']]['groups'][] = (string)$group['title'];
+			foreach($group['attributes'] as $attribute) $names[(int)$attribute['clientid']]['keys'][] = (string)$attribute['attrkey'];
+		}
+		$titles = [];
+		foreach($names as $clientId => $list) $titles[$clientId] = Items_Service_AttributeTitles::titles($clientId, $language, $list['keys'] ?? [], $list['groups'] ?? []);
+		foreach($groups as &$group) {
+			if($group['clientid']) $group['title'] = Items_Service_AttributeTitles::group($titles[$group['clientid']], (string)$group['title']);
+			foreach($group['attributes'] as &$attribute) $attribute['title'] = Items_Service_AttributeTitles::attribute($titles[(int)$attribute['clientid']], $attribute['attrkey'], (string)$attribute['title']);
+			unset($attribute, $group['clientid']);
+		}
+		unset($group);
+		return $groups;
 	}
 }

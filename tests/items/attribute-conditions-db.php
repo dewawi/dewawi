@@ -1,7 +1,8 @@
 <?php
 
 // Run with: python3 tests/items/attribute-conditions-db.py (isolated MariaDB only).
-// Items_Service_AttributeConditions and the condition and source fields of Items_Service_AttributeSettings (PD-02 P3):
+// Items_Service_AttributeConditions and the condition and source fields of Items_Service_AttributeSettings (PD-02 P3), and
+// the titles of attributes and groups in further languages (Items_Service_AttributeTitles, VM-187):
 // versioned reference conditions of the tenant, unchanged once used, switched to a new revision only with preview;
 // values refer to a condition and an approved data set of their own tenant and item only.
 if(PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -53,7 +54,7 @@ $adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' =
 	'dbname' => 'dewawi_attribute_conditions_test', 'charset' => 'utf8mb4']);
 $schema = file_get_contents($root . '/install/config/structure.sql');
 $adapter->query('SET FOREIGN_KEY_CHECKS=0');
-foreach(['client', 'item', 'permission', 'itematr', 'itematrset', 'itematrcondition', 'itematrconditiontext', 'technicaldataset', 'itemtechnicalprofile', 'libraryversion', 'language', 'shop'] as $table) {
+foreach(['client', 'item', 'permission', 'itematr', 'itematrset', 'itematrcondition', 'itematrconditiontext', 'itematrtitletext', 'technicaldataset', 'itemtechnicalprofile', 'libraryversion', 'language', 'shop'] as $table) {
 	if(!preg_match('/CREATE TABLE (?:IF NOT EXISTS )?`' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
 	$adapter->query($match[0]);
 }
@@ -372,4 +373,50 @@ $adapter->update('language', ['deleted' => 1], "code = 'fr_FR'");
 $conditions = new Items_Service_AttributeConditions();
 check($conditions->translate($own['id'], ['en_US' => ['title' => 'W10/W35 (en)']])['texts'] === ['en_US' => ['title' => 'W10/W35 (en)', 'basis' => null], 'fr_FR' => ['title' => 'W10/W35 (fr)', 'basis' => null]], 'A language no longer used lost its translation');
 check(array_column($conditions->all(), 'texts', 'id')[$a2['id']] === ['en_US' => ['title' => 'A35/W7 to EN 14511:2022', 'basis' => 'EN 14511-2:2022']], 'Translations in the list');
+// Titles in further languages (VM-187), once per tenant: an attribute by its key, a group by its main-language title,
+// trimmed and compared exactly (case counts, as the import groups groups by their exact title). Only the shown title
+// changes; lookups by title and keys keep the main-language wording.
+$titles = new Items_Service_AttributeTitles();
+$named = static fn(): string => json_encode($adapter->fetchAll('SELECT * FROM itematrtitletext ORDER BY id'));
+$described = static function(int $item, string $what, int $id) use ($settings): ?array {
+	foreach($settings->forItem($item)['groups'] as $group) {
+		if($what === 'group' && $group['id'] === $id) return $group;
+		foreach($group['attributes'] as $attribute) if($what === 'attribute' && $attribute['id'] === $id) return $attribute;
+	}
+	return null;
+};
+foreach([[50, 1, ' Leistung '], [51, 2, 'Leistung'], [52, 2, 'leistung']] as [$id, $item, $title]) $adapter->insert('itematrset', ['id' => $id, 'parentid' => $item, 'title' => $title, 'ordering' => $id, 'clientid' => 7]);
+check(array_keys($titles->languages()) === ['en_US'] && array_keys($settings->forItem(1)['titleLanguages']) === ['en_US'], 'Further languages for titles');
+check($described(2, 'attribute', 2)['titleTexts'] === [] && $described(2, 'group', 51)['titleTexts'] === [], 'Titles before a translation');
+Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 1, 'clientid' => 7, 'language' => 'en_US']));
+$site = new Shops_Model_DbTable_Itematr();
+$found = count($site->getPositionsByTitle('Kälteleistung'));
+check($titles->save(1, 'attribute', 1, 'en-US', ' Cooling capacity ') === ['en_US' => 'Cooling capacity'] && $adapter->fetchRow('SELECT clientid, kind, name, language, createdby FROM itematrtitletext') == ['clientid' => 7, 'kind' => 'attribute', 'name' => 'cooling_capacity', 'language' => 'en_US', 'createdby' => 42], 'A key title saved: ' . $named());
+check($described(2, 'attribute', 2)['titleTexts'] === ['en_US' => 'Cooling capacity'] && $described(2, 'attribute', 2)['title'] === 'Kälteleistung', 'The title of a key on another item of the tenant');
+check($found === 2 && count($site->getPositionsByTitle('Kälteleistung')) === 2 && count($site->getPositionsByTitle('Cooling capacity')) === 0, 'A site finds its positions by the main title only');
+// A group by its trimmed title, exactly: another case is another group title.
+check($titles->save(1, 'group', 50, 'en_US', 'Performance') === ['en_US' => 'Performance'] && $adapter->fetchOne("SELECT name FROM itematrtitletext WHERE kind = 'group'") === 'Leistung', 'A group title saved under its trimmed title');
+check($described(2, 'group', 51)['titleTexts'] === ['en_US' => 'Performance'] && $described(2, 'group', 52)['titleTexts'] === [] && $described(1, 'group', 50)['titleTexts'] === ['en_US' => 'Performance'], 'Group titles compared exactly after trimming');
+check($titles->save(2, 'group', 52, 'en_US', 'performance') === ['en_US' => 'performance'] && (int)$adapter->fetchOne("SELECT COUNT(*) FROM itematrtitletext WHERE kind = 'group'") === 2, 'A title of another case is a second group title');
+$output = Items_Service_AttributeTitles::titles(7, 'en-US', ['cooling_capacity', 'unknown', null], [' Leistung', 'leistung', 'Leistung ', 'Sonstiges']);
+check($output === ['attribute' => ['cooling_capacity' => 'Cooling capacity'], 'group' => ['Leistung' => 'Performance', 'leistung' => 'performance']], 'Titles for output: ' . json_encode($output));
+check(Items_Service_AttributeTitles::attribute($output, 'cooling_capacity', 'Kälteleistung') === 'Cooling capacity' && Items_Service_AttributeTitles::attribute($output, null, 'Farbe') === 'Farbe' && Items_Service_AttributeTitles::group($output, ' Leistung ') === 'Performance' && Items_Service_AttributeTitles::group($output, 'Sonstiges') === 'Sonstiges', 'Shown titles');
+check(Items_Service_AttributeTitles::titles(8, 'en_US', ['cooling_capacity'], ['Leistung']) === ['attribute' => [], 'group' => []] && Items_Service_AttributeTitles::titles(7, null, ['cooling_capacity'], []) === ['attribute' => [], 'group' => []]
+	&& Items_Service_AttributeTitles::titles(7, 'de_DE', ['cooling_capacity'], []) === ['attribute' => [], 'group' => []] && Items_Service_AttributeTitles::titles(7, "en_US' OR 1=1", ['cooling_capacity'], []) === ['attribute' => [], 'group' => []], 'Titles of another tenant, language or none');
+// Refused: without a key, a foreign or removed row, a language not used, an invalid title, the view permission only.
+$state = $named();
+check(refused(fn() => $titles->save(1, 'attribute', 3, 'en_US', 'Colour'), 'ITEMS_ATTRIBUTE_TITLE_NO_KEY') && refused(fn() => $titles->save(1, 'attribute', 2, 'en_US', 'x'), 'ITEMS_ATTRIBUTE_NOT_FOUND')
+	&& refused(fn() => $titles->save(2, 'attribute', 4, 'en_US', 'x'), 'ITEMS_ATTRIBUTE_NOT_FOUND') && refused(fn() => $titles->save(1, 'group', 51, 'en_US', 'x'), 'ITEMS_ATTRIBUTE_GROUP_NOT_FOUND')
+	&& refused(fn() => $titles->save(1, 'attribute', 1, 'de_DE', 'x'), 'ITEMS_CONDITION_INVALID_LANGUAGE') && refused(fn() => $titles->save(1, 'attribute', 1, 'fr_FR', 'x'), 'ITEMS_CONDITION_INVALID_LANGUAGE')
+	&& refused(fn() => $titles->save(1, 'attribute', 1, 'en_US', "A\x07"), 'ITEMS_ATTRIBUTE_TITLE_INVALID') && refused(fn() => $titles->save(1, 'attribute', 1, 'en_US', str_repeat('x', 256)), 'ITEMS_ATTRIBUTE_TITLE_INVALID')
+	&& refused(fn() => $titles->save(1, 'option', 1, 'en_US', 'x'), 'MESSAGES_INVALID_REQUEST') && $named() === $state, 'A refused title was stored');
+$adapter->insert('itematr', ['id' => 60, 'parentid' => 3, 'itemid' => 3, 'atrsetid' => 0, 'title' => 'Fremd', 'attrkey' => 'cooling_capacity', 'ordering' => 1, 'clientid' => 8]);
+check(refused(fn() => $titles->save(3, 'attribute', 60, 'en_US', 'x'), 'ITEMS_ATTRIBUTE_NOT_FOUND') && $named() === $state, 'A title saved through a foreign item');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view']])], 'userid = 42');
+check(refused(fn() => $titles->save(1, 'attribute', 1, 'en_US', 'x'), 'MESSAGES_ACCESS_DENIED') && $named() === $state, 'A title saved with the view permission only');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit']])], 'userid = 42');
+// The same title writes nothing; a changed one records who changed it; an empty one removes the translation.
+check($titles->save(1, 'attribute', 1, 'en_US', 'Cooling capacity') === ['en_US' => 'Cooling capacity'] && $named() === $state, 'An unchanged title was written');
+check($titles->save(2, 'attribute', 2, 'en_US', 'Cooling output') === ['en_US' => 'Cooling output'] && (int)$adapter->fetchOne("SELECT modifiedby FROM itematrtitletext WHERE kind = 'attribute'") === 42, 'A changed title');
+check($titles->save(1, 'attribute', 1, 'en_US', ' ') === [] && (int)$adapter->fetchOne("SELECT COUNT(*) FROM itematrtitletext WHERE kind = 'attribute'") === 0, 'An empty title removes the translation');
 echo "PASS attribute-conditions-db ($checks checks)\n";

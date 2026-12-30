@@ -89,6 +89,19 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 							<?php echo $select('attribute-group-' . (int)$group['id'], $settings['levels'], $group['visibility'], ['data-attribute-group' => (int)$group['id']]); ?>
 						</div>
 					<?php endif; ?>
+					<?php // The group's title in further languages (VM-187), for every group of the tenant with the same title. ?>
+					<?php if($group['id'] && $settings['titleLanguages']): $name = Items_Service_AttributeTitles::groupName($group['title']); ?>
+						<details class="dw-item-attributes__titles" data-group-titles>
+							<summary><span class="dw-item-attribute__heading"><?php echo $this->translate('ITEMS_ATTRIBUTE_GROUP_TITLES'); ?></span></summary>
+							<?php foreach($settings['titleLanguages'] as $code => $language): $field = 'group-title-' . (int)$group['id'] . '-' . $code; ?>
+								<div class="dw-field">
+									<label class="dw-label" for="<?php echo $this->escape($field); ?>"><?php echo $this->escape($language); ?></label>
+									<input class="dw-input" type="text" maxlength="255" id="<?php echo $this->escape($field); ?>" data-group-title="<?php echo $this->escape($code); ?>" data-title-name="<?php echo $this->escape($name); ?>" data-autocomplete-skip-autosave="1" placeholder="<?php echo $this->escape($group['title']); ?>" value="<?php echo $this->escape($group['titleTexts'][$code] ?? ''); ?>">
+								</div>
+							<?php endforeach; ?>
+							<p class="dw-field__description"><?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_GROUP_TITLES_HINT', [$name])); ?></p>
+						</details>
+					<?php endif; ?>
 				</div>
 				<ul class="dw-item-attributes__list">
 					<?php foreach($group['attributes'] as $attribute): $id = (int)$attribute['id']; $keys = $attribute['keySuggestions'];
@@ -192,6 +205,20 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 											<label class="dw-label" for="attribute-visibility-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_VISIBILITY'); ?></label>
 											<?php echo $select('attribute-visibility-' . $id, $settings['levels'], (string)$attribute['visibility'], ['data-attribute-field' => 'visibility']); ?>
 									</div>
+									<?php // The title in further languages (VM-187) belongs to the key, so it needs one and applies to every item with it. ?>
+									<?php if($settings['titleLanguages']): $keyed = $attribute['attrkey'] !== null; ?>
+									<fieldset class="dw-field dw-item-attribute__titles" data-attribute-titles>
+											<legend class="dw-label"><?php echo $this->translate('ITEMS_ATTRIBUTE_TITLES'); ?></legend>
+											<div class="dw-item-attribute__title-fields" data-attribute-titles-fields<?php if(!$keyed) echo ' hidden'; ?>>
+												<?php foreach($settings['titleLanguages'] as $code => $language): $field = 'attribute-title-' . $id . '-' . $code; ?>
+													<label class="dw-label" for="<?php echo $this->escape($field); ?>"><?php echo $this->escape($language); ?></label>
+													<input class="dw-input" type="text" maxlength="255" id="<?php echo $this->escape($field); ?>" data-attribute-title="<?php echo $this->escape($code); ?>" data-title-name="<?php echo $this->escape((string)$attribute['attrkey']); ?>" data-autocomplete-skip-autosave="1" placeholder="<?php echo $this->escape($attribute['title']); ?>" value="<?php echo $this->escape($attribute['titleTexts'][$code] ?? ''); ?>">
+												<?php endforeach; ?>
+												<span class="dw-field__description" data-attribute-titles-key data-template="<?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_TITLES_KEY_HINT', ['%key%'])); ?>"><?php if($keyed) echo $this->escape($this->translate('ITEMS_ATTRIBUTE_TITLES_KEY_HINT', [$attribute['attrkey']])); ?></span>
+											</div>
+											<span class="dw-field__description" data-attribute-titles-none<?php if($keyed) echo ' hidden'; ?>><?php echo $this->translate('ITEMS_ATTRIBUTE_TITLES_NO_KEY'); ?></span>
+									</fieldset>
+									<?php endif; ?>
 								</div>
 								<?php // Origin and check of the value: who checked it when, or that it is unchecked; a check counts only while the value stays as checked. ?>
 								<div class="dw-item-attribute__check" data-attribute-check>

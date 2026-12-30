@@ -54,6 +54,18 @@
 		$item.find('[data-attribute-value]').text(attribute.description !== '' ? attribute.description : (attribute.value + ' ' + (attribute.uom !== '' ? attribute.uom : attribute.unitSymbol)).trim());
 		$item.find('[data-attribute-datatype-hint]').prop('hidden', !attribute.suggestedDatatype || !!(attribute.unitSuggestion && attribute.unitSuggestionNumber));
 		renderReview($root, attribute);
+		// Titles in further languages need the key: with one set, the fields show the key's translations (VM-187).
+		var $titles = $item.find('[data-attribute-titles]');
+		if ($titles.length) {
+			$titles.find('[data-attribute-titles-fields]').prop('hidden', attribute.attrkey === null);
+			$titles.find('[data-attribute-titles-none]').prop('hidden', attribute.attrkey !== null);
+			$titles.find('input[data-attribute-title]').each(function () {
+				this.setAttribute('data-title-name', attribute.attrkey || '');
+				if (this !== document.activeElement) this.value = (attribute.titleTexts || {})[this.getAttribute('data-attribute-title')] || '';
+			});
+			var $hint = $titles.find('[data-attribute-titles-key]');
+			$hint.text(attribute.attrkey === null ? '' : $hint.attr('data-template').replace('%key%', function () { return attribute.attrkey; }));
+		}
 		// A key, once set, stays: the select gives way to the key as text.
 		var $key = $item.find('[data-attribute-key]');
 		if (attribute.attrkey !== null && $key.find('select').length) {
@@ -96,6 +108,34 @@
 				markFieldError($select, Dewawi.message('MESSAGES_SAVE_FAILED'));
 			})
 			.always(function () { if ($select.data('dw-attribute-request') === request) $select.removeAttr('aria-busy'); });
+	});
+
+	// A title in a further language saves when its field is left (VM-187). It belongs to the key or the group title, so
+	// every field of the page for the same key or group title and language shows the saved text.
+	$(document).on('change', '[data-attribute-settings] input[data-attribute-title], [data-attribute-settings] input[data-group-title]', function () {
+		var $input = $(this), $root = $input.closest('[data-attribute-settings]'), group = $input.is('[data-group-title]');
+		var marker = group ? 'data-group-title' : 'data-attribute-title', language = $input.attr(marker), name = $input.attr('data-title-name');
+		var data = {op: 'title', language: language, value: $input.val()};
+		if (group) data.group = $input.closest('[data-group]').attr('data-group');
+		else data.attribute = $input.closest('[data-attribute]').attr('data-attribute');
+		var request = ($input.data('dw-attribute-request') || 0) + 1;
+		clearFieldState($input);
+		$input.data('dw-attribute-request', request).attr('aria-busy', 'true');
+		$.ajax({url: $root.attr('data-url'), type: 'POST', data: data, dataType: 'json'})
+			.done(function (response) {
+				if ($input.data('dw-attribute-request') !== request) return;
+				if (!response || !response.ok) {
+					markFieldError($input, response && response.message ? response.message : Dewawi.message('MESSAGES_SAVE_FAILED'));
+					return;
+				}
+				$root.find('input[' + marker + ']').filter(function () { return this.getAttribute(marker) === language && this.getAttribute('data-title-name') === name; })
+					.val((response.titles || {})[language] || '');
+				markFieldSaved($input);
+			})
+			.fail(function () {
+				if ($input.data('dw-attribute-request') === request) markFieldError($input, Dewawi.message('MESSAGES_SAVE_FAILED'));
+			})
+			.always(function () { if ($input.data('dw-attribute-request') === request) $input.removeAttr('aria-busy'); });
 	});
 
 	// Taking over the suggested unit saves it, and for a value without a type also the type number, in one step; the server

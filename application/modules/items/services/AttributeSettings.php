@@ -42,6 +42,15 @@ class Items_Service_AttributeSettings
 			$group = $groups[(int)$row['atrsetid']] ?? $groups[0];
 			$groups[$group['id']]['attributes'][] = $this->attribute($row, $group, $suggestions, $conditions, $sources, $review);
 		}
+		// Titles in further languages (VM-187): an attribute by its key, a group by its title, both for the whole tenant.
+		$titles = new Items_Service_AttributeTitles();
+		$texts = $titles->forNames(array_column($rows, 'attrkey'), array_column(array_slice($groups, 1, null, true), 'title'));
+		foreach($groups as &$group) {
+			$group['titleTexts'] = $group['id'] ? $texts['group'][Items_Service_AttributeTitles::groupName($group['title'])] ?? [] : [];
+			foreach($group['attributes'] as &$attribute) $attribute['titleTexts'] = $texts['attribute'][(string)$attribute['attrkey']] ?? [];
+			unset($attribute);
+		}
+		unset($group);
 		$ungrouped = $groups[0];
 		unset($groups[0]);
 		if($ungrouped['attributes']) $groups[] = $ungrouped;
@@ -53,7 +62,7 @@ class Items_Service_AttributeSettings
 		foreach($template['lines'] as $line) if($line['unitcode'] !== null) foreach($line['present'] as $id) if(($units[$id] ?? null) === null) $checks[$id][] = 'unit';
 		foreach(Items_Service_ProductChecks::contradicting($rows, $this->clientId()) as $id) $checks[$id][] = 'conflict';
 		return ['groups' => array_values($groups), 'levels' => $this->levels(), 'datatypes' => $this->datatypes(), 'units' => $this->units(),
-			'template' => $template, 'conditions' => $this->conditions(), 'checks' => array_map(static fn(array $list): string => implode(' ', array_unique($list)), $checks), 'sources' => $sources === null ? null : array_values(array_filter($sources, static fn(array $source): bool => $source['usable']))];
+			'template' => $template, 'titleLanguages' => $titles->languages(), 'conditions' => $this->conditions(), 'checks' => array_map(static fn(array $list): string => implode(' ', array_unique($list)), $checks), 'sources' => $sources === null ? null : array_values(array_filter($sources, static fn(array $source): bool => $source['usable']))];
 	}
 
 	// Saves one field of an attribute of the item and returns the attribute as forItem() describes it.

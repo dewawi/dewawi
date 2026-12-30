@@ -23,6 +23,49 @@
 	min-width: min(16rem, 100%);
 }
 
+/* The group's title in further languages (VM-187): folded below the head's title and level, its fields side by side. */
+.dw-item-attributes__titles {
+	flex-basis: 100%;
+}
+
+.dw-item-attributes__titles > summary {
+	display: flex;
+	min-height: 32px;
+	align-items: center;
+	cursor: pointer;
+	font-size: var(--dw-font-size-sm);
+	color: var(--dw-color-text-muted);
+}
+
+.dw-item-attributes__titles[open] {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+	gap: var(--dw-space-2) var(--dw-space-4);
+}
+
+.dw-item-attributes__titles > summary,
+.dw-item-attributes__titles > p {
+	grid-column: 1 / -1;
+	margin: 0;
+}
+
+/* An attribute's title in further languages: the fields of its key, or the hint that it needs one. */
+.dw-item-attribute__titles {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.dw-item-attribute__titles > legend {
+	padding: 0;
+}
+
+.dw-item-attribute__title-fields {
+	display: grid;
+	gap: var(--dw-space-1);
+}
+
 .dw-item-attributes__list {
 	margin: 0;
 	padding: 0;
@@ -113,6 +156,7 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 	.dw-item-attribute__settings > summary,
+	.dw-item-attributes__titles > summary,
 	.dw-item-attribute__check-actions .dw-btn,
 	.dw-item-attribute__suggestion .dw-btn {
 		min-height: 44px;

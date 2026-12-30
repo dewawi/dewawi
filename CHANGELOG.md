@@ -4,6 +4,10 @@
 
 ### Verbesserungen
 
+- Artikel › Merkmale: Die Titel von Merkmalen und Merkmalsgruppen lassen sich in den weiteren Sprachen von Websites und
+  Belegen übersetzen, einmal je Schlüssel oder Gruppentitel für alle Artikel des Mandanten; ein Merkmal ohne Schlüssel
+  behält seinen Titel. Kundenbelege und Bestellungen drucken die Titel in der Sprache des Belegs; ausgestellte Belege
+  behalten ihren Text, das Datenblatt bleibt in der Hauptsprache, und der Datenexport enthält die Übersetzungen.
 - Artikel › Herstellerunterlagen: Nach einer Übernahme führt *Produktprüfungen der übernommenen Artikel* zur
   Artikelliste mit genau den Artikeln, die diese Übernahme geändert oder angelegt hat, und ihren offenen Prüfhinweisen;
   der Filter steht als *Import* über der Liste und lässt sich zurücksetzen. Jeder übernommene Bereich steht mit seinen

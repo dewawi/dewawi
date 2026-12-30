@@ -299,6 +299,7 @@ try:
             driver.emulate_viewport(width)
             m = open_tab(width, "closed")
             verify(m["selects"] > 0, "no selects for an editor")
+            verify(driver.execute("return !document.querySelector('[data-attribute-titles], [data-group-titles]')"), "titles in further languages offered without one")
             shot(f"attributes-closed-{width}")
             verify(driver.execute("return [...document.querySelectorAll('.dw-item-attribute__value')].some(e => e.textContent.trim() === '42 kg')"), "a value without display text lacks its unit")
             units = driver.execute(f"var s = document.getElementById('attribute-unit-{current}'); return {{groups: s.querySelectorAll('optgroup').length, hint: !document.getElementById('attribute-unit-hint-{current}').hidden, value: s.value}};")
@@ -470,7 +471,41 @@ try:
         verify(carried == ["revise", "Cooling A35/W7 (2026)", False], f"a new revision does not bring the translations: {carried}")
         refused = json.loads(request("/items/item/condition", {"op": "texts", "id": str(revised), "texts[it_IT][title]": "x"}, ajax=True, expected=422))
         verify(not refused["ok"] and refused["message"] == "Diese Sprache wird für Website und Belege nicht verwendet." and sql(f"SELECT COUNT(*) FROM itematrconditiontext WHERE conditionid = {revised}") == "1", f"a translation in another language accepted: {refused}")
-        sql(f"DELETE FROM itematrconditiontext; DELETE FROM shop WHERE clientid = {client_id} AND title = 'English site'")
+        # Titles in further languages (VM-187): with the English site each keyed attribute and each group offer an English
+        # title as high as the other fields, an attribute without key says it needs one; a title saves when its field is left and applies to the key or
+        # group title of the whole tenant, while the page keeps the main-language title.
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            open_tab(width, "titles")
+            driver.execute("document.querySelectorAll('.dw-item-attribute__settings, [data-group-titles]').forEach(d => d.open = true);")
+            m = driver.execute(METRICS); m.update({"page": "titles", "width": width}); report.append(m)
+            verify(not m["errors"] and m["overflow"] <= 0 and not m["outside"] and "SUMMARY" not in m["small"], f"titles {width}: {m}")
+            fields = driver.execute(f"""var shown = e => !!e && e.getClientRects().length > 0, title = document.getElementById('attribute-title-{first}-en_US');
+                return {{keyed: shown(title), unkeyed: shown(document.getElementById('attribute-title-{noise}-en_US')), hint: shown(document.querySelector('[data-attribute="{noise}"] [data-attribute-titles-none]')),
+                         group: shown(document.getElementById('group-title-{perf}-en_US')), label: document.querySelector('label[for="attribute-title-{first}-en_US"]').textContent.trim(), placeholder: title.placeholder,
+                         key: document.querySelector('[data-attribute="{first}"] [data-attribute-titles-key]').textContent.trim(), height: title.getBoundingClientRect().height - document.getElementById('attribute-visibility-{first}').getBoundingClientRect().height}};""")
+            report.append({"titles": fields})
+            verify(abs(fields.pop("height")) <= 1 and fields == {"keyed": True, "unkeyed": False, "hint": True, "group": True, "label": "Englisch", "placeholder": "Kälteleistung",
+                   "key": "Gilt für alle Artikel mit dem Schlüssel cooling_capacity. Leer bleibt der Titel der Hauptsprache."}, f"title fields {width}: {fields}")
+            shot(f"attributes-titles-{width}")
+        driver.execute(f"var i = document.getElementById('attribute-title-{first}-en_US'); i.focus(); i.value = ' Cooling capacity '; i.dispatchEvent(new Event('change', {{bubbles: true}}));")
+        wait_idle()
+        driver.execute(f"var i = document.getElementById('group-title-{perf}-en_US'); i.value = 'Performance data'; i.dispatchEvent(new Event('change', {{bubbles: true}}));")
+        wait_idle()
+        titled = driver.execute(f"""return [document.getElementById('attribute-title-{first}-en_US').value, document.getElementById('group-title-{perf}-en_US').value,
+            document.querySelector('[data-attribute="{first}"] .dw-item-attribute__title').firstChild.textContent.trim(), document.querySelector('[data-group="{perf}"] .dw-item-attributes__title').textContent.trim()]""")
+        stored = sql("SELECT GROUP_CONCAT(CONCAT_WS('|', kind, name, language, title, createdby) ORDER BY kind) FROM itematrtitletext")
+        verify(titled == ["Cooling capacity", "Performance data", "Kälteleistung", "Leistungsdaten"] and stored == "attribute|cooling_capacity|en_US|Cooling capacity|1,group|Leistungsdaten|en_US|Performance data|1", f"titles not saved: {titled} {stored}")
+        stray = driver.execute(STRAY)
+        verify(stray["positions"] == 0 and stray["message"] == "", f"saving a title also posted a position: {stray}")
+        verify('value="Cooling capacity"' in request(f"/items/item/edit/id/{other}"), "the title of the key is missing on another item with it")
+        nokey = save(f"/items/item/attribute/id/{item}", {"op": "title", "attribute": str(noise), "language": "en_US", "value": "Refrigerant"})
+        foreign = save(f"/items/item/attribute/id/{item}", {"op": "title", "attribute": str(first), "language": "it_IT", "value": "x"})
+        verify(not nokey["ok"] and nokey["message"] == "Ohne Schlüssel lässt sich der Titel nicht übersetzen. Wählen Sie zuerst einen Schlüssel." and not foreign["ok"] and foreign["message"] == "Diese Sprache wird für Website und Belege nicht verwendet."
+               and sql("SELECT COUNT(*) FROM itematrtitletext") == "2", f"a title without key or in another language accepted: {nokey} {foreign}")
+        cleared = save(f"/items/item/attribute/id/{item}", {"op": "title", "group": str(perf), "language": "en_US", "value": ""})
+        verify(cleared == {"ok": True, "titles": []} and sql("SELECT COUNT(*) FROM itematrtitletext WHERE kind = 'group'") == "0", f"an empty group title not removed: {cleared}")
+        sql(f"DELETE FROM itematrconditiontext; DELETE FROM itematrtitletext; DELETE FROM shop WHERE clientid = {client_id} AND title = 'English site'")
         open_conditions(390)
         # Public mark (E-5): every revision starts internal and is marked in its row, saved at once; the newest revision
         # names an older one that is still public; a refused mark falls back and says why.
@@ -959,4 +994,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, same point, public mark, translations, switch off public, internal condition hint, check status, tab link, link targets, template, template points, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")
+print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, same point, public mark, translations, titles in further languages, switch off public, internal condition hint, check status, tab link, link targets, template, template points, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")
