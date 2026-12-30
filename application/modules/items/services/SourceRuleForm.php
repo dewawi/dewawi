@@ -176,7 +176,12 @@ final class Items_Service_SourceRuleForm
 		$models = self::models($data['models'] ?? null);
 		if($models !== null && $models['bare'] && !in_array($field, ['sku', 'manufacturersku'], true)) throw new DomainException('ITEMS_SOURCE_RULE_MODELS_FIELD');
 		$series = is_string($data['series'] ?? null) && preg_match('/^[1-9]\d{0,9}$/D', $data['series']) ? (int)$data['series'] : null;
-		return $rule + ['number' => $number, 'columns' => $columns, 'attributes' => array_values($attributes), 'models' => $models === null ? null : ['row' => $models['row']] + ($models['bare'] ? ['field' => $field] : [])]
+		// The layout of this document comes first; a new revision keeps the other layouts of the rule it started from that the
+		// form does not drop, up to LAYOUTS (KO P-B).
+		$layouts = $models === null ? [] : [['row' => $models['row']] + ($models['bare'] ? ['field' => $field] : [])];
+		$dropped = array_merge([self::value($models)], array_filter($list('drop'), 'is_string'));
+		if($layouts) foreach(Items_Service_SourceFormat::layouts($base['models'] ?? null) as $other) if(count($layouts) < Items_Service_SourceFormat::LAYOUTS && !in_array(self::value(self::stored($other)), $dropped, true)) $layouts[] = $other;
+		return $rule + ['number' => $number, 'columns' => $columns, 'attributes' => array_values($attributes), 'models' => match(count($layouts)) { 0 => null, 1 => $layouts[0], default => $layouts }]
 			+ ($series === null ? [] : ['series' => $series]);
 	}
 
@@ -203,17 +208,18 @@ final class Items_Service_SourceRuleForm
 
 	/**
 	 * What a stored rule of the area says about each head, to start from: [meaning, unit, condition] by the folded head text,
-	 * the settings of the area and the models row.
+	 * the settings of the area and the models row; of several layouts the one $layout (KO P-B), else the first.
 	 */
-	public static function start(?array $rule): array
+	public static function start(?array $rule, ?array $layout = null): array
 	{
 		$meanings = [];
+		$layout ??= Items_Service_SourceFormat::layouts($rule['models'] ?? null)[0] ?? null;
 		if($rule) {
 			foreach($rule['columns'] as $field => $texts) foreach($texts as $head) $meanings[Items_Service_SourceFormat::same($head)] = [$field, null, null];
 			foreach($rule['attributes'] ?? [] as $entry) foreach($entry['headers'] as $head) $meanings[Items_Service_SourceFormat::same($head)] = ['attr:'.$entry['attrkey'], $entry['unit'] ?? null, $entry['condition'] ?? null];
-			if(isset($rule['models']['field'])) $meanings[''] = [$rule['models']['field'], null, null];
+			if(isset($layout['field'])) $meanings[''] = [$layout['field'], null, null];
 		}
 		return ['meanings' => $meanings, 'number' => $rule['number'] ?? null, 'units' => $rule['units'] ?? [], 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'] ?? 1,
-			'models' => self::stored($rule['models'] ?? null), 'series' => $rule['series'] ?? null, 'type' => $rule['type'] ?? 'sparepart'];
+			'models' => self::stored($layout), 'series' => $rule['series'] ?? null, 'type' => $rule['type'] ?? 'sparepart'];
 	}
 }

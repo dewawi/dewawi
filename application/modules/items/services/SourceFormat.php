@@ -20,6 +20,8 @@ final class Items_Service_SourceFormat
 		'attribute' => ['version', 'area', 'number', 'columns', 'attributes', 'models', 'series'], 'relation' => ['version', 'area', 'type', 'columns']];
 	// The attributes an attribute rule names at most, and the fields of each.
 	public const ATTRIBUTES = 200;
+	// The most layouts (rows of the model numbers) one attribute rule may hold (KO P-B).
+	public const LAYOUTS = 5;
 	private const ATTRIBUTE = ['headers', 'attrkey', 'unit', 'condition'];
 	// The number formats a rule may name (KO 29.12.): decimal sign and thousands sign, as a regex class of the characters
 	// that write it in documents (spaces also as no-break spaces, the apostrophe also typographic).
@@ -38,6 +40,12 @@ final class Items_Service_SourceFormat
 		$this->userId = (int)(((array)Zend_Registry::get('User'))['id'] ?? 0);
 	}
 
+	/** The layouts of an attribute rule's models: none, the one or each of the list (KO P-B). */
+	public static function layouts(?array $models): array
+	{
+		return $models === null ? [] : (array_is_list($models) ? $models : [$models]);
+	}
+
 	/**
 	 * The rule in its one form (keys in order, header texts trimmed), or DomainException ITEMS_SOURCE_RULE: version 1, an
 	 * area, and columns of the fields of the area, each with 1 to HEADERS header texts, an item number (sku or
@@ -50,7 +58,8 @@ final class Items_Service_SourceFormat
 	 * - attribute: only the item numbers as columns, and 1 to ATTRIBUTES attributes, each with its header texts (or row
 	 *   labels when models are columns), its key, a catalog unit or none and a reference condition key@revision or none;
 	 *   one attribute at one point once. Whether key and condition exist for the items is decided when reading.
-	 *   models: none, or the row of the model numbers when every model is a column (row, from 0).
+	 *   models: none, or the row of the model numbers when every model is a column (row, from 0); a manufacturer with several
+	 *   layouts gives a list of 2 to LAYOUTS such rows, each once (KO P-B), a single one stays an object.
 	 *   number: the number format of the values, like a price list rule.
 	 * - relation: the type of the parts (spare part or accessory); quantity and recommended are read as text only.
 	 */
@@ -59,7 +68,8 @@ final class Items_Service_SourceFormat
 		$area = $rule['area'] ?? null;
 		$fields = match($area) { 'pricelist' => Items_Service_PriceList::FIELDS, 'item' => Items_Service_SourceItems::FIELDS, 'attribute' => ['sku', 'manufacturersku'], 'relation' => Items_Service_SourceRelations::FIELDS, default => [] };
 		// The numbers of a model row without label stand under no column head: its field names them (KO L2).
-		$bare = $area === 'attribute' && is_array($rule['models'] ?? null) && isset($rule['models']['field']);
+		$layouts = $area === 'attribute' && is_array($rule['models'] ?? null) ? self::layouts($rule['models']) : [];
+		$bare = $layouts && !array_filter($layouts, static fn($layout): bool => !is_array($layout) || !isset($layout['field']));
 		$valid = $fields && !array_diff(array_keys($rule), self::KEYS[$area]) && ($rule['version'] ?? null) === self::VERSION
 			&& is_array($rule['columns'] ?? null) && !array_diff(array_keys($rule['columns']), $fields) && ($bare || isset($rule['columns']['sku']) || isset($rule['columns']['manufacturersku']))
 			&& match($area) {
@@ -104,9 +114,14 @@ final class Items_Service_SourceFormat
 				$attributes[] = ['headers' => $headers($entry['headers'] ?? null), 'attrkey' => $attrkey, 'unit' => $unit, 'condition' => $condition];
 			}
 			$models = $rule['models'] ?? null;
-			// A model row without label names the field its numbers are (KO L2).
-			if($models !== null && (!is_array($models) || !in_array(array_keys($models), [['row'], ['row', 'field']], true) || !is_int($models['row']) || $models['row'] < 0
-				|| array_key_exists('field', $models) && !in_array($models['field'], ['sku', 'manufacturersku'], true))) throw new DomainException('ITEMS_SOURCE_RULE');
+			if($models !== null && (!is_array($models) || array_is_list($models) && (count($models) < 2 || count($models) > self::LAYOUTS))) throw new DomainException('ITEMS_SOURCE_RULE');
+			// A model row without label names the field its numbers are (KO L2); each layout once.
+			$rows = [];
+			foreach($models === null ? [] : self::layouts($models) as $layout) {
+				if(!is_array($layout) || !in_array(array_keys($layout), [['row'], ['row', 'field']], true) || !is_int($layout['row']) || $layout['row'] < 0
+					|| array_key_exists('field', $layout) && !in_array($layout['field'], ['sku', 'manufacturersku'], true) || isset($rows[$layout['row'].':'.(int)isset($layout['field'])])) throw new DomainException('ITEMS_SOURCE_RULE');
+				$rows[$layout['row'].':'.(int)isset($layout['field'])] = true;
+			}
 			// The series whose items the model names of the documents name (KO VM-160); a rule without it keeps its form.
 			$series = $rule['series'] ?? null;
 			if($series !== null && (!is_int($series) || $series <= 0)) throw new DomainException('ITEMS_SOURCE_RULE');

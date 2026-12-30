@@ -587,6 +587,54 @@ $entry = current(array_filter($sheetNew['changes'], static fn(array $entry): boo
 check(!in_array('MX-99', array_column($sheetNew['held'], 'identifier'), true) && $entry && array_column($entry['values'], 'state', 'attrkey') === ['weight' => 'new'] && [$entry['values'][0]['new']['value'], $entry['values'][0]['new']['unit']] === ['5', 'kg'],
 	'The data sheet values of the new item can be taken over at once: ' . json_encode([$sheetNew['held'], $entry]));
 
+// Several layouts of one manufacturer (KO P-B): a rule holds up to five model rows and reads each table by the one that fits;
+// fitting rows that name other models hold the table back and name the rows. A single row keeps its stored form.
+$bare = static fn(int $row): array => ['row' => $row, 'field' => 'manufacturersku'];
+$twoRule = ['columns' => [], 'models' => [$bare(1), $bare(0)]] + $attributeRule;
+$checkedTwo = Items_Service_SourceFormat::check($twoRule);
+check($checkedTwo['models'] === [$bare(1), $bare(0)] && Items_Service_SourceFormat::check(['models' => $bare(0)] + $twoRule)['models'] === $bare(0)
+	&& Items_Service_SourceFormat::layouts(null) === [] && Items_Service_SourceFormat::layouts($bare(2)) === [$bare(2)] && Items_Service_SourceFormat::layouts([$bare(1), $bare(0)]) === [$bare(1), $bare(0)]
+	&& fails(static fn() => Items_Service_SourceFormat::check(['models' => [$bare(0)]] + $twoRule)) === 'ITEMS_SOURCE_RULE' && fails(static fn() => Items_Service_SourceFormat::check(['models' => [$bare(0), $bare(0)]] + $twoRule)) === 'ITEMS_SOURCE_RULE'
+	&& fails(static fn() => Items_Service_SourceFormat::check(['models' => array_map($bare, range(0, 5))] + $twoRule)) === 'ITEMS_SOURCE_RULE' && fails(static fn() => Items_Service_SourceFormat::check(['models' => []] + $twoRule)) === 'ITEMS_SOURCE_RULE'
+	&& fails(static fn() => Items_Service_SourceFormat::check(['models' => [$bare(0), ['row' => 1]]] + $twoRule)) === 'ITEMS_SOURCE_RULE' && Items_Service_SourceFormat::check(['models' => [$bare(31), ['row' => 3, 'field' => 'sku'], ['row' => 2]], 'columns' => ['manufacturersku' => ['Modell']]] + $twoRule)['models'][1] === ['row' => 3, 'field' => 'sku']
+	&& fails(static fn() => Items_Service_SourceFormat::check(['models' => [$bare(0), 'x']] + $twoRule)) === 'ITEMS_SOURCE_RULE',
+	'Layouts of a rule: 2 to 5, each once, a labelled one needs its number column, one stays an object: ' . json_encode($checkedTwo['models']));
+$twoFormat = $formats->save(3, 'Zwei Formen', $twoRule);
+$formats->review($twoFormat);
+$twoBare = $takeover->preview($bareFile, $twoFormat);
+$twoSizes = $takeover->preview($sizesFile, $twoFormat);
+$oneSizes = $takeover->preview($sizesFile, $anySeries);
+check($states($twoBare) === $states($barePreview) && $twoBare['held'] === $barePreview['held'] && $states($twoSizes) === $states($oneSizes) && $held($twoSizes) === $held($oneSizes) && $attributeRows() === $after,
+	'Each document read by its fitting row, as by a rule of that row alone: ' . json_encode([$twoBare['tables'], $states($twoBare), $twoSizes['tables'], $held($twoSizes)]));
+check(Items_Service_SourceAttributeImport::fitting((new Items_Service_Source())->result($bareFile)['tables'], $checkedTwo) === $bare(0) && Items_Service_SourceAttributeImport::fitting((new Items_Service_Source())->result($sizesFile)['tables'], $checkedTwo) === $bare(1)
+	&& Items_Service_SourceAttributeImport::fitting((new Items_Service_Source())->result($sheetFile)['tables'], $checkedTwo) === null, 'The editor starts with the row that fits the document');
+// Two fitting rows that name other models: the table is held back with both rows, nothing is read from it.
+$both = PdfTableFixtures::pdf([PdfTableFixtures::table([15, 60, 90], 40, [[null, 'MX-20', 'MX-22'], [null, 'MX-18', 'MX-20'], ['Refrigerante', 'R32', 'R290']])]);
+$db->query('INSERT INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $both), strlen($both), 'application/pdf']);
+$path = DEEC_Storage::library(7, hash('sha256', $both));
+if (!is_dir(dirname(BASE_PATH . '/' . $path))) mkdir(dirname(BASE_PATH . '/' . $path), 0770, true);
+file_put_contents(BASE_PATH . '/' . $path, $both);
+$db->insert('librarydocument', ['clientid' => 7, 'title' => 'Zwei Modellzeilen', 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
+$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => 'zwei-zeilen.pdf', 'contenttype' => 'application/pdf', 'size' => strlen($both), 'sha256' => hash('sha256', $both), 'status' => 'ok',
+	'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
+$bothFile = $source->capture($job, (int)$db->lastInsertId());
+check((new Items_Service_SourceWorker($db))->run(60)['done'] === 1, 'The worker read the sheet with two model rows');
+$twoBoth = $takeover->preview($bothFile, $twoFormat);
+check($twoBoth['changes'] === [] && array_map(static fn(array $row): array => [$row['reason'], $row['rows'] ?? null], $twoBoth['held']) === [['layouts', [1, 0]]] && $twoBoth['tables'][0]['state'] === 'layouts' && $attributeRows() === $after,
+	'Two fitting rows with other models hold the table back: ' . json_encode([$twoBoth['tables'], $twoBoth['held']]));
+// Saving from a document puts its row first and keeps the base's other rows unless dropped, up to five.
+$base = ['models' => [$bare(1), $bare(0), ['row' => 3]], 'columns' => ['manufacturersku' => ['Modell']]] + $attributeRule;
+$layoutForm = ['meaning' => ['manufacturersku', 'attr:weight'], 'unit' => ['', 'kg'], 'condition' => ['', ''], 'decimal' => ',', 'thousands' => '.'] + $form;
+check(Items_Service_SourceRuleForm::rule('attribute', ['models' => '2'] + $layoutForm, $sheetHeads, $base)['models'] === [['row' => 2], $bare(1), $bare(0), ['row' => 3]]
+	&& Items_Service_SourceRuleForm::rule('attribute', ['models' => '3', 'drop' => ['0b']] + $layoutForm, $sheetHeads, $base)['models'] === [['row' => 3], $bare(1)]
+	&& Items_Service_SourceRuleForm::rule('attribute', ['models' => '3', 'drop' => ['0b', '1b']] + $layoutForm, $sheetHeads, $base)['models'] === ['row' => 3]
+	&& Items_Service_SourceRuleForm::rule('attribute', ['models' => ''] + $layoutForm, $sheetHeads, $base)['models'] === null
+	&& count(Items_Service_SourceRuleForm::rule('attribute', ['models' => '5'] + $layoutForm, $sheetHeads, ['models' => [$bare(0), $bare(1), $bare(2), $bare(3), $bare(4)]] + $base)['models']) === 5
+	&& Items_Service_SourceRuleForm::rule('attribute', ['models' => '2'] + $layoutForm, $sheetHeads)['models'] === ['row' => 2],
+	'A save from a document: its row first, the other rows kept unless dropped');
+check(Items_Service_SourceRuleForm::start($checkedTwo)['models'] === ['row' => 1, 'bare' => true] && Items_Service_SourceRuleForm::start($checkedTwo, $bare(0))['models'] === ['row' => 0, 'bare' => true]
+	&& Items_Service_SourceRuleForm::start($checkedTwo, $bare(0))['meanings'][''] === ['manufacturersku', null, null], 'The editor starts from the chosen row of the rule');
+
 // Every reason and field has its text in every language.
 foreach (['de_DE', 'en_US'] as $language) {
 	$texts = require $root . '/languages/' . $language . '/items/import.php';

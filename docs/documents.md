@@ -277,6 +277,13 @@ items at once, through the column `modelnames` of the product import
 counts only the items of that series. A name that several items share, such as the standard and BT
 variant of one size, is held back as ambiguous.
 
+A manufacturer may use several layouts, such as data sheets with the models in row 1 and
+catalogues with the models in row 3. A format rule of the area *Merkmale* holds up to five rows of
+the model numbers (*Wo stehen die Werte?*). Each table is read by the row that fits it; when two
+rows fit and name other models, the table is held back and the preview names both rows. Saving the
+rule again from a document puts that document's row first and keeps the others; the rule editor
+lists them under *Weitere Modellzeilen dieser Regel*, each with *Entfernen*.
+
 ### Limits of the take-over
 
 What the take-over of a manufacturer document does not do yet, and what to do by hand instead:
@@ -295,12 +302,6 @@ What the take-over of a manufacturer document does not do yet, and what to do by
   split by device: such parts are entered for the other devices on the item page or with the sheet
   *Beziehungen* of the product import ([Produktdaten](product-data/README.md#beziehungen-im-import)).
   Items created from a spare-part list have no prices until a price list names them.
-- **Several layouts of one manufacturer.** With the models as columns, the row that holds the model
-  numbers (*Wo stehen die Werte?*) belongs to the format rule, not to the document: a revision saved
-  on a data sheet with the models in row 1 becomes the newest revision of a rule built on a
-  catalogue with the models in row 3, and on the catalogue that revision finds no table and is not
-  chosen. Choose the fitting revision by hand on the next visit, or save a rule with a name of its
-  own for each layout.
 
 ## Attaching to an email
 

@@ -549,6 +549,29 @@ try:
         kept = from_rule(draft)
         verify(sorted(json.loads(kept[1])["attributes"][0]["headers"]) == ["Parametro 250", "Peso fuori"], f"Heads of a reviewed rule not carried over: {kept}")
         checks += 2
+        # Several layouts (KO P-B): the editor of the data sheet rule (models in the column heads) with another model row lists
+        # the rule's own row, which a save under the same name keeps unless it is removed; nothing is saved here.
+        submit("[data-source-rules] a[href*='area=attribute']")
+        loaded("!!document.querySelector('#source-rule-models')")
+        driver.execute("document.querySelector('#source-rule-models').value = '1'; document.querySelector('#source-rule-models').form.querySelector('button[type=submit]').click();")
+        loaded("location.search.indexOf('models=1') > 0 && !!document.querySelector('#source-rule-name')")
+        layouts = ("var f = document.querySelector('.dw-source-rule-layouts'); return {legend: f && f.querySelector('legend').innerText, rows: f ? [...f.querySelectorAll('p')].map(p => p.innerText) : [],"
+                   " drop: f ? [...f.querySelectorAll('input[name=\"drop[]\"]')].map(i => [i.value, i.checked, i.form === document.querySelector('#source-rule-name').form, i.closest('label').getBoundingClientRect().right <= innerWidth + 1]) : [], errors: window.dwTestErrors};")
+        listed = driver.execute(layouts)
+        verify(listed["legend"] == "Weitere Modellzeilen dieser Regel" and any("Spaltenk" in row and "Entfernen" in row for row in listed["rows"]) and listed["drop"] == [["0", False, True, True]] and not listed["errors"],
+               f"The other rows of the rule in the editor: {listed}")
+        driver.execute("document.querySelector('.dw-source-rule-layouts').scrollIntoView();")
+        shot("rule-layouts-1280")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(editor)
+        listed = driver.execute(layouts)
+        verify(narrow["overflow"] <= 1 and not narrow["raw"] and not narrow["errors"] and listed["drop"] == [["0", False, True, True]], f"The other rows at 390 px: {narrow['overflow']} {listed}")
+        driver.execute("document.querySelector('.dw-source-rule-layouts').scrollIntoView();")
+        shot("rule-layouts-390")
+        driver.emulate_viewport(1280)
+        driver.execute("var u = new URL(location.href); ['step', 'area', 'models', 'from'].forEach(k => u.searchParams.delete(k)); location.href = u;")
+        loaded("!!document.querySelector('a[href*=\"format=pricelist\"][href*=\"manufacturerid\"]') && !document.querySelector('#source-rule-name')")
+        checks += 2
         # A spare-part list (P-D): its rule built on the page, the device proposed from the file name, the parts added at once.
         driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&manufacturerid={manufacturer}")
         loaded("!!document.querySelector('#source-files')")

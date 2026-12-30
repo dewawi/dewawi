@@ -62,13 +62,19 @@ final class Items_Service_SourceTakeoverPage
 		$from = (int)$request->getParam('from') ?: ($chosen[$area] ?? ($rules[$area][0]['id'] ?? 0));
 		$base = current(array_filter($rules[$area], static fn(array $rule) => $rule['id'] === $from)) ?: null;
 		$raw = $request->getParam('models');
-		$models = $area !== 'attribute' ? null : ($raw === null ? Items_Service_SourceRuleForm::stored($base['rule']['models'] ?? null) : Items_Service_SourceRuleForm::models((string)$raw));
+		// Of several layouts of the rule the editor starts with the one that fits this document, else the first (KO P-B).
+		$layouts = $area === 'attribute' ? Items_Service_SourceFormat::layouts($base['rule']['models'] ?? null) : [];
+		$fit = count($layouts) > 1 ? Items_Service_SourceAttributeImport::fitting((new Items_Service_Source())->result($file['id'])['tables'], $base['rule']) : null;
+		$models = $area !== 'attribute' ? null : ($raw === null ? Items_Service_SourceRuleForm::stored($fit ?? $layouts[0] ?? null) : Items_Service_SourceRuleForm::models((string)$raw));
+		$layout = current(array_filter($layouts, static fn(array $layout): bool => Items_Service_SourceRuleForm::stored($layout) === $models)) ?: null;
 		$heads = self::heads($file, $models);
-		$start = Items_Service_SourceRuleForm::start($request->isPost() ? Items_Service_SourceRuleForm::rule($area, $request->getPost(), array_column($heads, 'text')) : $base['rule'] ?? null);
+		$start = Items_Service_SourceRuleForm::start($request->isPost() ? Items_Service_SourceRuleForm::rule($area, $request->getPost(), array_column($heads, 'text')) : $base['rule'] ?? null, $request->isPost() ? null : $layout);
 		$search = trim((string)$request->getParam('q', ''));
 		$items = new Items_Model_DbTable_Item();
 		return ['area' => $area, 'name' => $request->isPost() ? trim((string)$request->getPost('name', '')) : $base['name'] ?? null, 'manufacturer' => $file['manufacturer'], 'from' => $base['id'] ?? 0,
 			'heads' => $heads, 'shown' => Items_Service_SourceRuleForm::shown($heads, $start['meanings'], $search), 'search' => $search, 'models' => $models,
+			// The other layouts of the rule, which a new revision of the same name keeps unless removed.
+			'layouts' => $models === null ? [] : array_values(array_filter(array_map([Items_Service_SourceRuleForm::class, 'stored'], $layouts), static fn(array $other): bool => $other !== $models)),
 			'fields' => Items_Service_SourceRuleForm::fields($area), 'catalog' => $area === 'attribute' ? Items_Service_SourceRuleForm::catalog($items->getAdapter(), $items->getClientId()) : null, 'start' => $start];
 	}
 
@@ -225,7 +231,8 @@ final class Items_Service_SourceTakeoverPage
 				$from = (int)($data['from'] ?? 0);
 				$base = current(array_filter($formats->rules($file['manufacturerid']), static fn(array $rule) => (int)$rule['id'] === $from && $rule['reviewed'] !== null && $rule['rule']['area'] === $area)) ?: null;
 				$name = is_string($data['name'] ?? null) ? $data['name'] : '';
-				$same = $base && trim($name) === $base['name'] && Items_Service_SourceRuleForm::stored($base['rule']['models'] ?? null) === $models;
+				// Another layout of the same rule is added to it (KO P-B); models as columns and one row per item are not combined.
+				$same = $base && trim($name) === $base['name'] && (($base['rule']['models'] ?? null) === null) === ($models === null);
 				$rule = Items_Service_SourceRuleForm::rule($area, $data, $heads, $same ? $base['rule'] : null);
 				// The one choice of the page the rule check only refuses in general: say which (KO VM-136).
 				if(($rule['number'] ?? null) !== null && $rule['number']['decimal'] === $rule['number']['thousands']) throw new DomainException('ITEMS_SOURCE_RULE_SIGNS');

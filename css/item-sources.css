@@ -98,3 +98,8 @@
 	white-space: normal;
 	max-width: 100%;
 }
+
+.dw-source-rule-layouts {
+	min-width: 0;
+	margin: 0 0 16px;
+}

@@ -40,6 +40,14 @@ $number = $start['number'];
 		<input type="hidden" name="shown" value="<?php echo implode(',', array_map('intval', $editor['shown'])); ?>">
 		<input type="hidden" name="from" value="<?php echo (int)$editor['from']; ?>">
 		<?php if($area === 'attribute'): ?><input type="hidden" name="models" value="<?php echo $e(Items_Service_SourceRuleForm::value($editor['models'])); ?>"><?php endif; ?>
+		<?php // The other layouts of the rule: a new revision of the same name keeps them unless removed (KO P-B).
+		if($editor['layouts'] ?? []): ?>
+		<fieldset class="dw-source-rule-layouts"><legend><?php echo $this->translate('ITEMS_SOURCE_RULE_LAYOUTS'); ?></legend>
+			<p><small><?php echo $this->translate('ITEMS_SOURCE_RULE_LAYOUTS_HINT'); ?></small></p>
+			<?php foreach($editor['layouts'] as $layout): ?><p><?php echo $e($this->translate(($layout['row'] === 0 ? 'ITEMS_SOURCE_RULE_MODELS_HEAD' : 'ITEMS_SOURCE_RULE_MODELS_ROW').($layout['bare'] ? '_BARE' : ''), [$layout['row']])); ?>
+				<label><input type="checkbox" name="drop[]" value="<?php echo $e(Items_Service_SourceRuleForm::value($layout)); ?>"> <?php echo $this->translate('ITEMS_SOURCE_RULE_LAYOUT_DROP'); ?></label></p><?php endforeach; ?>
+		</fieldset>
+		<?php endif; ?>
 		<div class="dw-form-row">
 			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-name"><?php echo $this->translate('ITEMS_SOURCE_RULE_NAME_LABEL'); ?></label>
 				<input class="dw-input" id="source-rule-name" name="name" value="<?php echo $e($editor['name'] ?? $editor['manufacturer'].' – '.$this->translate('ITEMS_SOURCE_RULE_AREA_'.$area)); ?>" maxlength="128" required></div>

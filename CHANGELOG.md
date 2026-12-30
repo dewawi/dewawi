@@ -264,6 +264,12 @@
   desselben Herstellers und derselben Baureihe den Namen schon oder bekommt ihn in derselben Datei, wird er
   zurückgehalten und in der Vorschau genannt. Die Exporte *Vollständig*, *Allgemein* und *Technisch* enthalten die Spalte.
   [Details](docs/product-data/README.md)
+- Artikel › Herstellerunterlagen: Eine Formatregel für Merkmale kennt bis zu fünf Zeilen der Modellnummern, etwa für
+  Datenblätter mit den Modellen in Zeile 1 und Kataloge mit den Modellen in Zeile 3 desselben Herstellers. Jede Tabelle
+  wird mit der Zeile gelesen, die zu ihr passt; passen zwei Zeilen und nennen andere Modelle, wird die Tabelle
+  zurückgehalten und die Vorschau nennt beide Zeilen. Wer die Regel aus einer Unterlage neu speichert, behält die anderen
+  Zeilen; der Regeleditor zeigt sie und bietet je Zeile *Entfernen* an.
+  [Details](docs/documents.md#finding-the-items-of-a-document)
 - E-Mail: Große Postfächer brauchen einen InnoDB-Pufferspeicher der Datenbank, der ihre Tabellen fasst; die Messwerte
   zur Orientierung (100.000 Nachrichten: Startansicht etwa 30 s mit 32 MB, etwa 5 s mit 256 MB) stehen in der
   Beschreibung. DEWAWI ändert keine Servereinstellung. [Details](docs/mail-inbox.md#scale-measurements-vm-159) <!-- betrieb -->
@@ -447,9 +453,6 @@ Sieben Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migratio
 - Artikel › Herstellerunterlagen: Eine Ersatzteil- oder Zubehörliste ergänzt die Teile eines Geräts je Datei. Nennt sie
   die passenden Baugrößen oder Geräte nur im Beschreibungstext, werden die Teile weiterer Geräte von Hand oder mit dem
   Blatt *Beziehungen* des Produktimports eingetragen; Preise für Ersatzteile kommen weiter aus Preislisten.
-  [Details](docs/documents.md#limits-of-the-take-over)
-- Artikel › Herstellerunterlagen: Verwendet ein Hersteller mehrere Tabellenformen, gilt die Zeile der Modellnummern je
-  Formatregel; beim nächsten Besuch die passende Revision von Hand wählen oder je Form eine eigene Regel benennen.
   [Details](docs/documents.md#limits-of-the-take-over)
 
 ## 1.3.2 – 28.12.2026

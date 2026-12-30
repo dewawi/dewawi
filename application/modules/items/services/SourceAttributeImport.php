@@ -51,6 +51,13 @@ final class Items_Service_SourceAttributeImport
 		return array_diff_key($this->plan($fileId, $formatId, ''), ['attributes' => true, 'import' => true, 'written' => true]);
 	}
 
+	/** The first layout of $rule's models that fits a table of $tables, for the rule editor to start from (KO P-B), or null. */
+	public static function fitting(array $tables, array $rule): ?array
+	{
+		foreach(Items_Service_SourceFormat::layouts($rule['models'] ?? null) as $layout) foreach($tables as $table) if(self::layout($table, ['models' => $layout] + $rule)[0] === 'used') return $layout;
+		return null;
+	}
+
 	/**
 	 * Takes over the reviewed preview: the same reading and plan under the import lock must give $fingerprint. Writes the new
 	 * and changed values through the attribute import. Returns the counts of the summary.
@@ -76,10 +83,13 @@ final class Items_Service_SourceAttributeImport
 		$document = $formats->document($fileId, $format);
 		$document['sourceclientid'] = (int)$this->db->fetchOne('SELECT sourceclientid FROM sourcejobfile WHERE clientid = ? AND id = ?', [$this->clientId, $document['fileid']]);
 		$rule = $format['rule'];
-		$held = []; $entries = []; $tables = [];
+		$held = []; $entries = []; $tables = []; $layouts = [];
 		foreach($document['tables'] as $table) {
-			[$state, $numbers] = self::numbers($table, $rule);
+			[$state, $numbers, $layout, $fitting] = self::numbers($table, $rule);
 			$tables[] = ['table' => (int)$table['table'], 'pages' => $table['pages'], 'state' => $state];
+			$layouts[(int)$table['table']] = $layout;
+			// Two layouts of the rule that fit and name other models: the table is held back, naming their rows (KO P-B).
+			if($state === 'layouts') $held[] = ['page' => (int)$table['pages'][0], 'cell' => 't' . (int)$table['table'], 'identifier' => '', 'reason' => 'layouts', 'rows' => array_column($fitting, 'row')];
 			foreach($numbers as $number) {
 				$identifier = $number['sku'] !== '' ? $number['sku'] : $number['manufacturersku'];
 				$reason = $number['unclear'] ? 'unclear' : ($identifier === '' ? 'identifier' : null);
@@ -88,7 +98,7 @@ final class Items_Service_SourceAttributeImport
 				else $entries[] = $row + ['table' => (int)$table['table'], 'place' => $number['place'], 'sku' => $number['sku'], 'manufacturersku' => $number['manufacturersku'], 'gtin' => ''];
 			}
 		}
-		if(!array_filter($tables, static fn(array $table): bool => $table['state'] === 'used')) throw new DomainException('ITEMS_SOURCE_NO_TABLE');
+		if(!array_filter($tables, static fn(array $table): bool => in_array($table['state'], ['used', 'layouts'], true))) throw new DomainException('ITEMS_SOURCE_NO_TABLE');
 		$identity = new Items_Service_ItemIdentity($this->db, $this->clientId);
 		// Sizes and other model names of the documents name items through their alias of type model, of the rule's series if it
 		// names one (KO VM-160); a name of several items stays held back as ambiguous.
@@ -121,7 +131,7 @@ final class Items_Service_SourceAttributeImport
 		$values = $contested = [];
 		foreach($document['tables'] as $table) {
 			if(!isset($places[(int)$table['table']])) continue;
-			$result = $reader->values($table, $rule, $rule['models'] === null ? array_filter($places[(int)$table['table']]) : $places[(int)$table['table']]);
+			$result = $reader->values($table, ['models' => $layouts[(int)$table['table']]] + $rule, $rule['models'] === null ? array_filter($places[(int)$table['table']]) : $places[(int)$table['table']]);
 			foreach($result['unclear'] as $cell) $held[] = ['page' => $cell['page'], 'cell' => $cell['id'], 'identifier' => $named[$cell['item']], 'sku' => (string)$found[$cell['item']]['sku'], 'reason' => $cell['reason']];
 			foreach($result['values'] as $value) $values[] = $value;
 			foreach($result['twice'] as $point) $contested[$point] = true;
@@ -200,12 +210,29 @@ final class Items_Service_SourceAttributeImport
 	}
 
 	/**
-	 * The item numbers of a table under the rule: [state used|columns|ambiguous, numbers (place, page, cell, sku,
-	 * manufacturersku, unclear)]. Without models every row is a place, its number from the column whose header is a number
+	 * The item numbers of a table under the rule: [state used|columns|ambiguous|layouts, numbers (place, page, cell, sku,
+	 * manufacturersku, unclear), the layout used, the layouts that fit when they name other models (layouts)]. Without models every row is a place, its number from the column whose header is a number
 	 * header of the rule; with models every column is a place, its number in the column title (row 0) or in its cell of the
 	 * models row, beside the title or cell that is a number header. Each number header names one column or cell only.
 	 */
 	private static function numbers(array $table, array $rule): array
+	{
+		$layouts = Items_Service_SourceFormat::layouts($rule['models']);
+		if(count($layouts) < 2) return [...self::layout($table, ['models' => $layouts[0] ?? null] + $rule), $layouts[0] ?? null, []];
+		// Several layouts (KO P-B): those that fit the table. Fitting layouts that read the same models are one reading.
+		$states = $used = [];
+		foreach($layouts as $layout) {
+			[$state, $numbers] = self::layout($table, ['models' => $layout] + $rule);
+			$states[] = $state;
+			if($state === 'used') $used[json_encode(array_map(static fn(array $number): array => [$number['place'], $number['sku'], $number['manufacturersku']], $numbers))] ??= [$layout, $numbers];
+		}
+		if(count($used) > 1) return ['layouts', [], null, array_column(array_values($used), 0)];
+		if($used) return ['used', current($used)[1], current($used)[0], []];
+		return [in_array('ambiguous', $states, true) ? 'ambiguous' : 'columns', [], null, []];
+	}
+
+	// The numbers of a table under a rule with one layout or none, as numbers() describes them.
+	private static function layout(array $table, array $rule): array
 	{
 		$texts = [];
 		foreach($rule['columns'] as $field => $headers) foreach($headers as $text) $texts[Items_Service_SourceFormat::same($text)] = $field;
