@@ -43,6 +43,8 @@ require BASE_PATH . '/library/eBay/ebay.php';
 require BASE_PATH . '/application/modules/items/models/Entity/Item.php'; // loaded by the items module autoloader in the application
 $connection = mysqli_connect(null, 'root', '', 'site', 0, $argv[2]);
 mysqli_set_charset($connection, 'utf8mb4'); // as DEEC_eBay connects
+// The readers of conditions and titles use the application's adapter, as when DEEC_Ebay runs the export.
+Zend_Db_Table::setDefaultAdapter(Zend_Db::factory('Pdo_Mysql', ['unix_socket' => $argv[2], 'username' => 'root', 'password' => '', 'dbname' => 'site', 'charset' => 'utf8mb4']));
 $account = ['id' => 3, 'clientid' => 1, 'userid' => 'fixture', 'locale' => 'de_DE', 'shippingpolicy' => 'Versand', 'paymentpolicy' => 'Zahlung', 'returnpolicy' => 'Rückgabe', 'measurementsystem' => 'Metric'];
 $lines = [];
 foreach ((new eBay(1))->getProductLines($connection, $account, 1) ?: [] as $line) $lines[$line[0]] = ['text' => $line[3], 'price' => $line[46], 'vat' => $line[48], 'brand' => $line[51] ?? null, 'fields' => array_values($line)];

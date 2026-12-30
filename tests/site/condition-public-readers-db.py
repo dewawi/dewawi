@@ -66,6 +66,8 @@ echo json_encode([
 	'ebay_en' => array_column((new eBay(1))->getAttributes($connection, 21, 'en_US') ?: [], 'condition'),
 	'ebay_fr' => array_column((new eBay(1))->getAttributes($connection, 21, 'fr-FR') ?: [], 'condition'),
 	'quote_de' => $quote->conditions('de_DE'),
+	'page_titles' => array_map(static fn(array $set): array => [$set['title'], array_column($set['attributes'], 'title')], Shops_Service_ProductProperties::sets([21])[21]),
+	'ebay_en_titles' => array_column((new eBay(1))->getAttributes($connection, 21, 'en_US') ?: [], 'title'),
 	'quote_en' => $quote->conditions('en-US'),
 	'page' => array_values(array_filter(array_map(static fn(array $row) => $row['condition'], array_merge(...array_column(Shops_Service_ProductProperties::sets([21])[21], 'attributes'))))),
 ], JSON_THROW_ON_ERROR);
@@ -142,7 +144,16 @@ INSERT INTO itematr (parentid, itemid, atrsetid, sku, title, value, description,
     check(read['ebay_specifics'] == {'Sound pressure (At 1 m (EN ISO 3744))': '45 dB(A)', 'Sound pressure (At 3 m)': '41 dB(A)', 'Weight': '80 kg'}, 'eBay specifics without a language changed: %s' % read['ebay_specifics'])
     read = probe('en-US')
     check(read['page'] == ['In 1 m distance (EN ISO 3744)'] and 'MHVALUE-c41a' not in json.dumps(read), 'Site wording in its language wrong or a hidden condition read: %s' % read['page'])
-    site.sql('DELETE FROM itematrconditiontext')
+    # Titles in further languages (VM-187): the page and eBay show them, while every lookup by title (inquiry, quote and
+    # website positions, inquiry calculation) still finds its rows by the main title.
+    before = probe('en-US')
+    site.sql("INSERT INTO itematrtitletext (clientid, kind, name, language, title, created, createdby) VALUES (1, 'attribute', 'sound_pressure', 'en_US', 'Noise level', NOW(), 1), (1, 'group', 'Sound', 'en_US', 'Acoustics', NOW(), 1), (1, 'attribute', 'weight', 'fr_FR', 'Poids', NOW(), 1)")
+    read = probe('en-US')
+    check(all(read[key] == before[key] for key in ['inquiry', 'positions', 'formcalc', 'bergcold']), 'A translated title changed a lookup: %s' % read)
+    check(read['page_titles'] == [['Acoustics', ['Noise level', 'Weight', 'Kältekreisläufe', 'cooling_6']]] and before['page_titles'] == [['Sound', ['Sound pressure', 'Weight', 'Kältekreisläufe', 'cooling_6']]], 'Page titles wrong: %s %s' % (before['page_titles'], read['page_titles']))
+    check(read['ebay_en_titles'] == ['Noise level', 'Weight', 'Kältekreisläufe', 'cooling_6'] and probe()['ebay_en_titles'] == read['ebay_en_titles'], 'eBay titles of the account language wrong: %s' % read['ebay_en_titles'])
+    check(probe()['page_titles'] == before['page_titles'], 'German site took an English title')
+    site.sql('DELETE FROM itematrconditiontext; DELETE FROM itematrtitletext')
 
     # A withdrawn release takes effect on the next read, in every reader.
     site.sql('UPDATE itematrcondition SET published = 0 WHERE id = 2')

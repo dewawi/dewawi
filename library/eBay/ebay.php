@@ -468,7 +468,7 @@ class eBay {
 	// (Items_Service_AttributeVisibility, channel marketplace, with the release of a value's reference condition); deleted
 	// groups stay out. Each carries 'condition', the public wording of its released reference condition or null without
 	// one (Items_Service_AttributeConditions::released(), as customer documents), worded in $locale, the language of the
-	// eBay account (VM-93); a value whose release went away since the read is left out.
+	// eBay account (VM-93), as are the titles (VM-187); a value whose release went away since the read is left out.
 	function getAttributes($connection, $itemid, ?string $locale = null) {
 		$query = '
 				SELECT
@@ -487,10 +487,15 @@ class eBay {
 		$rows = $result ? array_values(array_filter(mysqli_fetch_all($result, MYSQLI_ASSOC), static fn(array $row): bool
 			=> Items_Service_AttributeVisibility::visible('marketplace', $row, $row['groupid'] === null ? null : ['visibility' => $row['groupvisibility']]))) : [];
 		$released = $rows ? Items_Service_AttributeConditions::released((int)$rows[0]['clientid'], array_column($rows, 'conditionid'), $locale) : [];
+		// Titles in the language of the account (VM-187); the visibility above decided on the main titles.
+		$titles = $rows ? Items_Service_AttributeTitles::titles((int)$rows[0]['clientid'], $locale, array_column($rows, 'attrkey'), []) : [];
 		$attributes = [];
 		foreach($rows as $row) {
 			$conditionId = (int)($row['conditionid'] ?? 0);
 			if($conditionId && !isset($released[$conditionId])) continue;
+			// The drawing is never listed (attributesHtml(), specifics()); decided here on the main title, before it is translated.
+			if($row['title'] == 'Zeichnung') continue;
+			$row['title'] = Items_Service_AttributeTitles::attribute($titles, $row['attrkey'], (string)$row['title']);
 			$attributes[] = array_diff_key($row, ['groupid' => true, 'groupvisibility' => true, Items_Service_AttributeVisibility::CONDITION_FIELD => true])
 				+ ['condition' => $conditionId ? Items_Service_AttributeConditions::publicText($released[$conditionId]) : null];
 		}

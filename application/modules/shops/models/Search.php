@@ -299,12 +299,13 @@ class Shops_Model_Search
 			if ($positionTable === 'itematr') $sets->where('EXISTS (SELECT 1 FROM itematr p WHERE p.atrsetid = s.id AND p.parentid = s.parentid AND p.clientid = s.clientid AND p.deleted = 0 AND '
 				. Items_Service_AttributeVisibility::where('search', 'p', 's') . ')');
 
-			foreach ($db->fetchAll($sets) as $row) {
+			$groups = $db->fetchAll($sets);
+			foreach ($groups as $row) {
 				$text[(int)$row['parentid']]['headings'][] = (string)$row['title'];
 			}
 
 			$positions = $db->select()
-				->from(['p' => $positionTable], ['parentid', 'title', 'description'])
+				->from(['p' => $positionTable], array_merge(['parentid', 'title', 'description'], $positionTable === 'itematr' ? ['attrkey'] : []))
 				->joinInner(['s' => $setTable], 's.id = p.' . $setField . ' AND s.parentid = p.parentid', [])
 				->where('p.parentid IN (?)', $itemIds)
 				->where('p.clientid = ?', $clientId)
@@ -314,10 +315,17 @@ class Shops_Model_Search
 				->where("s.title <> ''");
 			if ($positionTable === 'itematr') $positions->where(Items_Service_AttributeVisibility::where('search', 'p', 's'));
 
-			foreach ($db->fetchAll($positions) as $row) {
+			$rows = $db->fetchAll($positions);
+			foreach ($rows as $row) {
 				$text[(int)$row['parentid']]['content'][] = (string)$row['title'];
 				$text[(int)$row['parentid']]['content'][] = (string)$row['description'];
 			}
+
+			// The titles the page shows in the website's language (VM-187) count as well, beside the main ones.
+			if ($positionTable !== 'itematr') continue;
+			$titles = Items_Service_AttributeTitles::titles($clientId, (string)$this->siteContext->getLanguage(), array_column($rows, 'attrkey'), array_column($groups, 'title'));
+			foreach ($groups as $row) if (($title = Items_Service_AttributeTitles::group($titles, (string)$row['title'])) !== $row['title']) $text[(int)$row['parentid']]['headings'][] = $title;
+			foreach ($rows as $row) if (($title = Items_Service_AttributeTitles::attribute($titles, $row['attrkey'], (string)$row['title'])) !== $row['title']) $text[(int)$row['parentid']]['content'][] = $title;
 		}
 
 		return $text;
@@ -420,6 +428,23 @@ class Shops_Model_Search
 
 		// Texts in the website's language, of the website or of every website of the language; the item select applies the public rule.
 		$language = Items_Service_ItemText::locale((string)$this->siteContext->getLanguage());
+
+		// Titles of public attributes and their groups in the website's language (VM-187), named by key or trimmed group title.
+		if (preg_match(Items_Service_ItemText::LANGUAGE, $language)) {
+			$titleWhere = [];
+			foreach ($terms as $term) $titleWhere[] = 'LOCATE(' . $db->quote($term) . ', ' . $this->getSqlMatchExpression('x.title') . ') > 0';
+			$titled = $db->select()->distinct()->from(['p' => 'itematr'], ['parentid'])
+				->joinInner(['s' => 'itematrset'], 's.id = p.atrsetid AND s.parentid = p.parentid', [])
+				->joinInner(['x' => 'itematrtitletext'], $db->quoteInto("x.clientid = p.clientid AND x.language = ? AND ((x.kind = 'attribute' AND x.name = p.attrkey) OR (x.kind = 'group' AND x.name = TRIM(s.title)))", $language), [])
+				->where('p.clientid = ?', $clientId)
+				->where('p.deleted = ?', 0)
+				->where('s.clientid = ?', $clientId)
+				->where('s.deleted = ?', 0)
+				->where("s.title <> ''")
+				->where(Items_Service_AttributeVisibility::where('search', 'p', 's'))
+				->where(implode(' OR ', $titleWhere));
+			foreach ($db->fetchCol($titled) as $id) $ids[(int)$id] = true;
+		}
 		$textWhere = [];
 		foreach ($terms as $term) {
 			$textWhere[] = 'LOCATE(' . $db->quote($term) . ', ' . $this->getSqlMatchExpression("CONCAT_WS(' ', t.shoptitle, t.shopdescriptionshort, t.shopdescription)") . ') > 0';

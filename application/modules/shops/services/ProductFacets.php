@@ -56,6 +56,10 @@ class Shops_Service_ProductFacets
 			foreach (array_merge(...array_values($found)) as $item) { unset($values[$item][$facet]); $invalid[$item][$facets[$facet]['key']] = true; }
 			unset($facets[$facet]);
 		}
+		// The label of a line in the language of the site (VM-187), by the key; the template line stays its one source (E4).
+		$titles = $facets ? Items_Service_AttributeTitles::titles($this->clientId, Zend_Registry::get('SiteContext')->getLanguage(), array_unique(array_column($facets, 'key')), []) : [];
+		foreach ($facets as &$shown) $shown['label'] = Items_Service_AttributeTitles::attribute($titles, $shown['key'], (string)$shown['label']);
+		unset($shown);
 		$order = array_flip(array_keys($definitions));
 		uksort($facets, static fn(string $a, string $b): int => $order[$facets[$a]['key']] <=> $order[$facets[$b]['key']] ?: strnatcasecmp((string)$facets[$a]['condition'], (string)$facets[$b]['condition']));
 		return ['facets' => $facets, 'values' => $values, 'invalid' => $invalid];

@@ -4,6 +4,11 @@
 
 ### Verbesserungen
 
+- Website und eBay › Merkmale: Produktseite, Kategorielisten, Filter und Produktvergleich, Produktfeed und
+  strukturierte Daten zeigen die Titel von Merkmalen und Merkmalgruppen in der Sprache der Website, die
+  eBay-Artikeldatei in der Sprache des eBay-Kontos; ohne Übersetzung bleibt der Titel der Hauptsprache. Die Suche einer
+  Website findet einen Artikel auch über die übersetzten Titel. Filterlinks, Vorlagen und Zuordnungen nach Titel bleiben
+  unverändert.
 - E-Mail › Posteingang: Die Vorschau einer Zeile wird nur noch dort auf Zugangsdaten und Codes geprüft, woher sie stammt,
   mit reichlich Abstand darüber hinaus. Lange Nachrichten voller solcher Wörter bremsen die Liste nicht mehr (200 solche
   Zeilen etwa 0,3 statt 3 Sekunden). Steht ein Code erst weit hinter der Vorschau, bleibt die Vorschau sichtbar und zeigt

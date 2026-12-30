@@ -21,7 +21,8 @@ class Shops_Service_ProductProperties
 	public const DETAIL_LENGTHS = ['section' => 140, 'name' => 140, 'value' => 1000];
 
 	// [itemid => [['title' => group title, 'visibility' => group level, 'attributes' => [id => row + 'condition']]]] in the
-	// order of the page; an item without groups has one empty group without title, as the page always had.
+	// order of the page, titles in the language of the site; an item without groups has one empty group without title, as
+	// the page always had.
 	public static function sets(array $itemIds): array
 	{
 		$itemIds = array_values(array_unique(array_filter(array_map('intval', $itemIds), static fn(int $id): bool => $id > 0)));
@@ -40,7 +41,7 @@ class Shops_Service_ProductProperties
 				foreach ($values[$itemId] ?? [] as $value) {
 					if ($group['id'] == $value['atrsetid'] && Items_Service_AttributeVisibility::visible('website', $value, $group)) $attributes[$value['id']] = $value;
 				}
-				if ($attributes) $sets[$itemId][] = ['title' => $group['title'], 'visibility' => $group['visibility'] ?? null, 'attributes' => $attributes];
+				if ($attributes) $sets[$itemId][] = ['title' => $group['title'], 'visibility' => $group['visibility'] ?? null, 'clientid' => (int)$group['clientid'], 'attributes' => $attributes];
 			}
 		}
 
@@ -62,6 +63,28 @@ class Shops_Service_ProductProperties
 			}
 			$sets[$itemId] = array_values($itemSets);
 		}
+		return self::titled($sets);
+	}
+
+	// The sets with the titles of their groups and values in the language of the site (VM-187), read once per tenant of the
+	// rows; without a translation the main title stays. Only what is shown changes: visible() above decided on the main
+	// titles, and lookups by title never read these sets.
+	private static function titled(array $sets): array
+	{
+		$names = [];
+		foreach ($sets as $itemSets) foreach ($itemSets as $set) {
+			if (isset($set['clientid'])) $names[$set['clientid']]['groups'][] = (string)$set['title'];
+			foreach ($set['attributes'] as $attribute) $names[(int)$attribute['clientid']]['keys'][] = (string)$attribute['attrkey'];
+		}
+		$language = Zend_Registry::get('SiteContext')->getLanguage();
+		$titles = [];
+		foreach ($names as $clientId => $list) $titles[$clientId] = Items_Service_AttributeTitles::titles($clientId, $language, $list['keys'] ?? [], $list['groups'] ?? []);
+		foreach ($sets as &$itemSets) foreach ($itemSets as &$set) {
+			if (isset($set['clientid'])) $set['title'] = Items_Service_AttributeTitles::group($titles[$set['clientid']], (string)$set['title']);
+			foreach ($set['attributes'] as &$attribute) $attribute['title'] = Items_Service_AttributeTitles::attribute($titles[(int)$attribute['clientid']], $attribute['attrkey'], (string)$attribute['title']);
+			unset($attribute, $set['clientid']);
+		}
+		unset($set, $itemSets);
 		return $sets;
 	}
 
