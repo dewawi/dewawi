@@ -25,6 +25,8 @@ trait ImportHttpView
 		$translator = new DEEC_Translate($_GET['locale'] ?? 'en_US');
 		$translator->loadModule('items');
 		Zend_Registry::set('DEEC_Translate', $translator);
+		// As the bootstrap of the application: form labels and options are translated with the same catalogue (VM-197).
+		Zend_Form::setDefaultTranslator(new DEEC_Translate_Zend($translator));
 		// As the Translate plugin of the application: numbers follow the language.
 		Zend_Registry::set('Zend_Locale', new Zend_Locale($translator->getLocale()));
 	}

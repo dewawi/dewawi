@@ -71,6 +71,8 @@ def run(opener, base, get, post, socket_path):
         markup = html.unescape(header['html'])
         items = re.findall(r'<li>.*?</li>', markup, re.S)
         assert not header['report']['complete'] and items and markup.count(stop) == 1 and not any(stop in item for item in items) and markup.index(stop) < markup.index('<ol') and incomplete in markup, markup
+        # The form below the report names its fields and options in the language, never by their keys (VM-197).
+        assert not re.search(r'\b(ITEMS|MESSAGES)_[A-Z_]{3,}\b', markup) and ('Feldtrennzeichen' if locale == 'de_DE' else 'Field delimiter') in markup, re.findall(r'\b(?:ITEMS|MESSAGES)_[A-Z_]{3,}\b', markup)
         checks += 1
         path = work / ('header-' + locale + '.html')
         path.write_text('<!doctype html><html lang="' + locale[:2] + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="' + (root / 'css/ui.css').as_uri() + '"></head><body>' + header['html'] + '</body></html>')
