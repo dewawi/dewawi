@@ -2,7 +2,7 @@
 """The take-over of a manufacturer document through the real front controller with an isolated MariaDB and site copy: a
 price list uploaded on the page of manufacturer documents and read by the background step, its link to the take-over,
 the format rules of a manufacturer without any built there from the columns read (item fields, list prices, technical
-values), the price header, a new item for a row without one, and technical values, item fields and list prices taken
+values), the price header, a new item for a row without one and one for a model of a data sheet (P-C), and technical values, item fields and list prices taken
 over with one confirmation (purchase and sales prices unchanged), and the spare parts of a device from a spare-part list
 (P-D) and accessories naming their devices per part (P-D2), in Chromium at 1280/390 px in German. Synthetic data only."""
 
@@ -215,6 +215,9 @@ subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/au
                 + "$pages = []; foreach (array_chunk(range(1, 300), 50) as $i => $chunk) $pages[] = PdfTableFixtures::table([15, 80, 110], 20, array_merge([['Modello', 'MX-10', 'MX-12']], array_map(static fn($n) => [sprintf('Parametro %03d', $n), $n === 250 ? '1 250' : (string)$n, $n === 250 ? 'circa' : (string)($n + 1)], $chunk), $i === 5 ? [['Parametro', '0', '1']] : []), 5);"
                 + "$pages[] = PdfTableFixtures::table([15, 80], 20, [['Modello', 'MX-10 / MX-12'], ['Parametro 249', '7'], ['Parametro 250', '8'], ['Parametro 251', '9']], 5);"
                 + "file_put_contents($argv[1] . '/Dati tecnici.pdf', PdfTableFixtures::pdf($pages));", str(files)], check=True, cwd=repository)
+# A second data sheet naming MX-40, which is no item, next to MX-10 (P-C).
+subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
+                + "file_put_contents($argv[1] . '/Dati MX-40.pdf', PdfTableFixtures::pdf([PdfTableFixtures::table([15, 80, 110], 20, [['Modello', 'MX-10', 'MX-40'], ['Parametro 250', '5', '6']], 5)]));", str(files)], check=True, cwd=repository)
 # A spare-part list of the device MX-10, named in its file name: two parts with an item, one without (P-D).
 subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
                 + "file_put_contents($argv[1] . '/Ersatzteile MX-10.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Ersatzteilliste MX-10']], PdfTableFixtures::table([20, 60, 120, 150], 40, [['Teilenummer', 'Beschreibung', 'Menge', 'Empfohlen'], ['MX-12', 'Ventil', '2', 'SI/YES'], ['MX-30', 'Dichtung', '1', 'NO'], ['MX-99', 'Fremd', '1', 'NO']]))]));",
@@ -857,6 +860,43 @@ try:
         loaded("location.search.indexOf('999999') > 0 && !!document.querySelector('select[name=manufacturerid]')")
         verify(driver.execute("return document.querySelector('select[name=manufacturerid]').value;") == "", "A manufacturer of no tenant chosen")
         checks += 2
+        # A model of a data sheet without an item is proposed as a new item (P-C): by its manufacturer number once chosen as
+        # item number, with its place in the document, and created with one confirmation.
+        sql(f"UPDATE sourceformat SET deleted = 1 WHERE id = {copy}")
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&manufacturerid={manufacturer}")
+        loaded("!!document.querySelector('#source-files')")
+        driver.command("POST", f"/element/{driver.element('#source-files')}/value", {"text": str(files / "Dati MX-40.pdf")})
+        wait("return document.querySelectorAll('.dw-source-progress li[data-state=sent]').length === 1", 60)
+        worker()
+        wait("return [...document.querySelectorAll('[data-source-state=done] a')].some(a => a.innerText.indexOf('Dati MX-40') >= 0)", 30)
+        driver.execute("[...document.querySelectorAll('[data-source-state=done] a')].find(a => a.innerText.indexOf('Dati MX-40') >= 0).click();")
+        loaded("!!document.querySelector('section[aria-labelledby=source-new-items]')")
+        models = ("var s = document.querySelector('section[aria-labelledby=source-new-items]'); s.querySelectorAll('details').forEach(d => d.open = true);"
+                  " return {text: s.innerText, boxes: [...s.querySelectorAll('input[name^=\"new[\"][type=checkbox]')].map(b => [b.name, b.value, b.checked]),"
+                  " held: [...s.querySelectorAll('details tbody tr')].map(tr => [...tr.cells].map(c => c.innerText)), rule: (s.querySelector('input[name=\"new[modelrule]\"]') || {}).value || null};")
+        held = driver.execute(models)
+        verify(held["held"] == [["Seite 1, Tabelle 1, Kopfzeile, Spalte 3", "MX-40", "Ohne Artikelnummer"]] and held["boxes"] == [["new[usemanufacturersku]", "1", False]] and "neue Artikel vorgeschlagen" not in held["text"], f"The model without item number: {held}")
+        driver.execute("document.querySelector('input[name=\"new[usemanufacturersku]\"]').click();")
+        loaded("!!document.querySelector('input[name=\"new[models][]\"]')")
+        proposed = driver.execute(page) | {"models": driver.execute(models)}
+        verify(proposed["models"]["boxes"] == [["new[usemanufacturersku]", "1", True], ["new[models][]", "1", True]] and "Seite 1, Tabelle 1, Kopfzeile, Spalte 3" in proposed["models"]["text"] and "1 neue Artikel vorgeschlagen" in proposed["models"]["text"]
+               and proposed["models"]["rule"] == fitted["rules"]["rule[attribute]"] and not proposed["alerts"] and not proposed["raw"] and not proposed["errors"] and proposed["overflow"] <= 1, f"The model proposed: {proposed['models']} {proposed['alerts']}")
+        driver.execute("document.querySelector('section[aria-labelledby=source-new-items]').scrollIntoView();")
+        shot("takeover-new-models-1280")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(page)
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and not driver.execute("return [...document.querySelectorAll('section[aria-labelledby=source-new-items] select, section[aria-labelledby=source-new-items] th')].filter(n => n.getBoundingClientRect().right > innerWidth + 1).length;"),
+               f"The model proposal at 390 px: {narrow['overflow']}")
+        driver.execute("document.querySelector('section[aria-labelledby=source-new-items]').scrollIntoView();")
+        shot("takeover-new-models-390")
+        driver.emulate_viewport(1280)
+        driver.execute(f"document.querySelector('#source-new-catid').value = '{category}'; document.querySelector('#source-new-taxid').value = '{tax}';")
+        submit("button[value=new]")
+        loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('Neue Artikel angelegt: 1') >= 0)")
+        made = driver.execute(page)
+        verify(sql(f"SELECT CONCAT(sku, '|', title, '|', manufacturersku, '|', lifecycle, '|', shopenabled) FROM item WHERE clientid = {client_id} AND sku = 'MX-40' AND deleted = 0") == "MX-40|MX-40|MX-40|in_development|0"
+               and not made["alerts"] and not made["raw"] and not made["errors"], f"The new model item: {made['status']} {made['alerts']}")
+        checks += 4
     finally:
         driver.close()
 finally:

@@ -321,6 +321,10 @@
   der Website wie /kontakt), und das bisherige Ziel bleibt. Bisher erschien das Bild im Shop dann still ohne Link.
 - Administration › Benutzer › Benutzerrechte: Module und Bereiche heißen wie in der Navigation, etwa „Artikel“,
   „Lagerbewegungen“ oder „Preisregeln“, statt mit internen Namen wie ITEMS oder pricerule; in Deutsch und Englisch.
+- Artikel › Herstellerunterlagen: Modelle aus Tabellen mit Modellen als Spalten, zu denen noch kein Artikel besteht,
+  werden ebenfalls als neue Artikel vorgeschlagen: mit ihrer Artikelnummer oder auf Wahl mit der Herstellernummer, mit
+  ihrer Stelle in der Unterlage, benannt nach Serie und Nummer und der Serie der Formatregel zugeordnet.
+  [Details](docs/documents.md#finding-the-items-of-a-document)
 
 ### Fehlerbehebungen
 
@@ -507,8 +511,8 @@ Acht Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations
 
 ### Bekannte Einschränkungen
 
-- Artikel › Herstellerunterlagen: Neue Artikel werden nur aus Tabellen mit einer Zeile je Artikel vorgeschlagen, etwa
-  aus Ersatzteillisten; Geräte, die eine Unterlage nur als Spalte nennt, werden von Hand angelegt.
+- Artikel › Herstellerunterlagen: Geräte, die eine Tabelle mit Modellen als Spalten nur mit Baugröße oder Modellname
+  nennt, ohne Artikel- oder Herstellernummer, werden nicht als neue Artikel vorgeschlagen und von Hand angelegt.
   [Details](docs/documents.md#limits-of-the-take-over)
 - Artikel › Herstellerunterlagen: Nennt eine Ersatzteil- oder Zubehörliste die passenden Baugrößen oder Geräte nur im
   Beschreibungstext, nicht in einer eigenen Spalte, werden die Teile weiterer Geräte von Hand oder mit dem Blatt

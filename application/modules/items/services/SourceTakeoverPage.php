@@ -194,7 +194,8 @@ final class Items_Service_SourceTakeoverPage
 		return $rule === null ? null : Items_Service_SourceRelations::mode($rule);
 	}
 
-	// The previews of the chosen rules, each with its own error, and the proposals of new items from the item rule. A rule
+	// The previews of the chosen rules, each with its own error, and the proposals of new items from the item rule and the
+	// models of the attribute rule whose preview could be read (P-C). A rule
 	// that finds no table in this document is not chosen here: a manufacturer's rules of other documents are the normal case,
 	// said quietly (KO VM-142). The price header is asked for quietly until it is sent with the preview button (KO VM-143),
 	// the device of the parts when the file name names none (P-D). What fit() read is used as it is.
@@ -215,8 +216,9 @@ final class Items_Service_SourceTakeoverPage
 			} elseif(!$sent && in_array($error, self::HEADER, true) || $error === 'ITEMS_SOURCE_RELATION_DEVICE') $section = ['note' => [$error, []]];
 			$sections[$area] = $section;
 		}
-		$newItems = $chosen['item'] !== null && Items_Service_SourceNewItems::allowed()
-			? self::attempt(static fn() => ['preview' => (new Items_Service_SourceNewItems())->preview($file['id'], $chosen['item'], $useSku)]) : null;
+		$models = isset($sections['attribute']['preview']) ? $chosen['attribute'] : null;
+		$newItems = ($chosen['item'] !== null || $models !== null) && Items_Service_SourceNewItems::allowed()
+			? self::attempt(static fn() => ['preview' => (new Items_Service_SourceNewItems())->preview($file['id'], $chosen['item'], $useSku, $models)]) : null;
 		if($newItems && isset($newItems['preview']) && !$newItems['preview']['summary']['rows']) $newItems = null;
 		return [$sections, $newItems];
 	}
@@ -300,9 +302,11 @@ final class Items_Service_SourceTakeoverPage
 			});
 		}
 		if($step === 'new') {
-			if($chosen['item'] === null) return ['error' => 'ITEMS_EXCEL_EXPIRED'];
+			if($chosen['item'] === null && $chosen['attribute'] === null) return ['error' => 'ITEMS_EXCEL_EXPIRED'];
 			$choice = is_array($data['new'] ?? null) ? $data['new'] : [];
-			return self::attempt(static fn() => ['created' => (new Items_Service_SourceNewItems())->create($file['id'], $chosen['item'], $choice, is_string($choice['fingerprint'] ?? null) ? $choice['fingerprint'] : '')]);
+			// The models of the attribute rule only when its preview gave them (modelrule); the fingerprint holds whether it did.
+			$models = $chosen['attribute'] !== null && (string)($choice['modelrule'] ?? '') === (string)$chosen['attribute'] ? $chosen['attribute'] : null;
+			return self::attempt(static fn() => ['created' => (new Items_Service_SourceNewItems())->create($file['id'], $chosen['item'], $choice, is_string($choice['fingerprint'] ?? null) ? $choice['fingerprint'] : '', $models)]);
 		}
 		if($step !== 'confirm') return ['error' => 'ITEMS_EXCEL_EXPIRED'];
 		$take = array_values(array_filter(self::AREAS, static fn(string $area) => !empty($data['take'][$area]) && $chosen[$area] !== null));

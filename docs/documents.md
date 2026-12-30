@@ -290,14 +290,22 @@ rows fit and name other models, the table is held back and the preview names bot
 rule again from a document puts that document's row first and keeps the others; the rule editor
 lists them under *Weitere Modellzeilen dieser Regel*, each with *Entfernen*.
 
+Models that such a table names but that have no item yet are proposed under *Neue Artikel*,
+next to the rows of an item rule of the same document: by their item number, or by their
+manufacturer number once *Herstellernummer als Artikelnummer verwenden* is chosen. Each proposal
+names its place in the document (page, table, column). A new item is titled with the series of the
+rule and its number and assigned to that series (without a series in the rule, by its number
+alone); otherwise it gets the same defaults as an item
+from a row. A number that a row of the item rule also names is proposed by that row only.
+
 ### Limits of the take-over
 
 What the take-over of a manufacturer document does not do yet, and what to do by hand instead:
 
-- **New devices from column tables.** New items are proposed only from tables with one row per item
-  (a number and a title in each row), such as spare-part lists. A device that the documents name
-  only as a column is created by hand; its values and list prices are then taken over like those of
-  any other item.
+- **Devices named only by size.** A model that a table with models as columns names only by its
+  size or model name, without an item or manufacturer number, has no item number and is not
+  created: it is listed under *Zeilen ohne Vorschlag* with the reason *Ohne Artikelnummer*.
+  Create it by hand; its values and list prices are then taken over like those of any other item.
 - **Spare parts and accessories of several devices.** A format rule of the area *Zubehör und
   Ersatzteile* reads parts as spare parts or as accessories, for devices named in one of three ways
   (*Geräte der Teile*): one device per file, entered once on the page and proposed only when the

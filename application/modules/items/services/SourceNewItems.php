@@ -12,6 +12,11 @@
 //   A technical group chosen as well lets the next preview of the document take over their data sheet values; without one
 //   the items get none. Rows meant for another group are created in a further run, as the rows not taken stay proposed.
 //   Each field taken from the document is recorded in sourcejobvalue like the fields of existing items.
+// - Models of a table of the attribute rule that name no item (Items_Service_SourceAttributeImport::newModels(), P-C) are
+//   proposed the same way: by their item number, or their manufacturer number by the same choice, titled with the series
+//   of the rule and the number and assigned to that series. A model named only by its size or model name has no item
+//   number and is held back like a row without one; the model name never becomes an item number. A model whose number a
+//   row of the item rule also names is proposed by that row only.
 final class Items_Service_SourceNewItems
 {
 	// Why a row gets no proposal; each has its text ITEMS_SOURCE_NEW_REASON_<reason>.
@@ -24,11 +29,13 @@ final class Items_Service_SourceNewItems
 	private int $clientId;
 	private Items_Model_DbTable_Item $items;
 	private ?Closure $reader;
+	private ?Closure $models;
 
-	// $reader replaces the reading of the document (fileId, formatId, lock) => newRows() in tests only.
-	public function __construct(?Closure $reader = null)
+	// $reader and $models replace the reading of the document (fileId, formatId, lock) => newRows() and newModels() in tests only.
+	public function __construct(?Closure $reader = null, ?Closure $models = null)
 	{
 		$this->reader = $reader;
+		$this->models = $models;
 		$this->items = new Items_Model_DbTable_Item();
 		$this->db = $this->items->getAdapter();
 		$this->clientId = $this->items->getClientId();
@@ -42,43 +49,48 @@ final class Items_Service_SourceNewItems
 	}
 
 	/**
-	 * The proposals for file $fileId under rule $formatId; nothing is written: proposals (line, page, sku, fields, duplicate
-	 * lines), held (line, page, identifier, reason, other lines or items), choice (whether rows with only a manufacturer number
-	 * exist), usemanufacturersku, summary, the categories and tax rates to choose from and the fingerprint.
+	 * The proposals for file $fileId from the rows of item rule $formatId and the models of attribute rule $modelFormatId
+	 * (each optional); nothing is written: proposals (line, page, sku, fields, duplicate lines; of a model its number model
+	 * and cell instead of the line), held (line or model and cell, page, identifier, reason, other lines or items), choice
+	 * (whether numbers with only a manufacturer number exist), usemanufacturersku, summary, the categories and tax rates to
+	 * choose from, modelrule ($modelFormatId) and the fingerprint.
 	 */
-	public function preview(int $fileId, int $formatId, bool $useManufacturerSku): array
+	public function preview(int $fileId, ?int $formatId, bool $useManufacturerSku, ?int $modelFormatId = null): array
 	{
 		self::require();
-		$plan = $this->plan($this->rows($fileId, $formatId, false), $useManufacturerSku, false);
-		return ['proposals' => array_slice($plan['proposals'], 0, self::SHOWN), 'held' => array_slice($plan['held'], 0, self::SHOWN), 'usemanufacturersku' => $useManufacturerSku] + $this->options()
-			+ array_diff_key($plan, ['proposals' => true, 'held' => true]);
+		$plan = $this->plan($this->rows($fileId, $formatId, false), $this->newModels($fileId, $modelFormatId, false), $useManufacturerSku, false);
+		return ['proposals' => array_slice($plan['proposals'], 0, self::SHOWN), 'held' => array_slice($plan['held'], 0, self::SHOWN), 'usemanufacturersku' => $useManufacturerSku, 'modelrule' => $modelFormatId] + $this->options()
+			+ array_diff_key($plan, ['proposals' => true, 'held' => true, 'document' => true]);
 	}
 
 	/**
 	 * Creates the reviewed proposals: $choice holds catid (an active item category), taxid (a tax rate of the tenant),
-	 * optionally techgroupid (an active technical group), usemanufacturersku and take (the lines of the proposals to create). The same plan under the import lock must give
-	 * $fingerprint.
+	 * optionally techgroupid (an active technical group), usemanufacturersku, take (the lines of the proposals to create) and
+	 * models (the numbers of the model proposals to create). The same plan, read again under the import lock, must give
+	 * $fingerprint: only proposals of that reading are created.
 	 */
-	public function create(int $fileId, int $formatId, array $choice, string $fingerprint): array
+	public function create(int $fileId, ?int $formatId, array $choice, string $fingerprint, ?int $modelFormatId = null): array
 	{
 		self::require();
 		$catid = self::id($choice['catid'] ?? null);
 		$taxid = self::id($choice['taxid'] ?? null);
 		$techgroupid = self::id($choice['techgroupid'] ?? null);
 		if(!$catid || !$taxid || ($techgroupid === 0 && !in_array($choice['techgroupid'] ?? '', ['', null], true))) throw new InvalidArgumentException('ITEMS_SOURCE_NEW_REQUIRED');
-		$take = array_map('intval', array_filter((array)($choice['take'] ?? []), static fn($line) => is_scalar($line) && preg_match('/^\d{1,9}$/D', (string)$line)));
-		return Items_Service_CsvImport::transaction($this->db, $this->clientId, self::TABLES, function() use ($fileId, $formatId, $choice, $fingerprint, $catid, $taxid, $techgroupid, $take) {
+		$numbers = static fn($list) => array_map('intval', array_filter((array)($list ?? []), static fn($line) => is_scalar($line) && preg_match('/^\d{1,9}$/D', (string)$line)));
+		$take = $numbers($choice['take'] ?? null);
+		$models = $numbers($choice['models'] ?? null);
+		return Items_Service_CsvImport::transaction($this->db, $this->clientId, self::TABLES, function() use ($fileId, $formatId, $modelFormatId, $choice, $fingerprint, $catid, $taxid, $techgroupid, $take, $models) {
 			$this->db->fetchOne('SELECT id FROM client WHERE id = ? FOR UPDATE', [$this->clientId]);
 			$source = $this->rows($fileId, $formatId, true);
-			$plan = $this->plan($source, !empty($choice['usemanufacturersku']), true);
+			$plan = $this->plan($source, $this->newModels($fileId, $modelFormatId, true), !empty($choice['usemanufacturersku']), true);
 			if(!hash_equals($plan['fingerprint'], $fingerprint)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
 			if(!$this->db->fetchOne("SELECT id FROM category WHERE clientid = ? AND id = ? AND type = 'item' AND activated = 1 AND deleted = 0 FOR UPDATE", [$this->clientId, $catid])
 				|| !$this->db->fetchOne('SELECT id FROM taxrate WHERE clientid = ? AND id = ? AND deleted = 0 FOR UPDATE', [$this->clientId, $taxid])
 				|| ($techgroupid && !$this->db->fetchOne("SELECT id FROM category WHERE clientid = ? AND id = ? AND type = 'technical' AND activated = 1 AND deleted = 0 FOR UPDATE", [$this->clientId, $techgroupid]))) throw new InvalidArgumentException('ITEMS_SOURCE_NEW_REQUIRED');
-			$proposals = array_values(array_filter($plan['proposals'], static fn(array $proposal) => in_array($proposal['line'], $take, true)));
+			$proposals = array_values(array_filter($plan['proposals'], static fn(array $proposal) => isset($proposal['model']) ? in_array($proposal['model'], $models, true) : in_array($proposal['line'], $take, true)));
 			if(!$proposals) throw new InvalidArgumentException('ITEMS_SOURCE_NOTHING');
-			$rows = array_map(static fn(array $proposal) => ['_line' => $proposal['line'], 'sku' => $proposal['sku']] + $proposal['fields'] + ['manufacturerid' => (string)$source['manufacturerid'],
-				'catid' => (string)$catid, 'taxid' => (string)$taxid, 'lifecycle' => 'in_development', 'shopenabled' => '0'], $proposals);
+			$rows = array_map(static fn(array $proposal) => ['_line' => $proposal['line'], 'sku' => $proposal['sku']] + $proposal['fields'] + ['manufacturerid' => (string)$proposal['manufacturerid'],
+				'catid' => (string)$catid, 'taxid' => (string)$taxid, 'lifecycle' => 'in_development', 'shopenabled' => '0'] + (isset($proposal['seriesid']) ? ['seriesid' => (string)$proposal['seriesid']] : []), $proposals);
 			$identities = [];
 			$result = $this->items->saveImport($this->items->prepareImport($rows, [], null, null, false, [], false), $rows, $identities);
 			if($result['created'] !== count($rows)) throw new RuntimeException('Source items were not all created');
@@ -93,40 +105,67 @@ final class Items_Service_SourceNewItems
 			}
 			$now = date('Y-m-d H:i:s');
 			$user = (int)((array)Zend_Registry::get('User'))['id'];
-			foreach($proposals as $proposal) foreach($proposal['fields'] as $field => $value) $this->db->insert('sourcejobvalue', ['clientid' => $this->clientId, 'jobid' => $source['document']['jobid'],
-				'fileid' => $source['document']['fileid'], 'itemid' => $identities[$proposal['sku']], 'field' => $field, 'value' => $value, 'page' => $proposal['page'] ?: null, 'created' => $now, 'createdby' => $user]);
+			// The title of a model is made from the series and its number, not read: only what was read is recorded.
+			foreach($proposals as $proposal) foreach(array_diff_key($proposal['fields'], isset($proposal['model']) ? ['title' => true] : []) as $field => $value) $this->db->insert('sourcejobvalue', ['clientid' => $this->clientId, 'jobid' => $plan['document']['jobid'],
+				'fileid' => $plan['document']['fileid'], 'itemid' => $identities[$proposal['sku']], 'field' => $field, 'value' => $value, 'page' => $proposal['page'] ?: null, 'created' => $now, 'createdby' => $user]);
 			return ['created' => count($proposals), 'skipped' => count($plan['proposals']) - count($proposals), 'held' => count($plan['held'])];
 		});
 	}
 
-	// The rows without an item of the file, read by the item fields of the rule (Items_Service_SourceItems::newRows()).
-	private function rows(int $fileId, int $formatId, bool $lock): array
+	// The rows without an item of the file, read by the item fields of the rule (Items_Service_SourceItems::newRows()); none
+	// without an item rule.
+	private function rows(int $fileId, ?int $formatId, bool $lock): ?array
 	{
+		if($formatId === null) return null;
 		return $this->reader ? ($this->reader)($fileId, $formatId, $lock) : (new Items_Service_SourceItems())->newRows($fileId, $formatId, $lock);
 	}
 
-	// $source: new (line, page, sku, manufacturersku, gtin, values), manufacturerid, document and context of the reading.
-	private function plan(array $source, bool $useManufacturerSku, bool $lock): array
+	// The model numbers without an item of the tables of attribute rule $formatId (Items_Service_SourceAttributeImport::newModels()).
+	private function newModels(int $fileId, ?int $formatId, bool $lock): ?array
 	{
+		if($formatId === null) return null;
+		return $this->models ? ($this->models)($fileId, $formatId, $lock) : (new Items_Service_SourceAttributeImport())->newModels($fileId, $formatId, $lock);
+	}
+
+	// $source: new (line, page, sku, manufacturersku, gtin, values), manufacturerid, document and context of the reading of
+	// the item rule; $models: new (page, cell, identifier, table, field), manufacturerid, series, document and context of the
+	// attribute rule. Each model becomes a row of its number, titled with the series and the number; one a row names too is left
+	// to that row.
+	private function plan(?array $source, ?array $models, bool $useManufacturerSku, bool $lock): array
+	{
+		$rows = array_map(static fn(array $row) => $row + ['manufacturerid' => (int)$source['manufacturerid']], $source['new'] ?? []);
+		if($models !== null) {
+			$series = $models['series'] === null ? null : $this->db->fetchOne("SELECT title FROM category WHERE clientid = ? AND id = ? AND type = 'series' AND deleted = 0", [$this->clientId, (int)$models['series']]);
+			if($series === false) throw new DomainException('ITEMS_SOURCE_RULE_SERIES_MISSING');
+			$named = [];
+			foreach($rows as $row) foreach(['sku', 'manufacturersku'] as $field) if(trim((string)$row[$field]) !== '') $named[mb_strtolower(trim((string)$row[$field]))] = true;
+			foreach(array_values($models['new']) as $index => $model) {
+				$number = trim((string)$model['identifier']);
+				if(isset($named[mb_strtolower($number)])) continue;
+				$rows[] = ['line' => 0, 'model' => $index + 1, 'cell' => (string)$model['cell'], 'page' => (int)$model['page'], 'sku' => $model['field'] === 'sku' ? $number : '', 'manufacturersku' => $model['field'] === 'manufacturersku' ? $number : '',
+					'identifier' => $number, 'values' => ['title' => trim($series.' '.$number)], 'manufacturerid' => (int)$models['manufacturerid']] + ($models['series'] === null ? [] : ['seriesid' => (int)$models['series']]);
+			}
+		}
 		$held = []; $groups = []; $choice = false;
-		foreach($source['new'] as $row) {
+		foreach($rows as $row) {
 			$number = trim((string)$row['manufacturersku']);
 			$sku = trim((string)$row['sku']);
 			if($sku === '' && $number !== '') $choice = true;
 			if($sku === '' && $useManufacturerSku) $sku = $number;
-			$entry = ['line' => (int)$row['line'], 'page' => (int)$row['page'], 'identifier' => $sku !== '' ? $sku : $number];
+			$entry = ['line' => (int)$row['line'], 'page' => (int)$row['page'], 'identifier' => $sku !== '' ? $sku : ($number !== '' ? $number : (string)($row['identifier'] ?? ''))]
+				+ (isset($row['model']) ? ['model' => $row['model'], 'cell' => $row['cell']] : []);
 			if($sku === '') { $held[] = $entry + ['reason' => 'nosku']; continue; }
 			if(trim((string)($row['values']['title'] ?? '')) === '') { $held[] = $entry + ['reason' => 'title']; continue; }
 			// Only the fields read; the manufacturer number of the row stays the manufacturer number.
 			$fields = array_filter(array_map('strval', $row['values']), static fn(string $value) => $value !== '') + array_filter(['manufacturersku' => $number], 'strlen');
 			ksort($fields);
-			$groups[mb_strtolower($sku)][] = $entry + ['sku' => $sku, 'fields' => $fields];
+			$groups[mb_strtolower($sku)][] = $entry + ['sku' => $sku, 'fields' => $fields] + array_intersect_key($row, ['manufacturerid' => true, 'seriesid' => true]);
 		}
 		$taken = $this->taken(array_column(array_column($groups, 0), 'sku'), array_filter(array_map(static fn(array $group) => $group[0]['fields']['gtin'] ?? '', $groups), 'strlen'), $lock);
 		$proposals = [];
 		foreach($groups as $key => $group) {
 			$first = $group[0];
-			$plain = array_intersect_key($first, array_flip(['line', 'page', 'identifier']));
+			$plain = array_intersect_key($first, array_flip(['line', 'page', 'identifier', 'model', 'cell']));
 			if(count(array_unique(array_map(static fn(array $row) => json_encode($row['fields'], JSON_THROW_ON_ERROR), $group))) > 1) {
 				foreach($group as $row) $held[] = array_intersect_key($row, $plain) + ['reason' => 'duplicate_identity', 'lines' => array_values(array_diff(array_column($group, 'line'), [$row['line']]))];
 				continue;
@@ -136,14 +175,17 @@ final class Items_Service_SourceNewItems
 				foreach($group as $row) $held[] = array_intersect_key($row, $plain) + ['reason' => $reason, 'items' => $reason === 'sku_taken' ? $taken['sku'][$key] : $taken['gtin'][ltrim($first['fields']['gtin'], '0')]];
 				continue;
 			}
-			$proposals[] = ['line' => $first['line'], 'page' => $first['page'], 'sku' => $first['sku'], 'fields' => $first['fields'], 'duplicates' => array_column(array_slice($group, 1), 'line')];
+			$proposals[] = array_intersect_key($first, array_flip(['line', 'page', 'model', 'cell', 'sku', 'fields', 'manufacturerid', 'seriesid'])) + ['duplicates' => array_column(array_slice($group, 1), 'line')];
 		}
-		usort($held, static fn(array $a, array $b) => $a['line'] <=> $b['line']);
-		usort($proposals, static fn(array $a, array $b) => $a['line'] <=> $b['line']);
-		$summary = ['rows' => count($source['new']), 'proposals' => count($proposals), 'held' => count($held)];
+		// Rows by their line, then the models in the order of the document.
+		$order = static fn(array $a, array $b) => [isset($a['model']), $a['line'], $a['model'] ?? 0] <=> [isset($b['model']), $b['line'], $b['model'] ?? 0];
+		usort($held, $order);
+		usort($proposals, $order);
+		$summary = ['rows' => count($rows), 'proposals' => count($proposals), 'held' => count($held)];
 		foreach(self::REASONS as $reason) $summary[$reason] = count(array_filter($held, static fn(array $row) => $row['reason'] === $reason));
-		$fingerprint = hash('sha256', json_encode([$source['context'], $source['manufacturerid'], $useManufacturerSku, $proposals, $held, $taken], JSON_THROW_ON_ERROR));
-		return ['proposals' => $proposals, 'held' => $held, 'choice' => $choice, 'summary' => $summary, 'fingerprint' => $fingerprint];
+		$fingerprint = hash('sha256', json_encode([$source === null ? null : [$source['context'], $source['manufacturerid']], $models === null ? null : [$models['context'], $models['manufacturerid'], $models['series']],
+			$useManufacturerSku, $proposals, $held, $taken], JSON_THROW_ON_ERROR));
+		return ['proposals' => $proposals, 'held' => $held, 'choice' => $choice, 'summary' => $summary, 'fingerprint' => $fingerprint, 'document' => ($source ?? $models)['document'] ?? null];
 	}
 
 	// Item numbers (lower case) and GTINs (without leading zeros) the tenant already uses, with the SKUs of those items: item

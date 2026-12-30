@@ -1,6 +1,6 @@
 <?php
-// New items proposed from a manufacturer document (Items_Service_SourceNewItems::preview()): the rows without an item that
-// can become one, the category and tax rate chosen once for all of them, and the rows that cannot, with their reason. The
+// New items proposed from a manufacturer document (Items_Service_SourceNewItems::preview()): the rows and models without an
+// item that can become one, the category and tax rate chosen once for all of them, and the rows that cannot, with their reason. The
 // collective confirmation around it sends the fields new[...]; without category and tax rate this section is not taken over.
 $preview = $this->newItems;
 $summary = $preview['summary'];
@@ -11,6 +11,14 @@ $show = function(string $value, string $field): string {
 		return Zend_Locale_Format::toNumber((float)$value, ['locale' => Zend_Registry::get('Zend_Locale'), 'precision' => ($point = strpos($plain, '.')) === false ? 0 : strlen($plain) - $point - 1]);
 	}
 	return mb_strlen($value) > 120 ? mb_substr($value, 0, 120).'…' : $value;
+};
+// Where a row or a model stands in the document: line and page of a row; page, table, row and column of a model.
+$place = function(array $entry): string {
+	$page = $entry['page'] ? $this->translate('ITEMS_SOURCE_PAGE').' '.(int)$entry['page'] : '';
+	if(!isset($entry['model'])) return $this->translate('ITEMS_PRICELIST_LINE').' '.(int)$entry['line'].($page === '' ? '' : ' · '.$page);
+	if(preg_match('/^t(\d+)\.h\.c(\d+)$/D', $entry['cell'], $match)) $cell = $this->translate('ITEMS_SOURCE_TABLE_HEAD', [(int)$match[1], (int)$match[2] + 1]);
+	elseif(preg_match('/^t(\d+)\.r(\d+)(?:\.c(\d+))?/', $entry['cell'], $match)) $cell = isset($match[3]) ? $this->translate('ITEMS_SOURCE_TABLE_CELL', [(int)$match[1], (int)$match[2], (int)$match[3] + 1]) : $this->translate('ITEMS_SOURCE_TABLE_ROW', [(int)$match[1], (int)$match[2]]);
+	return implode(', ', array_filter([$page, $cell ?? '']));
 };
 $title = $this->translate('ITEMS_SOURCE_NEW');
 // A required choice starts empty with "please choose"; the optional technical group with "without technical group".
@@ -31,6 +39,7 @@ $select = function(string $name, string $label, array $options, string $empty = 
 	<?php endif; ?>
 	<?php if($preview['proposals']): ?>
 	<input type="hidden" name="new[fingerprint]" value="<?php echo $e($preview['fingerprint']); ?>">
+	<?php if($preview['modelrule'] !== null): ?><input type="hidden" name="new[modelrule]" value="<?php echo (int)$preview['modelrule']; ?>"><?php endif; ?>
 	<div class="dw-form-row">
 		<?php echo $select('catid', 'ITEMS_CATEGORY', $preview['categories']); ?>
 		<?php echo $select('taxid', 'ITEMS_VAT', $preview['taxrates']); ?>
@@ -40,11 +49,11 @@ $select = function(string $name, string $label, array $options, string $empty = 
 	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">
 		<thead><tr><th scope="col"><?php echo $e($this->translate('ITEMS_SOURCE_NEW_TAKE')); ?></th><?php foreach(['ITEMS_SKU', 'ITEMS_SOURCE_NEW_FIELDS'] as $key): ?><th scope="col"><?php echo $e($this->translate($key)); ?></th><?php endforeach; ?></tr></thead>
 		<tbody>
-		<?php foreach($preview['proposals'] as $proposal): $id = 'source-new-take-'.(int)$proposal['line']; ?>
+		<?php foreach($preview['proposals'] as $proposal): $model = isset($proposal['model']); $id = 'source-new-take-'.($model ? 'm'.(int)$proposal['model'] : (int)$proposal['line']); ?>
 		<tr>
-			<td><input type="checkbox" id="<?php echo $id; ?>" name="new[take][]" value="<?php echo (int)$proposal['line']; ?>" checked></td>
+			<td><input type="checkbox" id="<?php echo $id; ?>" name="new[<?php echo $model ? 'models' : 'take'; ?>][]" value="<?php echo (int)($model ? $proposal['model'] : $proposal['line']); ?>" checked></td>
 			<th scope="row"><label for="<?php echo $id; ?>"><?php echo $e($proposal['sku']); ?></label><br><small><?php echo $e($proposal['fields']['title']); ?></small>
-				<br><small><?php echo $e($this->translate('ITEMS_PRICELIST_LINE')).' '.(int)$proposal['line'].($proposal['page'] ? ' · '.$e($this->translate('ITEMS_SOURCE_PAGE')).' '.(int)$proposal['page'] : ''); ?></small>
+				<br><small><?php echo $e($place($proposal)); ?></small>
 				<?php if($proposal['duplicates']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_DUPLICATES', [implode(', ', $proposal['duplicates'])])); ?></small><?php endif; ?></th>
 			<td><?php echo implode('<br>', array_map(fn(string $field): string => $e($this->translate($field === 'manufacturersku' ? 'ITEMS_MANUFACTURER_SKU' : 'ITEMS_SOURCE_FIELD_'.$field)).': '.$e($show($proposal['fields'][$field], $field)), array_keys(array_diff_key($proposal['fields'], ['title' => true])))); ?></td>
 		</tr>
@@ -56,10 +65,10 @@ $select = function(string $name, string $label, array $options, string $empty = 
 	<details>
 		<summary><?php echo $e($label); ?></summary>
 		<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($label); ?>"><table class="dw-table">
-			<thead><tr><?php foreach(['ITEMS_PRICELIST_LINE', 'ITEMS_IMPORT_REPORT_IDENTIFIER', 'ITEMS_SOURCE_REASON'] as $key): ?><th scope="col"><?php echo $e($this->translate($key)); ?></th><?php endforeach; ?></tr></thead>
+			<thead><tr><?php foreach([array_filter(array_column($preview['held'], 'model')) ? 'ITEMS_SOURCE_PLACE' : 'ITEMS_PRICELIST_LINE', 'ITEMS_IMPORT_REPORT_IDENTIFIER', 'ITEMS_SOURCE_REASON'] as $key): ?><th scope="col"><?php echo $e($this->translate($key)); ?></th><?php endforeach; ?></tr></thead>
 			<tbody>
 			<?php foreach($preview['held'] as $row): ?>
-			<tr><td><?php echo (int)$row['line']; ?><?php if($row['page']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_PAGE')).' '.(int)$row['page']; ?></small><?php endif; ?></td><td><?php echo $e($row['identifier']); ?></td>
+			<tr><td><?php if(isset($row['model'])): echo $e($place($row)); else: echo (int)$row['line']; ?><?php if($row['page']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_PAGE')).' '.(int)$row['page']; ?></small><?php endif; endif; ?></td><td><?php echo $e($row['identifier']); ?></td>
 				<td><?php echo $e($this->translate('ITEMS_SOURCE_NEW_REASON_'.$row['reason'])); ?>
 				<?php if(!empty($row['lines'])): ?><br><small><?php echo $e($this->translate('ITEMS_PRICELIST_LINE').' '.implode(', ', $row['lines'])); ?></small><?php endif; ?>
 				<?php if(!empty($row['items'])): ?><br><small><?php echo implode(', ', array_map(fn(array $item): string => '<a href="'.$e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item['id']], null, true)).'">'.$e($item['sku']).'</a>', $row['items'])); ?></small><?php endif; ?></td></tr>

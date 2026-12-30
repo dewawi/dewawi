@@ -5,7 +5,7 @@
 // number of the row or, by choice, its manufacturer number; numbers, former numbers and GTINs of other items held back;
 // rows of one number with other values held back; the preview without writes; the creation through the item import with
 // the chosen category and tax rate, status in development, no shop release, the manufacturer of the rule and the records
-// of the fields taken; the fingerprint, the required choices, rights and tenants. The rows are given as the reading of
+// of the fields taken; the models of an attribute rule (P-C); the fingerprint, the required choices, rights and tenants. The rows are given as the reading of
 // Items_Service_SourceItems::newRows() would return them.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $work = $argv[1] ?? '';
@@ -177,6 +177,73 @@ check($grouped['created'] === 1 && $db->fetchPairs("SELECT sku, techgroupid FROM
 	. json_encode($db->fetchPairs('SELECT sku, techgroupid FROM item WHERE clientid = 7 AND id > 4')));
 $db->query('DROP TRIGGER vm147_set');
 
+// --- Models of an attribute rule (P-C): numbered by item or manufacturer number, titled with the series; sizes held ----
+// The model numbers without an item as Items_Service_SourceAttributeImport::newModels() gives them for rule 6 of series 32.
+$models = [
+	['page' => 4, 'cell' => 't1.h.c2', 'identifier' => 'KV-20', 'table' => 1, 'field' => 'sku'],
+	['page' => 4, 'cell' => 't1.h.c3', 'identifier' => 'MXK-21', 'table' => 1, 'field' => 'manufacturersku'],
+	['page' => 4, 'cell' => 't1.h.c4', 'identifier' => '25', 'table' => 1, 'field' => 'model'],
+	['page' => 5, 'cell' => 't2.r0.c1', 'identifier' => 'n-16', 'table' => 2, 'field' => 'sku'],
+	['page' => 5, 'cell' => 't2.r0.c2', 'identifier' => 'A-1', 'table' => 2, 'field' => 'sku'],
+];
+$modelContext = ['rule' => 6];
+$maker = 3;
+$series = 32;
+$modelReader = static function (int $fileId, int $formatId, bool $lock) use (&$models, &$modelContext, &$maker, &$series, $job, $file): array {
+	check($fileId === $file && $formatId === 6, 'The models are asked for the given file and attribute rule');
+	return ['new' => $models, 'manufacturerid' => $maker, 'series' => $series, 'document' => ['jobid' => $job, 'fileid' => $file], 'context' => $modelContext];
+};
+$as(71);
+$service = new Items_Service_SourceNewItems($reader, $modelReader);
+$itemsBefore = $rows();
+$recordsBefore = count($records());
+$only = $service->preview($file, null, false, 6);
+$heldModels = array_map(static fn(array $row) => [$row['model'], $row['identifier'], $row['reason'], $row['cell']], $only['held']);
+check(count($only['proposals']) === 1 && $only['proposals'][0]['sku'] === 'KV-20' && $only['proposals'][0]['model'] === 1 && $only['proposals'][0]['cell'] === 't1.h.c2' && $only['proposals'][0]['page'] === 4
+	&& $only['proposals'][0]['fields'] === ['title' => 'Kategorie 32 KV-20'] && $only['proposals'][0]['seriesid'] === 32 && $only['proposals'][0]['manufacturerid'] === 3 && $only['modelrule'] === 6, 'The model proposals ' . json_encode($only['proposals']));
+check($heldModels === [[2, 'MXK-21', 'nosku', 't1.h.c3'], [3, '25', 'nosku', 't1.h.c4'], [4, 'n-16', 'sku_taken', 't2.r0.c1'], [5, 'A-1', 'sku_taken', 't2.r0.c2']] && $only['choice'] === true && $only['summary']['rows'] === 5, 'The models held back ' . json_encode($only['held']));
+// By choice the manufacturer number becomes the item number; a size or model name never does.
+$chosen = $service->preview($file, null, true, 6);
+check(array_column($chosen['proposals'], 'sku') === ['KV-20', 'MXK-21'] && $chosen['proposals'][1]['fields'] === ['manufacturersku' => 'MXK-21', 'title' => 'Kategorie 32 MXK-21']
+	&& in_array([3, '25', 'nosku'], array_map(static fn(array $row) => [$row['model'], $row['identifier'], $row['reason']], $chosen['held']), true), 'Models with the manufacturer number as item number ' . json_encode($chosen));
+// With the rows of the item rule: rows first, a number both name is proposed by its row only.
+$both = $service->preview($file, 4, true, 6);
+check(array_column($both['proposals'], 'sku') === ['KV-20', 'MXK-21'] && !in_array('n-16', array_column($both['held'], 'identifier'), true) && $both['fingerprint'] !== $chosen['fingerprint'], 'Rows and models together ' . json_encode($both));
+$models[] = ['page' => 6, 'cell' => 't3.h.c1', 'identifier' => 'MX-10', 'table' => 3, 'field' => 'manufacturersku'];
+$named = static fn(array $preview): array => array_merge(array_column($preview['proposals'], 'sku'), array_column($preview['held'], 'identifier'));
+check(!in_array('MX-10', $named($service->preview($file, 4, true, 6)), true) && in_array('MX-10', $named($service->preview($file, null, true, 6)), true), 'A manufacturer number a row names is left to the row');
+array_pop($models);
+check(fails(static function () use ($reader, $modelReader, &$series, $file) { $series = 99; try { (new Items_Service_SourceNewItems($reader, $modelReader))->preview($file, null, true, 6); } finally { $series = 32; } }) === 'ITEMS_SOURCE_RULE_SERIES_MISSING', 'A series that no longer exists');
+check($rows() === $itemsBefore && count($records()) === $recordsBefore, 'The model preview wrote data');
+
+// Creating models: only numbers of the reading under the lock, with the same reading and rule as previewed.
+$take = ['catid' => 30, 'taxid' => 5, 'models' => [1, 2], 'usemanufacturersku' => '1'];
+check(fails(static fn() => $service->create($file, null, ['models' => [9]] + $take, $chosen['fingerprint'], 6)) === 'ITEMS_SOURCE_NOTHING', 'A model number that is not proposed');
+check(fails(static fn() => $service->create($file, null, ['models' => [3]] + $take, $chosen['fingerprint'], 6)) === 'ITEMS_SOURCE_NOTHING', 'A size without item number is never created');
+check(fails(static fn() => $service->create($file, null, $take, $chosen['fingerprint'])) === 'ITEMS_EXCEL_CHANGED' && fails(static fn() => $service->create($file, 4, $take, $chosen['fingerprint'])) === 'ITEMS_EXCEL_CHANGED', 'Models without their attribute rule');
+$models[0]['identifier'] = 'KV-20X';
+check(fails(static fn() => $service->create($file, null, $take, $chosen['fingerprint'], 6)) === 'ITEMS_EXCEL_CHANGED', 'A model number changed since the preview');
+$models[0]['identifier'] = 'KV-20';
+$modelContext = ['rule' => 6, 'changed' => true];
+check(fails(static fn() => $service->create($file, null, $take, $chosen['fingerprint'], 6)) === 'ITEMS_EXCEL_CHANGED', 'Another reading since the preview');
+$modelContext = ['rule' => 6];
+// A manufacturer of another tenant is never assigned: nothing is created.
+$maker = 5;
+$foreignMaker = $service->preview($file, null, true, 6);
+check(fails(static fn() => $service->create($file, null, $take, $foreignMaker['fingerprint'], 6)) !== 'none' && $rows() === $itemsBefore, 'A manufacturer of another tenant');
+$maker = 3;
+check($rows() === $itemsBefore && count($records()) === $recordsBefore, 'A refused model creation wrote data');
+$result = $service->create($file, null, ['catid' => '30', 'taxid' => '5', 'models' => ['1', '2'], 'usemanufacturersku' => '1'], $chosen['fingerprint'], 6);
+check($result === ['created' => 2, 'skipped' => 0, 'held' => 3], 'The model creation result ' . json_encode($result));
+$made = $db->fetchAll("SELECT id, sku, title, manufacturerid, manufacturersku, seriesid, catid, taxid, lifecycle, shopenabled FROM item WHERE clientid = 7 AND sku IN ('KV-20', 'MXK-21', '25') ORDER BY sku");
+check(array_map(static fn(array $row) => [$row['sku'], $row['title'], $row['manufacturerid'], $row['manufacturersku'], $row['seriesid'], $row['catid'], $row['taxid'], $row['lifecycle'], $row['shopenabled']], $made)
+	=== [['KV-20', 'Kategorie 32 KV-20', '3', null, '32', '30', '5', 'in_development', '0'], ['MXK-21', 'Kategorie 32 MXK-21', '3', 'MXK-21', '32', '30', '5', 'in_development', '0']], 'The new model items ' . json_encode($made));
+check(!$db->fetchOne("SELECT COUNT(*) FROM item WHERE clientid = 7 AND (sku = '25' OR title LIKE '% 25')") && !$db->fetchOne("SELECT COUNT(*) FROM itemalias WHERE value = '25'"), 'A size became an item or an item number');
+$made = array_column($made, 'id', 'sku');
+check(array_map(static fn(array $row) => [$row['itemid'], $row['field'], $row['value'], $row['page']], array_slice($records(), $recordsBefore)) === [[$made['MXK-21'], 'manufacturersku', 'MXK-21', '4']], 'Only what was read is recorded for models '
+	. json_encode(array_slice($records(), $recordsBefore)));
+check(array_column(array_filter($service->preview($file, null, true, 6)['held'], static fn(array $row) => $row['reason'] === 'sku_taken'), 'identifier') === ['KV-20', 'MXK-21', 'n-16', 'A-1'], 'Models created propose nothing again');
+
 // --- Another tenant: its own categories and tax rates, never tenant 7's numbers ---------------------------------------
 $as(81);
 $foreign = (new Items_Service_SourceNewItems($reader))->preview($file, 4, true);
@@ -185,4 +252,4 @@ check($foreign['categories'] === ['40' => 'Kategorie 40'] && $foreign['techgroup
 check(fails(static fn() => (new Items_Service_SourceNewItems($reader))->create($file, 4, ['catid' => 30, 'taxid' => 5, 'take' => [2], 'usemanufacturersku' => '1'], $foreign['fingerprint'])) === 'ITEMS_SOURCE_NEW_REQUIRED', 'Another tenant cannot use the category and tax rate of tenant 7');
 check(fails(static fn() => (new Items_Service_SourceNewItems($reader))->create($file, 4, ['catid' => 40, 'taxid' => 9, 'techgroupid' => 33, 'take' => [2], 'usemanufacturersku' => '1'], $foreign['fingerprint'])) === 'ITEMS_SOURCE_NEW_REQUIRED', 'Another tenant cannot use the technical group of tenant 7');
 
-echo "PASS: {$checks} source new item proposal, choice, technical group, conflict, creation, record, right and tenant checks\n";
+echo "PASS: {$checks} source new item proposal, model, choice, technical group, conflict, creation, record, right and tenant checks\n";
