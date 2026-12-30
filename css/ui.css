@@ -2401,10 +2401,20 @@ select[aria-busy="true"] {
   border-bottom: 1px solid var(--dw-color-border);
 }
 
-.dw-table tbody td {
+.dw-table tbody td,
+.dw-table tbody th:where([scope="row"], [scope="rowgroup"]) {
   padding: 10px 12px;
   border-bottom: 1px solid #eef2f7;
   vertical-align: middle;
+}
+
+/* A row heading (an item, a part) reads like its cells; only its first line is bold (VM-116). */
+.dw-table tbody th:where([scope="row"], [scope="rowgroup"]) {
+  text-align: start;
+}
+
+.dw-table tbody th:where([scope="row"], [scope="rowgroup"]) small {
+  font-weight: 400;
 }
 
 .dw-table tfoot td {
@@ -4073,7 +4083,6 @@ cursor: default;
 .dw-ai-access__causes { margin: 0 0 var(--dw-space-2); padding-left: var(--dw-space-4); }
 .dw-ai-access__usage :is(th, td) { overflow-wrap: normal; word-break: normal; }
 .dw-ai-access__usage :is(thead th:not(:first-child), td) { text-align: right; font-variant-numeric: tabular-nums; }
-.dw-ai-access__usage tbody th { padding: 10px 12px; border-bottom: 1px solid #eef2f7; text-align: start; }
 .dw-ai-access__more { margin-block: 16px; }
 .dw-ai-access__more summary { cursor: pointer; font-weight: 600; min-height: 36px; }
 .dw-ai-access__log { list-style: none; padding: 0; }

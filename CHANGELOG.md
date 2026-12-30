@@ -331,6 +331,9 @@
 
 ### Fehlerbehebungen
 
+- Artikel › Excel-Gesamtimport (Prüfbericht) und Kontakte › Anfragen › Technischer Kandidatenvergleich: Die erste
+  Spalte mit der Zeilenüberschrift hatte keinen Innenabstand und keine Trennlinie. Sie steht jetzt bündig mit den
+  anderen Spalten.
 - E-Mail › Aufräumen: Ein Hinweis zu Konto oder Sicherheit (neue Anmeldung, Passwort, Bestätigungscode, verdächtiger
   Zugriff) wird nicht mehr mit *Alle* verschoben, auch wenn er über eine Mailingliste kam oder die KI ihn als Werbung
   einstufte; er bleibt in seiner Gruppe und ist einzeln zu prüfen. Gewöhnliche Werbung lässt sich weiter
