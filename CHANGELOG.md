@@ -4,6 +4,10 @@
 
 ### Verbesserungen
 
+- Website, eBay und Shop-Angebote › Bezugsbedingungen: Produktseite, Kategorielisten, Filter und Produktvergleich,
+  Produktfeed und strukturierte Daten zeigen Bezeichnung und Norm einer Bezugsbedingung in der Sprache der Website, die
+  eBay-Artikeldatei in der Sprache des eBay-Kontos und ein Angebot aus einer Shop-Anfrage in dessen Sprache; ohne
+  Übersetzung bleibt der Text der Hauptsprache. Filterlinks bleiben in jeder Sprache gültig.
 - Artikel › Merkmale: Die Titel von Merkmalen und Merkmalsgruppen lassen sich in den weiteren Sprachen von Websites und
   Belegen übersetzen, einmal je Schlüssel oder Gruppentitel für alle Artikel des Mandanten; ein Merkmal ohne Schlüssel
   behält seinen Titel. Kundenbelege und Bestellungen drucken die Titel in der Sprache des Belegs; ausgestellte Belege

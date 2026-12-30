@@ -44,12 +44,12 @@ class Shops_Service_ProductProperties
 			}
 		}
 
-		// The public wording of the condition a value was stated under, only through the public reader. The select and
-		// visible() already leave out values under a condition that is not released (E-5); a value the reader does not
-		// return stays off as well, and a group left without values is no heading.
+		// The public wording of the condition a value was stated under, in the language of the site (VM-93), only through the
+		// public reader. The select and visible() already leave out values under a condition that is not released (E-5); a
+		// value the reader does not return stays off as well, and a group left without values is no heading.
 		$conditionIds = [];
 		foreach ($sets as $itemSets) foreach ($itemSets as $set) foreach ($set['attributes'] as $attribute) if ($attribute['conditionid'] !== null) $conditionIds[] = (int)$attribute['conditionid'];
-		$conditions = $conditionIds ? Items_Service_AttributeConditions::published(array_values(array_unique($conditionIds))) : [];
+		$conditions = $conditionIds ? Items_Service_AttributeConditions::published(array_values(array_unique($conditionIds)), Zend_Registry::get('SiteContext')->getLanguage()) : [];
 		foreach ($sets as $itemId => $itemSets) {
 			foreach ($itemSets as $index => $set) {
 				foreach ($set['attributes'] as $id => $attribute) {

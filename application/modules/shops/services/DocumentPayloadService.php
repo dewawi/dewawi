@@ -5,6 +5,8 @@ class Shops_Service_DocumentPayloadService extends Sales_Service_DocumentPayload
 	public function build(array $document, string $controller, array $options = []): array
 	{
 		if ($controller !== 'quote') throw new InvalidArgumentException('Unsupported shop document');
+		// Reference conditions of the positions in the language of the quote (VM-93), as in the parent's build().
+		$this->documentLanguage = $document['language'] ?? null;
 
 		$clientId = (int)($document['clientid'] ?? 0);
 		if ($clientId <= 0 || $clientId !== (int)Zend_Registry::get('SiteContext')->getClientId()) {

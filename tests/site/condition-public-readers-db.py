@@ -4,8 +4,9 @@ Run with: python3 -B tests/site/condition-public-readers-db.py (temporary MariaD
 The public inquiry and its selection (getInquiryAttributes), the quote from a public inquiry and the website helper
 (getPositions), the inquiry calculation (FORM_CALC), the counts of the technical selection (Bergcold) and the eBay export
 read a value under a condition only while that condition is released: of the own tenant, not removed, this revision
-released. Values without a condition keep their rule; a withdrawn release takes effect on the next read. Every hidden
-value carries a unique marker that none of the readers returns."""
+released. eBay words it in the language of its account, the product page in that of the site and the shop quote in
+that of the quote (VM-93). Values without a condition keep their rule; a withdrawn release takes effect on the next
+read. Every hidden value carries a unique marker that none of the readers returns."""
 import json
 import subprocess
 import sys
@@ -42,11 +43,17 @@ spl_autoload_register(static function(string $class) use ($root): void {
 });
 require_once $root . '/library/eBay/ebay.php';
 Zend_Db_Table::setDefaultAdapter(Zend_Db::factory('Pdo_Mysql', ['unix_socket' => $argv[2], 'username' => 'root', 'password' => '', 'dbname' => 'site', 'charset' => 'utf8']));
-Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 1, 'clientid' => 1]));
+Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 1, 'clientid' => 1, 'language' => $argv[3]]));
 $attributes = new Shops_Model_DbTable_Itematr();
 $connection = mysqli_connect(null, 'root', '', 'site', 0, $argv[2]);
 mysqli_set_charset($connection, 'utf8mb4');
 $text = static fn(array $rows): array => array_map(static fn(array $row): string => $row['title'] . '=' . $row['description'], $rows);
+// The shop quote takes the language of the quote at the start of build(); a document without a tenant is then refused
+// by the site check, and the groups are read as for its positions.
+$quote = new class extends Shops_Service_DocumentPayloadService { public function conditions(string $language): array {
+	try { $this->build(['language' => $language, 'clientid' => 0], 'quote'); } catch (RuntimeException $e) {}
+	$groups = $this->getAttributeGroups(21, new Shops_Model_DbTable_Itematrset(), new Shops_Model_DbTable_Itematr());
+	return array_values(array_filter(array_map(static fn($row) => $row['condition'] ?? null, array_merge(...array_column($groups, 'attributes'))))); } };
 echo json_encode([
 	'inquiry' => $text($attributes->getInquiryAttributes([21, 23], ['Sound pressure' => 'sound_pressure'])),
 	'positions' => $text($attributes->getPositions(21)->toArray()),
@@ -56,6 +63,11 @@ echo json_encode([
 	'ebay_conditions' => array_column((new eBay(1))->getAttributes($connection, 21) ?: [], 'condition'),
 	'ebay_specifics' => eBay::specifics((new eBay(1))->getAttributes($connection, 24) ?: []),
 	'ebay_table' => (new eBay(1))->attributesHtml((new eBay(1))->getAttributes($connection, 24) ?: []),
+	'ebay_en' => array_column((new eBay(1))->getAttributes($connection, 21, 'en_US') ?: [], 'condition'),
+	'ebay_fr' => array_column((new eBay(1))->getAttributes($connection, 21, 'fr-FR') ?: [], 'condition'),
+	'quote_de' => $quote->conditions('de_DE'),
+	'quote_en' => $quote->conditions('en-US'),
+	'page' => array_values(array_filter(array_map(static fn(array $row) => $row['condition'], array_merge(...array_column(Shops_Service_ProductProperties::sets([21])[21], 'attributes'))))),
 ], JSON_THROW_ON_ERROR);
 '''
 
@@ -96,8 +108,8 @@ INSERT INTO itematr (parentid, itemid, atrsetid, sku, title, value, description,
   (24, 24, 0, NULL, 'Weight', '82', '82 kg', 'weight', '2', 'number', 'kg', 'kg', NULL, 6, 1);
 """)
 
-    def probe():
-        result = subprocess.run(['php', '-r', PROBE, str(ROOT), site.socket], capture_output=True, text=True)
+    def probe(language='de_DE'):
+        result = subprocess.run(['php', '-r', PROBE, str(ROOT), site.socket, language], capture_output=True, text=True)
         check(result.returncode == 0 and result.stdout.startswith('{'), 'Probe failed (%d): %s %s' % (result.returncode, result.stdout[-2000:], result.stderr[-2000:]))
         return json.loads(result.stdout)
 
@@ -118,6 +130,19 @@ INSERT INTO itematr (parentid, itemid, atrsetid, sku, title, value, description,
     check('<td>Sound pressure (At 1 m (EN ISO 3744))</td><td>45 dB(A)</td>' in table and '<td>Sound pressure (At 3 m)</td><td>41 dB(A)</td>' in table
           and '<td>Sound pressure (At a measuring distance of ten metres in the free field (EN ISO 3744:2010))</td><td>33 dB(A)</td>' in table
           and table.count('<td>Weight</td>') == 2 and '<td>Sound pressure</td>' not in table, 'eBay description table wrong: %s' % table)
+
+    # The wording in further languages (VM-93): eBay in the language of its account, the product page and feed in the
+    # language of the site; a field without a translation, and a language without texts, keep the main wording.
+    check(read['ebay_en'] == read['ebay_fr'] == read['ebay_conditions'] and read['page'] == read['quote_de'] == read['quote_en'] == ['At 1 m (EN ISO 3744)'], 'Wording without translations changed: %s' % read)
+    site.sql("INSERT INTO itematrconditiontext (clientid, conditionid, language, title, basis, created, createdby) VALUES (1, 2, 'en_US', 'In 1 m distance', NULL, NOW(), 1), (1, 2, 'fr_FR', 'A 1 m', 'NF', NOW(), 1), (1, 6, 'en_US', 'MHVALUE-c41a', NULL, NOW(), 1)")
+    read = probe()
+    check(read['ebay_conditions'] == ['At 1 m (EN ISO 3744)', None, None, None] and read['page'] == read['quote_de'] == ['At 1 m (EN ISO 3744)'], 'Site, account or quote without a language took a translation: %s' % read)
+    check(read['quote_en'] == ['In 1 m distance (EN ISO 3744)'], 'Shop quote not worded in its language: %s' % read['quote_en'])
+    check(read['ebay_en'] == ['In 1 m distance (EN ISO 3744)', None, None, None] and read['ebay_fr'] == ['A 1 m (NF)', None, None, None], 'eBay wording of the account language wrong: %s %s' % (read['ebay_en'], read['ebay_fr']))
+    check(read['ebay_specifics'] == {'Sound pressure (At 1 m (EN ISO 3744))': '45 dB(A)', 'Sound pressure (At 3 m)': '41 dB(A)', 'Weight': '80 kg'}, 'eBay specifics without a language changed: %s' % read['ebay_specifics'])
+    read = probe('en-US')
+    check(read['page'] == ['In 1 m distance (EN ISO 3744)'] and 'MHVALUE-c41a' not in json.dumps(read), 'Site wording in its language wrong or a hidden condition read: %s' % read['page'])
+    site.sql('DELETE FROM itematrconditiontext')
 
     # A withdrawn release takes effect on the next read, in every reader.
     site.sql('UPDATE itematrcondition SET published = 0 WHERE id = 2')

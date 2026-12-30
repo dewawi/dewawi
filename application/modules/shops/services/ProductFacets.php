@@ -32,16 +32,18 @@ class Shops_Service_ProductFacets
 			. ' WHERE a.clientid = ? AND a.deleted = 0 AND a.parentid IN (' . implode(',', array_fill(0, count($itemIds), '?')) . ') AND a.attrkey IN (' . implode(',', array_fill(0, count($definitions), '?')) . ')'
 			. ' AND ' . Items_Service_AttributeVisibility::where('website', 'a', 's') . ' ORDER BY a.parentid, a.attrkey, a.id',
 			array_merge([$this->clientId], $itemIds, array_map('strval', array_keys($definitions))));
-		// Conditions only through their public reader; a condition it does not return makes its value not count.
+		// Conditions only through their public reader, worded in the language of the site (VM-93); a condition it does not
+		// return makes its value not count.
 		$conditionIds = array_values(array_unique(array_filter(array_map(static fn(array $row): int => (int)$row['conditionid'], $rows))));
-		$conditions = $conditionIds ? Items_Service_AttributeConditions::published($conditionIds) : [];
+		$conditions = $conditionIds ? Items_Service_AttributeConditions::published($conditionIds, Zend_Registry::get('SiteContext')->getLanguage()) : [];
 		$facets = $values = $invalid = $seen = $points = [];
 		foreach ($rows as $row) {
 			$key = (string)$row['attrkey']; $line = $definitions[$key]; $item = (int)$row['itemid'];
 			$condition = $row['conditionid'] === null ? null : ($conditions[(int)$row['conditionid']] ?? false);
 			$value = $condition === false ? null : $this->value($row, $line, $condition);
 			if ($value === null) { $invalid[$item][$key] = true; continue; }
-			$facet = $condition === null ? $key : $key . '@' . substr(hash('sha256', Items_Service_AttributeConditions::publicText($condition)), 0, 12);
+			// The key hashes the main-language wording, so a filter link stays the same in every language of the site.
+			$facet = $condition === null ? $key : $key . '@' . substr(hash('sha256', $condition['facettext']), 0, 12);
 			if ($condition !== null) $points[$facet][(string)($condition['point'] ?? 'id' . (int)$row['conditionid'])][] = $item;
 			// Several values of one key and condition (instances) are ambiguous for a filter and a comparison.
 			if (isset($seen[$item][$facet])) { unset($values[$item][$facet]); $invalid[$item][$key] = true; continue; }

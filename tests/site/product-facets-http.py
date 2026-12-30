@@ -153,6 +153,20 @@ INSERT INTO itematrtemplateline (clientid, templateid, attrkey, settitle, title,
     status, body = page({'f[cooling_capacity][min]': '50'})
     check(status == 200 and listed(body) == [] and 'No product meets all chosen properties.' in body and 'Reset filters' in body, 'Empty filter result not explained')
 
+    # The wording of a condition in the site's language (VM-93): the label follows the translation, the filter keeps its
+    # field name (the hash of the main wording), so a link stays valid; a text of another language is never shown.
+    site.sql("""INSERT INTO itematrconditiontext (clientid, conditionid, language, title, basis, created, createdby) VALUES
+  (1, 3, 'en_US', 'EN 12102 TRX', 'Lab', NOW(), 1), (1, 3, 'fr_FR', 'EN 12102 FRX', NULL, NOW(), 1);""")
+    status, body = page({})
+    form = re.search(r'<details class="dw-product-filters.*?</details>', body, re.S).group(0)
+    check(re.findall(r'name="f\[(sound_power@[0-9a-f]{12})\]\[min\]"', form) == power and 'EN 12102 TRX (Lab)' in text(form) and 'FRX' not in body, 'Filter under a translated condition wrong')
+    status, body = page({f'f[{power[0]}][min]': '61'})
+    check(status == 200 and listed(body) == ['CH-COMMA'], 'Filter link of a translated condition no longer filters: %s' % listed(body))
+    status, body = page({'compare[]': ['22', '23']})
+    table = re.search(r'<section id="comparison".*?</section>', body, re.S)
+    check(status == 200 and table and 'Sound power dB(A) EN 12102 TRX (Lab)' in re.sub(r'\s+', ' ', text(table.group(0))), 'Translated condition not filtered or compared under its wording')
+    site.sql('DELETE FROM itematrconditiontext')
+
     # Comparison: up to four public items of the category side by side; values under a condition are their own row, named
     # with its public wording; a public value that does not count is "not comparable"; internal values and keys never appear.
     status, body = page({'compare[]': ['21', '22', '23', '25']})

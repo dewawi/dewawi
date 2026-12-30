@@ -111,7 +111,7 @@ class eBay {
 			$productCount = 0;
 			foreach($items as $item) {
 				$images = $this->getImages($connection, $item['itemid'], 'items', 'item');
-				$attributes = $this->getAttributes($connection, $item['itemid']);
+				$attributes = $this->getAttributes($connection, $item['itemid'], (string)$account['locale']);
 				if($images && count($images) && file_exists($imagePath.'/'.$images[0]['url'])) {
 					list($width, $height, $type, $attr) = getimagesize($imagePath.'/'.$images[0]['url']);
 					if(($width >= 500) || ($height >= 500)) {
@@ -467,9 +467,9 @@ class eBay {
 	// Attributes of the item's own tenant, also those without a group, that marketplaces may show
 	// (Items_Service_AttributeVisibility, channel marketplace, with the release of a value's reference condition); deleted
 	// groups stay out. Each carries 'condition', the public wording of its released reference condition or null without
-	// one (Items_Service_AttributeConditions::released(), as customer documents); a value whose release went away since the
-	// read is left out.
-	function getAttributes($connection, $itemid) {
+	// one (Items_Service_AttributeConditions::released(), as customer documents), worded in $locale, the language of the
+	// eBay account (VM-93); a value whose release went away since the read is left out.
+	function getAttributes($connection, $itemid, ?string $locale = null) {
 		$query = '
 				SELECT
 					a.*, s.id AS groupid, s.visibility AS groupvisibility, ' . Items_Service_AttributeVisibility::conditionPublic('a') . ' AS ' . Items_Service_AttributeVisibility::CONDITION_FIELD . ' FROM itematr a
@@ -486,7 +486,7 @@ class eBay {
 		$result = mysqli_execute_query($connection, $query, [$itemid]);
 		$rows = $result ? array_values(array_filter(mysqli_fetch_all($result, MYSQLI_ASSOC), static fn(array $row): bool
 			=> Items_Service_AttributeVisibility::visible('marketplace', $row, $row['groupid'] === null ? null : ['visibility' => $row['groupvisibility']]))) : [];
-		$released = $rows ? Items_Service_AttributeConditions::released((int)$rows[0]['clientid'], array_column($rows, 'conditionid')) : [];
+		$released = $rows ? Items_Service_AttributeConditions::released((int)$rows[0]['clientid'], array_column($rows, 'conditionid'), $locale) : [];
 		$attributes = [];
 		foreach($rows as $row) {
 			$conditionId = (int)($row['conditionid'] ?? 0);
