@@ -54,7 +54,7 @@ final class Items_Service_SourceTakeoverPage
 		}
 		[$sections, $newItems] = $this->previews($file, $rules, $chosen, $price, $device, $useSku, $buildSku, (bool)$request->getParam('preview'), $tried);
 		// Item numbers entered that were refused show again with their rows marked.
-		if(isset($state['newconflicts'], $newItems['preview'])) $newItems['preview'] += ['conflicts' => $state['newconflicts'], 'entered' => $state['newentered']];
+		if(isset($state['newconflicts'], $newItems['preview'])) $newItems['preview'] += ['conflicts' => $state['newconflicts'], 'entered' => $state['newentered'], 'chosen' => $state['newchosen']];
 		$view->sourceTakeover = ['chosen' => $chosen] + $takeover + ['sections' => $sections, 'newItems' => $newItems];
 	}
 
@@ -310,7 +310,9 @@ final class Items_Service_SourceTakeoverPage
 			// The models of the attribute rule only when its preview gave them (modelrule); the fingerprint holds whether it did.
 			$models = $chosen['attribute'] !== null && (string)($choice['modelrule'] ?? '') === (string)$chosen['attribute'] ? $chosen['attribute'] : null;
 			$created = self::attempt(static fn() => ['created' => (new Items_Service_SourceNewItems())->create($file['id'], $chosen['item'], $choice, is_string($choice['fingerprint'] ?? null) ? $choice['fingerprint'] : '', $models)]);
-			if(isset($created['created']['conflicts'])) return ['error' => 'ITEMS_SOURCE_NEW_SKU_CONFLICT', 'newconflicts' => $created['created']['conflicts'], 'newentered' => $created['created']['entered']];
+			// Refused for numbers entered: the rows keep their numbers and the section its category, tax rate and group.
+			if(isset($created['created']['conflicts'])) return ['error' => 'ITEMS_SOURCE_NEW_SKU_CONFLICT', 'newconflicts' => $created['created']['conflicts'], 'newentered' => $created['created']['entered'],
+				'newchosen' => array_map(static fn($value): int => is_scalar($value) ? (int)$value : 0, array_intersect_key($choice, array_flip(['catid', 'taxid', 'techgroupid'])))];
 			return $created;
 		}
 		if($step !== 'confirm') return ['error' => 'ITEMS_EXCEL_EXPIRED'];

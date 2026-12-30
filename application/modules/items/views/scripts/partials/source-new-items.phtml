@@ -21,14 +21,18 @@ $place = function(array $entry): string {
 	elseif(preg_match('/^t(\d+)\.r(\d+)(?:\.c(\d+))?/', $entry['cell'], $match)) $cell = isset($match[3]) ? $this->translate('ITEMS_SOURCE_TABLE_CELL', [(int)$match[1], (int)$match[2], (int)$match[3] + 1]) : $this->translate('ITEMS_SOURCE_TABLE_ROW', [(int)$match[1], (int)$match[2]]);
 	return implode(', ', array_filter([$page, $cell ?? '']));
 };
+// Numbers and codes of a proposal are not broken inside on a phone.
+$codes = ['sku', 'manufacturersku', 'gtin', 'manufacturergtin', 'ctn'];
 $title = $this->translate('ITEMS_SOURCE_NEW');
 $conflicts = $preview['conflicts'] ?? [];
 $entered = $preview['entered'] ?? [];
-// A required choice starts empty with "please choose"; the optional technical group with "without technical group".
-$select = function(string $name, string $label, array $options, string $empty = 'ITEMS_SOURCE_NEW_CHOOSE', string $hint = '') use ($e): string {
+// A required choice starts empty with "please choose", the optional technical group with "without technical group"; after a
+// refused confirmation each keeps what was chosen.
+$chosen = $preview['chosen'] ?? [];
+$select = function(string $name, string $label, array $options, string $empty = 'ITEMS_SOURCE_NEW_CHOOSE', string $hint = '') use ($e, $chosen): string {
 	$html = '<div class="dw-field dw-field--col-4"><label class="dw-label" for="source-new-'.$name.'">'.$e($this->translate($label)).'</label>'
 		.'<select class="dw-select" id="source-new-'.$name.'" name="new['.$name.']"'.($hint === '' ? ' required' : ' aria-describedby="source-new-'.$name.'-hint"').'><option value="">'.$e($this->translate($empty)).'</option>';
-	foreach($options as $id => $text) $html .= '<option value="'.(int)$id.'">'.$e($text).'</option>';
+	foreach($options as $id => $text) $html .= '<option value="'.(int)$id.'"'.((int)$id === ($chosen[$name] ?? 0) ? ' selected' : '').'>'.$e($text).'</option>';
 	return $html.'</select>'.($hint === '' ? '' : '<p class="dw-field__description" id="source-new-'.$name.'-hint">'.$e($this->translate($hint)).'</p>').'</div>';
 };
 ?>
@@ -53,7 +57,7 @@ $select = function(string $name, string $label, array $options, string $empty = 
 		<?php if($preview['techgroups']) echo $select('techgroupid', 'ITEMS_TECHGROUP', $preview['techgroups'], 'ITEMS_TECHGROUP_NONE', 'ITEMS_SOURCE_NEW_TECHGROUP_HINT'); ?>
 	</div>
 	<?php if(count($preview['proposals']) >= Items_Service_SourceNewItems::SHOWN): ?><p><small><?php echo $e($this->translate('ITEMS_PRICELIST_BOUNDED', [Items_Service_SourceNewItems::SHOWN])); ?></small></p><?php endif; ?>
-	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">
+	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table dw-source-new">
 		<thead><tr><th scope="col"><?php echo $e($this->translate('ITEMS_SOURCE_NEW_TAKE')); ?></th><?php foreach(['ITEMS_SKU', 'ITEMS_SOURCE_NEW_FIELDS'] as $key): ?><th scope="col"><?php echo $e($this->translate($key)); ?></th><?php endforeach; ?></tr></thead>
 		<tbody>
 		<?php foreach($preview['proposals'] as $proposal): $model = isset($proposal['model']); $id = 'source-new-take-'.($model ? 'm'.(int)$proposal['model'] : (int)$proposal['line']);
@@ -66,7 +70,7 @@ $select = function(string $name, string $label, array $options, string $empty = 
 				<small><?php echo $e($proposal['fields']['title']); ?></small>
 				<br><small><?php echo $e($place($proposal)); ?></small>
 				<?php if($proposal['duplicates']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_DUPLICATES', [implode(', ', $proposal['duplicates'])])); ?></small><?php endif; ?></th>
-			<td><?php echo implode('<br>', array_map(fn(string $field): string => $e($this->translate($field === 'manufacturersku' ? 'ITEMS_MANUFACTURER_SKU' : 'ITEMS_SOURCE_FIELD_'.$field)).': '.$e($show($proposal['fields'][$field], $field)), array_keys(array_diff_key($proposal['fields'], ['title' => true])))); ?></td>
+			<td><?php echo implode('<br>', array_map(fn(string $field): string => $e($this->translate($field === 'manufacturersku' ? 'ITEMS_MANUFACTURER_SKU' : 'ITEMS_SOURCE_FIELD_'.$field)).': '.(in_array($field, $codes, true) ? '<span class="dw-source-code">'.$e($show($proposal['fields'][$field], $field)).'</span>' : $e($show($proposal['fields'][$field], $field))), array_keys(array_diff_key($proposal['fields'], ['title' => true])))); ?></td>
 		</tr>
 		<?php endforeach; ?>
 		</tbody>

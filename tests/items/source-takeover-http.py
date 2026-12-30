@@ -2,7 +2,7 @@
 """The take-over of a manufacturer document through the real front controller with an isolated MariaDB and site copy: a
 price list uploaded on the page of manufacturer documents and read by the background step, its link to the take-over,
 the format rules of a manufacturer without any built there from the columns read (item fields, list prices, technical
-values), the price header, a new item for a row without one and one for a model of a data sheet (P-C), and technical values, item fields and list prices taken
+values), the price header, a new item for a row without one, for a model of a data sheet and for sizes of a series (P-C), and technical values, item fields and list prices taken
 over with one confirmation (purchase and sales prices unchanged), and the spare parts of a device from a spare-part list
 (P-D) and accessories naming their devices per part (P-D2), in Chromium at 1280/390 px in German. Synthetic data only."""
 
@@ -218,6 +218,9 @@ subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/au
 # A second data sheet naming MX-40, which is no item, next to MX-10 (P-C).
 subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
                 + "file_put_contents($argv[1] . '/Dati MX-40.pdf', PdfTableFixtures::pdf([PdfTableFixtures::table([15, 80, 110], 20, [['Modello', 'MX-10', 'MX-40'], ['Parametro 250', '5', '6']], 5)]));", str(files)], check=True, cwd=repository)
+# A data sheet of the series naming its devices only by size, in a head row without label (P-C).
+subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
+                + "file_put_contents($argv[1] . '/Dati Serie.pdf', PdfTableFixtures::pdf([PdfTableFixtures::table([15, 80, 110, 140], 20, [['', '25', '32', '40'], ['Parametro 250', '5', '6', '7']], 5)]));", str(files)], check=True, cwd=repository)
 # A spare-part list of the device MX-10, named in its file name: two parts with an item, one without (P-D).
 subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
                 + "file_put_contents($argv[1] . '/Ersatzteile MX-10.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Ersatzteilliste MX-10']], PdfTableFixtures::table([20, 60, 120, 150], 40, [['Teilenummer', 'Beschreibung', 'Menge', 'Empfohlen'], ['MX-12', 'Ventil', '2', 'SI/YES'], ['MX-30', 'Dichtung', '1', 'NO'], ['MX-99', 'Fremd', '1', 'NO']]))]));",
@@ -348,7 +351,16 @@ try:
         loaded("location.search.indexOf('usemanufacturersku=1') > 0 && !!document.querySelector('#source-new-catid')")
         chosen = driver.execute(page)
         verify("1 neue Artikel vorgeschlagen" in chosen["text"] and chosen["rules"] == first["rules"] and not chosen["errors"], f"The proposals with manufacturer numbers: {chosen}")
-        checks += 1
+        # At 390 px the number field keeps its width beside the details, and codes in the details are not broken inside (DAT, DES on P-C).
+        driver.emulate_viewport(390)
+        driver.execute("document.querySelector('section[aria-labelledby=source-new-items]').scrollIntoView();")
+        # Each proposal is a block on a phone: the details below the number, all inside the page, without scrolling the table.
+        fit = driver.execute("return [...document.querySelectorAll('.dw-source-new tbody tr')].map(row => { var input = row.querySelector('input[type=text]').getBoundingClientRect(), details = row.cells[2].getBoundingClientRect(), region = row.closest('[role=region]');"
+                             " return [Math.round(input.width), input.bottom <= details.top + 1 && details.right <= innerWidth + 1 && region.scrollWidth <= region.clientWidth + 1, [...row.querySelectorAll('.dw-source-code')].map(code => [code.innerText, code.getClientRects().length])]; });")
+        verify(fit == [[fit[0][0], True, [["MX-30", 1]]]] and fit[0][0] >= 100 and driver.execute(page)["overflow"] <= 1, f"The proposal at 390 px: {fit}")
+        shot("takeover-new-rows-390")
+        driver.emulate_viewport(1280)
+        checks += 2
         # The price rule in euro and the rule of technical values from the same table; the prices need their date first.
         verify(not first["alerts"], f"No hint before a price rule: {first['alerts']}")
         # The price rule with the space as thousands sign: saved as chosen (DAT E-7 F1).
@@ -989,6 +1001,74 @@ try:
         verify(sql(f"SELECT CONCAT(sku, '|', title, '|', manufacturersku, '|', lifecycle, '|', shopenabled) FROM item WHERE clientid = {client_id} AND sku = 'MX-40' AND deleted = 0") == "MX-40|MX-40|MX-40|in_development|0"
                and not made["alerts"] and not made["raw"] and not made["errors"], f"The new model item: {made['status']} {made['alerts']}")
         checks += 4
+        # Devices named only by size under a rule of the series: held without a number until "Artikelnummer aus Serie und
+        # Modell vorschlagen" is chosen, then proposed as series-size and editable; a number used twice refuses the whole
+        # confirmation with both rows marked and the entries kept; size 40, whose number an item carries, stays held (P-C).
+        # The sheet has no head label, so its sizes are the first body row (1), named by the rule as a model row without label.
+        sql(f"INSERT INTO item (clientid, catid, shopid, sku, title, manufacturerid, currency, deleted) VALUES ({client_id}, 0, 0, 'Serie Nord-40', 'Vorhanden 40', {manufacturer}, 'EUR', 0)")
+        sql("INSERT INTO sourceformat (clientid, manufacturerid, name, kind, revision, mapping_json, mapping_sha256, created, createdby, modified, modifiedby, reviewed, reviewedby)"
+            f" SELECT clientid, manufacturerid, 'Kaelte Nord – Baugrößen', kind, 1, JSON_SET(mapping_json, '$.models', JSON_OBJECT('row', 1, 'field', 'model'), '$.columns', JSON_OBJECT(), '$.series', {series}), REPEAT('0', 64), NOW(), createdby, NOW(), modifiedby, NOW(), createdby"
+            f" FROM sourceformat WHERE id = {latest}")
+        sql("UPDATE sourceformat SET mapping_sha256 = SHA2(mapping_json, 256) WHERE name = 'Kaelte Nord – Baugrößen'")
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&manufacturerid={manufacturer}")
+        loaded("!!document.querySelector('#source-files')")
+        driver.command("POST", f"/element/{driver.element('#source-files')}/value", {"text": str(files / "Dati Serie.pdf")})
+        wait("return document.querySelectorAll('.dw-source-progress li[data-state=sent]').length === 1", 60)
+        worker()
+        wait("return [...document.querySelectorAll('[data-source-state=done] a')].some(a => a.innerText.indexOf('Dati Serie') >= 0)", 30)
+        driver.execute("[...document.querySelectorAll('[data-source-state=done] a')].find(a => a.innerText.indexOf('Dati Serie') >= 0).click();")
+        # More than one rule fits this sheet, so none is chosen on the first visit; the user chooses the rule of the series.
+        loaded("!!document.querySelector('#source-rule-attribute')")
+        sizes_rule = sql("SELECT id FROM sourceformat WHERE name = 'Kaelte Nord – Baugrößen'")
+        driver.execute(f"document.querySelector('#source-rule-attribute').value = '{sizes_rule}'; document.querySelector('[data-source-rules] button[name=preview]').click();")
+        loaded("!!document.querySelector('section[aria-labelledby=source-new-items]')")
+        build = "input[name=\\x22new[buildsku]\\x22]"
+        sizes = driver.execute(models) | {"build": driver.execute(f"var b = document.querySelector('{build}'); return b && [b.checked, b.closest('p').innerText];")}
+        verify(sizes["build"] and sizes["build"][0] is False and "Serie Nord-25" in sizes["build"][1] and "neue Artikel vorgeschlagen" not in sizes["text"]
+               and [row[1:] for row in sizes["held"]] == [["25", "Ohne Artikelnummer"], ["32", "Ohne Artikelnummer"], ["40", "Ohne Artikelnummer"]], f"Sizes without the choice: {sizes}")
+        driver.execute(f"document.querySelector('{build}').click();")
+        loaded(f"!!document.querySelector('{build}') && document.querySelector('{build}').checked && !!document.querySelector('input[name=\\x22new[sku][m1]\\x22]')")
+        built = driver.execute(page) | {"models": driver.execute(models), "numbers": driver.execute("return [...document.querySelectorAll('input[name^=\\x22new[sku]\\x22]')].map(i => [i.name, i.value]);")}
+        # Size 40 is held with the item that already carries its number, linked below the reason.
+        verify(built["numbers"] == [["new[sku][m1]", "Serie Nord-25"], ["new[sku][m2]", "Serie Nord-32"]] and "2 neue Artikel vorgeschlagen" in built["models"]["text"]
+               and [row[1:] for row in built["models"]["held"]] == [["Serie Nord-40", "Artikelnummer schon vergeben\nSerie Nord-40"]] and not built["alerts"] and not built["raw"] and not built["errors"] and built["overflow"] <= 1, f"Numbers from series and size: {built}")
+        driver.execute("document.querySelector('section[aria-labelledby=source-new-items]').scrollIntoView();")
+        shot("takeover-new-sizes-1280")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(page)
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and not driver.execute("return [...document.querySelectorAll('section[aria-labelledby=source-new-items] input, section[aria-labelledby=source-new-items] label')].filter(n => n.getBoundingClientRect().right > innerWidth + 1).length;"),
+               f"Numbers from series and size at 390 px: {narrow['overflow']}")
+        shot("takeover-new-sizes-390")
+        driver.emulate_viewport(1280)
+        fill = lambda first, second: driver.execute(f"document.querySelector('input[name=\\x22new[sku][m1]\\x22]').value = '{first}'; document.querySelector('input[name=\\x22new[sku][m2]\\x22]').value = '{second}';")
+        driver.execute(f"document.querySelector('#source-new-catid').value = '{category}'; document.querySelector('#source-new-taxid').value = '{tax}'; document.querySelector('#source-new-techgroupid').value = '{group}';")
+        fill("SN-1", "sn-1")
+        submit("button[value=new]")
+        loaded("[...document.querySelectorAll('[role=alert]')].some(a => a.innerText.indexOf('Nichts angelegt') >= 0)")
+        twice = driver.execute(page) | {"rows": driver.execute("return [...document.querySelectorAll('input[name^=\\x22new[sku]\\x22]')].map(i => [i.value, i.getAttribute('aria-invalid'), i.getAttribute('aria-describedby') && document.getElementById(i.getAttribute('aria-describedby')).innerText]);")}
+        # Category, tax rate and technical group stay chosen for the second try, like the numbers entered (DAT on P-C).
+        twice["kept"] = driver.execute("return ['catid', 'taxid', 'techgroupid'].map(name => document.querySelector('#source-new-' + name).value);")
+        verify(twice["rows"] == [["SN-1", "true", "Diese Artikelnummer kommt hier mehrfach vor"], ["sn-1", "true", "Diese Artikelnummer kommt hier mehrfach vor"]] and driver.execute(f"return document.querySelector('{build}').checked;")
+               and twice["kept"] == [str(category), str(tax), str(group)]
+               and sql(f"SELECT COUNT(*) FROM item WHERE clientid = {client_id} AND sku IN ('SN-1', 'Serie Nord-25', 'Serie Nord-32')") == "0" and not twice["raw"] and not twice["errors"] and twice["overflow"] <= 1, f"A number used twice: {twice}")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(page)
+        # A number stays readable on a phone: its field is at least about twelve characters wide (9rem) (DAT on P-C).
+        narrow["widths"] = driver.execute("return [...document.querySelectorAll('input[name^=\\x22new[sku]\\x22]')].map(i => Math.round(i.getBoundingClientRect().width));")
+        narrow["scroll"] = driver.execute("var r = document.querySelector('.dw-source-new').closest('[role=region]'); return r.scrollWidth - r.clientWidth;")
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and min(narrow["widths"]) >= 100 and narrow["scroll"] <= 1, f"The marked rows at 390 px: {narrow['overflow']} {narrow['widths']} {narrow['scroll']}")
+        driver.execute("document.querySelector('input[aria-invalid=true]').scrollIntoView({block: 'center'});")
+        shot("takeover-new-sizes-twice-390")
+        driver.emulate_viewport(1280)
+        fill("SN-1", "SN-2")
+        submit("button[value=new]")
+        loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('Neue Artikel angelegt: 2') >= 0)")
+        done = driver.execute(page)
+        made = sql(f"SELECT GROUP_CONCAT(CONCAT(i.sku, '|', i.title, '|', i.seriesid = {series}, '|', i.catid = {category} AND i.techgroupid = {group}, '|', a.value) ORDER BY i.sku SEPARATOR ';') FROM item i JOIN itemalias a ON a.clientid = i.clientid AND a.itemid = i.id AND a.type = 'model' AND a.deleted = 0"
+                   f" WHERE i.clientid = {client_id} AND i.sku IN ('SN-1', 'SN-2') AND i.deleted = 0")
+        verify(made == "SN-1|Serie Nord 25|1|1|25;SN-2|Serie Nord 32|1|1|32" and sql(f"SELECT COUNT(*) FROM item WHERE clientid = {client_id} AND sku = 'Serie Nord-40'") == "1" and not done["alerts"] and not done["raw"] and not done["errors"],
+               f"The new devices of the series: {made} {done['status']} {done['alerts']}")
+        checks += 6
     finally:
         driver.close()
 finally:

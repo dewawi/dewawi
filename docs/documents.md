@@ -295,23 +295,23 @@ next to the rows of an item rule of the same document: by their item number, or 
 manufacturer number once *Herstellernummer als Artikelnummer verwenden* is chosen. Each proposal
 names its place in the document (page, table, column). A new item is titled with the series of the
 rule and its number and assigned to that series (without a series in the rule, by its number
-alone); otherwise it gets the same defaults as an item
-from a row. A number that a row of the item rule also names is proposed by that row only.
+alone); otherwise it gets the same defaults as an item from a row. A number that a row of the item
+rule also names is proposed by that row only.
 
 A device the document names only by its size or model name gets an item number when
 *Artikelnummer aus Serie und Modell vorschlagen* is chosen and the rule names a series: the series,
-a hyphen and the model name, such as *Serie Nord-25*. The model name stays the model name of the
-new item, so the next document finds the item by it. A number another item or a former number
-already carries is held back, never made unique.
+a hyphen and the model name, such as *Nord-25* for the series *Nord* and the model *25*. The model
+name stays the model name of the new item, so the next document finds the item by it. A number
+another item or a former number already carries is held back, never made unique.
 
 Every proposed item number can be changed in its row before *Gewählte Artikel anlegen*. When a number
 entered is already in use, appears twice or is not usable, nothing is created: the rows concerned
 are marked with their reason and keep what was entered. Existing items and their numbers never
 change here.
 
-Models the manufacturer's items already name, by number, series or model name, are not proposed.
-Price lists count once they are taken over: a stored price list names only existing items, so a
-price list not yet taken over does not supply numbers for new devices.
+Models the manufacturer's items already name, by number or by model name within the series, are
+not proposed. Item numbers for new devices come from the document's own tables (or from series and
+model name), never from a price list.
 
 ### Limits of the take-over
 
