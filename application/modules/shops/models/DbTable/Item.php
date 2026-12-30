@@ -47,6 +47,13 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 		return $labels;
 	}
 
+	// The shop category of each public item among the given IDs, keyed by ID.
+	public function getPublicCategoryIds(array $ids): array
+	{
+		if (!$ids) return [];
+		return array_map('intval', $this->getAdapter()->fetchPairs($this->getPublicSelect()->from($this->_name, ['id', 'shopcatid'])->where('id IN (?)', $ids)));
+	}
+
 	public function getInquiryBases(array $ids): array
 	{
 		if(!$ids) return [];

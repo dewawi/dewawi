@@ -317,6 +317,24 @@ INSERT INTO stockplanning (id, type, itemid, warehouseid, quantity, planningdate
         check(status == 200 and product.get('sku') == sku and 'offers' not in product, 'Product without tax rate has a structured offer: %s %s' % (status, product))
         check('Auf Anfrage' in visible and 'inkl.' not in visible and 'Sonderpreis' not in visible and 'add-to-cart' not in visible, 'Product page without tax rate shows a price or cart button: %s' % slug)
 
+    # The feed reads its items, images and public paths in batches (VM-198): thirty more listed items ask no further query.
+    def feed_queries():
+        site.sql("SET GLOBAL log_output = 'TABLE'; TRUNCATE mysql.general_log; SET GLOBAL general_log = 1;")
+        status, body = public(site, '/products-de.xml')
+        site.sql('SET GLOBAL general_log = 0;')
+        return status, body, int(site.value("SELECT COUNT(*) FROM mysql.general_log WHERE command_type = 'Query'"))
+    status, before, queries = feed_queries()
+    site.sql('\n'.join([
+        'INSERT INTO item (id, catid, shopid, shopcatid, title, sku, price, currency, taxid, shopenabled, lifecycle, archivepublic, clientid) VALUES '
+        + ', '.join("(%d, 0, 1, 11, 'Bulk %d', 'BULK-%d', 100, 'EUR', 1, 1, 'active', 0, 1)" % (i, i, i) for i in range(901, 931)) + ';',
+        'INSERT INTO slug (shopid, parentid, module, controller, entityid, slug, clientid, deleted) VALUES '
+        + ', '.join("(1, 11, 'shops', 'item', %d, 'bulk-%d', 1, 0)" % (i, i) for i in range(901, 931)) + ';',
+        'INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid) VALUES '
+        + ', '.join("(%d, 'items', 'item', 'image', '', 'chiller.png', 1, 1)" % i for i in range(901, 931)) + ';']))
+    status, after, more = feed_queries()
+    check(status == 200 and after.count('<item>') == before.count('<item>') + 30 and '<g:id>BULK-930</g:id>' in after,
+          'Bulk items missing from the feed: %s %d %d' % (status, before.count('<item>'), after.count('<item>')))
+    check(more == queries, 'Feed asks queries per item: %d queries before, %d with thirty more items' % (queries, more))
     check(not site.errors(), 'PHP errors: %s' % site.errors()[:5])
     print('PASS: %d product feed checks' % checks)
 finally:

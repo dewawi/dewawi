@@ -4,6 +4,9 @@
 
 ### Verbesserungen
 
+- Website › Produktfeed und Kategorielisten: Bilder und Freigabe der Artikel werden gebündelt gelesen statt einzeln je
+  Artikel. Ein Produktfeed mit rund 500 Artikeln braucht 43 statt 2.710 Datenbankabfragen und entsteht in etwa 0,1 statt
+  0,4 Sekunden; sein Inhalt bleibt unverändert.
 - Website und eBay › Merkmale: Produktseite, Kategorielisten, Filter und Produktvergleich, Produktfeed und
   strukturierte Daten zeigen die Titel von Merkmalen und Merkmalgruppen in der Sprache der Website, die
   eBay-Artikeldatei in der Sprache des eBay-Kontos; ohne Übersetzung bleibt der Titel der Hauptsprache. Die Suche einer

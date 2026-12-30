@@ -10,6 +10,13 @@ class Shops_Model_DbTable_Category extends DEEC_Model_DbTable_SiteEntity
 		return $this->getAdapter()->fetchRow($this->getCategorySelect()->where('id = ?', $id)->limit(1)->assemble().$lock) ?: null;
 	}
 
+	// The IDs among the given ones that getCategory() reads.
+	public function getCategoryIds(array $ids): array
+	{
+		if (!$ids) return [];
+		return array_map('intval', $this->getAdapter()->fetchCol($this->getCategorySelect()->from($this->_name, ['id'])->where('id IN (?)', $ids)));
+	}
+
 	public function getCategories(?int $parentid = null): array
 	{
 		$select = $this->getCategorySelect();

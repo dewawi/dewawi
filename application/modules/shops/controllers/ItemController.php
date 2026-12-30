@@ -210,6 +210,8 @@ class Shops_ItemController extends Shops_Controller_Action
 		$itemTable = new Shops_Model_DbTable_Item();
 		$items = $itemTable->getItems();
 
+		$slugTable->preloadPublicItems(array_column($items->toArray(), 'id'));
+
 		$images = array();
 		$mediaDb = new Shops_Model_DbTable_Media();
 		$images['items'] = $mediaDb->getItemMedia($items);

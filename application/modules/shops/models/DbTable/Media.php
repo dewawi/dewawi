@@ -5,12 +5,14 @@ class Shops_Model_DbTable_Media extends DEEC_Model_DbTable_SiteEntity
 	protected $_name = 'media';
 	protected ?string $siteField = null;
 
+	// The media of the given items, read in batches (Shops_Service_ProductProperties::BATCH) instead of once per item; every
+	// item has its list, in the order of getMedia().
 	public function getItemMedia($items): array
 	{
 		$images = [];
-
-		foreach ($items as $item) {
-			$images[$item->id] = $this->getMedia((int)$item->id, 'items', 'item');
+		foreach ($items as $item) $images[$item->id] = [];
+		foreach (array_chunk(array_keys($images), Shops_Service_ProductProperties::BATCH) as $batch) {
+			foreach ($this->getByParentIds($batch, 'items', 'item') as $row) $images[$row['parentid']][] = self::entry($row);
 		}
 
 		return $images;
@@ -63,23 +65,21 @@ class Shops_Model_DbTable_Media extends DEEC_Model_DbTable_SiteEntity
 
 	public function getMedia(int $parentId, string $module, string $controller): array
 	{
-		$rows = $this->getByParentId($parentId, $module, $controller);
-		$media = [];
+		return array_map([self::class, 'entry'], $this->getByParentId($parentId, $module, $controller));
+	}
 
-		foreach ($rows as $row) {
-			$media[] = [
-				'url' => $row['url'],
-				'title' => $row['title'],
-				'type' => $row['type'],
-				'doctype' => $row['doctype'],
-				'language' => $row['language'],
-				'revision' => $row['revision'],
-				'validfrom' => $row['validfrom'],
-				'validuntil' => $row['validuntil'],
-			];
-		}
-
-		return $media;
+	private static function entry(array $row): array
+	{
+		return [
+			'url' => $row['url'],
+			'title' => $row['title'],
+			'type' => $row['type'],
+			'doctype' => $row['doctype'],
+			'language' => $row['language'],
+			'revision' => $row['revision'],
+			'validfrom' => $row['validfrom'],
+			'validuntil' => $row['validuntil'],
+		];
 	}
 
 	public function getSlideImages(int $slideId): array

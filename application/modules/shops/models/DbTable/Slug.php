@@ -5,6 +5,8 @@ class Shops_Model_DbTable_Slug extends DEEC_Model_DbTable_SiteEntity
 	protected $_name = 'slug';
 	protected $_pathCache = [];
 	protected $_slugCache = null;
+	// Whether items are public, read in batches by preloadPublicItems(); items not read there are checked one by one.
+	protected $_publicItems = [];
 
 	public function preloadPaths(): void
 	{
@@ -21,6 +23,19 @@ class Shops_Model_DbTable_Slug extends DEEC_Model_DbTable_SiteEntity
 			if (!isset($this->_slugCache[$key])) {
 				$this->_slugCache[$key] = $item;
 			}
+		}
+	}
+
+	// The public state of many items at once, for loops such as the product feed: the same rule as isPublicEntity() (a public
+	// item in a public shop category), read with two queries per batch (Shops_Service_ProductProperties::BATCH).
+	public function preloadPublicItems(array $ids): void
+	{
+		$itemDb = new Shops_Model_DbTable_Item();
+		$categoryDb = new Shops_Model_DbTable_Category();
+		foreach (array_chunk(array_values(array_unique(array_map('intval', $ids))), Shops_Service_ProductProperties::BATCH) as $batch) {
+			$categories = $itemDb->getPublicCategoryIds($batch);
+			$public = array_flip($categoryDb->getCategoryIds(array_values(array_unique($categories))));
+			foreach ($batch as $id) $this->_publicItems[$id] = isset($categories[$id], $public[$categories[$id]]);
 		}
 	}
 
@@ -186,6 +201,7 @@ class Shops_Model_DbTable_Slug extends DEEC_Model_DbTable_SiteEntity
 			case 'category':
 				return (bool)(new Shops_Model_DbTable_Category())->getCategory($entityId);
 			case 'item':
+				if (array_key_exists($entityId, $this->_publicItems)) return $this->_publicItems[$entityId];
 				$item = (new Shops_Model_DbTable_Item())->getPublicById($entityId);
 				return (bool)$item && (bool)(new Shops_Model_DbTable_Category())->getCategory((int)$item['shopcatid']);
 			case 'tag':
