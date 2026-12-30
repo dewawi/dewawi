@@ -10,6 +10,7 @@ provider's own time. Synthetic data only; nothing reaches a network."""
 from pathlib import Path
 import html
 import http.cookiejar
+import http.server
 import json
 import os
 import re
@@ -387,9 +388,13 @@ echo json_encode(['box' => $box, 'messages' => $ids, 'access' => $access, 'today
   window.ajaxLog=[];one.contentWindow.jQuery(one.contentDocument).on('ajaxComplete',(e,xhr,s)=>window.ajaxLog.push(s.type+' '+s.url.replace(/^.*\/mail\//,'')+' '+xhr.status+' '+(xhr.responseText||'').replace(/\s+/g,' ').slice(0,120)));
   const doc=()=>one.contentDocument;one.contentWindow.kept=1;
   const formOne=doc().querySelector('form.dw-mail-reply-suggest__request');check(formOne,'Request form');
+  const called=async(after)=>Number(await (await fetch(CALLED+'?after='+after,{cache:'no-store'})).text());const before=await called(-1);
   formOne.querySelector('button[type=submit]').click();
   await until(()=>doc().querySelector('[data-mail-reply-suggest-sending]'),'the status while writing');
   check(doc().querySelector('[data-mail-reply-suggest-sending]').textContent.includes(WRITING)&&formOne.hidden,'Status shown, no second request offered');
+  // The status is the page's own, shown before its request reaches the server: the second window reads the page once the
+  // held request called the stand-in, so its pending suggestion is stored; else it may read the page first.
+  check(await called(before)>before,'The request reached the server');
   load=loaded(two);two.src=PATH;await load;
   check(two.contentDocument.querySelector('#mail-reply-suggest[data-mail-reply-suggest-poll]'),'The second window shows it is being written');
   await fetch('/ai-release');
@@ -404,8 +409,40 @@ echo json_encode(['box' => $box, 'messages' => $ids, 'access' => $access, 'today
   check(doc().documentElement.scrollWidth<=one.clientWidth+1,'Fits the width');
   result.textContent='PASS';
  } catch (error) { result.textContent='FAIL: '+error.message+' '+errors.join(';'); }
+ fetch(REPORT+'?'+encodeURIComponent(result.textContent),{mode:'no-cors'});
 })();
 """
+    # In real time, its result reported to this check (as in tests/mail/triage_flow.py): headless Chromium holds its virtual
+    # time while a request is open, so with the held request the page's timers, the second window and the release would
+    # wait for its answer, and the second window could read the suggestion already written. The page waits for the call of
+    # the stand-in here too (/called: the number of calls once it exceeds ?after, at most 60 s, as a held answer), not at the
+    # test web server: a worker of the PHP web server may take a request that arrives with the held one and answer it only
+    # after that.
+    reports = []
+
+    class Report(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path.startswith('/called?'):
+                after = int(urllib.parse.parse_qs(self.path.split('?', 1)[1])['after'][0])
+                for _ in range(600):
+                    if calls() > after:
+                        break
+                    time.sleep(.1)
+                self.send_response(200)
+                self.send_header('Access-Control-Allow-Origin', '*')
+                self.send_header('Content-Type', 'text/plain')
+                self.end_headers()
+                self.wfile.write(str(calls()).encode())
+                return
+            reports.append(urllib.parse.unquote(self.path.split('?', 1)[1]))
+            self.send_response(204)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    receiver = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Report)
+    threading.Thread(target=receiver.serve_forever, daemon=True).start()
     browsers = [0, 1, 2, 3]
     for locale, writing, text in [('de_DE', 'Vorschlag wird geschrieben', 'vielen Dank'), ('en_US', 'Writing the suggestion', 'vielen Dank')]:
         for width in [1280, 390]:
@@ -414,15 +451,24 @@ echo json_encode(['box' => $box, 'messages' => $ids, 'access' => $access, 'today
             standin({'status': 'ok', 'hold': True})
             path = f'/mail/index/message/id/{message}?actor=3451&tenant=1&locale={locale}'
             (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><pre id="result">PENDING</pre><iframe id="one" style="width:%dpx;height:1300px;border:0"></iframe><iframe id="two" style="width:%dpx;height:400px;border:0"></iframe><script>%s</script>'
-                                             % (width, width, flow_script.replace('PATH', json.dumps(path)).replace('WRITING', json.dumps(writing)).replace('TEXT', json.dumps(text))))
-            browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-now-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=180)
-            match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
-            check(match and match.group(1) == 'PASS', f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+                                             % (width, width, flow_script.replace('PATH', json.dumps(path)).replace('WRITING', json.dumps(writing)).replace('TEXT', json.dumps(text))
+                                                .replace('REPORT', json.dumps(f'http://127.0.0.1:{receiver.server_address[1]}/report'))
+                                                .replace('CALLED', json.dumps(f'http://127.0.0.1:{receiver.server_address[1]}/called'))))
+            reports.clear()
+            browser = subprocess.Popen(chromium + ['--user-data-dir='+str(work/f'chromium-now-{locale}-{width}'), address+'/browser.html'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            for _ in range(3600):
+                if reports:
+                    break
+                time.sleep(.05)
+            browser.terminate()
+            stderr = browser.communicate(timeout=20)[1]
+            check(reports and reports[0] == 'PASS', f'Browser {locale} {width}: ' + (reports[0] if reports else stderr[-2000:]))
             frame = work/'browser.html'
             frame.write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{border:0;display:block}</style><iframe id="f" style="width:%dpx;height:100vh" src="%s"></iframe>'
                              '<script>document.getElementById("f").onload=function(){this.contentDocument.querySelector("#mail-reply-suggest").scrollIntoView()}</script>' % (width, path))
             subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1000 if width > 500 else 1400}', '--screenshot='+str(shots/f'ai-now-{locale[:2]}-{width}.png'),
                                        '--user-data-dir='+str(work/f'chromium-now-shot-{width}'), address+'/browser.html'], capture_output=True, timeout=60)
+    receiver.shutdown()
     quick_script = r"""
 (async()=>{const result=document.getElementById('result');const one=document.getElementById('one');const errors=[];
  const check=(ok,message)=>{if(!ok)throw new Error(message)};
