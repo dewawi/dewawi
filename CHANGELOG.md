@@ -365,6 +365,22 @@ Sieben Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migratio
 - Upgrade 007: Der Schritt ergänzt nur eine leere Spalte am Ende von `mailai`, ohne Tabellenumbau und ohne
   Datenänderung.
 
+### Bekannte Einschränkungen
+
+- Artikel › Herstellerunterlagen: Nennt eine Unterlage ein Gerät nur mit seiner Baugröße (etwa „0121“), findet sie den
+  Artikel nur über eine von Hand eingetragene Herstellernummer unter *Frühere und weitere Nummern*; Varianten gleicher
+  Baugröße lassen sich so nicht unterscheiden.
+  [Details](docs/documents.md#limits-of-the-take-over)
+- Artikel › Herstellerunterlagen: Neue Artikel werden nur aus Tabellen mit einer Zeile je Artikel vorgeschlagen, etwa
+  aus Ersatzteillisten; Geräte, die eine Unterlage nur als Spalte nennt, werden von Hand angelegt.
+  [Details](docs/documents.md#limits-of-the-take-over)
+- Artikel › Herstellerunterlagen: Aus Unterlagen kommen keine Preise für Ersatzteile und keine Beziehungen zwischen
+  Geräten, Zubehör und Ersatzteilen; diese kommen aus Preislisten bzw. dem Blatt *Beziehungen* des Produktimports.
+  [Details](docs/documents.md#limits-of-the-take-over)
+- Artikel › Herstellerunterlagen: Verwendet ein Hersteller mehrere Tabellenformen, gilt die Zeile der Modellnummern je
+  Formatregel; beim nächsten Besuch die passende Revision von Hand wählen oder je Form eine eigene Regel benennen.
+  [Details](docs/documents.md#limits-of-the-take-over)
+
 ## 1.3.2 – 28.12.2026
 
 Sicherheitsrelease der gemeinsamen Entwicklungslinie (Tag `1.3.2`): Die E-Mail-KI erkennt Einmalcodes und Kennwörter

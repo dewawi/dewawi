@@ -228,13 +228,6 @@ documents of the company, adds it to the case and then reads it as above; it rem
 later. The page lists per file its state and how many pages are read, refreshes itself while files
 wait or are read, and shows a file that the person may not read without its name.
 
-With the models as columns, the row that holds the model numbers (*Wo stehen die Werte?*) belongs
-to the format rule of the take-over, not to the document: a revision saved on a data sheet with the
-models in row 1 becomes the newest revision of a rule built on a catalogue with the models in row 3,
-and on the catalogue that revision finds no table and is not chosen. Where a manufacturer uses
-several layouts, choose the fitting revision by hand on the next visit, or save a rule with a name of
-its own for each layout.
-
 Operators can also bring such files in from the shell. Copy the
 PDF files into `files/import/source/<company id>/` of the installation (the folder is refused to the
 web like the rest of `files/import`) and run, as the user of the web server:
@@ -254,6 +247,30 @@ into an open case; the background reader then reads them.
 `--case=ID --status` shows per file how far it is read: state, pages, ranges read and missing,
 whether it is complete and how many tables it holds, never content. The output is JSON with result
 codes, ids and checksums only.
+
+### Limits of the take-over
+
+What the take-over of a manufacturer document does not do yet, and what to do by hand instead:
+
+- **Devices named by their size only.** Data sheets, performance tables and catalogue pages often
+  name a device only by its size (such as *0121*), not by its full manufacturer number. Such a
+  column finds its item only by an alias entered on the item page under *Frühere und weitere
+  Nummern* (type *Herstellernummer*); the take-over derives no aliases. Several devices of the same
+  size, such as the variants of a series, cannot be told apart this way.
+- **New devices from column tables.** New items are proposed only from tables with one row per item
+  (a number and a title in each row), such as spare-part lists. A device that the documents name
+  only as a column is created by hand; its values and list prices are then taken over like those of
+  any other item.
+- **Spare-part prices and relations.** Items created from a spare-part list have no prices until a
+  price list names them. Relations between devices, accessories and spare parts never come from a
+  document; they are entered on the item page or with the sheet *Beziehungen* of the product import
+  ([Produktdaten](product-data/README.md#beziehungen-im-import)).
+- **Several layouts of one manufacturer.** With the models as columns, the row that holds the model
+  numbers (*Wo stehen die Werte?*) belongs to the format rule, not to the document: a revision saved
+  on a data sheet with the models in row 1 becomes the newest revision of a rule built on a
+  catalogue with the models in row 3, and on the catalogue that revision finds no table and is not
+  chosen. Choose the fitting revision by hand on the next visit, or save a rule with a name of its
+  own for each layout.
 
 ## Attaching to an email
 
