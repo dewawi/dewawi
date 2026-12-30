@@ -461,6 +461,14 @@ contains:
   public exactly when its revision is; issued documents keep their archived text. One row per
   revision and language (UNIQUE `client_condition_language`); the foreign key to the condition
   restricts. It changes no data and usually runs on the update page.
+- `009` creates the empty table `itematrtitletext` (VM-187), the title of an attribute key or of an
+  attribute group in another language (code as `shop.language`), once per tenant: `kind` 'attribute'
+  names the key (`itematr.attrkey`), `kind` 'group' the trimmed main-language group title, compared
+  exactly. Without a row websites and documents show the main-language title; lookups by title, keys
+  and filters keep the main-language wording, and issued documents keep their archived text. One row
+  per tenant, kind, name and language (UNIQUE `client_kind_name_language`), without foreign key, as
+  the name is a key or a wording, not a row: a title stays when no item uses its key or group title any
+  more and applies again when one does. It changes no data and usually runs on the update page.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

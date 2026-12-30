@@ -4964,6 +4964,24 @@ CREATE TABLE `itematrconditiontext` (
   CONSTRAINT `itematrconditiontext_condition` FOREIGN KEY (`clientid`, `conditionid`) REFERENCES `itematrcondition` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Title of an attribute key (`kind` 'attribute', `name` = `itematr.attrkey`) or of a group title (`kind` 'group', `name` =
+-- the trimmed main-language group title, compared exactly) in another language (`language` as `shop.language`), per tenant;
+-- without a row the output uses the main-language title.
+CREATE TABLE `itematrtitletext` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `kind` enum('attribute','group') NOT NULL,
+  `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `language` varchar(16) NOT NULL,
+  `title` varchar(255) NOT NULL,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL DEFAULT 0,
+  `modified` datetime DEFAULT NULL,
+  `modifiedby` int(11) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `client_kind_name_language` (`clientid`, `kind`, `name`, `language`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 ALTER TABLE `itematr` ADD CONSTRAINT `itematr_condition` FOREIGN KEY (`clientid`, `conditionid`) REFERENCES `itematrcondition` (`clientid`, `id`) ON DELETE RESTRICT,
   ADD CONSTRAINT `itematr_sourcedataset` FOREIGN KEY (`clientid`, `sourcedatasetid`) REFERENCES `technicaldataset` (`clientid`, `id`) ON DELETE RESTRICT,
   ADD CONSTRAINT `itematr_sourceversion` FOREIGN KEY (`sourceclientid`, `sourceversionid`) REFERENCES `libraryversion` (`clientid`, `id`) ON DELETE RESTRICT;

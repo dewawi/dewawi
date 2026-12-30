@@ -17,6 +17,7 @@ anlegt, beschreibt der [Migrationskatalog](../install/config/migrations/README.m
 | `006` | Index für das Lesen der Merkmale eines Artikels (schnellere Produkt- und Kategorieseiten); **Terminal** |
 | `007` | E-Mail: Art der nötigen Rückmeldung (schriftlich, Rückruf, Handlung, intern) |
 | `008` | Wortlaut der Bezugsbedingungen in weiteren Sprachen |
+| `009` | Titel der Merkmale und Merkmalsgruppen in weiteren Sprachen |
 
 ## 1. Voraussetzungen
 

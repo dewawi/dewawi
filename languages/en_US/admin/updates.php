@@ -78,6 +78,7 @@
     'UPDATES_MIGRATION_ITEM_ATTRIBUTE_PARENT_INDEX' => 'Items: faster reading of the attributes of an item (index)',
     'UPDATES_MIGRATION_MAIL_REPLY_KIND' => 'Email inbox: kind of response needed (written reply, call back, action, internal)',
     'UPDATES_MIGRATION_CONDITION_TEXT' => 'Items: wording of reference conditions in further languages',
+    'UPDATES_MIGRATION_ATTRIBUTE_TITLE_TEXT' => 'Items: titles of attributes and attribute groups in further languages',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

@@ -117,7 +117,8 @@
                 {"file": "005-condition-public.sql", "depends": ["1.3.1-1.3.3/004-source-values.sql"]},
                 {"file": "006-item-attribute-parent-index.sql", "depends": ["1.3.1-1.3.3/005-condition-public.sql"]},
                 {"file": "007-mail-reply-kind.sql", "depends": ["1.3.1-1.3.3/006-item-attribute-parent-index.sql"]},
-                {"file": "008-condition-text.sql", "depends": ["1.3.1-1.3.3/007-mail-reply-kind.sql"]}
+                {"file": "008-condition-text.sql", "depends": ["1.3.1-1.3.3/007-mail-reply-kind.sql"]},
+                {"file": "009-attribute-title-text.sql", "depends": ["1.3.1-1.3.3/008-condition-text.sql"]}
             ]
         }
     ]
