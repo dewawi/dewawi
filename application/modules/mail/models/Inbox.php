@@ -49,6 +49,8 @@ class Mail_Model_Inbox
 	// Start view of the list: the first open matters (ranks due, urgent, reply) and the latest messages to tidy up.
 	public const FIRST = 5;
 	public const TIDY_FIRST = 10;
+	// The newest messages of a place among which the start view looks for its latest ones (start()).
+	private const NEWEST = 4 * (self::PAGE_SIZE + self::TIDY_FIRST);
 	// The most messages one page lets a user tick: the start view adds its first open matters to a full page of the list.
 	public const PICKABLE = self::PAGE_SIZE + self::FIRST;
 	// Preview of a listed message from its stored text: a line under the subject and a longer text on hover or focus.
@@ -109,16 +111,17 @@ class Mail_Model_Inbox
 	/**
 	 * A select whose joins of a message to its AI result and to the decisions on it go by their unique keys. With one large
 	 * mailbox next to many small ones the database estimates the messages of each from the average and would otherwise
-	 * compare every message with every row of these tables (VM-159).
+	 * compare every message with every row of these tables (VM-159). $byId: the messages are read by their IDs, never by
+	 * walking a mailbox in the order of the list.
 	 */
-	private function select(): Zend_Db_Select
+	private function select(bool $byId = false): Zend_Db_Select
 	{
-		return new class($this->db) extends Zend_Db_Select {
-			private const KEYS = ['mailai' => 'client_message', 'mailfollow' => 'message_user'];
+		return new class($this->db, ['mailai' => 'client_message', 'mailfollow' => 'message_user'] + ($byId ? ['mailmessage' => 'PRIMARY'] : [])) extends Zend_Db_Select {
+			public function __construct(Zend_Db_Adapter_Abstract $adapter, private array $keys) { parent::__construct($adapter); }
 
 			protected function _getQuotedTable($tableName, $correlationName = null)
 			{
-				$key = is_string($tableName) ? self::KEYS[$tableName] ?? null : null;
+				$key = is_string($tableName) ? $this->keys[$tableName] ?? null : null;
 				return parent::_getQuotedTable($tableName, $correlationName) . ($key ? " FORCE INDEX ($key)" : '');
 			}
 		};
@@ -131,10 +134,13 @@ class Mail_Model_Inbox
 			->where('b.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0');
 	}
 
-	// AI hints of mailbox b are shown to this user: shared, or this user's own personal mailbox released by its owner.
+	// AI hints of mailbox b are shown to this user: shared, or this user's own personal mailbox released by its owner. The
+	// release depends on the mailbox alone: the tenant's released mailboxes as one subquery, which the database reads once
+	// per query instead of checking the release for every message of a list.
 	private function aiReleased(): Zend_Db_Expr
 	{
-		return new Zend_Db_Expr('(' . Mail_Service_Ai::released('b') . $this->db->quoteInto(" AND (b.type = 'shared' OR b.owneruserid = ?))", $this->userId));
+		return new Zend_Db_Expr('(b.id IN (SELECT rb.id FROM mailbox rb WHERE rb.clientid = ' . $this->clientId . ' AND ' . Mail_Service_Ai::released('rb')
+			. $this->db->quoteInto(" AND (rb.type = 'shared' OR rb.owneruserid = ?)))", $this->userId));
 	}
 
 	// A read state change of this user that the worker writes to the server: own personal mailbox, current server location.
@@ -347,17 +353,19 @@ class Mail_Model_Inbox
 	// filter; tenant, membership and folder visibility come first.
 	// $ranked false: a query that computes the rank as its column openrank decides by it itself (first(), ranks()), so the
 	// costly rank is not computed a second time for the condition that it is open.
-	private function scoped(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, bool $ranked = true): Zend_Db_Select
+	// $ids: only these messages, read by their IDs (start()).
+	private function scoped(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, bool $ranked = true, ?array $ids = null): Zend_Db_Select
 	{
 		if ($folder !== null) $mailboxId = (int)$folder['id'];
 		elseif ($mailboxId !== null && !$this->member($mailboxId)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$filter += self::filter([]);
-		$select = $this->select()->from(['m' => 'mailmessage'], [])
+		$select = $this->select($ids !== null)->from(['m' => 'mailmessage'], [])
 			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', [])
 			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
 			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), [])
 			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where($this->visible());
 		if ($mailboxId !== null) $select->where('m.mailboxid = ?', $mailboxId);
+		if ($ids !== null) $select->where($ids ? 'm.id IN (' . implode(',', array_map('intval', $ids)) . ')' : '0 = 1');
 		$name = $folder['folder'] ?? Mail_Service_Folders::INBOX;
 		// Imported files have no folder and belong to the INBOX list.
 		$select->where($name === Mail_Service_Folders::INBOX ? '(m.folder = ? OR m.folder IS NULL)' : 'm.folder = ?', $name);
@@ -417,10 +425,7 @@ class Mail_Model_Inbox
 		if ($filter['view'] !== '' || $rest) {
 			// The views and the rest of the start view belong to the INBOX.
 			if ($name !== Mail_Service_Folders::INBOX) $select->where('0 = 1');
-			$select->joinLeft(['ait' => 'mailai'], 'ait.clientid = m.clientid AND ait.mailmessageid = m.id', [])
-				// The matter as people decided it, and this user's private reminder (Mail_Service_Follow).
-				->joinLeft(['mf' => 'mailfollow'], 'mf.clientid = m.clientid AND mf.mailmessageid = m.id AND mf.userid = 0', [])
-				->joinLeft(['mp' => 'mailfollow'], $this->db->quoteInto('mp.clientid = m.clientid AND mp.mailmessageid = m.id AND mp.userid = ?', $this->userId), []);
+			$this->viewJoins($select);
 		}
 		// Exactly the messages the tidy view leaves out.
 		if ($rest) $select->where('m.fromaddress <=> b.address OR ' . $this->tidyKind() . ' IS NULL OR ' . $this->open($zone));
@@ -449,6 +454,15 @@ class Mail_Model_Inbox
 			}
 		}
 		return $select;
+	}
+
+	// The AI result of message m, the matter as people decided it and this user's private reminder (Mail_Service_Follow),
+	// by which the views rank and group.
+	private function viewJoins(Zend_Db_Select $select): Zend_Db_Select
+	{
+		return $select->joinLeft(['ait' => 'mailai'], 'ait.clientid = m.clientid AND ait.mailmessageid = m.id', [])
+			->joinLeft(['mf' => 'mailfollow'], 'mf.clientid = m.clientid AND mf.mailmessageid = m.id AND mf.userid = 0', [])
+			->joinLeft(['mp' => 'mailfollow'], $this->db->quoteInto('mp.clientid = m.clientid AND mp.mailmessageid = m.id AND mp.userid = ?', $this->userId), []);
 	}
 
 	// Files attached to message m: its parts without the images its text embeds (Mail_Service_Import::fileCount()); all
@@ -761,7 +775,8 @@ class Mail_Model_Inbox
 	 * mailing list) and advertising (AI category). Never: what holds() names (marks, bound ones, a check still on its way,
 	 * an AI result that names business, urgency, a reply, or a deadline no person confirmed or removed that is not the one
 	 * of advertising (advert())). The other doubts keep a candidate in its group, to be checked (tidyDoubt()). A long summary or
-	 * next step left out, or a matter emptied again, keeps nothing. tidyHold() names the reason in the same order.
+	 * next step left out, or a matter emptied again, keeps nothing. tidyHold() names the reason in the same order;
+	 * tidyPossible() what a candidate requires at least.
 	 */
 	private function tidyKind(): string
 	{
@@ -769,6 +784,13 @@ class Mail_Model_Inbox
 		return '(CASE WHEN ' . $this->tidied() . " THEN (CASE $kind ELSE 'news' END)"
 			. ' WHEN ' . implode(' OR ', array_keys($this->holds())) . " THEN NULL $kind WHEN m.bulkkind = 'list' THEN 'news'"
 			. ' WHEN ' . $this->aiResult() . " AND ait.category = 'Werbung' THEN 'news' END)";
+	}
+
+	// What tidyKind() requires at least, on the message's own columns: a tidy mark, declared mass mail or an AI result of
+	// advertising. start() looks up the group and the doubts of a candidate only then.
+	private function tidyPossible(): string
+	{
+		return "(m.mark <=> 'tidy' OR m.bulkkind IN ('spam', 'auto', 'list') OR ait.category <=> 'Werbung')";
 	}
 
 	// Advertising the AI asks nothing for: no reply and not urgent, or unclear; its deadline (the end of an offer?) is a
@@ -987,8 +1009,14 @@ class Mail_Model_Inbox
 			$rows = $this->rows($select, $open, $filter, self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE);
 			[$hasNext, $hasPrevious] = [$page < $pages, $page > 1];
 		}
-		$key = fn(?array $row) => $row ? implode('.', array_map(static fn($alias) => $row[$alias] === null ? '-' : preg_replace('/\D/', '', (string)$row[$alias]), array_keys($this->sortKey($open !== null, $filter)))) : null;
-		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages, 'next' => $hasNext ? $key(end($rows) ?: null) : null, 'previous' => $hasPrevious && $page > 2 ? $key($rows[0] ?? null) : null];
+		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages, 'next' => $hasNext ? $this->pageKey(end($rows) ?: null, $open !== null, $filter) : null,
+			'previous' => $hasPrevious && $page > 2 ? $this->pageKey($rows[0] ?? null, $open !== null, $filter) : null];
+	}
+
+	// The anchor of a row for the neighbouring page (anchor()): digits per sort column, '-' for an empty day.
+	private function pageKey(?array $row, bool $open, array $filter): ?string
+	{
+		return $row ? implode('.', array_map(static fn($alias) => $row[$alias] === null ? '-' : preg_replace('/\D/', '', (string)$row[$alias]), array_keys($this->sortKey($open, $filter)))) : null;
 	}
 
 	/**
@@ -1082,16 +1110,26 @@ class Mail_Model_Inbox
 	 */
 	public function state(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): string
 	{
-		$shown = array_column(array_filter($this->db->fetchAll($this->mailboxSelect()->columns(['b.type', 'b.aimode', 'aireleased' => $this->aiReleased()])),
-			fn(array $mailbox) => Mail_Service_Ai::mode($this->clientId, $mailbox) !== 'off'), 'id');
-		$select = $this->scoped($mailboxId, $folder, ['view' => '', 'rank' => '', 'group' => '', 'rest' => false] + $filter, $zone)
-			->joinLeft(['sf' => 'mailfollow'], 'sf.clientid = m.clientid AND sf.mailmessageid = m.id AND sf.userid = 0', [])
-			->joinLeft(['sp' => 'mailfollow'], $this->db->quoteInto('sp.clientid = m.clientid AND sp.mailmessageid = m.id AND sp.userid = ?', $this->userId), [])
-			->joinLeft(['sa' => 'mailai'], 'sa.clientid = m.clientid AND sa.mailmessageid = m.id AND ' . ($shown ? $this->db->quoteInto('m.mailboxid IN (?)', array_map('intval', $shown)) : '0 = 1'), []);
+		$state = $this->db->fetchRow($this->viewJoins($this->scoped($mailboxId, $folder, ['view' => '', 'rank' => '', 'group' => '', 'rest' => false] + $filter, $zone))
+			->columns(['total' => new Zend_Db_Expr('COUNT(*)'), 'digest' => new Zend_Db_Expr('BIT_XOR(' . $this->digest() . ')')]));
+		return $this->stateOf((int)$state['total'], (int)$state['digest'], $zone);
+	}
+
+	// The digest of a message of a list (state()): its state as the list shows it (an AI result only of a mailbox whose
+	// hints are shown), 60 bits of its MD5; combined by XOR, so the digests of parts of a list combine too.
+	private function digest(): string
+	{
+		$shown = array_map('intval', array_column(array_filter($this->db->fetchAll($this->mailboxSelect()->columns(['b.type', 'b.aimode', 'aireleased' => $this->aiReleased()])),
+			fn(array $mailbox) => Mail_Service_Ai::mode($this->clientId, $mailbox) !== 'off'), 'id'));
+		$ai = static fn(string $column) => $shown ? 'IF(m.mailboxid IN (' . implode(',', $shown) . "), $column, NULL)" : 'NULL';
 		$row = implode(", '|', ", array_map(static fn(string $column) => "IFNULL($column, '')", ['m.id', 'm.mailboxid', 'm.folder', 'm.mark', 'm.workstate', 'm.workrevision', 'm.workuserid',
-			'COALESCE(r.seen, m.seenatimport)', 'm.serverremoved', 'm.serverdeleted', 'sf.id', 'sf.revision', 'sp.id', 'sp.revision', 'sa.state', 'sa.generation', 'sa.checked']));
-		$state = $this->db->fetchRow($select->columns(['total' => new Zend_Db_Expr('COUNT(*)'), 'digest' => new Zend_Db_Expr("BIT_XOR(CAST(CONV(LEFT(MD5(CONCAT($row)), 16), 16, 10) AS UNSIGNED))")]));
-		return implode(':', [$this->userId, $this->clientId, $state['total'], $state['digest'], (new DateTimeImmutable('now', $zone))->format('Y-m-d H')]);
+			'COALESCE(r.seen, m.seenatimport)', 'm.serverremoved', 'm.serverdeleted', 'mf.id', 'mf.revision', 'mp.id', 'mp.revision', $ai('ait.state'), $ai('ait.generation'), $ai('ait.checked')]));
+		return "CAST(CONV(LEFT(MD5(CONCAT($row)), 15), 16, 10) AS UNSIGNED)";
+	}
+
+	private function stateOf(int $total, int $digest, DateTimeZone $zone): string
+	{
+		return implode(':', [$this->userId, $this->clientId, $total, $digest, (new DateTimeImmutable('now', $zone))->format('Y-m-d H')]);
 	}
 
 	private function count(Zend_Db_Select $select): int
@@ -1118,6 +1156,79 @@ class Mail_Model_Inbox
 	{
 		$filter = ['view' => 'tidy', 'rank' => '', 'group' => ''] + $filter + self::filter([]);
 		return $this->rows($this->scoped($mailboxId, $folder, $filter, $zone), null, $filter, self::TIDY_FIRST, 0);
+	}
+
+	/**
+	 * The start view of an INBOX list (no view, search or other filter, first page) in one pass over its messages: one
+	 * query ranks each message once and sorts it into its part of the view (own, open by rank, kind to tidy up), counts
+	 * the parts and keeps per part the first open matters and the state of the list; the latest messages of the rest and
+	 * to tidy up are among the newest of the place. The rows shown are then read by their IDs. The same rows, order and
+	 * numbers as messages() of rest(), first(), tidyFirst(), triage(), tidy() without groups and state(), which read every
+	 * message of the place again each, and only the messages these read (scoped()).
+	 * @return array{list: array, first: list<array>, tidyFirst: list<array>, triage: array, tidy: array, state: string}
+	 */
+	public function start(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): array
+	{
+		$filter = ['view' => '', 'rank' => '', 'group' => ''] + $filter + self::filter([]);
+		$own = '(m.fromaddress <=> b.address)';
+		$possible = $this->tidyPossible();
+		$deadline = $this->deadline();
+		$followup = self::followup();
+		$unchecked = Mail_Service_Ai::enabled($this->clientId) ? $this->aiExpected() . " AND (ait.id IS NULL OR ait.state = 'discarded' AND ait.checked IS NULL)" : '0';
+		// Each message once: own, the rank of an open one (computed only for what can be open, openable()), the kind of one
+		// to tidy up, its group and whether it is to check (only of a possible candidate), unchecked, its state and the
+		// order of the first matters (first()).
+		$messages = $this->viewJoins($this->scoped($mailboxId, $folder, ['rest' => false] + $filter, $zone))->columns(['m.id', 'm.mailboxid', 'received' => 'm.receivedutc',
+			'own' => new Zend_Db_Expr($own), 'openrank' => new Zend_Db_Expr('IF(COALESCE(' . $this->openable($zone) . ', 0), ' . $this->rank($zone) . ', 0)'), 'kind' => new Zend_Db_Expr($this->tidyKind()),
+			'gkey' => new Zend_Db_Expr("IF($possible, " . $this->tidyKey() . ', NULL)'), 'doubt' => new Zend_Db_Expr("IF($own OR NOT $possible, 0, " . $this->tidyDoubt() . ' IS NOT NULL)'),
+			'unchecked' => new Zend_Db_Expr($unchecked), 'digest' => new Zend_Db_Expr($this->digest()), 'openai' => new Zend_Db_Expr('NOT ' . $this->peopleDue($zone)),
+			'due' => new Zend_Db_Expr("LEAST(COALESCE($deadline, $followup), COALESCE($followup, $deadline))")]);
+		$parts = $this->db->fetchAll('SELECT c.mailboxid, c.own, c.openrank, c.kind, COUNT(*) AS total, COUNT(DISTINCT c.gkey) AS `groups`, SUM(c.doubt) AS single, SUM(c.unchecked) AS unchecked,'
+			. ' MAX(c.id) AS upto, BIT_XOR(c.digest) AS digest, GROUP_CONCAT(IF(c.openrank BETWEEN 1 AND 3 AND NOT c.own, c.id, NULL) ORDER BY c.openai, c.due IS NULL, c.due, c.received DESC, c.id DESC LIMIT '
+			. self::FIRST . ') AS first FROM (' . $messages->assemble() . ') c GROUP BY c.mailboxid, c.own, c.openrank, c.kind');
+		$ranks = $unread = $first = [];
+		$rest = $tidy = $groups = $single = $total = $upto = $digest = 0;
+		foreach ($parts as $part) {
+			$rank = (int)$part['openrank'];
+			$total += (int)$part['total'];
+			$upto = max($upto, (int)$part['upto']);
+			$digest ^= (int)$part['digest'];
+			if (!(int)$part['own'] && $rank > 0) {
+				$ranks[$rank] = ($ranks[$rank] ?? 0) + (int)$part['total'];
+				if ((int)$part['unchecked'] > 0) $unread[(int)$part['mailboxid']] = ($unread[(int)$part['mailboxid']] ?? 0) + (int)$part['unchecked'];
+				if ($rank <= 3) array_push($first, ...explode(',', (string)$part['first']));
+			}
+			if (!(int)$part['own'] && $rank === 0 && $part['kind'] !== null) {
+				$tidy += (int)$part['total'];
+				$groups += (int)$part['groups'];
+				$single += (int)$part['single'];
+			} else $rest += (int)$part['total'];
+		}
+		ksort($ranks);
+		ksort($unread);
+		// The rows shown, read by their IDs as the lists order them (rows()).
+		$read = function (array $view, array $ids, ?DateTimeZone $open, int $limit, bool $ranked = true) use ($mailboxId, $folder, $zone): array {
+			if (!$ids) return [];
+			$select = $this->scoped($mailboxId, $folder, $view, $zone, $ranked, $ids);
+			return $this->rows($open ? $select->having('openrank BETWEEN 1 AND 3') : $select, $open, $view, $limit, 0);
+		};
+		$listFilter = self::rest($filter, $folder);
+		$tidyFilter = ['view' => 'tidy'] + $filter;
+		// The latest of the rest and of those to tidy up are among the newest messages of the place, as a rule among the
+		// first few hundred; when the newest belong mostly to the other part, the separate queries list them.
+		$newest = array_map('intval', $this->db->fetchCol($this->scoped($mailboxId, $folder, ['rest' => false] + $filter, $zone)->columns('m.id')
+			->order(['m.receivedutc DESC', 'm.id DESC'])->limit(self::NEWEST)));
+		$rows = $read($listFilter, $newest, null, self::PAGE_SIZE);
+		$tidyRows = $read($tidyFilter, $newest, null, self::TIDY_FIRST);
+		if (count($newest) === self::NEWEST && count($rows) < min(self::PAGE_SIZE, $rest)) $rows = $this->messages($mailboxId, 1, $listFilter, $zone, $folder)['rows'];
+		if (count($newest) === self::NEWEST && count($tidyRows) < min(self::TIDY_FIRST, $tidy)) $tidyRows = $this->tidyFirst($mailboxId, $folder, $filter, $zone);
+		$pages = max(1, (int)ceil($rest / self::PAGE_SIZE));
+		// Since the last review: the open ones of before and the newest ID over all, as triage() counts them.
+		$since = $filter['since'] ? $this->triage($mailboxId, $folder, $filter, $zone) : null;
+		return ['list' => ['rows' => $rows, 'total' => $rest, 'page' => 1, 'pages' => $pages, 'next' => $pages > 1 ? $this->pageKey(end($rows) ?: null, false, $listFilter) : null, 'previous' => null],
+			'first' => $read(['view' => 'open', 'first' => true] + $filter, $first, $zone, self::FIRST, false), 'tidyFirst' => $tidyRows,
+			'triage' => ['ranks' => $ranks, 'upto' => $since['upto'] ?? $upto, 'older' => $since['older'] ?? 0, 'reviewed' => $this->reviewed($mailboxId, $folder), 'unchecked' => $unread],
+			'tidy' => ['groups' => [], 'count' => $groups, 'total' => $tidy, 'more' => $groups, 'single' => $single], 'state' => $this->stateOf($total, $digest, $zone)];
 	}
 
 	/**
@@ -2038,13 +2149,19 @@ class Mail_Model_Inbox
 		$filter = ['view' => 'open', 'group' => '', 'rank' => ''] + $filter + self::filter([]);
 		$select = $this->scoped($mailboxId, $folder, $filter, $zone);
 		$ranks = $this->ranks($mailboxId, $folder, $filter, $zone);
-		$boxes = $folder !== null || $mailboxId !== null ? [$folder !== null ? (int)$folder['id'] : $mailboxId] : array_map('intval', $this->db->fetchCol($this->mailboxSelect()->reset(Zend_Db_Select::COLUMNS)->columns('b.id')));
-		$reviewed = $boxes ? $this->db->fetchOne('SELECT MAX(reviewed) FROM mailreview WHERE clientid = ? AND userid = ? AND mailboxid IN (' . implode(',', $boxes) . ')', [$this->clientId, $this->userId]) : null;
+		$reviewed = $this->reviewed($mailboxId, $folder);
 		$older = $filter['since'] ? (int)$this->db->fetchOne($this->scoped($mailboxId, $folder, ['since' => false] + $filter, $zone)->columns(['total' => new Zend_Db_Expr('COUNT(*)')])) - array_sum($ranks) : 0;
 		$unchecked = Mail_Service_Ai::enabled($this->clientId) ? array_map('intval', $this->db->fetchPairs((clone $select)->columns(['m.mailboxid', 'total' => new Zend_Db_Expr('COUNT(*)')])
 			->where($this->aiExpected())->where("ait.id IS NULL OR ait.state = 'discarded' AND ait.checked IS NULL")->where('m.serverremoved IS NULL AND m.serverdeleted IS NULL')->group('m.mailboxid'))) : [];
 		$upto = (int)$this->db->fetchOne($this->scoped($mailboxId, $folder, ['view' => '', 'since' => false] + $filter, $zone)->columns(['upto' => new Zend_Db_Expr('COALESCE(MAX(m.id), 0)')]));
-		return ['ranks' => $ranks, 'upto' => $upto, 'older' => $older, 'reviewed' => $reviewed ?: null, 'unchecked' => $unchecked];
+		return ['ranks' => $ranks, 'upto' => $upto, 'older' => $older, 'reviewed' => $reviewed, 'unchecked' => $unchecked];
+	}
+
+	// The time of this user's last finished review of the place (review()), NULL before the first.
+	private function reviewed(?int $mailboxId, ?array $folder): ?string
+	{
+		$boxes = $folder !== null || $mailboxId !== null ? [$folder !== null ? (int)$folder['id'] : $mailboxId] : array_map('intval', $this->db->fetchCol($this->mailboxSelect()->reset(Zend_Db_Select::COLUMNS)->columns('b.id')));
+		return ($boxes ? $this->db->fetchOne('SELECT MAX(reviewed) FROM mailreview WHERE clientid = ? AND userid = ? AND mailboxid IN (' . implode(',', $boxes) . ')', [$this->clientId, $this->userId]) : null) ?: null;
 	}
 
 	/**

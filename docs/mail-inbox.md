@@ -2472,8 +2472,11 @@ filtering and paging request no AI check and change nothing on the mail server.
   message again, also those to tidy up. Nothing new is stored: the ranks, rights and marks are
   those of *Was ist offen?*. The search line and the common filters stay visible; the AI filters
   moved under *Weitere Filter*, and the bar for ticked messages appears only once a row is ticked.
-  Built from bounded queries for the numbers, the first matters and the first messages to tidy up,
-  independent of the number of rows; no AI call and no mail file is read.
+  Built in one pass (`Mail_Model_Inbox::start()`): one query ranks each message of the place once and
+  counts what is open per rank, what can be tidied up, the state of the list and the first matters;
+  the latest messages of the rest and to tidy up come from the newest messages of the place, and the
+  rows shown are read by their IDs. Whether the AI hints of a mailbox are shown is checked once per
+  query, not per message. No AI call and no mail file is read.
 - **Seit meiner letzten Durchsicht** narrows the view to messages that arrived after the user's
   last finished review (per user and mailbox, `mailreview`). Only *Durchsicht abschließen* moves it,
   up to the newest message the page showed: opening, reading, retrieving, colleagues' work and their
@@ -4268,10 +4271,35 @@ Without and with the change (30.12., profile *quiet*, each column one run, media
   unique keys). The joins now always use the unique keys; fresh statistics changed nothing.
 - Only a check that asks for something (`Mail_Model_Inbox::aiAsks()`) brings a read message into the ranking; a check
   that asks nothing no longer does. What the views show is unchanged.
-- Remaining limit: the start view reads every message of the place in six passes (rest of the list, first matters,
-  first messages to tidy up, counts, tidy groups, list state). With a buffer pool that does not hold the large mailbox
-  each pass reads it from disk again (326,000 page reads for the rest of the list at 32 MB, none at 256 MB). At 100,000
-  messages the start view stays above five seconds even with enough memory.
+- Until VM-178 the start view read every message of the place in six passes (rest of the list, first matters, first
+  messages to tidy up, counts, tidy groups, list state), in nine queries of a full pass. With a buffer pool that does not
+  hold the large mailbox each pass read it from disk again (326,000 page reads for the rest of the list at 32 MB, none
+  at 256 MB).
+
+One pass (VM-178, `Mail_Model_Inbox::start()`), 30.12., same fixture. `scale.php` reports the start view in one
+pass (`start_view`) and with the separate queries (`start_separate`) in the same run; the times of runs differ with the
+load of the machine:
+
+| Measured | Buffer pool 32 MB | Buffer pool 256 MB |
+|---|---|---|
+| Large mailbox: separate queries → one pass | 28–32 s → 3.9–4.3 s | 5.2–5.8 s → 1.3–1.5 s |
+| Same, first view right after the import (cold) | 118 s → 24 s | as above |
+| Start view before VM-178 (release checked per message) | 31–85 s | 6.3 s |
+| One pass: classifying query / newest messages / first matters | 4.0 s / 0.17 s / 0.31 s | 1.18 s / 0.08–0.10 s / 0.01–0.20 s |
+| 80 small mailboxes: separate queries → one pass | 0.94–1.09 s → 0.24–0.28 s | |
+
+- One query ranks each message of the place once (the rank only for what can be open) and counts per part (own, open
+  by rank, kind to tidy up): the ranks, the messages and groups to tidy up, those to check, the unchecked ones, the
+  newest ID, the state of the list (a 60-bit digest per message, combined by XOR) and the first matters of each part.
+  The latest messages of the rest and to tidy up are among the newest 240 messages of the place, read in their order
+  without ranking; when these belong mostly to the other part, the separate queries list them. The rows shown are read
+  by their IDs (primary key). The other views and the automatic update of the list keep their own queries.
+- The release of AI hints depends on the mailbox alone; it was checked for every message in every view (two lookups
+  each). It is now one subquery of mailbox IDs per query, which also shortens the other views.
+- `tests/mail/start.php` and `tests/mail/scale.php` check for every user, for all inboxes and for one, that the start
+  view in one pass equals the separate queries: rows, order, numbers, anchors and state.
+- With enough memory the start view of a place with 100,000 messages now stays below two seconds. With a buffer pool
+  that does not hold the mailbox the one classifying query still reads it from disk once.
 - **For operators:** size the InnoDB buffer pool of the database server (`innodb_buffer_pool_size`) so that it holds
   the mail tables of the largest mailboxes (`mailmessage`, `mailai`, `mailfollow`; their size is shown in
   `information_schema.tables`). DEWAWI changes no server setting. As orientation from the measurement above: with

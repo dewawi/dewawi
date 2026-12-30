@@ -68,13 +68,21 @@ $counts = ['large' => (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE
 check($counts['large'] === 100400 && $counts['small'] === 20000 && $counts['mailai'] >= 104400 && $counts['mailfollow'] >= 2400, 'Synthetic stock: ' . json_encode($counts));
 
 $inbox = static function (): Mail_Model_Inbox { mailActor(4901, 1); return new Mail_Model_Inbox(); };
-// As the controller builds the start view (as in tests/mail/start.php).
+// As the controller builds the start view in one pass (as in tests/mail/start.php).
 $start = static function () use ($inbox, $berlin): void {
 	$model = $inbox();
+	$view = $model->start(null, null, [], $berlin);
+	$rows = array_merge($view['first'], $view['tidyFirst'], $view['list']['rows']);
+	$model->hints($rows);
+	$model->previews(array_column($rows, 'id'));
+	$model->conversations(array_column($rows, 'id'));
+	$model->rowMoves($rows);
+};
+// The same view from the separate queries, which read every message of the place again each (before VM-178).
+$separate = static function () use ($inbox, $berlin): void {
+	$model = $inbox();
 	$list = $model->messages(null, 1, Mail_Model_Inbox::rest([], null), $berlin);
-	$first = $model->first(null, null, [], $berlin);
-	$tidyFirst = $model->tidyFirst(null, null, [], $berlin);
-	$rows = array_merge($first, $tidyFirst, $list['rows']);
+	$rows = array_merge($model->first(null, null, [], $berlin), $model->tidyFirst(null, null, [], $berlin), $list['rows']);
 	$model->hints($rows);
 	$model->previews(array_column($rows, 'id'));
 	$model->conversations(array_column($rows, 'id'));
@@ -83,7 +91,7 @@ $start = static function () use ($inbox, $berlin): void {
 	$model->tidy(null, null, [], $berlin, 0);
 	$model->state(null, null, [], $berlin);
 };
-$views = ['start_view' => $start, 'large_mailbox' => static fn() => $inbox()->messages($large, 1, [], $berlin), 'open_view' => static fn() => $inbox()->messages(null, 1, ['view' => 'open'], $berlin),
+$views = ['start_view' => $start, 'start_separate' => $separate, 'large_mailbox' => static fn() => $inbox()->messages($large, 1, [], $berlin), 'open_view' => static fn() => $inbox()->messages(null, 1, ['view' => 'open'], $berlin),
 	'tidy_view' => static function () use ($inbox, $berlin): void { $model = $inbox(); $tidy = $model->tidy(null, null, ['view' => 'tidy'], $berlin); $model->groupMoves(null, null, $tidy['groups'], ['view' => 'tidy'], $berlin); },
 	'page_9' => static fn() => $inbox()->messages(null, 9, Mail_Model_Inbox::rest([], null), $berlin)];
 // Per view the median of three runs after a first one; per query of the start view its time in ms.
@@ -103,7 +111,7 @@ $measure = static function () use ($db, $views): array {
 			$profiler->setEnabled(false);
 		}
 		sort($times);
-		$result[$name] = ['ms' => $times[1], 'queries' => count($queries)] + ($name === 'start_view' ? ['query_ms' => $queries] : []);
+		$result[$name] = ['ms' => $times[1], 'queries' => count($queries)] + (str_starts_with($name, 'start_') ? ['query_ms' => $queries] : []);
 	}
 	return $result;
 };
@@ -131,12 +139,24 @@ $shown = static function (Mail_Model_Inbox $model) use ($berlin): array {
 		'page_1' => $rows($page['rows']), 'page_200' => $rows($model->messages(null, 200, ['view' => 'open'], $berlin)['rows'])];
 };
 $joined = static fn(array $plans): bool => $plans && array_unique(array_merge(...array_values($plans))) === ['eq_ref'];
-$same = static function (string $profile) use ($defined, $shown): void {
+// The start view in one pass equals the separate queries (the state without its hour), of all inboxes and of one.
+$parts = static function (Mail_Model_Inbox $model, ?int $mailbox) use ($berlin): array {
+	return ['list' => $model->messages($mailbox, 1, Mail_Model_Inbox::rest([], null), $berlin), 'first' => $model->first($mailbox, null, [], $berlin), 'tidyFirst' => $model->tidyFirst($mailbox, null, [], $berlin),
+		'triage' => $model->triage($mailbox, null, [], $berlin), 'tidy' => $model->tidy($mailbox, null, [], $berlin, 0), 'state' => substr($model->state($mailbox, null, [], $berlin), 0, -14)];
+};
+$same = static function (string $profile) use ($defined, $shown, $parts, $berlin, $large, $small): void {
 	foreach ([4901, 4902] as $user) {
 		mailActor($user, 1);
 		$model = new Mail_Model_Inbox();
 		$expected = $defined($model);
 		check($expected['total'] > 0 && $shown($model) === $expected, "Open view of $user ($profile) as defined: " . json_encode($expected['ranks']));
+		foreach ([null, $user === 4901 ? $large : $small[0]] as $mailbox) {
+			$expected = $parts($model, $mailbox);
+			$view = $model->start($mailbox, null, [], $berlin);
+			$actual = array_merge($expected, ['state' => substr($view['state'], 0, -14)] + $view);
+			check($expected['list']['total'] > 0 && $actual === $expected, "Start view of $user ($profile, mailbox " . ($mailbox ?? 'all') . ') in one pass: '
+				. json_encode(array_keys(array_filter($expected, static fn($part, $key) => $actual[$key] !== $part, ARRAY_FILTER_USE_BOTH))));
+		}
 	}
 };
 // First profile: results that ask for something on most messages (a large open view).

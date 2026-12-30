@@ -438,19 +438,21 @@ $db->query('DELETE FROM contact WHERE id = ?', [$respContact]);
 
 $start = static function () use ($inbox, $berlin): void {
 	$model = $inbox(4401);
-	// As the controller builds it: the rest below the start view, the first matters, the latest messages to tidy up.
-	$list = $model->messages(null, 1, Mail_Model_Inbox::rest([], null), $berlin);
-	$first = $model->first(null, null, [], $berlin);
-	$tidyFirst = $model->tidyFirst(null, null, [], $berlin);
-	$rows = array_merge($first, $tidyFirst, $list['rows']);
+	// As the controller builds it in one pass: the rest below the start view, the first matters, the latest messages to
+	// tidy up, the counts and the state of the list.
+	$view = $model->start(null, null, [], $berlin);
+	$rows = array_merge($view['first'], $view['tidyFirst'], $view['list']['rows']);
 	$model->hints($rows);
 	$model->previews(array_column($rows, 'id'));
 	$model->conversations(array_column($rows, 'id'));
 	$model->rowMoves($rows);
-	$model->triage(null, null, [], $berlin);
-	$model->tidy(null, null, [], $berlin, 0);
-	$model->state(null, null, [], $berlin);
 };
+// The start view as the separate queries build it, which start() builds in one pass; the state without its hour.
+$separate = static function (Mail_Model_Inbox $model, ?int $mailbox) use ($berlin): array {
+	return ['list' => $model->messages($mailbox, 1, Mail_Model_Inbox::rest([], null), $berlin), 'first' => $model->first($mailbox, null, [], $berlin), 'tidyFirst' => $model->tidyFirst($mailbox, null, [], $berlin),
+		'triage' => $model->triage($mailbox, null, [], $berlin), 'tidy' => $model->tidy($mailbox, null, [], $berlin, 0), 'state' => substr($model->state($mailbox, null, [], $berlin), 0, -14)];
+};
+$onePass = static fn(Mail_Model_Inbox $model, ?int $mailbox): array => ['state' => substr(($view = $model->start($mailbox, null, [], $berlin))['state'], 0, -14)] + $view;
 $start();
 $measure = ['stock' => 20000, 'new' => 400, 'stock_seconds' => $stocked, 'start_view' => $profile($start), 'open_view' => $profile(static fn() => $inbox(4401)->messages(null, 1, ['view' => 'open'], $berlin)),
 	'tidy_view' => $profile(static function () use ($inbox, $berlin): void { $model = $inbox(4401); $tidy = $model->tidy(null, null, ['view' => 'tidy'], $berlin); $model->groupMoves(null, null, $tidy['groups'], ['view' => 'tidy'], $berlin); }),
@@ -516,15 +518,30 @@ $shown = static function (Mail_Model_Inbox $model) use ($berlin): array {
 	return ['ranks' => $model->ranks(null, null, [], $berlin), 'total' => (int)$page['total'], 'first' => $rows($model->first(null, null, [], $berlin)),
 		'page_1' => $rows($page['rows']), 'page_200' => $rows($model->messages(null, 200, ['view' => 'open'], $berlin)['rows'])];
 };
-$sameView = static function (string $stock) use ($inbox, $defined, $shown): void {
+$sameView = static function (string $stock) use ($inbox, $defined, $shown, $separate, $onePass, $sales): void {
 	foreach ([[4401, 1], [4402, 1], [4403, 1], [4405, 1], [4404, 2]] as [$user, $client]) {
 		$model = $inbox($user, $client);
 		$expected = $defined($model);
 		$actual = $shown($model);
 		check($actual === $expected, "Open view of $user ($stock) as defined: " . json_encode(['expected' => $expected['ranks'], 'actual' => $actual['ranks']]));
+		// The start view in one pass equals the separate queries, of all inboxes and of one.
+		foreach ($user === 4401 ? [null, $sales] : [null] as $mailbox) {
+			$expected = $separate($model, $mailbox);
+			$actual = array_merge($expected, $onePass($model, $mailbox));
+			check($actual === $expected, "Start view of $user ($stock, mailbox " . ($mailbox ?? 'all') . ') in one pass: ' . json_encode(array_keys(array_filter($expected, static fn($part, $key) => $actual[$key] !== $part, ARRAY_FILTER_USE_BOTH))));
+		}
 	}
 };
 $sameView('before the known contacts');
+// When the newest messages are mostly to tidy up, the start view finds the latest of the rest further back: the same as
+// the separate queries (temporarily declared spam, restored afterwards).
+$flood = $db->fetchPairs("SELECT id, bulkkind FROM mailmessage WHERE mailboxid = ? AND COALESCE(bulkkind, '') = '' ORDER BY receivedutc DESC, id DESC LIMIT 400", [$sales]);
+$db->query("UPDATE mailmessage SET bulkkind = 'spam' WHERE id IN (" . implode(',', array_keys($flood)) . ')');
+try {
+	$model = $inbox(4401);
+	$expected = $separate($model, $sales);
+	check($expected['tidy']['total'] >= 300 && array_merge($expected, $onePass($model, $sales)) === $expected, 'Start view in one pass when the newest messages are mostly to tidy up: ' . json_encode($expected['tidy']));
+} finally { foreach ($flood as $id => $kind) $db->update('mailmessage', ['bulkkind' => $kind], ['id = ?' => $id]); }
 echo json_encode(['response_share' => ['answers' => 0], 'start_view' => $responseShare()]) . "\n";
 
 // --- "Rückmeldung prüfen" without an age limit on the large stock -------------------------------------------------------

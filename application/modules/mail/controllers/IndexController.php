@@ -40,22 +40,23 @@ class Mail_IndexController extends Zend_Controller_Action
 			// Without a view, search or filter the INBOX list leaves out the messages to tidy up, on every page (rest()).
 			$listFilter = Mail_Model_Inbox::rest($filter, $folder);
 			$anchor = $this->inbox()->anchor($this->getRequest()->getParams(), $listFilter);
-			$list = $this->inbox()->messages($mailboxId, $page, $listFilter, $this->zone(), $folder, $anchor);
-			$folders = $this->inbox()->folders($mailboxes);
 			// An INBOX list (one or all) counts what is open per rank and what can be tidied up, for every view; its start
 			// view (all messages, first page, no search or filter) shows the first open matters and the latest messages to
-			// tidy up above the rest. The tidy view lists every message to tidy up, with their groups. None of it requests an
-			// AI check.
+			// tidy up above the rest, all of it built in one pass (start()). The tidy view lists every message to tidy up,
+			// with their groups. None of it requests an AI check.
 			$inbox = $folder === null || $folder['folder'] === Mail_Service_Folders::INBOX;
+			$view = $inbox && $filter['view'] === '' && $page === 1 && !Mail_Model_Inbox::narrowed($filter) ? $this->inbox()->start($mailboxId, $folder, $filter, $this->zone()) : null;
+			$list = $view['list'] ?? $this->inbox()->messages($mailboxId, $page, $listFilter, $this->zone(), $folder, $anchor);
+			$folders = $this->inbox()->folders($mailboxes);
 			$start = $inbox && $filter['view'] === '' && $list['page'] === 1 && !Mail_Model_Inbox::narrowed($filter);
-			$first = $start ? $this->inbox()->first($mailboxId, $folder, $filter, $this->zone()) : [];
-			$tidyFirst = $start ? $this->inbox()->tidyFirst($mailboxId, $folder, $filter, $this->zone()) : [];
+			$first = $view['first'] ?? ($start ? $this->inbox()->first($mailboxId, $folder, $filter, $this->zone()) : []);
+			$tidyFirst = $view['tidyFirst'] ?? ($start ? $this->inbox()->tidyFirst($mailboxId, $folder, $filter, $this->zone()) : []);
 			$rows = array_merge($first, $tidyFirst, $list['rows']);
-			$tidy = $inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS : 0) : null;
+			$tidy = $view['tidy'] ?? ($inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS : 0) : null);
 			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'first' => $first,
 				'listRest' => $listFilter['rest'], 'tidyFirst' => $tidyFirst, 'tidyMove' => $tidyFirst ? $this->inbox()->moveOffer($mailboxId, $folder, ['view' => 'tidy', 'group' => '', 'rank' => ''] + $filter, $this->zone()) : null, 'zone' => $this->zone(),
 				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $hints = $this->inbox()->hints($rows), 'phones' => $this->phones($rows, $hints), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $this->inbox()->aiShown($mailboxes),
-				'triage' => $inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null,
+				'triage' => $view['triage'] ?? ($inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null),
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
 				'groupKeeps' => $tidy ? $this->inbox()->groupKeeps($tidy['groups'], $filter, $this->zone()) : [], 'kept' => $this->kept(),
 				// A group shown by itself: its messages to check only because their series is not checked yet, to release.
@@ -73,7 +74,7 @@ class Mail_IndexController extends Zend_Controller_Action
 				'uncheckable' => $this->inbox()->uncheckable($rows), 'checked' => $this->checked(), 'replyable' => $this->replyable($rows), 'previews' => $this->inbox()->previews(array_column($rows, 'id')), 'conversations' => $this->inbox()->conversations(array_column($rows, 'id')), 'rowMoves' => $this->inbox()->rowMoves($rows)]
 				+ $this->status($mailboxes, $this->retrieval($mailboxes, $folders, $mailboxId, $folder))
 				// The state the automatic update of the list starts from (stateAction()).
-				+ ['live' => ['state' => $this->stateDigest($mailboxId, $folder, $filter), 'url' => $this->stateUrl($mailboxId, $folder, $filter), 'context' => implode(':', array_reverse(DEEC_Mail_Access::context() ?? [0, 0]))]]);
+				+ ['live' => ['state' => $this->stateDigest($mailboxId, $folder, $filter, $view['state'] ?? null), 'url' => $this->stateUrl($mailboxId, $folder, $filter), 'context' => implode(':', array_reverse(DEEC_Mail_Access::context() ?? [0, 0]))]]);
 			if ($folder === null) $this->recent()->inbox = $mailboxId ?? 'all';
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
@@ -886,9 +887,10 @@ class Mail_IndexController extends Zend_Controller_Action
 		} catch (Exception $exception) { $this->jsonFailure($exception); }
 	}
 
-	private function stateDigest(?int $mailboxId, ?array $folder, array $filter): string
+	// $state: the state start() read with the start view, else read here.
+	private function stateDigest(?int $mailboxId, ?array $folder, array $filter, ?string $state = null): string
 	{
-		return substr(hash('sha256', $this->inbox()->state($mailboxId, $folder, $filter, $this->zone())), 0, 16);
+		return substr(hash('sha256', $state ?? $this->inbox()->state($mailboxId, $folder, $filter, $this->zone())), 0, 16);
 	}
 
 	// Address of the state of the list (stateAction()): its place as the page shows it and its filter.
