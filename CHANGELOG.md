@@ -240,6 +240,9 @@
 
 ### Fehlerbehebungen
 
+- Lager › Lagerbuch: Eine Umlagerung in ein nicht vorhandenes oder fremdes Ziellager führte zur allgemeinen
+  Fehlerseite. Jetzt bittet das Formular wie bei fehlendem Ziellager um die Auswahl; die Eingaben bleiben erhalten, und
+  gebucht wird nichts.
 - Verwaltung › Mandanten › Neu: Ein neuer Mandant wird wieder angelegt; bisher brach das Anlegen bei den Textbausteinen
   und beim Lager ab, ohne etwas zu speichern. Er erhält die Standard-Textbausteine der Installation, unabhängig davon,
   aus welchem Mandanten er angelegt wird, und übernimmt keine Texte eines anderen Mandanten.

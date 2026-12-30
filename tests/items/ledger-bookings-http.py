@@ -237,14 +237,14 @@ php_admin_flag log_errors on
             sent[f'positions[{index}][quantity]'] = quantity
         return (session or emil).request('POST', '/items/ledger/add', sent)
 
-    # Refused transfers book nothing and keep the form with what was entered: no target, the source as target, a foreign target.
+    # Refused transfers book nothing and keep the form with what was entered: no target, the source as target, a foreign or
+    # unknown target (VM-22: these two led to the general error page).
     before, before_stock = ledger(), stock()
-    for target, message in [('', 'Bitte wählen Sie das Ziellager der Umlagerung.'), (str(north), 'Lager und Ziellager einer Umlagerung müssen verschieden sein.')]:
+    for target, message in [('', 'Bitte wählen Sie das Ziellager der Umlagerung.'), (str(north), 'Lager und Ziellager einer Umlagerung müssen verschieden sein.'),
+                            (str(foreign), 'Bitte wählen Sie das Ziellager der Umlagerung.'), ('999999', 'Bitte wählen Sie das Ziellager der Umlagerung.')]:
         status, location, body = book({'reason': 'transfer', 'type': 'inflow', 'warehouseid': str(north), 'targetwarehouseid': target}, [(item, '3,5')])
         check(status == 200 and message in text(body), f'transfer to {target!r}: {status} {location} {text(body)[-300:]}')
         check('value="3,5"' in body and 'Umlagerung Test' in body, f'transfer to {target!r}: the entered values are lost')
-    status, location, _ = book({'reason': 'transfer', 'warehouseid': str(north), 'targetwarehouseid': str(foreign)}, [(item, '3')])
-    check(status >= 400 and not location, f'transfer to a foreign warehouse: {status} {location}')
     check(ledger() == before and stock() == before_stock, 'a refused transfer booked something')
 
     # A transfer of two items: per item an outflow at Nord and an inflow at Süd, referring to each other, whatever kind was sent.

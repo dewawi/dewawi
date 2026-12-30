@@ -39,7 +39,8 @@ class Items_Service_Stock
 	public function transfer(array $data, int $targetWarehouseId): array
 	{
 		$source = $this->prepareCreateData(array_replace($data, ['type' => 'outflow', 'reason' => 'transfer', 'referencemodule' => 'items', 'referencetype' => 'ledger', 'referenceid' => 0]));
-		if($targetWarehouseId <= 0) throw new Items_Service_StockError('ITEMS_LEDGER_TRANSFER_TARGET_REQUIRED');
+		// The target is one of the tenant's warehouses; a foreign or unknown one is refused like a missing one, as the form offers neither.
+		if($targetWarehouseId <= 0 || !(new Application_Model_DbTable_Warehouse())->setClientId($this->_itemDb->getClientId())->getById($targetWarehouseId)) throw new Items_Service_StockError('ITEMS_LEDGER_TRANSFER_TARGET_REQUIRED');
 		if($targetWarehouseId === (int)$source['warehouseid']) throw new Items_Service_StockError('ITEMS_LEDGER_TRANSFER_SAME_WAREHOUSE');
 		$target = $this->prepareCreateData(array_replace($source, ['type' => 'inflow', 'warehouseid' => $targetWarehouseId]));
 
