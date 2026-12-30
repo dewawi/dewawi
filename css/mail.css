@@ -9,6 +9,10 @@
 .dw-mail-list__date { width: 9.5rem; white-space: nowrap; }
 .dw-mail-badge { margin-left: var(--dw-space-2); color: var(--dw-color-text-muted); font-size: var(--dw-font-size-sm); white-space: nowrap; }
 .dw-mail-pages { display: flex; align-items: center; gap: var(--dw-space-3); margin-top: var(--dw-space-4); }
+/* The pages of the list and the rows per page in one row, the choice below the pages on a phone (.dw-pagination__controls). */
+.dw-mail-paging { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--dw-space-3); margin-top: var(--dw-space-4); }
+.dw-mail-paging .dw-mail-pages { margin-top: 0; }
+.dw-mail-paging .dw-select { width: auto; min-width: 64px; height: 36px; min-height: 36px; padding: 6px 28px 6px 10px; }
 .dw-mail-detail { display: flex; flex-direction: column; gap: var(--dw-space-3); min-width: 0; }
 .dw-mail-detail__subject { margin: 0; overflow-wrap: anywhere; }
 .dw-mail-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--dw-space-1) var(--dw-space-4); margin: 0; }

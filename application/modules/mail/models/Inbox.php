@@ -11,12 +11,14 @@
 class Mail_Model_Inbox
 {
 	public const PAGE_SIZE = 50;
+	// Rows per page a device may choose (cookie mail-limit, pageSize()); anything else lists PAGE_SIZE.
+	public const PAGE_SIZES = [50, 100, 200];
 	// What orders a list (sortKey()): computed values of the open view by their alias (compared in HAVING), stored columns.
 	// The first matters (first()): due by people, urgent, due by the AI's deadline alone, a reply.
 	private const SORT_COLUMNS = ['openrank' => 'openrank', 'openai' => 'openai', 'opennone' => 'opennone', 'opendue' => 'opendue', 'sortreceived' => 'm.receivedutc', 'id' => 'm.id',
 		'openfirst' => '(CASE openrank WHEN 1 THEN IF(openai = 1, 3, 1) WHEN 2 THEN 2 ELSE 4 END)'];
 	// Ids a move over all pages is bound to: the largest move plus the rows a page may leave out (more never fit a move).
-	public const MOVE_IDS = Mail_Service_Move::MAX + 200;
+	public const MOVE_IDS = Mail_Service_Move::MAX + self::SHOWN;
 	// Mailboxes one move of the list of all inboxes covers at most.
 	public const MOVE_PLACES = 20;
 	public const QUERY_LENGTH = 200;
@@ -49,10 +51,10 @@ class Mail_Model_Inbox
 	// Start view of the list: the first open matters (ranks due, urgent, reply) and the latest messages to tidy up.
 	public const FIRST = 5;
 	public const TIDY_FIRST = 10;
-	// The newest messages of a place among which the start view looks for its latest ones (start()).
-	private const NEWEST = 4 * (self::PAGE_SIZE + self::TIDY_FIRST);
-	// The most messages one page lets a user tick: the start view adds its first open matters to a full page of the list.
+	// The most messages one click checks with the AI (a full page of the default size and the start view's first open matters).
 	public const PICKABLE = self::PAGE_SIZE + self::FIRST;
+	// The most rows one page shows: the largest page, the first open matters and the latest messages to tidy up.
+	public const SHOWN = self::PAGE_SIZES[2] + self::FIRST + self::TIDY_FIRST;
 	// Preview of a listed message from its stored text: a line under the subject and a longer text on hover or focus.
 	public const PREVIEW_LINE = 160;
 	public const PREVIEW = 600;
@@ -103,6 +105,7 @@ class Mail_Model_Inbox
 	/** @var ?list<int> */
 	private ?array $representatives = null;
 	private ?Mail_Service_Links $links = null;
+	private int $pageSize = self::PAGE_SIZE;
 
 	public function __construct(?Zend_Db_Adapter_Abstract $db = null)
 	{
@@ -110,6 +113,13 @@ class Mail_Model_Inbox
 		if (!$context) throw new RuntimeException('MAIL_DENIED', 403);
 		[$this->clientId, $this->userId] = $context;
 		$this->db = $db ?? Mail_Model_Database::adapter();
+	}
+
+	// Rows per page of the lists (one of PAGE_SIZES, otherwise PAGE_SIZE), set once per request from the device's choice.
+	public function pageSize(?int $size = null): int
+	{
+		if ($size !== null) $this->pageSize = in_array($size, self::PAGE_SIZES, true) ? $size : self::PAGE_SIZE;
+		return $this->pageSize;
 	}
 
 	/**
@@ -1090,17 +1100,18 @@ class Mail_Model_Inbox
 	{
 		$select = $this->scoped($mailboxId, $folder, $filter, $zone ??= new DateTimeZone('UTC'));
 		$total = $this->count($select);
-		$pages = max(1, (int)ceil($total / self::PAGE_SIZE));
+		$size = $this->pageSize;
+		$pages = max(1, (int)ceil($total / $size));
 		$page = min(max(1, $page), $pages);
 		$open = ($filter['view'] ?? '') === 'open' ? $zone : null;
-		$rows = $anchor !== null && $page > 1 ? $this->rows(clone $select, $open, $filter, self::PAGE_SIZE + 1, 0, $anchor) : [];
+		$rows = $anchor !== null && $page > 1 ? $this->rows(clone $select, $open, $filter, $size + 1, 0, $anchor) : [];
 		if ($rows) {
-			$more = count($rows) > self::PAGE_SIZE;
-			$rows = array_slice($rows, 0, self::PAGE_SIZE);
+			$more = count($rows) > $size;
+			$rows = array_slice($rows, 0, $size);
 			if ($anchor[0] === 'before') $rows = array_reverse($rows);
 			[$hasNext, $hasPrevious] = $anchor[0] === 'after' ? [$more, true] : [true, $more];
 		} else {
-			$rows = $this->rows($select, $open, $filter, self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE);
+			$rows = $this->rows($select, $open, $filter, $size, ($page - 1) * $size);
 			[$hasNext, $hasPrevious] = [$page < $pages, $page > 1];
 		}
 		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages, 'next' => $hasNext ? $this->pageKey(end($rows) ?: null, $open !== null, $filter) : null,
@@ -1307,16 +1318,18 @@ class Mail_Model_Inbox
 			return $this->rows($open ? $select->having('openrank BETWEEN 1 AND 3') : $select, $open, $view, $limit, 0);
 		};
 		$listFilter = self::rest($filter, $folder);
+		// The newest messages of the place among which the latest ones of both parts are looked for.
+		$newestLimit = 4 * ($this->pageSize + self::TIDY_FIRST);
 		$tidyFilter = ['view' => 'tidy'] + $filter;
 		// The latest of the rest and of those to tidy up are among the newest messages of the place, as a rule among the
 		// first few hundred; when the newest belong mostly to the other part, the separate queries list them.
 		$newest = array_map('intval', $this->db->fetchCol($this->scoped($mailboxId, $folder, ['rest' => false] + $filter, $zone)->columns('m.id')
-			->order(['m.receivedutc DESC', 'm.id DESC'])->limit(self::NEWEST)));
-		$rows = $read($listFilter, $newest, null, self::PAGE_SIZE);
+			->order(['m.receivedutc DESC', 'm.id DESC'])->limit($newestLimit)));
+		$rows = $read($listFilter, $newest, null, $this->pageSize);
 		$tidyRows = $read($tidyFilter, $newest, null, self::TIDY_FIRST);
-		if (count($newest) === self::NEWEST && count($rows) < min(self::PAGE_SIZE, $rest)) $rows = $this->messages($mailboxId, 1, $listFilter, $zone, $folder)['rows'];
-		if (count($newest) === self::NEWEST && count($tidyRows) < min(self::TIDY_FIRST, $tidy)) $tidyRows = $this->tidyFirst($mailboxId, $folder, $filter, $zone);
-		$pages = max(1, (int)ceil($rest / self::PAGE_SIZE));
+		if (count($newest) === $newestLimit && count($rows) < min($this->pageSize, $rest)) $rows = $this->messages($mailboxId, 1, $listFilter, $zone, $folder)['rows'];
+		if (count($newest) === $newestLimit && count($tidyRows) < min(self::TIDY_FIRST, $tidy)) $tidyRows = $this->tidyFirst($mailboxId, $folder, $filter, $zone);
+		$pages = max(1, (int)ceil($rest / $this->pageSize));
 		// Since the last review: the open ones of before and the newest ID over all, as triage() counts them.
 		$since = $filter['since'] ? $this->triage($mailboxId, $folder, $filter, $zone) : null;
 		return ['list' => ['rows' => $rows, 'total' => $rest, 'page' => 1, 'pages' => $pages, 'next' => $pages > 1 ? $this->pageKey(end($rows) ?: null, false, $listFilter) : null, 'previous' => null],

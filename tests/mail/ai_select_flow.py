@@ -166,9 +166,11 @@ refusals = {'GET': (status, headers.get('Allow')), 'no token': editor.post('/mai
             'reader': reader.post('/mail/index/check', list(fields.items()) + pick)[0], 'other tenant': foreign.post('/mail/index/check', list(fields.items()) + pick)[0],
             'nothing ticked': editor.post('/mail/index/check', fields)[0], 'invalid pick': editor.post('/mail/index/check', list(fields.items()) + [('pick[]', 'x')])[0],
             'no state list': editor.post('/mail/index/check', list(fields.items()) + pick[:2] + [('seen', '0')])[0],
-            'too many': editor.post('/mail/index/check', list(fields.items()) + [('pick[]', i) for i in ids[:56]] + [(f'seen[{i}]', '0') for i in ids[:56]])[0]}
-check(refusals == {'GET': (405, 'POST'), 'no token': 403, 'reader': 403, 'other tenant': 404, 'nothing ticked': 404, 'invalid pick': 404, 'no state list': 404, 'too many': 404}
-      and len(jobs()) == 3, f'Refused without a work item: {refusals}')
+            'more than a page shows': editor.post('/mail/index/check', list(fields.items()) + [('pick[]', i) for i in range(1, 217)])[0]}
+# More rows to check than one click checks (Mail_Model_Inbox::PICKABLE): back to the list with a notice, nothing requested.
+many = location(editor.post('/mail/index/check', list(fields.items()) + [('pick[]', i) for i in ids[:56]] + [(f'seen[{i}]', '0') for i in ids[:56]]))
+check(refusals == {'GET': (405, 'POST'), 'no token': 403, 'reader': 403, 'other tenant': 404, 'nothing ticked': 404, 'invalid pick': 404, 'no state list': 404, 'more than a page shows': 404}
+      and 'notice=ai_select_many' in many and f'mailbox={team}' in many and len(jobs()) == 3, f'Refused without a work item: {refusals} {many}')
 
 # --- Three ticked: exactly these, filter and page kept, nothing else changed ------------------------------------------------
 taken = [ids[53], ids[55], ids[57]]

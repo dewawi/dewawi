@@ -117,7 +117,10 @@ $(function () {
 			$form.find('[data-mail-ai-new]').text(fresh);
 			$form.find('[data-mail-ai-again]').text(again);
 			$form.find('[data-mail-ai-counts]').prop('hidden', again < 1);
-			$check.prop('disabled', all || fresh + again < 1);
+			// More ticked than one click checks: the button waits and the bar says so before anything is sent.
+			var many = fresh + again > (parseInt($form.find('[data-mail-ai-many]').attr('data-mail-ai-many'), 10) || Infinity);
+			$form.find('[data-mail-ai-many]').prop('hidden', !many);
+			$check.prop('disabled', all || fresh + again < 1 || many);
 			$form.prop('hidden', !$ticked.length && !all);
 		};
 		var valid = function (list, limit) { return Array.isArray(list) ? list.filter(function (value) { return typeof value === 'string' && /^[1-9][0-9]{0,9}$/.test(value); }).slice(0, limit) : []; };

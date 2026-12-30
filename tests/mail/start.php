@@ -487,8 +487,9 @@ $db->query('DELETE FROM mailmessage WHERE id IN (' . implode(',', $respIds) . ')
 $db->query('DELETE FROM email WHERE parentid = ? AND module = ?', [$respContact, 'contacts']);
 $db->query('DELETE FROM contact WHERE id = ?', [$respContact]);
 
-$start = static function () use ($inbox, $berlin): void {
+$start = static function (int $size = Mail_Model_Inbox::PAGE_SIZE) use ($inbox, $berlin): void {
 	$model = $inbox(4401);
+	$model->pageSize($size);
 	// As the controller builds it in one pass: the rest below the start view, the first matters, the latest messages to
 	// tidy up, the counts and the state of the list.
 	$view = $model->start(null, null, [], $berlin);
@@ -513,6 +514,16 @@ check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries']
 if ($timed) check($measure['start_view']['ms'] < 5000 && $measure['tidy_view']['ms'] < 5000, 'The start and the tidy view on 20,400 mails are built in time: ' . json_encode($measure));
 else echo "timing: runs in tests/mail/timing.py\n";
 echo json_encode($measure) . "\n";
+// 200 rows per page (VM-196): the same queries, the start view looking among more of the newest messages; the time against
+// the 50 above is reported, its limit is the one of the start view.
+$sized = static function (int $size) use ($inbox): Mail_Model_Inbox { $model = $inbox(4401); $model->pageSize($size); return $model; };
+$large = ['start_view' => $profile(static fn() => $start(200)), 'open_view' => $profile(static fn() => $sized(200)->messages(null, 1, ['view' => 'open'], $berlin)),
+	'list' => $profile(static fn() => $sized(200)->messages(null, 1, Mail_Model_Inbox::rest([], null), $berlin)), 'page_9' => $profile(static fn() => $sized(200)->messages(null, 9, Mail_Model_Inbox::rest([], null), $berlin))];
+$startRows = count($sized(200)->start(null, null, [], $berlin)['list']['rows']);
+check($startRows === 200 && $large['start_view']['queries'] <= 25 && $large['open_view']['queries'] <= 3 && $large['list']['queries'] <= 3 && $large['page_9']['queries'] <= 3,
+	'200 rows per page in the same queries: ' . json_encode(['rows' => $startRows, 'size_200' => $large]));
+if ($timed) check($large['start_view']['ms'] < 5000, 'The start view with 200 rows per page on 20,400 mails in time: ' . json_encode($large));
+echo json_encode(['size_200' => $large]) . "\n";
 // Every join of a message to its AI result and to the decisions on it goes by its unique key (VM-159).
 $plans = mailJoinPlans($db, $start);
 check($plans && array_unique(array_merge(...array_values($plans))) === ['eq_ref'], 'Start view: AI results and decisions joined by their unique keys: ' . json_encode($plans));

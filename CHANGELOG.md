@@ -4,6 +4,11 @@
 
 ### Verbesserungen
 
+- E-Mail › Posteingang: Unter der Liste wählen Sie bei *Anzeigen*, wie viele Nachrichten eine Seite zeigt: 50, 100 oder
+  200. Die Wahl gilt auf diesem Gerät für den Posteingang, *Was ist offen?* und *Aufräumen* und beginnt die Liste wieder
+  auf der ersten Seite; ohne eigene Wahl bleiben es 50. *Mit KI prüfen* prüft weiterhin höchstens 55 Nachrichten auf
+  einmal: Sind mehr angehakt, sagt das die Auswahlleiste vor dem Absenden, und es wird nichts geprüft statt einer
+  gekürzten Auswahl. Ohne Datenbank-Update.
 - Website, eBay und Shop-Angebote › Bezugsbedingungen: Produktseite, Kategorielisten, Filter und Produktvergleich,
   Produktfeed und strukturierte Daten zeigen Bezeichnung und Norm einer Bezugsbedingung in der Sprache der Website, die
   eBay-Artikeldatei in der Sprache des eBay-Kontos und ein Angebot aus einer Shop-Anfrage in dessen Sprache; ohne

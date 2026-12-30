@@ -2,6 +2,9 @@
 
 class Mail_IndexController extends Zend_Controller_Action
 {
+	// Cookie of the rows per page of this device (Mail_Model_Inbox::PAGE_SIZES), not shared with the lists of the ERP.
+	private const PAGE_COOKIE = 'mail-limit';
+
 	private ?Mail_Model_Inbox $inbox = null;
 
 	public function init()
@@ -12,6 +15,8 @@ class Mail_IndexController extends Zend_Controller_Action
 		$this->view->headScript()->appendFile($this->view->baseUrl('/js/mail.js') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../js/mail.js'), 0, 12));
 		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
 		try { $this->inbox = new Mail_Model_Inbox(); } catch (RuntimeException $exception) { $this->inbox = null; }
+		// Rows per page as this device chose them (indexAction(), js/mail.js), the same for every list of this request.
+		$this->inbox?->pageSize((int)filter_var($this->getRequest()->getCookie(self::PAGE_COOKIE), FILTER_VALIDATE_INT));
 		$this->view->self = (DEEC_Mail_Access::context() ?? [0, 0])[1];
 	}
 
@@ -33,6 +38,14 @@ class Mail_IndexController extends Zend_Controller_Action
 	public function indexAction()
 	{
 		try {
+			// A chosen number of rows per page (the form of the list without scripts) only sets the device's cookie, then
+			// the same list starts again at its first page.
+			if ($this->getRequest()->getQuery('limit') !== null) {
+				$size = filter_var($this->getRequest()->getQuery('limit'), FILTER_VALIDATE_INT);
+				if (in_array($size, Mail_Model_Inbox::PAGE_SIZES, true)) setcookie(self::PAGE_COOKIE, (string)$size, ['expires' => time() + 365 * 86400,
+					'path' => $this->getRequest()->getBaseUrl() ?: '/', 'secure' => $this->getRequest()->isSecure(), 'samesite' => 'Lax']);
+				return $this->back(['action' => 'index'] + array_diff_key($this->context($this->getRequest()->getQuery()), ['page' => 1, 'after' => 1, 'before' => 1]));
+			}
 			$mailboxes = $this->inbox()->mailboxes();
 			[$mailboxId, $folder] = $this->entry($mailboxes);
 			$page = filter_var($this->_getParam('page', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
@@ -53,7 +66,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$tidyFirst = $view['tidyFirst'] ?? ($start ? $this->inbox()->tidyFirst($mailboxId, $folder, $filter, $this->zone()) : []);
 			$rows = array_merge($first, $tidyFirst, $list['rows']);
 			$tidy = $view['tidy'] ?? ($inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS : 0) : null);
-			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'first' => $first,
+			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'pageSize' => $this->inbox()->pageSize(), 'first' => $first,
 				'listRest' => $listFilter['rest'], 'tidyFirst' => $tidyFirst, 'tidyMove' => $tidyFirst ? $this->inbox()->moveOffer($mailboxId, $folder, ['view' => 'tidy', 'group' => '', 'rank' => ''] + $filter, $this->zone()) : null, 'zone' => $this->zone(),
 				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $hints = $this->inbox()->hints($rows), 'phones' => $this->phones($rows, $hints), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $this->inbox()->aiShown($mailboxes),
 				'triage' => $view['triage'] ?? ($inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null),
@@ -569,10 +582,12 @@ class Mail_IndexController extends Zend_Controller_Action
 			$this->post();
 			$post = $this->getRequest()->getPost();
 			$picked = self::picks($post['pick'] ?? null);
-			if (!$picked || count($picked) > Mail_Model_Inbox::PICKABLE || !is_array($post['seen'] ?? [])) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			if (!$picked || count($picked) > Mail_Model_Inbox::SHOWN || !is_array($post['seen'] ?? [])) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			$context = $this->context($post);
 			$seen = [];
 			foreach ($picked as $id) if (($shown = self::seen($post['seen'][$id] ?? null)) !== null) $seen[$id] = $shown;
+			// More rows to check than one click checks: nothing is requested, the list says so (js/mail.js says it before sending).
+			if (count($seen) > Mail_Model_Inbox::PICKABLE) return $this->back(['action' => 'index'] + $context + ['notice' => 'ai_select_many']);
 			try {
 				if (($post['everything'] ?? '') === '1') throw new DomainException('MAIL_AI_SELECT_ALL');
 				$outcome = ['checked' => implode('-', $this->inbox()->check($seen))];
@@ -799,7 +814,7 @@ class Mail_IndexController extends Zend_Controller_Action
 					if ($picked === null || count($picked) > Mail_Service_Move::MAX) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 					$job = $this->inbox()->moveStart($mailboxId, $folder, Mail_Model_Inbox::rest(Mail_Model_Inbox::filter($post), $folder), $this->zone(), ['target' => $text('target'), 'token' => $text('token'),
 						'all' => $text('everything') === '1', 'upto' => (int)filter_var($text('upto'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647, 'default' => 0]]),
-						'digest' => $text('digest'), 'shown' => array_slice($shown, 0, 200), 'picked' => $picked, 'except' => array_slice(self::picks(explode(',', $text('except'))), 0, Mail_Service_Move::MAX),
+						'digest' => $text('digest'), 'shown' => array_slice($shown, 0, Mail_Model_Inbox::SHOWN), 'picked' => $picked, 'except' => array_slice(self::picks(explode(',', $text('except'))), 0, Mail_Service_Move::MAX),
 						'add' => self::added($text('add'))]);
 				}
 			} catch (DomainException $exception) {
@@ -1137,7 +1152,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'keep_changed', 'keep_back', 'keep_gone', 'release_changed', 'release_back', 'move_none', 'move_back_part', 'move_deleted', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all', 'reply_done', 'reply_wait', 'reply_sent', 'reply_open', 'reply_changed', 'reply_refused'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'keep_changed', 'keep_back', 'keep_gone', 'release_changed', 'release_back', 'move_none', 'move_back_part', 'move_deleted', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all', 'ai_select_many', 'reply_done', 'reply_wait', 'reply_sent', 'reply_open', 'reply_changed', 'reply_refused'], true) ? $notice : null;
 	}
 
 	public function messageAction()

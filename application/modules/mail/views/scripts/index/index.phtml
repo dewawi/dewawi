@@ -296,7 +296,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 	</div>
 	<?php endif; ?>
 </div>
-<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_share' => 'warning', 'ai_bulk_none' => 'info', 'move_changed' => 'warning', 'move_max' => 'warning', 'move_none' => 'info', 'move_deleted' => 'warning', 'move_gone' => 'info', 'move_mixed' => 'warning', 'review_narrowed' => 'warning', 'keep_changed' => 'warning', 'keep_gone' => 'info', 'release_changed' => 'warning', 'ai_select_share' => 'warning', 'ai_select_none' => 'info', 'ai_select_all' => 'warning', 'reply_open' => 'warning', 'reply_changed' => 'warning', 'reply_refused' => 'warning'][$this->notice] ?? 'success'; ?>" role="status" data-mail-notice="<?php echo $e($this->notice); ?>"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_share' => 'warning', 'ai_bulk_none' => 'info', 'move_changed' => 'warning', 'move_max' => 'warning', 'move_none' => 'info', 'move_deleted' => 'warning', 'move_gone' => 'info', 'move_mixed' => 'warning', 'review_narrowed' => 'warning', 'keep_changed' => 'warning', 'keep_gone' => 'info', 'release_changed' => 'warning', 'ai_select_share' => 'warning', 'ai_select_none' => 'info', 'ai_select_all' => 'warning', 'ai_select_many' => 'warning', 'reply_open' => 'warning', 'reply_changed' => 'warning', 'reply_refused' => 'warning'][$this->notice] ?? 'success'; ?>" role="status" data-mail-notice="<?php echo $e($this->notice); ?>"><?php echo $e($this->notice === 'ai_select_many' ? sprintf($this->translate('MAIL_NOTICE_AI_SELECT_MANY'), Mail_Model_Inbox::PICKABLE) : $this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?>
 	<?php // A move of all refused for a changed list: how many it offers now; the page keeps the rows unticked (js/mail.js). ?>
 	<?php if ($this->notice === 'move_changed' && $this->was !== null && $this->move): ?> <?php echo $e(sprintf($this->translate('MAIL_MOVE_CHANGED_COUNT'), (int)$this->move['count'], $this->was)); ?><?php endif; ?></p><?php endif; ?>
 <?php
@@ -916,6 +916,10 @@ if ($tidyFirst): ?>
 		</table>
 	</div>
 	<?php endif; ?>
+	<?php // The pages of the list and, from more rows than the smallest page, the rows per page of this device; a choice
+	// starts the same list again at its first page (indexAction()). Not .dw-pagination: its selects run the ERP list search. ?>
+	<?php if ($list['pages'] > 1 || $list['total'] > Mail_Model_Inbox::PAGE_SIZES[0]): ?>
+	<div class="dw-mail-paging">
 	<?php if ($list['pages'] > 1): ?>
 	<nav class="dw-mail-pages" aria-label="<?php echo $e($this->translate('MAIL_PAGES')); ?>">
 		<?php // Each neighbouring page continues at the row next to this page's first or last one (Mail_Model_Inbox::messages()). ?>
@@ -923,6 +927,15 @@ if ($tidyFirst): ?>
 		<span><?php echo $e(sprintf($this->translate('MAIL_PAGE_OF'), $list['page'], $list['pages'])); ?></span>
 		<?php if ($list['next'] !== null): ?><a class="dw-btn" href="<?php echo $e($url($placeParam + $state + ['page' => $list['page'] + 1, 'after' => $list['next']])); ?>" rel="next"><?php echo $e($this->translate('MAIL_NEXT')); ?></a><?php endif; ?>
 	</nav>
+	<?php endif; ?>
+	<?php if ($list['total'] > Mail_Model_Inbox::PAGE_SIZES[0]): ?>
+	<form class="dw-pagination__controls" method="get" action="<?php echo $e($base); ?>" data-mail-size data-autosave="false">
+		<?php foreach ($placeParam + $state as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
+		<label class="dw-pagination__field" for="mail-size"><span><?php echo $e($this->translate('PAGINATION_SHOW')); ?></span><select class="dw-select" id="mail-size" name="limit"><?php foreach (Mail_Model_Inbox::PAGE_SIZES as $size): ?><option value="<?php echo $size; ?>"<?php echo $size === $this->pageSize ? ' selected' : ''; ?>><?php echo $size; ?></option><?php endforeach; ?></select></label>
+		<button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate('MAIL_PAGE_SIZE_APPLY')); ?></button>
+	</form>
+	<?php endif; ?>
+	</div>
 	<?php endif; ?>
 <?php endif; ?>
 <?php if ($picking): ?>
@@ -940,6 +953,7 @@ if ($tidyFirst): ?>
 		<?php if ($asking): ?><button class="dw-btn dw-btn--ghost" type="submit" formaction="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'check'], 'default', true)); ?>" data-mail-ai-check><span><?php echo sprintf($e($this->translate('MAIL_AI_SELECT')), '<span data-mail-ai-count>0</span>'); ?></span></button><?php endif; ?>
 	</div>
 	<?php if ($asking): ?>
+	<p class="dw-mail-muted" data-mail-ai-many="<?php echo Mail_Model_Inbox::PICKABLE; ?>" role="status" hidden><?php echo $e(sprintf($this->translate('MAIL_AI_SELECT_MANY'), Mail_Model_Inbox::PICKABLE)); ?></p>
 	<p class="dw-mail-muted" data-mail-ai-counts hidden><?php echo sprintf($e($this->translate('MAIL_AI_SELECT_COUNTS')), '<span data-mail-ai-new>0</span>', '<span data-mail-ai-again>0</span>'); ?> · <?php echo $e($this->translate('MAIL_AI_SELECT_COST')); ?></p>
 	<?php endif; ?>
 </form>

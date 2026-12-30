@@ -590,6 +590,56 @@ sort($whole);
 check(count($rest) === count(array_unique($rest)) && !array_intersect($rest, $candidates) && $together === $whole && count($whole) > 2 * Mail_Model_Inbox::PAGE_SIZE
 	&& in_array($asking, $firstRows, true) && !array_intersect($firstRows, $candidates) && array_values(array_intersect($conflicts, $rest)) === [$conflicts[0]],
 	'The further messages leave out every candidate on every page; with them they are the whole INBOX; first matters are no candidates');
+// Rows per page a device chose (VM-196): the further messages, the tidy view and the open view list the same messages in
+// the same order with every size, walked forward and back by the anchors the list links; any other size lists 50.
+$walk = static function (int $user, ?int $mailbox, array $filter, int $size) use ($inbox, $utc): array {
+	$model = $inbox($user);
+	$model->pageSize($size);
+	$ids = static fn(array $page): array => array_map('intval', array_column($page['rows'], 'id'));
+	$pages = [$model->messages($mailbox, 1, $filter, $utc)];
+	while (($last = end($pages))['next'] !== null) $pages[] = $model->messages($mailbox, $last['page'] + 1, $filter, $utc, null, $model->anchor(['after' => $last['next']], $filter));
+	$back = [];
+	for ($page = end($pages); ; $page = $model->messages($mailbox, $page['page'] - 1, $filter, $utc, null, $page['previous'] !== null ? $model->anchor(['before' => $page['previous']], $filter) : null)) {
+		$back = array_merge($ids($page), $back);
+		if ($page['page'] === 1) break;
+	}
+	return ['size' => $model->pageSize(), 'forward' => array_merge(...array_map($ids, $pages)), 'back' => $back, 'rows' => array_map(static fn(array $page) => count($page['rows']), $pages), 'pages' => $pages[0]['pages']];
+};
+// 100 older notes more make the further messages of the tray longer than a page of 200; removed after these checks.
+$extra = [];
+for ($i = 1; $i <= 100; $i++) {
+	$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $tray, 'sourcekey' => hash('sha256', 'triage-size-' . $i), 'source' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 1, 'uid' => 90000 + $i,
+		'subject' => "Ältere Notiz $i", 'fromname' => 'Kollege', 'fromaddress' => 'kollege@triage.test', 'bodytext' => 'Notiz', 'receivedutc' => gmdate('Y-m-d H:i:s', time() - 3600 * (1000 + $i)),
+		'seenatimport' => 1, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/triage-size/' . $i, 'rawsize' => 1, 'rawsha256' => hash('sha256', 'triage-size raw ' . $i), 'created' => $now]);
+	$extra[] = (int)$db->lastInsertId();
+}
+$sizes = [];
+foreach ([[2108, $tray, 'rest', Mail_Model_Inbox::rest([], null)], [2108, $tray, 'tidy', ['view' => 'tidy'] + Mail_Model_Inbox::filter([])], [2108, $tray, 'open', ['view' => 'open'] + Mail_Model_Inbox::filter([])],
+	[2101, null, 'all inboxes', Mail_Model_Inbox::rest([], null)]] as [$user, $place, $name, $filter]) {
+	$listed = $allPages($user, $place, $filter);
+	foreach (Mail_Model_Inbox::PAGE_SIZES as $size) {
+		$seen = $walk($user, $place, $filter, $size);
+		$sizes[$name][$size] = $seen['rows'];
+		check($seen['size'] === $size && $seen['forward'] === $listed && $seen['back'] === $listed && $seen['pages'] === max(1, (int)ceil(count($listed) / $size))
+			&& !array_filter(array_slice($seen['rows'], 0, -1), static fn(int $count) => $count !== $size), "$size rows per page, $name: every message once, forward and back: " . json_encode([count($listed), $seen['rows']]));
+	}
+}
+check(count($sizes['rest'][200]) > 1, 'The further messages of the tray have more than one page of 200: ' . json_encode($sizes));
+// The start view shows a full page of the chosen size; its next page continues where it ends.
+foreach (Mail_Model_Inbox::PAGE_SIZES as $size) {
+	$model = $inbox(2108);
+	$model->pageSize($size);
+	$view = $model->start($tray, null, Mail_Model_Inbox::filter([]), $utc);
+	$restFilter = Mail_Model_Inbox::rest(Mail_Model_Inbox::filter([]), null);
+	$second = $model->messages($tray, 2, $restFilter, $utc, null, $model->anchor(['after' => $view['list']['next']], $restFilter));
+	$listed = $allPages(2108, $tray, $restFilter);
+	check(array_map('intval', array_column($view['list']['rows'], 'id')) === array_slice($listed, 0, $size) && array_map('intval', array_column($second['rows'], 'id')) === array_slice($listed, $size, $size)
+		&& $view['list']['pages'] === (int)ceil(count($listed) / $size) && $view['list']['pages'] > 1, "Start view with $size rows per page and its next page");
+}
+$db->query('DELETE FROM mailmessage WHERE id IN (' . implode(',', $extra) . ')');
+$model = $inbox(2108);
+check([$model->pageSize(), $model->pageSize(75), $model->pageSize(0), $model->pageSize(200), $model->pageSize(-50), $model->pageSize(100), $model->pageSize(PHP_INT_MAX)] === [50, 50, 50, 200, 50, 100, 50],
+	'Only 50, 100 and 200 rows per page; anything else lists 50');
 $restPlace = Mail_Model_Inbox::rest(['q' => 'Sonderangebot'], null);
 $restTidy = Mail_Model_Inbox::rest(['view' => 'tidy'], null);
 $restFolder = Mail_Model_Inbox::rest([], ['folder' => 'Archiv']);
