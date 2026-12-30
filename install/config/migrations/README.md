@@ -454,6 +454,13 @@ contains:
   (see the [AI hints](../../../docs/mail-inbox.md)). Existing results keep NULL and are not checked
   again; they rank, show and prepare replies as before. A column at the end
   of `mailai` without index; it changes no data.
+- `008` creates the empty table `itematrconditiontext` (VM-93), the title and basis of one revision of
+  a reference condition in another language (code as `shop.language`). An empty field is not
+  translated, so websites and documents show the main-language wording of `itematrcondition`. A
+  translation changes only the wording, never the kind, parameters, point, key or revision, and it is
+  public exactly when its revision is; issued documents keep their archived text. One row per
+  revision and language (UNIQUE `client_condition_language`); the foreign key to the condition
+  restricts. It changes no data and usually runs on the update page.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

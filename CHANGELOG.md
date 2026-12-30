@@ -462,7 +462,7 @@
 
 ### Datenbank und Migrationen
 
-Sieben Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Acht Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -474,6 +474,7 @@ Sieben Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migratio
 | 005 | Kennzeichen „öffentlich“ je Revision einer Bezugsbedingung (`itematrcondition.published`, Vorgabe 0 = intern): ein Wert an einem Betriebspunkt erscheint öffentlich nur, wenn seine Bezugsbedingung freigegeben ist | keine; alle bestehenden Bezugsbedingungen bleiben intern, nichts wird automatisch veröffentlicht |
 | 006 | Index `client_parent` (Mandant, Artikel, gelöscht) in `itematr`: Produkt- und Kategorieseiten, Filter und Vergleich lesen die Merkmale eines Artikels, ohne die ganze Tabelle zu durchsuchen | keine |
 | 007 | neue Spalte `mailai.replykind`: welche Rückmeldung die KI für eine Nachricht gelesen hat (schriftlich, Rückruf, Handlung, intern) | keine; frühere KI-Ergebnisse bleiben ohne Angabe und werden nicht neu geprüft |
+| 008 | neue Tabelle `itematrconditiontext` (Titel und Grundlage einer Bezugsbedingung in weiteren Sprachen, je Revision und Sprache) | keine; die Tabelle ist leer, alle Bezugsbedingungen behalten ihren Wortlaut |
 
 - Upgrade 001: Der Schritt legt nur vier leere Tabellen an und läuft in der Regel über die Update-Seite, ohne
   Tabellenumbau.
@@ -496,6 +497,8 @@ Sieben Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migratio
   (`itematr`) an, gemessen 1,6–4,7 s bei 2 Millionen Merkmalszeilen; Lesen und Schreiben warten dabei nicht.
 - Upgrade 007: Der Schritt ergänzt nur eine leere Spalte am Ende von `mailai`, ohne Tabellenumbau und ohne
   Datenänderung.
+- Upgrade 008: Der Schritt legt nur eine leere Tabelle an und läuft in der Regel über die Update-Seite, ohne
+  Tabellenumbau.
 
 ### Bekannte Einschränkungen
 

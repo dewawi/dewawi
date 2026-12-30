@@ -4946,6 +4946,24 @@ CREATE TABLE IF NOT EXISTS `itematrcondition` (
   CONSTRAINT `itematrcondition_previous` FOREIGN KEY (`clientid`, `supersedesid`) REFERENCES `itematrcondition` (`clientid`, `id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Wording of a revision of a reference condition in another language (`language` as `shop.language`); an empty field is
+-- not translated, the output then uses the main-language wording of `itematrcondition`.
+CREATE TABLE `itematrconditiontext` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `conditionid` int(11) NOT NULL,
+  `language` varchar(16) NOT NULL,
+  `title` varchar(255) DEFAULT NULL,
+  `basis` varchar(255) DEFAULT NULL,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL DEFAULT 0,
+  `modified` datetime DEFAULT NULL,
+  `modifiedby` int(11) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `client_condition_language` (`clientid`, `conditionid`, `language`),
+  CONSTRAINT `itematrconditiontext_condition` FOREIGN KEY (`clientid`, `conditionid`) REFERENCES `itematrcondition` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 ALTER TABLE `itematr` ADD CONSTRAINT `itematr_condition` FOREIGN KEY (`clientid`, `conditionid`) REFERENCES `itematrcondition` (`clientid`, `id`) ON DELETE RESTRICT,
   ADD CONSTRAINT `itematr_sourcedataset` FOREIGN KEY (`clientid`, `sourcedatasetid`) REFERENCES `technicaldataset` (`clientid`, `id`) ON DELETE RESTRICT,
   ADD CONSTRAINT `itematr_sourceversion` FOREIGN KEY (`sourceclientid`, `sourceversionid`) REFERENCES `libraryversion` (`clientid`, `id`) ON DELETE RESTRICT;
