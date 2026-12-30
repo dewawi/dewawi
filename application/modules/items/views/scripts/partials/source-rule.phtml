@@ -67,7 +67,7 @@ $number = $start['number'];
 		<?php if(count($editor['shown']) < count($editor['heads'])): ?><p role="note"><?php echo $e($this->translate('ITEMS_SOURCE_RULE_SHOWN', [count($editor['shown']), count($editor['heads'])])); ?></p><?php endif; ?>
 		<ul class="dw-source-rule-heads" aria-label="<?php echo $e($title); ?>">
 		<?php foreach($editor['shown'] as $index): $head = $editor['heads'][$index]; [$meaning, $unit, $condition] = $start['meanings'][Items_Service_SourceFormat::same($head['text'])] ?? ['', null, null]; $named = str_starts_with($meaning, 'attr:');
-		// The model numbers of a row without label are item or manufacturer numbers, nothing else.
+		// The model numbers of a row without label are item or manufacturer numbers or model names (P-C), nothing else.
 		$bare = $head['text'] === ''; ?>
 			<li>
 				<div><strong><?php echo $e($bare ? $this->translate('ITEMS_SOURCE_RULE_MODELS_NUMBERS') : $head['text']); ?></strong>
@@ -76,6 +76,7 @@ $number = $start['number'];
 				<div class="dw-source-rule-choices">
 					<?php $options = $option('', $this->translate('ITEMS_SOURCE_RULE_IGNORE'), $meaning === '');
 					foreach($editor['fields'] as $key => $label) if(!$bare || in_array($key, ['sku', 'manufacturersku'], true)) $options .= $option($key, $this->translate($label), $meaning === $key);
+					if($bare) $options .= $option('model', $this->translate('ITEMS_SOURCE_RULE_MODELS_MODEL'), $meaning === 'model');
 					if($catalog && !$bare) foreach($catalog['attributes'] as $key => $attribute) $options .= $option('attr:'.$key, $attribute['title'].(($symbol = isset(Items_Service_AttributeUnits::UNITS[$attribute['unit'] ?? '']) ? Items_Service_AttributeUnits::symbol($attribute['unit']) : '') === '' ? '' : ' ('.$symbol.')'), $meaning === 'attr:'.$key);
 					echo $field('meaning', $index, $this->translate('ITEMS_SOURCE_RULE_MEANING'), $options);
 					if($area === 'attribute' && !$bare) {

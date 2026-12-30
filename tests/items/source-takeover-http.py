@@ -436,14 +436,14 @@ try:
         submit("[data-source-rules] a[href*='area=attribute']")
         loaded("!!document.querySelector('#source-rule-models')")
         # A model row without label (KO L2): its numbers are one entry, listed first, that offers only item and manufacturer
-        # numbers. Chosen for this sheet, whose heads have the label 'Modello', the label is one of the numbers and no column
+        # numbers and model names (P-C). Chosen for this sheet, whose heads have the label 'Modello', the label is one of the numbers and no column
         # is left for the row labels, so only that entry is listed.
         driver.execute("document.querySelector('#source-rule-models').value = '0b'; document.querySelector('#source-rule-models').form.querySelector('button[type=submit]').click();")
         loaded("location.search.indexOf('models=0b') > 0 && !!document.querySelector('.dw-source-rule-heads > li')")
         bare = driver.execute("var li = document.querySelector('.dw-source-rule-heads > li'); return {option: document.querySelector('#source-rule-models option[value=\"0b\"]').innerText, head: li.querySelector('strong').innerText, examples: li.querySelector('small').innerText,"
-                              " choices: [...li.querySelectorAll('select[name^=meaning] option')].map(o => o.value), extra: li.querySelectorAll('[data-source-rule-attribute]').length, listed: document.querySelectorAll('.dw-source-rule-heads > li').length,"
+                              " choices: [...li.querySelectorAll('select[name^=meaning] option')].map(o => o.value), model: (li.querySelector('select[name^=meaning] option[value=model]') || {}).innerText, extra: li.querySelectorAll('[data-source-rule-attribute]').length, listed: document.querySelectorAll('.dw-source-rule-heads > li').length,"
                               " hidden: document.querySelector('form[method=post] input[name=models]').value, errors: window.dwTestErrors};")
-        verify("ohne Beschriftung" in bare["option"] and bare["head"] == "Modellnummern der Zeile ohne Beschriftung" and "Modello · MX-10 · MX-12" in bare["examples"] and bare["choices"] == ["", "sku", "manufacturersku"]
+        verify("ohne Beschriftung" in bare["option"] and bare["head"] == "Modellnummern der Zeile ohne Beschriftung" and "Modello · MX-10 · MX-12" in bare["examples"] and bare["choices"] == ["", "sku", "manufacturersku", "model"] and bare["model"] == "Modellnamen/Baugrößen"
                and bare["extra"] == 0 and bare["listed"] == 1 and bare["hidden"] == "0b" and not bare["errors"], f"The model row without label in the editor: {bare}")
         # The series of the model names (KO VM-160): all series of the manufacturer unless one is chosen, sent with the rule.
         driver.execute(f"document.querySelector('#source-rule-series').value = '{series}';")

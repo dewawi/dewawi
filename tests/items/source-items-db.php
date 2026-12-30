@@ -635,6 +635,39 @@ check(Items_Service_SourceRuleForm::rule('attribute', ['models' => '2'] + $layou
 check(Items_Service_SourceRuleForm::start($checkedTwo)['models'] === ['row' => 1, 'bare' => true] && Items_Service_SourceRuleForm::start($checkedTwo, $bare(0))['models'] === ['row' => 0, 'bare' => true]
 	&& Items_Service_SourceRuleForm::start($checkedTwo, $bare(0))['meanings'][''] === ['manufacturersku', null, null], 'The editor starts from the chosen row of the rule');
 
+// Model names as the numbers of a bare model row (P-C): such a row names items only through their model names, never as item
+// or manufacturer numbers (MX-20 is item 6's manufacturer number and item 4's model name), and its numbers without an item
+// are offered for new items once each (newModels() for ART), with the preview's fingerprint as context.
+$named = static fn(?int $series): array => ['columns' => [], 'models' => ['row' => 1, 'field' => 'model']] + ($series === null ? [] : ['series' => $series]) + $attributeRule;
+check(Items_Service_SourceFormat::check($named(42))['models'] === ['row' => 1, 'field' => 'model'] && fails(static fn() => Items_Service_SourceFormat::check(['models' => ['row' => 1, 'field' => 'title']] + $named(42))) === 'ITEMS_SOURCE_RULE'
+	&& Items_Service_SourceRuleForm::rule('attribute', ['meaning' => ['model', 'attr:weight']] + $bareForm, ['', 'Peso kg'])['models'] === ['row' => 1, 'field' => 'model']
+	&& Items_Service_SourceRuleForm::start(Items_Service_SourceFormat::check($named(42)))['meanings'][''] === ['model', null, null], 'A bare model row of model names');
+$namedFormat = $formats->save(3, 'Modellnamen Serie A', $named(42));
+$formats->review($namedFormat);
+$namedPreview = $takeover->preview($sizesFile, $namedFormat);
+$newModels = $takeover->newModels($sizesFile, $namedFormat);
+$shape = static fn(array $models): array => array_map(static fn(array $row): array => [$row['page'], $row['identifier'], $row['field'], $row['table'], (bool)preg_match('/^t1\.r1\.c\d$/D', $row['cell'])], $models['new']);
+check($states($namedPreview) === [[4, [['refrigerant', null, 'r32', 'new', null]]]] && $held($namedPreview) === [['15', 'ambiguous'], ['18', 'missing']] && !isset($namedPreview['new'])
+	&& $shape($newModels) === [[1, '18', 'model', 1, true]] && [$newModels['manufacturerid'], $newModels['series'], $newModels['document'], $newModels['context']] === [3, 42, ['jobid' => $job, 'fileid' => $sizesFile], $namedPreview['fingerprint']]
+	&& $takeover->newModels($sizesFile, $namedFormat, true) === $newModels && $attributeRows() === $after,
+	'Model names find items by their alias only; the size without item is offered once: ' . json_encode([$states($namedPreview), $held($namedPreview), $newModels]));
+check($shape($takeover->newModels($bareFile, $bareFormat)) === [] && $shape($takeover->newModels($sizesFile, $anySeries)) === [[1, '18', 'manufacturersku', 1, true]], 'Only numbers held back as missing are offered, with their field');
+// The same new size in two tables of a document (the second with a column more, so not its continuation) is offered once,
+// at its first place.
+$twice = PdfTableFixtures::pdf([PdfTableFixtures::table([15, 60, 90], 40, [[null, '18', '21'], ['Refrigerante', 'R32', 'R32']]), PdfTableFixtures::table([15, 60, 90, 120], 40, [[null, '21', '18', '24'], ['Refrigerante', 'R32', 'R32', 'R32']])]);
+$db->query('INSERT INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $twice), strlen($twice), 'application/pdf']);
+$path = DEEC_Storage::library(7, hash('sha256', $twice));
+if (!is_dir(dirname(BASE_PATH . '/' . $path))) mkdir(dirname(BASE_PATH . '/' . $path), 0770, true);
+file_put_contents(BASE_PATH . '/' . $path, $twice);
+$db->insert('librarydocument', ['clientid' => 7, 'title' => 'Baugrößen zweimal', 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
+$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => 'zweimal.pdf', 'contenttype' => 'application/pdf', 'size' => strlen($twice), 'sha256' => hash('sha256', $twice), 'status' => 'ok',
+	'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
+$twiceFile = $source->capture($job, (int)$db->lastInsertId());
+check((new Items_Service_SourceWorker($db))->run(60)['done'] === 1, 'The worker read the sizes in two tables');
+$twiceModels = $takeover->newModels($twiceFile, $namedFormat);
+check(array_map(static fn(array $row): array => [$row['page'], $row['identifier'], $row['table']], $twiceModels['new']) === [[1, '18', 1], [1, '21', 1], [2, '24', 2]] && count($takeover->preview($twiceFile, $namedFormat)['held']) === 5,
+	'Each new size once, at its first place: ' . json_encode($twiceModels['new']));
+
 // Every reason and field has its text in every language.
 foreach (['de_DE', 'en_US'] as $language) {
 	$texts = require $root . '/languages/' . $language . '/items/import.php';

@@ -4,7 +4,8 @@
 // number of the given manufacturer, current or former. A row is unique, new (no item), ambiguous (several items) or a
 // conflict (its numbers name different items, the item belongs to another manufacturer, or its GTIN differs); only a unique
 // row names an item, nothing is ever chosen. Where asked ($model), a row its numbers name no item of may name one by its model
-// name (alias type model) among the manufacturer's items, of one series if given (KO VM-160). Rows without an item may carry
+// name (alias type model) among the manufacturer's items, of one series if given (KO VM-160); a row with a model name instead
+// of numbers ('model', P-C) names an item that way only. Rows without an item may carry
 // the number of another manufacturer's items:
 // elsewhere() names those manufacturers, so the chosen manufacturer can be checked. Reads only; inside an import transaction
 // the caller passes its lock.
@@ -20,7 +21,7 @@ class Items_Service_ItemIdentity
 
 	public function __construct(private Zend_Db_Adapter_Abstract $db, private int $clientId) {}
 
-	// $rows (key => sku, manufacturersku, gtin, all trimmed) to key => ['state' => unique|new|ambiguous|conflict, 'itemid' for
+	// $rows (key => sku, manufacturersku, gtin, optional model, all trimmed) to key => ['state' => unique|new|ambiguous|conflict, 'itemid' for
 	// unique and conflict, 'items' (ids) for ambiguous, 'reason' (identity|manufacturer|gtin) for conflict]; 'items' holds the
 	// read items by id, 'hinted' the items the hints name (id => id, sku, title), 'keys' the numbers found (for a fingerprint
 	// of what was read). $model (['series' => id or null]) also reads model names, only for rows whose numbers name no item.
@@ -34,24 +35,25 @@ class Items_Service_ItemIdentity
 			$numberHits = ($row['manufacturersku'] ?? '') === '' ? [] : ($byNumber[mb_strtolower($row['manufacturersku'])] ?? []);
 			return [$skuHits, $numberHits];
 		};
+		// The model name of a row: its model, else its manufacturer number, else its item number.
+		$name = static fn(array $row): string => trim((string)(($row['model'] ?? '') !== '' ? $row['model'] : (($row['manufacturersku'] ?? '') !== '' ? $row['manufacturersku'] : ($row['sku'] ?? ''))));
 		$byModel = [];
 		if($model !== null) {
 			$names = [];
-			foreach($rows as $row) if($numbers($row) === [[], []] && ($name = (string)(($row['manufacturersku'] ?? '') !== '' ? $row['manufacturersku'] : ($row['sku'] ?? ''))) !== '') $names[] = $name;
+			foreach($rows as $row) if($numbers($row) === [[], []] && ($text = $name($row)) !== '') $names[] = $text;
 			foreach(array_chunk(array_values(array_unique($names)), self::CHUNK) as $chunk) {
 				foreach($this->db->fetchAll($this->db->quoteInto('SELECT i.id, i.sku, i.title, i.manufacturerid, i.manufacturersku, i.gtin, i.currency, a.value AS hit FROM itemalias a JOIN item i ON i.clientid = a.clientid AND i.id = a.itemid AND i.deleted = 0'
 					.' WHERE a.clientid = '.$this->clientId." AND a.deleted = 0 AND a.type = 'model' AND i.manufacturerid = ".$manufacturer.(($model['series'] ?? null) === null ? '' : ' AND i.seriesid = '.(int)$model['series']).' AND a.value IN (?)', $chunk).$lock) as $row) {
-					$name = mb_strtolower(trim($row['hit']));
+					$hit = mb_strtolower(trim($row['hit']));
 					unset($row['hit']);
 					$items[(int)$row['id']] = $row;
-					$byModel[$name][] = (int)$row['id'];
+					$byModel[$hit][] = (int)$row['id'];
 				}
 			}
 			foreach($byModel as &$ids) { $ids = array_values(array_unique($ids)); sort($ids); }
 			unset($ids);
 			ksort($byModel);
 		}
-		$name = static fn(array $row): string => trim((string)(($row['manufacturersku'] ?? '') !== '' ? $row['manufacturersku'] : ($row['sku'] ?? '')));
 		// Only rows that name no item exactly are read again by their numbers written otherwise.
 		$open = array_filter($rows, static fn(array $row): bool => $numbers($row) === [[], []] && !isset($byModel[mb_strtolower($name($row))]));
 		$spelled = $open ? $this->spelled($open, $manufacturer, $lock, $model, $name) : ['numbers' => [], 'models' => [], 'similar' => [], 'supplier' => []];

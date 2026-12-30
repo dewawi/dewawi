@@ -275,7 +275,9 @@ the aliases of type *Modellbezeichnung* (item page, *Frühere und weitere Nummer
 items at once, through the column `modelnames` of the product import
 ([Produktdaten](product-data/README.md)). A format rule with a series (*Baureihe der Modellnamen*)
 counts only the items of that series. A name that several items share, such as the standard and BT
-variant of one size, is held back as ambiguous.
+variant of one size, is held back as ambiguous. For a model row without label that holds only such
+names, choose *Modellnamen/Baugrößen* for its numbers: its cells then find their items through these
+aliases only, never as item or manufacturer numbers.
 
 A manufacturer may use several layouts, such as data sheets with the models in row 1 and
 catalogues with the models in row 3. A format rule of the area *Merkmale* holds up to five rows of

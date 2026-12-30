@@ -177,7 +177,7 @@ final class Items_Service_SourceRuleForm
 			return $rule + ['units' => $units, 'number' => $number, 'columns' => $columns];
 		}
 		$models = self::models($data['models'] ?? null);
-		if($models !== null && $models['bare'] && !in_array($field, ['sku', 'manufacturersku'], true)) throw new DomainException('ITEMS_SOURCE_RULE_MODELS_FIELD');
+		if($models !== null && $models['bare'] && !in_array($field, Items_Service_SourceFormat::BARE, true)) throw new DomainException('ITEMS_SOURCE_RULE_MODELS_FIELD');
 		$series = is_string($data['series'] ?? null) && preg_match('/^[1-9]\d{0,9}$/D', $data['series']) ? (int)$data['series'] : null;
 		// The layout of this document comes first; a new revision keeps the other layouts of the rule it started from that the
 		// form does not drop, up to LAYOUTS (KO P-B).

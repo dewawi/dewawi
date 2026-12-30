@@ -8,7 +8,8 @@
 // template line or price is created or changed.
 // - Items are found like the rows of a price list (Items_Service_ItemIdentity): by the number column of each row, or with
 //   models as columns (rule models) by the model numbers in the column titles (row 0) or in the cells of that row. A
-//   number without a unique item and every cell the reader finds unclear is held back with its reason.
+//   number without a unique item and every cell the reader finds unclear is held back with its reason. A model row without
+//   label may name sizes or other model names only (field model): they find their items through the alias of type model only.
 // - A number is converted to the unit of its template line; the import pairs each value with the stored one
 //   (resolveImportIdentities()) and refuses what it cannot pair, which is held back. A value equal to the stored one changes
 //   nothing. A value that would replace a checked value, a value from another document or data set
@@ -48,7 +49,19 @@ final class Items_Service_SourceAttributeImport
 	 */
 	public function preview(int $fileId, int $formatId): array
 	{
-		return array_diff_key($this->plan($fileId, $formatId, ''), ['attributes' => true, 'import' => true, 'written' => true]);
+		return array_diff_key($this->plan($fileId, $formatId, ''), ['attributes' => true, 'import' => true, 'written' => true, 'new' => true]);
+	}
+
+	/**
+	 * The model numbers of file $fileId under rule $formatId that name no item, for proposing new items of the rule's
+	 * manufacturer (P-C): new (page, cell, identifier, field sku|manufacturersku|model and table of each number once, at its
+	 * first place; never a number held back for another reason), manufacturerid, series (of the rule, or null), document
+	 * (jobid, fileid) and context, the fingerprint of the preview, which covers them. They stay held back as missing in the
+	 * preview. With $lock they are read under the locks save() takes.
+	 */
+	public function newModels(int $fileId, int $formatId, bool $lock = false): array
+	{
+		return $this->plan($fileId, $formatId, $lock ? ' FOR UPDATE' : '')['new'];
 	}
 
 	/** The first layout of $rule's models that fits a table of $tables, for the rule editor to start from (KO P-B), or null. */
@@ -91,11 +104,11 @@ final class Items_Service_SourceAttributeImport
 			// Two layouts of the rule that fit and name other models: the table is held back, naming their rows (KO P-B).
 			if($state === 'layouts') $held[] = ['page' => (int)$table['pages'][0], 'cell' => 't' . (int)$table['table'], 'identifier' => '', 'reason' => 'layouts', 'rows' => array_column($fitting, 'row')];
 			foreach($numbers as $number) {
-				$identifier = $number['sku'] !== '' ? $number['sku'] : $number['manufacturersku'];
+				$identifier = $number['sku'] !== '' ? $number['sku'] : ($number['manufacturersku'] !== '' ? $number['manufacturersku'] : $number['model']);
 				$reason = $number['unclear'] ? 'unclear' : ($identifier === '' ? 'identifier' : null);
 				$row = ['page' => $number['page'], 'cell' => $number['cell'], 'identifier' => mb_substr($identifier, 0, 255)];
 				if($reason !== null) $held[] = $row + ['reason' => $reason];
-				else $entries[] = $row + ['table' => (int)$table['table'], 'place' => $number['place'], 'sku' => $number['sku'], 'manufacturersku' => $number['manufacturersku'], 'gtin' => ''];
+				else $entries[] = $row + ['table' => (int)$table['table'], 'place' => $number['place'], 'sku' => $number['sku'], 'manufacturersku' => $number['manufacturersku'], 'model' => $number['model'], 'gtin' => ''];
 			}
 		}
 		if(!array_filter($tables, static fn(array $table): bool => in_array($table['state'], ['used', 'layouts'], true))) throw new DomainException('ITEMS_SOURCE_NO_TABLE');
@@ -110,13 +123,14 @@ final class Items_Service_SourceAttributeImport
 		$parts = [];
 		foreach($entries as $index => $entry) {
 			if($matches[$index]['state'] !== 'new') continue;
-			$field = $entry['sku'] !== '' ? 'sku' : 'manufacturersku';
-			foreach(preg_split('/\s*[\/,;]\s*/u', $entry['identifier'], -1, PREG_SPLIT_NO_EMPTY) as $n => $part) $parts[$index.':'.$n] = ['sku' => '', 'manufacturersku' => '', 'gtin' => '', $field => $part];
+			$field = self::field($entry);
+			foreach(preg_split('/\s*[\/,;]\s*/u', $entry['identifier'], -1, PREG_SPLIT_NO_EMPTY) as $n => $part) $parts[$index.':'.$n] = ['sku' => '', 'manufacturersku' => '', 'model' => '', 'gtin' => '', $field => $part];
 		}
 		$several = [];
 		foreach($parts ? $identity->resolve($parts, $format['manufacturerid'], $lock, $model)['results'] : [] as $key => $part) if($part['state'] !== 'new') $several[(int)$key] = ($several[(int)$key] ?? 0) + 1;
 		// A value held back names its item by the number the document gives it, with the item number of the item found (KO VM-132).
-		$places = []; $missing = []; $named = [];
+		// A number without item is proposed as a new item once, at its first place (P-C).
+		$places = []; $missing = []; $named = []; $new = [];
 		foreach($entries as $index => $entry) {
 			$match = $matches[$index];
 			$places[$entry['table']][$entry['place']] = $match['state'] === 'unique' ? (int)$match['itemid'] : null;
@@ -124,6 +138,7 @@ final class Items_Service_SourceAttributeImport
 			$reason = ['new' => ($several[$index] ?? 0) > 1 ? 'several' : 'missing', 'ambiguous' => 'ambiguous'][$match['state']] ?? $match['reason'];
 			$held[] = array_intersect_key($entry, array_flip(['page', 'cell', 'identifier'])) + ['reason' => $reason];
 			if($reason === 'missing' && $entry['manufacturersku'] !== '') $missing[] = $entry['manufacturersku'];
+			if($reason === 'missing') $new[self::field($entry).':'.Items_Service_ItemIdentity::normal($entry['identifier'])] ??= array_intersect_key($entry, array_flip(['page', 'cell', 'identifier', 'table'])) + ['field' => self::field($entry)];
 		}
 		// The values of each table for its items; one point of an item in two tables, as the two language blocks of a data
 		// sheet, is taken once where both say the same, else decides in neither (KO VM-162).
@@ -206,12 +221,13 @@ final class Items_Service_SourceAttributeImport
 		$context = ['format' => [$format['id'], $format['sha256']], 'version' => $document['versionid'], 'file' => $document['fileid'], 'partial' => $document['partial']];
 		$fingerprint = hash('sha256', json_encode([$context, $tables, $read, $attributes, $held, $summary, $stored, $found, ...$keys], JSON_THROW_ON_ERROR));
 		return ['summary' => $summary, 'changes' => $changes, 'held' => array_slice($held, 0, self::SHOWN), 'heldcount' => count($held), 'elsewhere' => $elsewhere, 'tables' => $tables, 'partial' => $document['partial'],
-			'rule' => ['id' => $format['id'], 'name' => $format['name'], 'revision' => $format['revision']], 'fingerprint' => $fingerprint, 'attributes' => $attributes, 'import' => $import, 'written' => $written];
+			'rule' => ['id' => $format['id'], 'name' => $format['name'], 'revision' => $format['revision']], 'fingerprint' => $fingerprint, 'attributes' => $attributes, 'import' => $import, 'written' => $written,
+			'new' => ['new' => array_values($new), 'manufacturerid' => (int)$format['manufacturerid'], 'series' => $rule['series'] ?? null, 'document' => ['jobid' => $document['jobid'], 'fileid' => $document['fileid']], 'context' => $fingerprint]];
 	}
 
 	/**
 	 * The item numbers of a table under the rule: [state used|columns|ambiguous|layouts, numbers (place, page, cell, sku,
-	 * manufacturersku, unclear), the layout used, the layouts that fit when they name other models (layouts)]. Without models every row is a place, its number from the column whose header is a number
+	 * manufacturersku, model, unclear), the layout used, the layouts that fit when they name other models (layouts)]. Without models every row is a place, its number from the column whose header is a number
 	 * header of the rule; with models every column is a place, its number in the column title (row 0) or in its cell of the
 	 * models row, beside the title or cell that is a number header. Each number header names one column or cell only.
 	 */
@@ -224,7 +240,7 @@ final class Items_Service_SourceAttributeImport
 		foreach($layouts as $layout) {
 			[$state, $numbers] = self::layout($table, ['models' => $layout] + $rule);
 			$states[] = $state;
-			if($state === 'used') $used[json_encode(array_map(static fn(array $number): array => [$number['place'], $number['sku'], $number['manufacturersku']], $numbers))] ??= [$layout, $numbers];
+			if($state === 'used') $used[json_encode(array_map(static fn(array $number): array => [$number['place'], $number['sku'], $number['manufacturersku'], $number['model']], $numbers), JSON_THROW_ON_ERROR)] ??= [$layout, $numbers];
 		}
 		if(count($used) > 1) return ['layouts', [], null, array_column(array_values($used), 0)];
 		if($used) return ['used', current($used)[1], current($used)[0], []];
@@ -238,14 +254,14 @@ final class Items_Service_SourceAttributeImport
 		foreach($rule['columns'] as $field => $headers) foreach($headers as $text) $texts[Items_Service_SourceFormat::same($text)] = $field;
 		$numbers = [];
 		$entry = static fn($place, int $page, string $cell, string $field, string $text, bool $unclear): array
-			=> ['place' => $place, 'page' => $page, 'cell' => $cell, 'sku' => '', 'manufacturersku' => '', 'unclear' => $unclear, $field => trim($text)];
+			=> ['place' => $place, 'page' => $page, 'cell' => $cell, 'sku' => '', 'manufacturersku' => '', 'model' => '', 'unclear' => $unclear, $field => trim($text)];
 		if($rule['models'] === null) {
 			[$lines, $used] = Items_Service_SourceFormat::lines([$table], ['columns' => $rule['columns']], static fn(array $columns): bool => (bool)$columns);
 			foreach($lines as $line) {
 				[$sku, $number] = [trim($line['values']['sku'] ?? ''), trim($line['values']['manufacturersku'] ?? '')];
 				$cells = array_values(array_filter($table['rows'], static fn(array $row): bool => (int)$row['row'] === $line['row']))[0]['cells'];
 				$cell = array_values(array_filter($cells, static fn(array $cell): bool => trim((string)$cell['text']) === ($sku !== '' ? $sku : $number)))[0]['id'] ?? 't' . (int)$table['table'] . '.r' . $line['row'];
-				$numbers[] = ['place' => $line['row'], 'page' => $line['page'], 'cell' => (string)$cell, 'sku' => $sku, 'manufacturersku' => $number, 'unclear' => $line['unclear']];
+				$numbers[] = ['place' => $line['row'], 'page' => $line['page'], 'cell' => (string)$cell, 'sku' => $sku, 'manufacturersku' => $number, 'model' => '', 'unclear' => $line['unclear']];
 			}
 			return [$used[0]['state'], $numbers];
 		}
@@ -274,6 +290,12 @@ final class Items_Service_SourceAttributeImport
 		$field = $bare ? $rule['models']['field'] : $texts[Items_Service_SourceFormat::same($named[0]['text'])];
 		foreach($found as $cell) $numbers[] = $entry($cell['column'], (int)$cell['page'], (string)$cell['id'], $field, $cell['text'], $cell['state'] !== 'ok');
 		return ['used', $numbers];
+	}
+
+	// The field a number of the document is: item or manufacturer number, else a model name.
+	private static function field(array $entry): string
+	{
+		return $entry['sku'] !== '' ? 'sku' : ($entry['manufacturersku'] !== '' ? 'manufacturersku' : 'model');
 	}
 
 	// A value as the preview shows it: value, the symbol of its unit and its display text.

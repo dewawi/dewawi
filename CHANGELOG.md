@@ -280,6 +280,10 @@
   zurückgehalten und die Vorschau nennt beide Zeilen. Wer die Regel aus einer Unterlage neu speichert, behält die anderen
   Zeilen; der Regeleditor zeigt sie und bietet je Zeile *Entfernen* an.
   [Details](docs/documents.md#finding-the-items-of-a-document)
+- Artikel › Herstellerunterlagen: Für eine Modellzeile ohne Beschriftung lässt sich im Regeleditor neben Artikel- und
+  Herstellernummern auch *Modellnamen/Baugrößen* wählen. Solche Zeilen finden ihre Artikel nur über den Modellnamen des
+  Artikels, nie über eine gleichlautende Artikel- oder Herstellernummer.
+  [Details](docs/documents.md#finding-the-items-of-a-document)
 - E-Mail: Große Postfächer brauchen einen InnoDB-Pufferspeicher der Datenbank, der ihre Tabellen fasst; die Messwerte
   zur Orientierung (100.000 Nachrichten: Startansicht etwa 30 s mit 32 MB, etwa 5 s mit 256 MB) stehen in der
   Beschreibung. DEWAWI ändert keine Servereinstellung. [Details](docs/mail-inbox.md#scale-measurements-vm-159) <!-- betrieb -->

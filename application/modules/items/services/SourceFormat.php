@@ -22,6 +22,9 @@ final class Items_Service_SourceFormat
 	public const ATTRIBUTES = 200;
 	// The most layouts (rows of the model numbers) one attribute rule may hold (KO P-B).
 	public const LAYOUTS = 5;
+	// What the numbers of a model row without label are: item or manufacturer numbers, or model names such as sizes, which
+	// find their items through the alias of type model only (P-C).
+	public const BARE = ['sku', 'manufacturersku', 'model'];
 	private const ATTRIBUTE = ['headers', 'attrkey', 'unit', 'condition'];
 	// The number formats a rule may name (KO 29.12.): decimal sign and thousands sign, as a regex class of the characters
 	// that write it in documents (spaces also as no-break spaces, the apostrophe also typographic).
@@ -120,7 +123,7 @@ final class Items_Service_SourceFormat
 			$rows = [];
 			foreach($models === null ? [] : self::layouts($models) as $layout) {
 				if(!is_array($layout) || !in_array(array_keys($layout), [['row'], ['row', 'field']], true) || !is_int($layout['row']) || $layout['row'] < 0
-					|| array_key_exists('field', $layout) && !in_array($layout['field'], ['sku', 'manufacturersku'], true) || isset($rows[$layout['row'].':'.(int)isset($layout['field'])])) throw new DomainException('ITEMS_SOURCE_RULE');
+					|| array_key_exists('field', $layout) && !in_array($layout['field'], self::BARE, true) || isset($rows[$layout['row'].':'.(int)isset($layout['field'])])) throw new DomainException('ITEMS_SOURCE_RULE');
 				$rows[$layout['row'].':'.(int)isset($layout['field'])] = true;
 			}
 			// The series whose items the model names of the documents name (KO VM-160); a rule without it keeps its form.
