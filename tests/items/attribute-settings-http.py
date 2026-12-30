@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Comparison and visibility of item attributes on the item edit page through the real front controller, with an isolated
 MariaDB and site copy: grouped display at 1280 and 390 px, saving level, group level, key, unit, reference condition and
-source, refused number type, unit and reference without key, and a reader without access. DEWAWI_SHOTS=<dir> keeps screenshots and the measurements."""
+source, refused number type, unit and reference without key, and a reader without access, also to the template page. DEWAWI_SHOTS=<dir> keeps screenshots and the measurements."""
 
 from pathlib import Path
 import atexit
@@ -972,6 +972,18 @@ try:
             conditionPost = request("/items/item/condition", {"op": "publish", "id": str(point), "published": "1"}, ajax=True, expected=None)
             report.append({"readerConditionPost": re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", conditionPost))[:160]})
             verify("data-condition-publish" not in conditionPage and '"ok":true' not in conditionPost.replace(" ", "") and published(point) == "0", "a reader marks a reference condition public")
+            # The template page needs the edit right (VM-61): a reader is sent to the item list, and reading it as JSON,
+            # adding, changing or removing a line is refused; no line changes.
+            lines = "SELECT GROUP_CONCAT(CONCAT_WS('/', id, attrkey, title, visibility, deleted, COALESCE(modified, '')) ORDER BY id) FROM itematrtemplateline"
+            before = sql(lines)
+            templatePage = request(template, expected=302)
+            verify("data-template-form" not in templatePage and location.rstrip("/").endswith("/items/item"), f"a reader opens the template page: {location}")
+            for data in [None, {"op": "save", "line": "0", "fields[title]": "Leser", "fields[datatype]": "text"},
+                         {"op": "save", "line": voltage, "fields[attrkey]": "nennspannung", "fields[title]": "Nennspannung", "fields[datatype]": "number", "fields[unitcode]": "V", "fields[visibility]": "internal"},
+                         {"op": "remove", "line": voltage}]:
+                answer = request(template, data, ajax=True, expected=403)
+                verify('"ok":true' not in answer.replace(" ", "") and "data-template" not in answer, f"a reader's template request {data} answered: {answer[:160]}")
+            verify(sql(lines) == before, "a reader's template request changed a line")
             report.append({"readerEdit": "data-attribute-settings" in page, "readerView": "data-attribute-settings" in view, "readerPost": re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", refused))[:160]})
             verify("data-attribute-settings" not in page and "data-attribute-settings" not in view, "a reader gets the attribute settings")
             verify(sql(f"SELECT COALESCE(visibility, '') FROM itematr WHERE id = {noise}") == "" and sql(f"SELECT COALESCE(reviewed, '') FROM itematr WHERE id = {refrigerant}") == "", "a reader's POST changed the attribute")
@@ -994,4 +1006,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, same point, public mark, translations, titles in further languages, switch off public, internal condition hint, check status, tab link, link targets, template, template points, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")
+print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, same point, public mark, translations, titles in further languages, switch off public, internal condition hint, check status, tab link, link targets, template, template points, unit suggestions and their page, refused number, unit, reference and condition, reader incl. template page; DE 1280/390)")
