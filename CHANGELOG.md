@@ -274,6 +274,8 @@
 - Verwaltung › Slides: Ein Linkziel, das der Shop nicht als Link ausgeben kann (etwa eine Skript- oder Datenadresse),
   wird schon beim Speichern abgelehnt; das Feld nennt die erlaubten Formen (https://, http://, mailto:, tel: und Seiten
   der Website wie /kontakt), und das bisherige Ziel bleibt. Bisher erschien das Bild im Shop dann still ohne Link.
+- Administration › Benutzer › Benutzerrechte: Module und Bereiche heißen wie in der Navigation, etwa „Artikel“,
+  „Lagerbewegungen“ oder „Preisregeln“, statt mit internen Namen wie ITEMS oder pricerule; in Deutsch und Englisch.
 
 ### Fehlerbehebungen
 

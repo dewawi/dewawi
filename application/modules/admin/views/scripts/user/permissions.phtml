@@ -8,6 +8,26 @@ $actions = [
 ];
 
 $permissionId = (int)($this->permission['id'] ?? 0);
+
+// Plain names of the modules and their areas, as far as possible the words of the navigation. A stored area without a
+// name here keeps its key, so no stored right disappears from the table.
+$moduleLabels = ['default' => 'ADMIN_PERMISSION_MODULE_DEFAULT', 'calendar' => 'ADMIN_PERMISSION_MODULE_CALENDAR', 'contacts' => 'MENU_CONTACTS',
+	'items' => 'MENU_ITEMS', 'mail' => 'MENU_MAIL', 'processes' => 'MENU_PROCESSES', 'purchases' => 'MENU_PURCHASES', 'sales' => 'MENU_SALES',
+	'statistics' => 'MENU_STATISTICS'];
+$controllerLabels = [
+	'default' => ['index' => 'ADMIN_PERMISSION_DEFAULT_INDEX', 'comment' => 'COMMENTS', 'documents' => 'MENU_DOCUMENTS'],
+	'calendar' => ['index' => 'ADMIN_PERMISSION_CALENDAR_INDEX'],
+	'contacts' => ['contact' => 'MENU_CONTACTS', 'email' => 'ADMIN_PERMISSION_CONTACTS_EMAIL'],
+	'items' => ['item' => 'MENU_ITEMS', 'ledger' => 'MENU_STOCK_MOVEMENTS', 'inventory' => 'MENU_INVENTORY', 'pricerule' => 'MENU_PRICE_RULES',
+		'purchaseprice' => 'ADMIN_PERMISSION_PURCHASE_PRICES'],
+	'mail' => ['mailbox' => 'MAIL_MAILBOXES'],
+	'processes' => ['process' => 'MENU_PROCESSES'],
+	'purchases' => ['quoterequest' => 'MENU_QUOTE_REQUESTS', 'purchaseorder' => 'MENU_PURCHASE_ORDERS'],
+	'sales' => ['quote' => 'MENU_QUOTES', 'salesorder' => 'MENU_SALES_ORDERS', 'deliveryorder' => 'MENU_DELIVERY_ORDERS', 'invoice' => 'MENU_INVOICES',
+		'creditnote' => 'MENU_CREDIT_NOTES', 'reminder' => 'MENU_REMINDERS'],
+	'statistics' => ['turnover' => 'STATISTICS_TURNOVER', 'customer' => 'ADMIN_PERMISSION_STATISTICS_CUSTOMER', 'quote' => 'MENU_QUOTES',
+		'reporting' => 'MENU_STATISTICS_REPORTING'],
+];
 ?>
 
 <form id="permission-form" method="post">
@@ -32,7 +52,7 @@ $permissionId = (int)($this->permission['id'] ?? 0);
 
 			<section class="dw-card dw-permission-module">
 				<h3 class="dw-card__title">
-					<?php echo $this->escape(strtoupper($module)); ?>
+					<?php echo $this->escape(isset($moduleLabels[$module]) ? $this->translate($moduleLabels[$module]) : $module); ?>
 				</h3>
 
 				<div class="dw-table-wrap">
@@ -66,7 +86,7 @@ $permissionId = (int)($this->permission['id'] ?? 0);
 							<?php foreach ($controllers as $controller => $enabledActions): ?>
 								<tr>
 									<td class="dw-permission-controller">
-										<?php echo $this->escape($module === 'items' && $controller === 'purchaseprice' ? $this->translate('ADMIN_PERMISSION_PURCHASE_PRICES') : $controller); ?>
+										<?php echo $this->escape(isset($controllerLabels[$module][$controller]) ? $this->translate($controllerLabels[$module][$controller]) : $controller); ?>
 									</td>
 
 									<?php foreach (['add', 'edit', 'view', 'delete'] as $action): ?>
