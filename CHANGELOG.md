@@ -4,6 +4,8 @@
 
 ### Verbesserungen
 
+- E-Mail › Aufräumen: Die Filter der Aufräumansicht hängen ihre Werte zitiert an, statt sie in zusammengesetzte Ausdrücke
+  einzusetzen, wie schon der Rangfilter der offenen Ansicht; das Ergebnis bleibt gleich. <!-- intern -->
 - Website › Produktfeed und Kategorielisten: Bilder und Freigabe der Artikel werden gebündelt gelesen statt einzeln je
   Artikel. Ein Produktfeed mit rund 500 Artikeln braucht 43 statt 2.710 Datenbankabfragen und entsteht in etwa 0,1 statt
   0,4 Sekunden; sein Inhalt bleibt unverändert.

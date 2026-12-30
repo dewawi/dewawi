@@ -465,13 +465,14 @@ class Mail_Model_Inbox
 				if ($filter['rank'] !== '') $select->where($this->rank($zone) . ' = ' . (int)array_search($filter['rank'], self::OPEN_RANKS, true));
 			} else {
 				// What is open is listed there only, so no message is in both views: an unread one to check moves here once read.
-				$select->where($this->tidyKind() . ' IN (?)', self::TIDY_KINDS)->where('NOT ' . $this->open($zone));
+				// Values are appended quoted, not bound: binding would replace every ? of the composed expressions (as for the rank above).
+				$select->where($this->tidyKind() . ' IN (' . $this->db->quote(self::TIDY_KINDS) . ')')->where('NOT ' . $this->open($zone));
 				// The candidates to check (tidyDoubt()).
 				if ($filter['view'] === 'single') $select->where($this->tidyDoubt() . ' IS NOT NULL');
 			}
 			if ($filter['group'] !== '') {
 				[$group, $kind, $key] = explode('.', $filter['group']);
-				$select->where('m.mailboxid = ?', (int)$group)->where($this->tidyKind() . ' = ?', $kind)->where($this->tidyKey() . ' = ?', $key);
+				$select->where('m.mailboxid = ?', (int)$group)->where($this->tidyKind() . ' = ' . $this->db->quote($kind))->where($this->tidyKey() . ' = ' . $this->db->quote($key));
 			}
 		}
 		return $select;
