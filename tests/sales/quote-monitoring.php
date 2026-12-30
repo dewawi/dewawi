@@ -358,6 +358,14 @@ foreach ([3 => 'future', 7 => 'today', 10 => 'overdue'] as $days => $state) {
         check(preg_match('~<a data-method="post" href="[^"]*/tasks/task/add/1"~', $html) === 1, 'Task entry must be posted: a GET add is rejected by the CSRF plugin');
     }
 }
+// The follow-up crosses the year: sent on 28 December, due on 4 January; its state follows the real day.
+$adapter->rows = ['emailmessage' => [array_replace($email, ['messagesent' => '2026-12-28 23:59:59'])]];
+$row = $service->enrich([$quote])[0];
+$due = new DateTimeImmutable('2027-01-04');
+$today = new DateTimeImmutable('today');
+check($row['monitoring_followup_date'] === '2027-01-04', 'Follow-up date did not cross the year: ' . $row['monitoring_followup_date']);
+check($row['monitoring_followup_state'] === ($due < $today ? 'overdue' : ($due == $today ? 'today' : 'future')) && $row['monitoring_followup_due'] === ($due <= $today), 'Wrong follow-up state across the year');
+check($row['monitoring_sent_days'] === max(0, (int)(new DateTimeImmutable('2026-12-28'))->diff($today)->format('%r%a')), 'Wrong sent age across the year');
 $oldMail = array_replace($email, ['messagesent' => $sentAgo(10)]);
 $newMail = array_replace($email, ['messagesent' => $sentAgo(3)]);
 foreach (['sent' => 'future', 'failed' => 'overdue', 'pending' => 'overdue'] as $response => $state) {

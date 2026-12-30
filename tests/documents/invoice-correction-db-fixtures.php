@@ -55,7 +55,7 @@ $sourceInvoice = $pdo->query('SELECT * FROM invoice WHERE id = 500')->fetch(PDO:
 $sourceCounter = $pdo->query('SELECT * FROM increment WHERE clientid = 7')->fetch(PDO::FETCH_ASSOC);
 $sourceRegistrations = $pdo->query('SELECT * FROM documentarchive ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
 $originalPath = $archive->path(7, 'sales', 'invoice', 500); $originalState = [hash_file('sha256', $originalPath), filemtime($originalPath), filesize($originalPath)];
-$approval = ['format_scope' => 'transition_2026', 'format_reason' => 'Synthetic reviewed transition and no public procurement obligation', 'original_reference' => 'Synthetic independent issued paper comparison', 'original_confirmed' => '1', 'identity_confirmed' => '1', 'nonfinancial_confirmed' => '1', 'structured_not_required' => '1', 'recipient_consent' => '1'];
+$approval = ['format_scope' => 'consumer', 'format_reason' => 'Synthetic reviewed consumer invoice', 'original_reference' => 'Synthetic independent issued paper comparison', 'original_confirmed' => '1', 'identity_confirmed' => '1', 'nonfinancial_confirmed' => '1', 'structured_not_required' => '1', 'recipient_consent' => '1'];
 $id = $service->create(500, 'Synthetic recipient typo', hash('sha256', 'first-correction'));
 integrityCheck($service->create(500, 'Synthetic recipient typo', hash('sha256', 'first-correction')) === $id, 'Correction retry created a duplicate');
 $draft = $service->get(500, $id);
