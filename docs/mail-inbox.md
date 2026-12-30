@@ -2365,7 +2365,8 @@ filtering and paging request no AI check and change nothing on the mail server.
      period has passed since the message arrived, it is neither urgent nor due and names no day: the
      message is listed under *Zu prüfen* (*Frist „…“ abgelaufen (Mail vom …) – prüfen, ob noch etwas zu
      tun ist*; for a notice about an account or its security, as below, *Gültigkeit „…“ abgelaufen (Mail
-     vom …) – kam die Anfrage nicht von Ihnen, den Zugang prüfen*), stays held back
+     vom …) – kam die Anfrage nicht von Ihnen, den Zugang prüfen*), its AI tag there no longer marked
+     urgent (the list and the quick filter *Als dringend eingestuft* keep the AI's rating), stays held back
      when tidying up and is neither moved nor done (`Mail_Model_Inbox::expired()`). A mark *Wichtig*, a
      request taken up, a follow-up or a day a person confirmed decide as before.
   3. *Antwort nötig* – people decided *Wir müssen antworten*, the AI asks for a reply that is not yet

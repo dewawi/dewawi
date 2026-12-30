@@ -6,6 +6,7 @@ another page or in another folder; the bar for ticked rows appears only once a r
 tenant. No model is called and nothing is requested by showing a page: results are synthetic rows."""
 from pathlib import Path
 import base64
+import html
 import http.cookiejar
 import json
 import os
@@ -45,7 +46,7 @@ access = php("echo json_encode($db->fetchAll('SELECT * FROM mailaiaccess WHERE c
 seed = php(r'''
 $now = gmdate('Y-m-d H:i:s');
 $berlin = new DateTimeZone('Europe/Berlin');
-foreach ([4501 => 1, 4502 => 1, 4503 => 2] as $user => $client) $db->insert('user', ['id' => $user, 'name' => 'Start ' . $user, 'password' => 'fixture', 'clientid' => $client, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+foreach ([4501 => 1, 4502 => 1, 4503 => 2, 4504 => 1] as $user => $client) $db->insert('user', ['id' => $user, 'name' => 'Start ' . $user, 'password' => 'fixture', 'clientid' => $client, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
 // The members may see contacts ("Rückmeldung prüfen" names the sender a contact).
 foreach ([4501, 4502] as $user) $db->insert('permission', ['userid' => $user, 'clientid' => 1, 'deleted' => 0, 'contacts' => json_encode(['contact' => ['view']])]);
 $db->query('INSERT INTO mailaiaccess (clientid, enabled, dailylimit, credential, created, modified, modifiedby) VALUES (1, 1, 50, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP(), 0) ON DUPLICATE KEY UPDATE enabled = 1, credential = COALESCE(credential, VALUES(credential))',
@@ -107,6 +108,10 @@ $result($ids['long'], 'Sonstiges');
 $raw = "From: Scanner <scan@kunde-west.test>\r\nTo: <x@startflow.test>\r\nSubject: Scan 0815\r\nMessage-ID: <startflow-scan@example.test>\r\nDate: " . gmdate('D, d M Y H:i:s +0000', time() - 2100 * 60)
 	. "\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"scan\"\r\n\r\n--scan\r\nContent-Type: application/pdf; name=\"scan.pdf\"\r\nContent-Disposition: attachment; filename=\"scan.pdf\"\r\n"
 	. "Content-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode("%PDF-1.4\n% scan\n")) . "--scan--\r\n";
+// In a mailbox of its own: a short period the AI named that has run out (Mail_Model_Inbox::expired()).
+$ids['expired'] = $import($box('Kurz', 'personal', 4504, [4504 => [0, 0]]), 'Kunde Ost <einkauf@kunde-ost.test>', 'Rückruf erbeten', 180);
+$db->update('mailmessage', ['receivedutc' => gmdate('Y-m-d H:i:s', time() - 3 * 3600)], ['id = ?' => $ids['expired']]);
+$result($ids['expired'], 'Service', 'dringend', 'ja', 'innerhalb von 2 Stunden');
 $ids['scan'] = (new Mail_Service_Import($db))->import(1, $sales, $raw, ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 1, 'uid' => 69999, 'arrival' => true, 'seen' => true])['id'];
 $result($ids['scan'], 'Sonstiges');
 // A known contact waited two weeks without an answer and wrote again (Rückmeldung prüfen, a conversation of two).
@@ -207,6 +212,13 @@ check(sorted(rowids(deadline)) == sorted([ids['unclear'], ids['news'][1], ids['n
       'An unclear deadline: "Datum prüfen"; of each new newsletter only the latest issue, to check')
 later = owner.get('/mail/index?view=open&rank=work')[1]
 check(rowids(later) == [ids['later']] and 'Frist: ' in later and 'Überfällig' not in later, 'A later deadline is work with its day, not due')
+# An AI period that has run out: to check with its words, its AI tag no longer urgent; the list and the quick filter keep the AI's rating.
+short = Session(4504)
+tag = lambda page: (found.groups() if (found := re.search(r'data-mail-row="%d".*?<span class="dw-mail-ai-tag([^"]*)">([^<]*)<' % ids['expired'], page, re.S)) else None)
+expired = short.get('/mail/index?view=open&rank=check')[1]
+rated = short.get('/mail/index?aiurgent=1')[1]
+check(rowids(expired) == [ids['expired']] and 'Frist „innerhalb von 2 Stunden“ abgelaufen' in html.unescape(expired) and tag(expired) == ('', 'KI · Service · Rückmeldung nötig')
+      and ids['expired'] in rowids(rated) and tag(rated)[0] == ' is-urgent' and 'Dringend' in tag(rated)[1], f'Expired: to check, not marked urgent; urgent where the AI rating is asked for: {tag(expired)} {tag(rated)}')
 
 # No first matters while searching, on another page or in another folder; numbers follow the search.
 search = owner.get('/mail/index?q=Angebot')[1]

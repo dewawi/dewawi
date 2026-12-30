@@ -115,9 +115,11 @@ $hint = function (array $row, bool $reasoned = false) use ($e): string {
 	$prepared = $this->prepared[(int)$row['id']] ?? null;
 	if ($prepared) $state .= '<span class="dw-mail-ai-tag" data-mail-reply-prepared="' . $e($prepared) . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . $this->translate('MAIL_SUGGEST_LIST_' . strtoupper($prepared))) . '</span>';
 	if (!$hint) return $state;
-	$parts = array_filter([$this->translate('MAIL_AI_CATEGORY_' . strtoupper($hint['category'])), $hint['priority'] === 'dringend' ? $this->translate('MAIL_AI_PRIORITY_DRINGEND') : null,
+	// A period the AI named that has run out (Mail_Model_Inbox::expired(), the open view) no longer makes it urgent.
+	$urgent = $hint['priority'] === 'dringend' && !(int)($row['aiexpired'] ?? 0);
+	$parts = array_filter([$this->translate('MAIL_AI_CATEGORY_' . strtoupper($hint['category'])), $urgent ? $this->translate('MAIL_AI_PRIORITY_DRINGEND') : null,
 		...($hint['replykind'] ?? '') !== '' ? ($reasoned && $row['need'] === null ? [] : array_map(fn(string $kind) => $this->translate('MAIL_AI_KIND_' . strtoupper($kind)), explode(',', $hint['replykind']))) : [$hint['reply'] === 'ja' ? $this->translate('MAIL_AI_REPLY_JA') : null]]);
-	return '<span class="dw-mail-ai-tag' . ($hint['priority'] === 'dringend' ? ' is-urgent' : '') . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . implode(' · ', $parts)) . '</span>' . $state;
+	return '<span class="dw-mail-ai-tag' . ($urgent ? ' is-urgent' : '') . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . implode(' · ', $parts)) . '</span>' . $state;
 };
 // Why a message is open and what to do next (column "Handlungsbedarf" of the open view and the first matters): first what
 // people set and the state of the message, then what the AI read, after one "KI ·": a deadline as a day (confirmed by
