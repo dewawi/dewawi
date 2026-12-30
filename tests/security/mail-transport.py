@@ -217,6 +217,7 @@ def main():
             assert all(all(server.logins) for server in servers), 'A password was sent without TLS'
             assert servers_by_mode['starttls'].logins and servers_by_mode['smtps'].logins, 'Verified servers received no login'
             print(json.dumps(dict(version=evidence['version'], cases=len(cases), captured=len(captured), results=evidence['results'], checks='transport, TLS/auth, password policy (port, address, downgrade, CA, name, expiry), recipient protection, tenant scope, UTF-8/IDN, MIME, attachment bytes and status passed'), ensure_ascii=False, indent=2))
+            print(f'PASS: {len(cases)} mail transport cases, {len(captured)} delivered messages checked')
         finally:
             for server in servers:
                 server.shutdown()

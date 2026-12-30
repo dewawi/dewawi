@@ -56,3 +56,4 @@ foreach ($locales as $locale) {
     $results[$locale] = ['number' => $number, 'currency' => $currency, 'date' => $short, 'time' => $time, 'datetime' => $datetime];
 }
 echo json_encode(['zend' => Zend_Version::VERSION, 'checks' => $checks, 'formats' => $results], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)."\n";
+echo "PASS: $checks locale compatibility checks (".implode(', ', $locales).")\n";
