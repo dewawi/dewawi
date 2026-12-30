@@ -48,10 +48,11 @@ $hints = function (string $field) use ($e) {
 <?php endif; ?>
 <?php if ($usable && $stored && !$current): ?><p class="dw-alert dw-alert--warning" role="alert"><?php echo $e($sender($stored) . ': ' . $this->translate(Mail_Service_Compose::problemKey($stored['problem']))); ?></p><?php endif; ?>
 <?php if (!$usable): ?>
-<div class="dw-alert dw-alert--danger" role="alert">
-	<?php foreach ($this->identities as $identity): ?><p><?php echo $e($this->translate(Mail_Service_Compose::problemKey($identity['problem']))); ?></p><?php endforeach; ?>
+<div class="dw-alert dw-alert--danger" role="alert"><div class="dw-mail-alert">
+	<?php if ($this->identities): ?><p><?php echo $e($this->translate('MAIL_COMPOSE_NO_SENDER')); ?></p><?php endif; ?>
+	<?php foreach ($this->identities as $identity): ?><p><?php echo $e(($identity['mailboxid'] !== null ? $identity['mailbox'] . ': ' : '') . $this->translate(Mail_Service_Compose::problemKey($identity['problem']))); ?></p><?php endforeach; ?>
 	<?php if (!$this->identities): ?><p><?php echo $e($this->translate('MAIL_COMPOSE_DENIED')); ?></p><?php endif; ?>
-</div>
+</div></div>
 <?php endif; ?>
 <?php // One form for every step: scripts save it in the background; without scripts each button stores the shown state first. ?>
 <form class="dw-mail-compose" method="post" action="<?php echo $e($url('send')); ?>" enctype="multipart/form-data" data-autosave="false" data-mail-compose

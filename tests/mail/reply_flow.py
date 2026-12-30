@@ -5,7 +5,8 @@ the GET changes nothing; "Senden und erledigen", "Senden und warten bis" (counte
 and subject of the server only; fields of the list for recipients, sender, subject or files are ignored; a refused
 follow-up sends nothing; a send not accepted by every recipient leaves the message open; a repeated request sends
 nothing again. Then headless Chromium in German and English at 1280 and 390 px with screenshots. The editor opened directly
-without a usable sender names the reason (VM-176)."""
+without a usable sender names the reason (VM-176), as does a saved draft whose senders are no longer
+usable (VM-207)."""
 from pathlib import Path
 import base64
 import datetime
@@ -197,6 +198,16 @@ check(status == 404 and alert(page) == 'Die Nachricht oder der Anhang ist nicht 
 status, page, _ = Session(2701, 3).get(direct)
 check(status == 403 and alert(page) == 'Sie haben keinen Zugriff auf den Posteingang.', 'Outside the own tenant: no access, no sender named: ' + str((status, alert(page))))
 check(php(drafts) == stored, 'A refused editor stores nothing')
+# VM-207: a saved reply whose sender is no longer usable (no send permission for the mailbox) names the cause above the
+# reason of each sender with its mailbox, one below the other in one alert, like the refusal above; nothing is stored.
+DRAFT = int(php("$db->insert('maildraft', ['clientid' => 1, 'userid' => 2702, 'kind' => 'reply', 'sourceid' => " + str(ids['done']) + ", 'subject' => 'Ohne Absender', 'recipients' => 'eva@flow-kaelte.test', 'cc' => '', 'bcc' => '', 'body' => '<p>Gespeichert</p>', 'state' => 'open', 'revision' => 1, 'created' => gmdate('Y-m-d H:i:s'), 'modified' => gmdate('Y-m-d H:i:s')]); echo $db->lastInsertId();"))
+reasons = lambda page: [re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', '', text))).strip() for text in re.findall(r'<p>(.*?)</p>', (re.search(r'<div class="dw-alert dw-alert--danger" role="alert"><div class="dw-mail-alert">(.*?)</div></div>', page, re.S) or re.match('', '')).group(0), re.S)]
+stored = php(drafts)
+status, page, _ = Session(2702).get(f'/mail/compose/edit/id/{DRAFT}')
+shown = reasons(page)
+check(status == 200 and len(shown) >= 2 and shown[0] == 'Diese E-Mail kann noch nicht geschrieben werden, weil kein Absender nutzbar ist:' and 'Vertrieb Flow: Für dieses Postfach fehlt Ihnen das Senderecht. Es vergibt die Verwaltung des Postfachs.' in shown[1:]
+      and page.count('dw-alert--danger') == 1 and 'Gespeichert' in page, 'Saved draft without a usable sender: cause and reasons with their mailbox: ' + str((status, shown)))
+check(php(drafts) == stored, 'Opening it stores nothing')
 
 # Senden und erledigen, with foreign fields that must not reach the message: only the text counts, escaped, in the body only.
 foreign = [('to', 'evil@evil.test'), ('recipients', 'evil@evil.test'), ('cc', 'cc@evil.test'), ('bcc', 'bcc@evil.test'), ('subject', 'Gefälscht'), ('identity', 'user'), ('attachments[]', '1'), ('targets[]', 'contact:1')]
@@ -382,6 +393,22 @@ for locale in ['de_DE', 'en_US']:
         subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--hide-scrollbars', '--virtual-time-budget=10000', f'--window-size={width},900',
                         '--screenshot='+str(shots/f'compose-denied-{locale}-{width}.png'), '--user-data-dir='+str(work/f'chromium-denied-shot-{locale}-{width}'), address+path], capture_output=True, timeout=90)
         check((shots/f'compose-denied-{locale}-{width}.png').stat().st_size > 5000, 'Screenshot refusal')
+# VM-207 as the reader sees it: the cause and the reasons of the saved draft one below the other within the width.
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        path = f'/mail/compose/edit/id/{DRAFT}?actor=2702&tenant=1&locale={locale}'
+        (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="f" style="width:%dpx" src="%s"></iframe>'
+                                         '<script>document.getElementById("f").onload=function(){var d=this.contentDocument,a=d.querySelector(".dw-alert--danger"),r=a?a.getBoundingClientRect():null,p=a?[...a.querySelectorAll("p")].map(e=>e.getBoundingClientRect()):[];'
+                                         'document.getElementById("result").textContent=JSON.stringify({alerts:d.querySelectorAll(".dw-alert--danger").length,reasons:p.length,stacked:p.length>=2&&p.every((e,i)=>i===0||(e.top>=p[i-1].bottom&&e.left===p[0].left)),'
+                                         'inside:p.every(e=>r&&e.right<=r.right),left:r?r.left:-1,right:r?r.right:1e9,width:d.documentElement.clientWidth,scroll:d.documentElement.scrollWidth});};</script>' % (width, path))
+        browser = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--virtual-time-budget=20000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-nosender-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=120)
+        match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+        shown = json.loads(html.unescape(match.group(1))) if match and match.group(1).startswith('{') else None
+        check(shown and shown['alerts'] == 1 and shown['reasons'] >= 2 and shown['stacked'] and shown['inside'] and shown['left'] >= 0 and shown['right'] <= shown['width'] and shown['scroll'] <= shown['width'],
+              f'Draft without sender {locale} {width}: ' + str(shown or browser.stderr[-2000:]))
+        subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--hide-scrollbars', '--virtual-time-budget=10000', f'--window-size={width},900',
+                        '--screenshot='+str(shots/f'compose-nosender-{locale}-{width}.png'), '--user-data-dir='+str(work/f'chromium-nosender-shot-{locale}-{width}'), address+path], capture_output=True, timeout=90)
+        check((shots/f'compose-nosender-{locale}-{width}.png').stat().st_size > 5000, 'Screenshot draft without sender')
 export = os.environ.get('DEWAWI_MAIL_SCREENSHOTS')
 if export:
     shutil.copytree(shots, export, dirs_exist_ok=True)
