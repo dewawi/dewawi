@@ -144,9 +144,12 @@ final class Items_Service_SourceRuleForm
 			if(!is_int($index) || !isset($heads[$index]) || $meaning === '') continue;
 			$entries[] = [$heads[$index], $meaning, $text($units[$index] ?? '') ?: null, $text($conditions[$index] ?? '') ?: null];
 		}
+		// Devices as columns (P-D2); otherwise one device per file, or the column of the meaning "fits".
+		$devices = $text($data['devices'] ?? '');
 		if($base) {
 			$here = array_flip(array_map([Items_Service_SourceFormat::class, 'same'], $heads));
-			foreach($base['columns'] as $field => $texts) foreach($texts as $head) if(!isset($here[Items_Service_SourceFormat::same($head)])) $entries[] = [$head, $field, null, null];
+			// A "fits" column of the revision before is not kept when the devices are now columns (DAT on P-D2).
+			foreach($base['columns'] as $field => $texts) if(!($field === 'fits' && $devices === 'matrix')) foreach($texts as $head) if(!isset($here[Items_Service_SourceFormat::same($head)])) $entries[] = [$head, $field, null, null];
 			foreach($base['attributes'] ?? [] as $entry) foreach($entry['headers'] as $head) if(!isset($here[Items_Service_SourceFormat::same($head)])) $entries[] = [$head, 'attr:'.$entry['attrkey'], $entry['unit'] ?? null, $entry['condition'] ?? null];
 		}
 		$columns = $attributes = [];
@@ -166,7 +169,7 @@ final class Items_Service_SourceRuleForm
 		// The thousands sign is a choice taken as sent: trimming would turn the space into nothing (DAT E-7 F1).
 		$number = $decimal === '' ? null : ['decimal' => $decimal, 'thousands' => is_string($data['thousands'] ?? null) ? $data['thousands'] : ''];
 		$rule = ['version' => 1, 'area' => $area];
-		if($area === 'relation') return $rule + ['type' => $text($data['type'] ?? ''), 'columns' => $columns];
+		if($area === 'relation') return $rule + ['type' => $text($data['type'] ?? '')] + ($devices === '' ? [] : ['devices' => $devices]) + ['columns' => $columns];
 		if($area === 'pricelist') return $rule + ['basis' => 'net', 'currency' => $text($data['currency'] ?? '') ?: null, 'priceunit' => (int)($data['priceunit'] ?? 1), 'number' => $number, 'columns' => $columns];
 		if($area === 'item') {
 			$units = [];
@@ -220,6 +223,6 @@ final class Items_Service_SourceRuleForm
 			if(isset($layout['field'])) $meanings[''] = [$layout['field'], null, null];
 		}
 		return ['meanings' => $meanings, 'number' => $rule['number'] ?? null, 'units' => $rule['units'] ?? [], 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'] ?? 1,
-			'models' => self::stored($layout), 'series' => $rule['series'] ?? null, 'type' => $rule['type'] ?? 'sparepart'];
+			'models' => self::stored($layout), 'series' => $rule['series'] ?? null, 'type' => $rule['type'] ?? 'sparepart', 'devices' => $rule['devices'] ?? ''];
 	}
 }

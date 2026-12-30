@@ -30,16 +30,16 @@ final class Items_Service_SourceTakeoverPage
 		$chosen = $this->chosen((array)$request->getParam('rule', []), $rules, $request->isPost());
 		$price = $this->price((array)$request->getParam('price', []), $file);
 		$useSku = (bool)$request->getParam('usemanufacturersku');
-		$device = $this->device($request->getParam('device'), $file, $chosen);
+		$device = $this->device($request->getParam('device'), $file, $chosen, $rules);
 		$state = ['result' => [], 'created' => null, 'error' => null];
 		if($request->isPost()) $state = $this->post($request->getPost(), $file, $chosen, $price, $device, $formats) + $state;
 		// A rule just reviewed is listed as usable and chosen for its area.
 		if(isset($state['reviewed'])) {
 			$rules = $this->rules($formats, $file);
 			foreach($rules as $area => $list) if(in_array($state['reviewed'], array_column($list, 'id'), true)) $chosen[$area] = $state['reviewed'];
-			$device = $this->device($request->getParam('device'), $file, $chosen);
+			$device = $this->device($request->getParam('device'), $file, $chosen, $rules);
 		}
-		$takeover = ['file' => $file, 'rules' => $rules, 'chosen' => $chosen, 'price' => $price, 'device' => $device, 'currencies' => Items_Service_PriceList::allowed() ? (new Items_Service_PriceList())->currencies() : [],
+		$takeover = ['file' => $file, 'rules' => $rules, 'chosen' => $chosen, 'price' => $price, 'device' => $device, 'devices' => self::devices($chosen, $rules), 'currencies' => Items_Service_PriceList::allowed() ? (new Items_Service_PriceList())->currencies() : [],
 			'usemanufacturersku' => $useSku, 'editable' => ['attribute' => Items_Service_SourceItems::allowed(), 'pricelist' => Items_Service_PriceList::allowed(), 'item' => Items_Service_SourceItems::allowed(), 'relation' => Items_Service_SourceRelations::allowed()]] + $state;
 		// The rule editor of an area: asked for, listing other heads, or kept open with what was entered when its rule was
 		// refused.
@@ -135,12 +135,20 @@ final class Items_Service_SourceTakeoverPage
 		return ['title' => (string)$title, 'version' => (string)$text('version'), 'pricedate' => (string)$text('pricedate'), 'currency' => (string)$text('currency')];
 	}
 
-	// The device of the spare parts or accessories as entered, else the one the file name names (proposal()); '' for none.
-	private function device($value, array $file, array $chosen): string
+	// The device of the spare parts or accessories as entered, else the one the file name names (proposal()); '' for none,
+	// or when the chosen rule reads the devices from the rows.
+	private function device($value, array $file, array $chosen, array $rules): string
 	{
+		if(self::devices($chosen, $rules) !== 'file') return '';
 		if(is_string($value)) return mb_substr(trim($value), 0, 255);
-		if($chosen['relation'] === null) return '';
 		return self::attempt(static fn() => ['device' => (new Items_Service_SourceRelations())->proposal($file['id'], $chosen['relation'])])['device'] ?? '';
+	}
+
+	// Where the chosen relation rule finds the devices (Items_Service_SourceRelations::mode()), null without one.
+	private static function devices(array $chosen, array $rules): ?string
+	{
+		$rule = $chosen['relation'] === null ? null : (array_column($rules['relation'], 'rule', 'id')[$chosen['relation']] ?? null);
+		return $rule === null ? null : Items_Service_SourceRelations::mode($rule);
 	}
 
 	// The previews of the chosen rules, each with its own error, and the proposals of new items from the item rule. A rule
@@ -236,6 +244,7 @@ final class Items_Service_SourceTakeoverPage
 				$rule = Items_Service_SourceRuleForm::rule($area, $data, $heads, $same ? $base['rule'] : null);
 				// The one choice of the page the rule check only refuses in general: say which (KO VM-136).
 				if(($rule['number'] ?? null) !== null && $rule['number']['decimal'] === $rule['number']['thousands']) throw new DomainException('ITEMS_SOURCE_RULE_SIGNS');
+				if(($rule['devices'] ?? null) === 'matrix' && isset($rule['columns']['fits'])) throw new DomainException('ITEMS_SOURCE_RULE_DEVICES_FITS');
 				$id = $formats->save($file['manufacturerid'], $name, $rule);
 				$formats->review($id);
 				return ['reviewed' => $id, 'saved' => true];

@@ -85,7 +85,7 @@ endif; ?>
 		<?php endif; ?>
 	</div>
 	<?php endif; ?>
-	<?php if($t['chosen']['relation'] !== null): // The device the spare parts or accessories belong to: a list names it only in its heading. ?>
+	<?php if($t['devices'] === 'file'): // The device the spare parts or accessories belong to: a list naming one device has it only in its heading. ?>
 	<div class="dw-form-row">
 		<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-relation-device"><?php echo $this->translate('ITEMS_SOURCE_RELATION_DEVICE_LABEL'); ?></label>
 			<input class="dw-input" id="source-relation-device" name="device" value="<?php echo $e($t['device']); ?>" maxlength="255" aria-describedby="source-relation-device-hint">

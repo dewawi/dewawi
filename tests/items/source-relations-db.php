@@ -1,9 +1,9 @@
 <?php
 
 // Run with: python3 tests/items/source-relations-db.py (isolated MariaDB and installation folder only).
-// Spare parts and accessories of one device from manufacturer documents read on the source path (Items_Service_SourceFormat
-// area relation, Items_Service_SourceRelations, P-D): the rule schema, the device entered once per file and proposed only
-// from exactly one item the file name names, parts found like the rows of a price list, rows held back with their reason,
+// Spare parts and accessories of devices from manufacturer documents read on the source path (Items_Service_SourceFormat
+// area relation, Items_Service_SourceRelations, P-D, P-D2): the rule schema, the device entered once per file and proposed
+// only from exactly one item the file name names, or named per part in a column or as columns, parts found like the rows of a price list, rows held back with their reason,
 // the preview without writes, saving only new relations through Items_Service_ItemRelation with the fingerprint, never
 // changing or removing one, rights and tenants. Synthetic PDFs.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -91,7 +91,28 @@ check(fails(static fn() => Items_Service_SourceFormat::check(array_diff_key($rul
 $form = Items_Service_SourceRuleForm::rule('relation', ['meaning' => [0 => '', 1 => 'manufacturersku', 2 => '', 3 => 'quantity', 4 => 'recommended'], 'type' => 'sparepart', 'decimal' => ','],
 	['Pos.', 'Teilenummer', 'Beschreibung', 'Menge', 'Empfohlen']);
 check(Items_Service_SourceFormat::check($form) === $checked && Items_Service_SourceRuleForm::start($checked)['type'] === 'sparepart' && Items_Service_SourceRuleForm::start(null)['type'] === 'sparepart'
-	&& array_keys(Items_Service_SourceRuleForm::fields('relation')) === ['sku', 'manufacturersku', 'quantity', 'recommended'], 'The rule from the form: ' . json_encode($form));
+	&& array_keys(Items_Service_SourceRuleForm::fields('relation')) === ['sku', 'manufacturersku', 'quantity', 'recommended', 'fits'] && Items_Service_SourceRuleForm::start($checked)['devices'] === '', 'The rule from the form: ' . json_encode($form));
+// The devices of the parts (P-D2): one per file, a column "fits" of the rows, or every device a column; a stored rule
+// without them keeps its form.
+$matrixRule = ['devices' => 'matrix'] + $rule;
+check(Items_Service_SourceFormat::check($matrixRule) === ['version' => 1, 'area' => 'relation', 'type' => 'sparepart', 'devices' => 'matrix', 'columns' => $checked['columns']]
+	&& Items_Service_SourceRelations::mode($checked) === 'file' && Items_Service_SourceRelations::mode(Items_Service_SourceFormat::check($matrixRule)) === 'matrix'
+	&& Items_Service_SourceRelations::mode(Items_Service_SourceFormat::check(['columns' => $rule['columns'] + ['fits' => ['Passend für']]] + $rule)) === 'column', 'The devices of a rule');
+foreach ([['devices' => 'rows'], ['devices' => ''], ['devices' => null], ['devices' => ['matrix']], ['devices' => 'matrix', 'columns' => $rule['columns'] + ['fits' => ['Passend für']]]] as $change)
+	check(fails(static fn() => Items_Service_SourceFormat::check(array_merge($rule, $change))) === 'ITEMS_SOURCE_RULE', 'Refused devices ' . json_encode($change));
+$form = Items_Service_SourceRuleForm::rule('relation', ['meaning' => [1 => 'manufacturersku', 3 => 'quantity', 4 => 'recommended'], 'type' => 'sparepart', 'devices' => 'matrix'], ['Pos.', 'Teilenummer', 'Beschreibung', 'Menge', 'Empfohlen']);
+check(Items_Service_SourceFormat::check($form) === Items_Service_SourceFormat::check($matrixRule) && Items_Service_SourceRuleForm::start(Items_Service_SourceFormat::check($matrixRule))['devices'] === 'matrix', 'Devices as columns from the form: ' . json_encode($form));
+// A matrix saved as the next revision of a rule with a "fits" column keeps that rule's other heads but not the "fits"
+// column, and the reverse keeps no matrix (DAT on P-D2); a "fits" column chosen together with the matrix is refused, and
+// the page names it (source-takeover-http.py).
+$fitsBase = Items_Service_SourceFormat::check(['columns' => $rule['columns'] + ['fits' => ['Passend für']]] + $rule);
+$next = Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('relation', ['meaning' => [0 => 'manufacturersku', 1 => ''], 'type' => 'sparepart', 'devices' => 'matrix'], ['Teilenummer', 'FH-09'], $fitsBase));
+check($next['devices'] === 'matrix' && $next['columns'] === ['manufacturersku' => ['Teilenummer'], 'quantity' => ['Menge'], 'recommended' => ['Empfohlen']], 'The matrix after a rule with "fits": ' . json_encode($next));
+$back = Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('relation', ['meaning' => [0 => 'manufacturersku', 1 => 'fits'], 'type' => 'sparepart'], ['Teilenummer', 'Passend für'], $next));
+check(!isset($back['devices']) && Items_Service_SourceRelations::mode($back) === 'column', 'The "fits" column after a matrix: ' . json_encode($back));
+$both = Items_Service_SourceRuleForm::rule('relation', ['meaning' => [0 => 'manufacturersku', 1 => 'fits'], 'type' => 'sparepart', 'devices' => 'matrix'], ['Teilenummer', 'Passend für']);
+check($both['devices'] === 'matrix' && isset($both['columns']['fits']) && Items_Service_SourceRuleForm::start($both)['devices'] === 'matrix' && fails(static fn() => Items_Service_SourceFormat::check($both)) === 'ITEMS_SOURCE_RULE',
+	'A "fits" column with the devices as columns stays as entered for the editor and is refused');
 $as(71);
 $formats = new Items_Service_SourceFormat();
 $spare = $formats->save(3, 'Ersatzteile', $rule);
@@ -114,15 +135,18 @@ $list = PdfTableFixtures::pdf([
 ]);
 $source = new Items_Service_Source();
 $job = $source->create('Ersatzteile FH 09', 3);
-$db->query('INSERT INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $list), strlen($list), 'application/pdf']);
-$path = DEEC_Storage::library(7, hash('sha256', $list));
-mkdir(dirname(BASE_PATH . '/' . $path), 0770, true);
-file_put_contents(BASE_PATH . '/' . $path, $list);
-$db->insert('librarydocument', ['clientid' => 7, 'title' => 'Ersatzteile', 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
-$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => 'synth-ersatzteile-fh09.pdf', 'contenttype' => 'application/pdf', 'size' => strlen($list), 'sha256' => hash('sha256', $list), 'status' => 'ok',
-	'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
-$version = (int)$db->lastInsertId();
-$file = $source->capture($job, $version);
+$capture = static function (string $pdf, string $filename) use ($db, $source, $job): array {
+	$db->query('INSERT IGNORE INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $pdf), strlen($pdf), 'application/pdf']);
+	$path = DEEC_Storage::library(7, hash('sha256', $pdf));
+	if (!is_dir(dirname(BASE_PATH . '/' . $path))) mkdir(dirname(BASE_PATH . '/' . $path), 0770, true);
+	file_put_contents(BASE_PATH . '/' . $path, $pdf);
+	$db->insert('librarydocument', ['clientid' => 7, 'title' => $filename, 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
+	$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => $filename, 'contenttype' => 'application/pdf', 'size' => strlen($pdf), 'sha256' => hash('sha256', $pdf), 'status' => 'ok',
+		'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
+	$version = (int)$db->lastInsertId();
+	return [$source->capture($job, $version), $version];
+};
+[$file, $version] = $capture($list, 'synth-ersatzteile-fh09.pdf');
 $service = new Items_Service_SourceRelations();
 $text = static fn(string $key, array $args = []): string => $key . ($args ? '(' . implode('|', $args) . ')' : '');
 check(fails(static fn() => $service->preview($file, $spare, 'FH-09', $text)) === 'ITEMS_SOURCE_UNREAD', 'A file not read yet gives no parts');
@@ -152,7 +176,7 @@ check($shown($preview) === [[1, 1, 2, '2', true, 'new', [12]], [4, 1, 4, '1 Satz
 check(array_map(static fn(array $row): array => [$row['line'], $row['identifier'], $row['reason'], $row['lines'] ?? null, array_column($row['items'] ?? [], 'id') ?: null], $preview['held']) === [
 	[2, 'P-200', 'part_twice', [3], null], [3, 'P-200', 'part_twice', [2], null], [7, 'P-999', 'missing', null, null], [8, 'OT-1', 'missing', null, null], [9, 'DUP-1', 'ambiguous', null, [8, 9]], [10, 'FH-09', 'device', null, null],
 	[11, '', 'identifier', null, null]] && $preview['heldcount'] === 7, 'Rows held back: ' . json_encode($preview['held']));
-check($preview['summary'] === ['rows' => 13, 'new' => 4, 'existing' => 1, 'duplicates' => 1, 'held' => 7, 'missing' => 2] && $preview['type'] === 'sparepart' && !$preview['partial'] && !isset($preview['document'])
+check($preview['summary'] === ['rows' => 13, 'new' => 4, 'existing' => 1, 'duplicates' => 1, 'held' => 7, 'missing' => 2, 'devices' => 1] && $preview['mode'] === 'file' && !$preview['unread'] && $preview['type'] === 'sparepart' && !$preview['partial'] && !isset($preview['document'])
 	&& $preview['tables'] === [['table' => 1, 'pages' => [1], 'state' => 'used'], ['table' => 2, 'pages' => [2], 'state' => 'used']], 'Summary: ' . json_encode([$preview['summary'], $preview['tables']]));
 check(array_column($preview['relations'], 'note') === ['ITEMS_SOURCE_RELATION_NOTE(synth-ersatzteile-fh09.pdf|1) · ITEMS_SOURCE_RELATION_NOTE_QUANTITY(2) · ITEMS_SOURCE_RELATION_NOTE_RECOMMENDED',
 	'ITEMS_SOURCE_RELATION_NOTE(synth-ersatzteile-fh09.pdf|1) · ITEMS_SOURCE_RELATION_NOTE_QUANTITY(1 Satz) · ITEMS_SOURCE_RELATION_NOTE_RECOMMENDED', 'ITEMS_SOURCE_RELATION_NOTE(synth-ersatzteile-fh09.pdf|1) · ITEMS_SOURCE_RELATION_NOTE_QUANTITY(1)',
@@ -182,7 +206,9 @@ if (isset($argv[2])) file_put_contents($argv[2], $html);
 foreach (['de_DE', 'en_US'] as $language) {
 	$texts = require $root . '/languages/' . $language . '/items/import.php';
 	foreach (array_merge(array_map(static fn(string $reason) => 'ITEMS_IMPORT_REASON_' . $reason, Items_Service_SourceRelations::REASONS), ['ITEMS_SOURCE_RELATIONS', 'ITEMS_SOURCE_RULE_AREA_relation', 'ITEMS_SOURCE_RULE_TYPE', 'ITEMS_SOURCE_TAKEOVER_SAVED_relation',
-		'ITEMS_SOURCE_RELATION_DEVICE', 'ITEMS_SOURCE_RELATION_DEVICE_MISSING', 'ITEMS_SOURCE_RELATION_DEVICE_AMBIGUOUS', 'ITEMS_SOURCE_RELATION_DEVICE_LABEL', 'ITEMS_SOURCE_RELATION_DEVICE_HINT', 'ITEMS_SOURCE_FIELD_quantity', 'ITEMS_SOURCE_FIELD_recommended', 'ITEMS_SOURCE_RELATION_FOR_sparepart', 'ITEMS_SOURCE_RELATION_FOR_accessory']) as $key)
+		'ITEMS_SOURCE_RELATION_DEVICE', 'ITEMS_SOURCE_RELATION_DEVICE_MISSING', 'ITEMS_SOURCE_RELATION_DEVICE_AMBIGUOUS', 'ITEMS_SOURCE_RELATION_DEVICE_LABEL', 'ITEMS_SOURCE_RELATION_DEVICE_HINT', 'ITEMS_SOURCE_FIELD_quantity', 'ITEMS_SOURCE_FIELD_recommended', 'ITEMS_SOURCE_RELATION_FOR_sparepart', 'ITEMS_SOURCE_RELATION_FOR_accessory',
+		'ITEMS_SOURCE_FIELD_fits', 'ITEMS_SOURCE_RELATION_FOR_ROWS_sparepart', 'ITEMS_SOURCE_RELATION_FOR_ROWS_accessory', 'ITEMS_SOURCE_RELATION_FITS', 'ITEMS_SOURCE_RELATION_COUNT_devices', 'ITEMS_SOURCE_RELATION_UNREAD', 'ITEMS_SOURCE_RULE_DEVICES',
+		'ITEMS_SOURCE_RULE_DEVICES_rows', 'ITEMS_SOURCE_RULE_DEVICES_matrix', 'ITEMS_SOURCE_RULE_DEVICES_HINT', 'ITEMS_SOURCE_RULE_DEVICES_FITS']) as $key)
 		check(isset($texts[$key]), $language . ' text ' . $key);
 }
 
@@ -219,6 +245,110 @@ check(array_count_values(array_column($relations(), 'type')) === ['sparepart' =>
 // A relation removed by hand after the take-over is proposed again only by a new take-over, never restored by itself.
 $db->update('itemrelation', ['deleted' => 1], "relateditemid = 2 AND type = 'accessory'");
 check($service->preview($file, $accessory, 'FH-09', $words)['summary']['new'] === 1 && (int)$db->fetchOne("SELECT deleted FROM itemrelation WHERE relateditemid = 2 AND type = 'accessory'") === 1, 'A removed relation is only proposed');
+
+// --- P-D2: the devices named per part, in a column or as columns ----------------------------------------------------------
+// The devices 12 (FH-12) and 13 (FH-15) beside 1 (FH-09).
+$item(12, 'FH-12');
+$item(13, 'FH-15');
+$before = $money();
+$fits = $formats->save(3, 'Passend', ['columns' => ['manufacturersku' => ['Teilenummer'], 'quantity' => ['Menge'], 'fits' => ['Passend für']]] + $rule);
+$formats->review($fits);
+$byColumn = PdfTableFixtures::pdf([array_merge([[20, 20, 'Ersatzteile Baureihe FH']], PdfTableFixtures::table([20, 40, 80, 120, 140], 40, [['Pos.', 'Teilenummer', 'Beschreibung', 'Menge', 'Passend für'],
+	['1', 'P-100', 'Ventil', '2', 'FH-09, FH-12'], ['2', 'P-200', 'Dichtung', '1', 'FH-12 / FH-15'], ['3', 'P-300', 'Filter', '1', 'FH-99'], ['4', 'P-400', 'Motor', '1', null], ['5', 'P-500', 'Lüfter', '1', 'DUP-1'],
+	['6', 'FH-12', 'Gerät', '1', 'FH-12'], ['7', 'P-100', 'Ventil', '3', 'FH-12']]))]);
+[$columnFile] = $capture($byColumn, 'synth-passend.pdf');
+$byMatrix = PdfTableFixtures::pdf([array_merge([[20, 20, 'Zubehör Baureihe FH']], PdfTableFixtures::table([20, 40, 80, 110, 130, 150, 170], 40, [['Pos.', 'Teilenummer', 'Beschreibung', 'FH-09', 'FH-12', 'FH-15', 'Bemerkung'],
+	['1', 'P-400', 'Motor', 'x', '2', null, 'a'], ['2', 'P-500', 'Lüfter', '-', 'ja', '?', null], ['3', 'P-600', 'Schraube', null, null, null, 'b']]))]);
+[$matrixFile] = $capture($byMatrix, 'synth-matrix.pdf');
+$run = (new Items_Service_SourceWorker($db))->run(60);
+check($run['done'] === 2, 'The worker read both lists: ' . json_encode($run));
+$stored = $relations();
+$pairs = static fn(array $preview): array => array_map(static fn(array $row): array => [$row['line'], $row['itemid'], $row['device']['id'], $row['quantity'], $row['state']], $preview['relations']);
+$heldRows = static fn(array $preview): array => array_map(static fn(array $row): array => [$row['line'], $row['identifier'], $row['reason'], $row['fits'] ?? null, $row['lines'] ?? null], $preview['held']);
+// A column "fits": the device entered is not used; each device text names one item of the manufacturer, else its parts wait.
+$column = $service->preview($columnFile, $fits, '', $words);
+check($column['mode'] === 'column' && $column['device'] === null && $pairs($column) === [[1, 2, 1, '2', 'existing'], [2, 3, 12, '1', 'new'], [2, 3, 13, '1', 'new']], 'Parts per device: ' . json_encode($pairs($column)));
+check($heldRows($column) === [[1, 'P-100', 'part_twice', 'FH-12', [7]], [3, 'P-300', 'device_missing', 'FH-99', null], [4, 'P-400', 'fits_empty', null, null], [5, 'P-500', 'device_ambiguous', 'DUP-1', null],
+	[6, 'FH-12', 'device', 'FH-12', null], [7, 'P-100', 'part_twice', 'FH-12', [1]]], 'Held per device: ' . json_encode($heldRows($column)));
+check($column['summary'] === ['rows' => 7, 'new' => 2, 'existing' => 1, 'duplicates' => 0, 'held' => 6, 'missing' => 0, 'devices' => 3] && $column === $service->preview($columnFile, $fits, 'FH-09', $words) && $relations() === $stored,
+	'The column summary, the device field unused, nothing written: ' . json_encode($column['summary']));
+// Devices as columns: a mark takes the quantity of the row, a number is the quantity, a dash or an empty cell names no device,
+// anything else waits; heads naming no device are named.
+$matrixId = $formats->save(3, 'Matrix', ['type' => 'accessory', 'devices' => 'matrix', 'columns' => ['manufacturersku' => ['Teilenummer']]] + $rule);
+$formats->review($matrixId);
+$matrix = $service->preview($matrixFile, $matrixId, '', $words);
+check($matrix['mode'] === 'matrix' && $pairs($matrix) === [[1, 5, 1, '', 'existing'], [1, 5, 12, '2', 'new'], [2, 6, 12, '', 'new']] && $heldRows($matrix) === [[2, 'P-500', 'unclear', 'FH-15', null], [3, 'P-600', 'fits_empty', null, null]]
+	&& $matrix['unread'] === ['Pos.', 'Beschreibung', 'Bemerkung'] && $matrix['summary'] === ['rows' => 3, 'new' => 2, 'existing' => 1, 'duplicates' => 0, 'held' => 2, 'missing' => 0, 'devices' => 2],
+	'The matrix: ' . json_encode([$pairs($matrix), $heldRows($matrix), $matrix['unread'], $matrix['summary']]));
+// The pages: each part names its device, the held rows the device they name.
+foreach ([[$column, ['Ersatzteile für die Geräte, die die Liste je Teil nennt.', 'Geräte: 3', 'für FH-99', 'für DUP-1', 'Die Zeile nennt kein Gerät', 'Zu diesem Gerät gibt es keinen Artikel', 'Mehrere Artikel passen zu diesem Gerät', '>vorhanden<', '>neu<']],
+	[$matrix, ['Empfohlenes Zubehör für die Geräte', 'Geräte: 2', 'werden nicht gelesen: Pos., Beschreibung, Bemerkung', 'für FH-15']]] as [$shownPreview, $parts]) {
+	$view->sourceRelations = $shownPreview;
+	$page = $view->render('partials/source-relations.phtml');
+	foreach ($parts as $part) check(str_contains($page, $part), 'The page shows ' . $part . ': ' . $page);
+	check(!preg_match('/ITEMS_[A-Z_]+/', $page) && substr_count($page, '>für</') + substr_count($page, 'für <a') === count($shownPreview['relations']) && !str_contains($page, 'source-relation-device'), 'The page names the device of each part: ' . $page);
+}
+// Saving adds the relation of each part to its device only.
+$service->save($columnFile, $fits, '', $words, $column['fingerprint']);
+$service->save($matrixFile, $matrixId, '', $words, $matrix['fingerprint']);
+check(array_slice($relations(), count($stored)) === [
+	['itemid' => '12', 'relateditemid' => '3', 'type' => 'sparepart', 'approved' => '0', 'note' => 'Aus „synth-passend.pdf“, Seite 1 · Menge 1', 'deleted' => '0'],
+	['itemid' => '13', 'relateditemid' => '3', 'type' => 'sparepart', 'approved' => '0', 'note' => 'Aus „synth-passend.pdf“, Seite 1 · Menge 1', 'deleted' => '0'],
+	['itemid' => '12', 'relateditemid' => '5', 'type' => 'accessory', 'approved' => '0', 'note' => 'Aus „synth-matrix.pdf“, Seite 1 · Menge 2', 'deleted' => '0'],
+	['itemid' => '12', 'relateditemid' => '6', 'type' => 'accessory', 'approved' => '0', 'note' => 'Aus „synth-matrix.pdf“, Seite 1', 'deleted' => '0']] && array_slice($relations(), 0, count($stored)) === $stored && $money() === $before,
+	'The relations per device: ' . json_encode(array_slice($relations(), count($stored))));
+check($service->preview($columnFile, $fits, '', $words)['summary']['new'] === 0 && fails(static fn() => $service->save($matrixFile, $matrixId, '', $words, $service->preview($matrixFile, $matrixId, '', $words)['fingerprint'])) === 'ITEMS_SOURCE_NOTHING', 'Taken over once');
+
+// --- P-D2 on the documents of the third maker (DAT, source-third-maker-fixtures.php): devices written otherwise, a number
+// with a slash, devices over two lines, a head written otherwise and bullets as marks, as expected.json names them ---------
+$synth = json_decode(file_get_contents($work . '/synth-f/expected.json'), true, 16, JSON_THROW_ON_ERROR);
+// The devices of manufacturer 6, FH-06 twice as two variants; its parts E-1001 to E-8001.
+$ids = [];
+foreach (['FH-09' => 20, 'FH-09/2' => 21, 'FH-12' => 22, 'FH-15' => 23, 'FH-06' => 24] as $number => $id) { $item($id, $number, 6); $ids[$number] = $id; }
+$item(25, 'FH-06', 6);
+$numbers = [];
+foreach ([30 => 'E-1001', 31 => 'E-2001', 32 => 'E-3001', 33 => 'E-4001', 34 => 'E-6001', 35 => 'E-7001', 36 => 'E-8001'] as $id => $number) { $item($id, $number, 6); $numbers[$id] = $number; }
+$ids += ['F-H 15' => 23, 'F-H 12' => 22];
+$synthFits = $formats->save(6, 'Passend', ['columns' => ['manufacturersku' => ['Teilenummer'], 'quantity' => ['Menge'], 'recommended' => ['Empfohlen'], 'fits' => ['Passend für']]] + $rule);
+$formats->review($synthFits);
+$synthMatrix = $formats->save(6, 'Matrix', ['devices' => 'matrix', 'columns' => ['manufacturersku' => ['Teilenummer']]] + $rule);
+$formats->review($synthMatrix);
+$synthJob = $source->create('Synth-F', 6);
+$synthFile = static function (string $name) use ($db, $source, $synthJob, $work): int {
+	$pdf = file_get_contents($work . '/synth-f/' . $name);
+	$db->query('INSERT IGNORE INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $pdf), strlen($pdf), 'application/pdf']);
+	$path = DEEC_Storage::library(7, hash('sha256', $pdf));
+	if (!is_dir(dirname(BASE_PATH . '/' . $path))) mkdir(dirname(BASE_PATH . '/' . $path), 0770, true);
+	file_put_contents(BASE_PATH . '/' . $path, $pdf);
+	$db->insert('librarydocument', ['clientid' => 7, 'title' => $name, 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
+	$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => $name, 'contenttype' => 'application/pdf', 'size' => strlen($pdf), 'sha256' => hash('sha256', $pdf), 'status' => 'ok',
+		'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
+	return $source->capture($synthJob, (int)$db->lastInsertId());
+};
+$fitsFile = $synthFile($synth['fits']['file']);
+$matrixFile = $synthFile($synth['matrix']['file']);
+$run = (new Items_Service_SourceWorker($db))->run(60);
+check($run['done'] === 2, 'The worker read the third maker: ' . json_encode($run));
+$got = static fn(array $preview): array => array_map(static fn(array $row): array => [$numbers[$row['itemid']], $row['device']['id'], $row['quantity']], $preview['relations']);
+$sorted = static function (array $rows): array { sort($rows); return $rows; };
+$heldBy = static fn(array $preview): array => array_map(static fn(array $row): array => [$row['identifier'], $row['fits'] ?? null, $row['reason']], $preview['held']);
+// (a) the column "Passend für": each device of a cell as written, FH-99 with no item, FH-06 of two items, a part without one.
+$quantities = array_column($synth['fits']['parts'], 'quantity', 'part');
+$want = [];
+foreach ($synth['fits']['pairs'] as $part => $devices) foreach ($devices as $name) $want[] = [$part, $ids[$name], $quantities[$part]];
+$fitsPreview = $service->preview($fitsFile, $synthFits, '', $words);
+check($sorted($got($fitsPreview)) === $sorted($want) && array_sum(array_map('count', $synth['fits']['pairs'])) === 7, 'Third maker, parts per device: ' . json_encode($got($fitsPreview)));
+check($heldBy($fitsPreview) === [['E-3001', 'FH-99', 'device_missing'], ['E-6001', 'FH-06', 'device_ambiguous'], ['E-8001', null, 'fits_empty']]
+	&& array_keys($synth['fits']['held']) === ['E-3001', 'E-6001'] && $synth['fits']['held']['E-3001'] === ['FH-99' => 'unknown'] && $synth['fits']['held']['E-6001'] === ['FH-06' => 'ambiguous'],
+	'Third maker, held per device: ' . json_encode($heldBy($fitsPreview)));
+check(array_column(array_filter($fitsPreview['relations'], static fn(array $row): bool => $row['itemid'] === 30), 'recommended') === [true, true, true], 'The recommendation of a part for each of its devices');
+// (b) the matrix: heads as devices, F-H 12 written otherwise, Bemerkung not read, "?" held back for its device only.
+$want = [];
+foreach ($synth['matrix']['pairs'] as $part => $devices) foreach ($devices as $name => $quantity) $want[] = [$part, $ids[$name], $quantity];
+$matrixPreview = $service->preview($matrixFile, $synthMatrix, '', $words);
+check($sorted($got($matrixPreview)) === $sorted($want) && $heldBy($matrixPreview) === [['E-3001', 'F-H 12', 'unclear']] && $synth['matrix']['held'] === ['E-3001' => ['F-H 12' => '?']]
+	&& $matrixPreview['unread'] === ['Beschreibung', 'Bemerkung'] && in_array('Bemerkung', $synth['matrix']['nodevice'], true) && $matrixPreview['summary']['devices'] === 3,
+	'Third maker, the matrix: ' . json_encode([$got($matrixPreview), $heldBy($matrixPreview), $matrixPreview['unread']]));
 
 // The file of a case of manufacturer 3 is not read by another manufacturer's rule.
 $foreign = $formats->save(4, 'Ersatzteile', $rule);

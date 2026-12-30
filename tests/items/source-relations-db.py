@@ -1,4 +1,4 @@
-"""Spare parts and accessories of one device from documents read on the source path, on a disposable MariaDB and a
+"""Spare parts and accessories of devices from documents read on the source path, on a disposable MariaDB and a
 disposable installation folder (source-relations-db.php), under a reviewed format rule. Synthetic PDFs only; no network."""
 from pathlib import Path
 import shutil
@@ -44,6 +44,10 @@ try:
     subprocess.run(client + ['-e', 'CREATE DATABASE source_relations_test'], check=True)
     subprocess.run(client + ['source_relations_test'], stdin=(root / 'install/config/structure.sql').open('rb'), check=True)
 
+    # The documents of the third maker with what they name (source-third-maker-fixtures.php, DAT).
+    fixtures = subprocess.run(['php', str(Path(__file__).with_name('source-third-maker-fixtures.php')), '--out=' + str(work / 'synth-f')], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if fixtures.returncode:
+        raise RuntimeError(fixtures.stdout)
     result = subprocess.run(['php', str(Path(__file__).with_suffix('.php')), str(work)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     print(result.stdout, end='')
     raise SystemExit(result.returncode)

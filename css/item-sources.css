@@ -103,3 +103,12 @@
 	min-width: 0;
 	margin: 0 0 16px;
 }
+
+/* Held rows: the number with its place, and the reason with the rest of the room, keeping whole words on a phone. */
+.dw-source-relations details thead th:first-child {
+	width: 38%;
+}
+
+.dw-source-relations details thead th:nth-child(2) {
+	width: auto;
+}

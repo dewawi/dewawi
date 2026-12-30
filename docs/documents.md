@@ -293,13 +293,18 @@ What the take-over of a manufacturer document does not do yet, and what to do by
   only as a column is created by hand; its values and list prices are then taken over like those of
   any other item.
 - **Spare parts and accessories of several devices.** A format rule of the area *Zubehör und
-  Ersatzteile* reads the parts of one device per file, as spare parts or as accessories: the device
-  is entered once on the page and proposed only when the file name names exactly one item of the
-  manufacturer. Parts are found by their numbers like the rows of a price list; a row without a
-  unique item is held back. The take-over only adds relations, never changes or removes one, and
-  they apply at once; quantity and *empfohlen* go into the note of the relation. A list that names
-  the sizes or devices a part fits only in its description text (such as *für 0121–0161*) is not
-  split by device: such parts are entered for the other devices on the item page or with the sheet
+  Ersatzteile* reads parts as spare parts or as accessories, for devices named in one of three ways
+  (*Geräte der Teile*): one device per file, entered once on the page and proposed only when the
+  file name names exactly one item of the manufacturer; a column with the meaning *Passend für
+  (Geräte)* naming one or more devices per part (separated by comma, semicolon, line break or a
+  slash between spaces); or *Jedes Gerät eine Spalte*, where every column head that names exactly
+  one item of the manufacturer is a device and a mark (*x*, *ja*, ✓) or a quantity in its cell lets
+  the part fit it; the other heads are named as not read. A device text naming no or several items,
+  and a cell that is neither empty, a mark, a *no* nor a number, hold back that part for that device.
+  Parts are found by their numbers like the rows of a price list; a row without a unique item is held
+  back. The take-over only adds relations, never changes or removes one, and they apply at once;
+  quantity and *empfohlen* go into the note of the relation. A list that names the sizes or devices
+  a part fits only in its description text (such as *für 0121–0161*) is not split by device: such parts are entered for the other devices on the item page or with the sheet
   *Beziehungen* of the product import ([Produktdaten](product-data/README.md#beziehungen-im-import)).
   Items created from a spare-part list have no prices until a price list names them.
 

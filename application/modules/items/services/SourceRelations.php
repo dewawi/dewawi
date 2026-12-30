@@ -1,23 +1,27 @@
 <?php
 
-// Accessories and spare parts of one device from a manufacturer document read on the source path (P-D, VM-165): a reviewed
-// format rule of area relation (Items_Service_SourceFormat) names the column of the part numbers, optionally quantity and
-// "recommended", and whether the parts are spare parts or accessories. A spare-part list names its device only in its
-// heading or file name, so the device is chosen once per file; it is proposed only when exactly one item of the rule's
-// manufacturer fits a number in the file name.
+// Accessories and spare parts of devices from a manufacturer document read on the source path (P-D, VM-165, P-D2): a
+// reviewed format rule of area relation (Items_Service_SourceFormat) names the column of the part numbers, optionally
+// quantity and "recommended", and whether the parts are spare parts or accessories. The devices (mode()):
+// - file: a spare-part list names its device only in its heading or file name, so the device is chosen once per file;
+//   it is proposed only when exactly one item of the rule's manufacturer fits a number in the file name;
+// - column: a column "fits" names one or more devices per part (separated by comma, semicolon or line break);
+// - matrix: every device is a column whose head names it, a mark or a quantity in a cell lets the part fit it; other
+//   heads are named as not read.
+// A device text naming no or several items of the manufacturer holds back its parts with the reason.
 // - Parts are matched like a price list of the rule's manufacturer (Items_Service_ItemIdentity); a row without a unique
-//   item, with an unclear cell or naming the device itself is held back with its reason. Rows of one part count once when
-//   they agree, else all are held back.
+//   item, with an unclear cell or naming the device itself is held back with its reason. Rows of one part of one device
+//   count once when they agree, else all are held back.
 // - Relations are only added (Items_Service_ItemRelation::add, from the device to the part), never changed or removed; one
 //   that exists is counted. Accessories and spare parts apply at once, they need no confirmation (ItemRelation::CONFIRMED).
 //   The note names the document, page, quantity and whether the part is recommended. No price is read.
 // - The file must be read, its version readable by the user, not withdrawn and not followed by a later version (document()).
 final class Items_Service_SourceRelations
 {
-	public const FIELDS = ['sku', 'manufacturersku', 'quantity', 'recommended'];
+	public const FIELDS = ['sku', 'manufacturersku', 'quantity', 'recommended', 'fits'];
 	public const TYPES = ['sparepart', 'accessory'];
 	// Why a row is held back; each has its text ITEMS_IMPORT_REASON_<reason>.
-	public const REASONS = ['unclear', 'identifier', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'part_twice', 'device'];
+	public const REASONS = ['unclear', 'identifier', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'part_twice', 'device', 'fits_empty', 'device_missing', 'device_ambiguous'];
 	public const SHOWN = 200;
 	// The answers of a "recommended" column, compared without case (yes in Italian, English, German, French, Spanish, or a mark).
 	private const YES = ['si', 'sì', 'sí', 'yes', 'y', 'ja', 'j', 'oui', 'x', '1', '●', '•', '✓', '✔'];
@@ -89,7 +93,7 @@ final class Items_Service_SourceRelations
 			$new = array_filter($plan['all'], static fn(array $relation): bool => $relation['state'] === 'new');
 			if(!$new) throw new InvalidArgumentException('ITEMS_SOURCE_NOTHING');
 			$relations = new Items_Service_ItemRelation();
-			foreach($new as $relation) $relations->add($plan['device']['id'], $relation['itemid'], $plan['type'], '', '', $relation['note']);
+			foreach($new as $relation) $relations->add($relation['device']['id'], $relation['itemid'], $plan['type'], '', '', $relation['note']);
 			return $plan['summary'];
 		});
 	}
@@ -99,84 +103,188 @@ final class Items_Service_SourceRelations
 		self::require();
 		$formats = new Items_Service_SourceFormat();
 		$format = $formats->rule($formatId, 'relation');
+		$rule = $format['rule'];
+		$mode = self::mode($rule);
 		$document = $formats->document($fileId, $format);
-		[$lines, $tables] = Items_Service_SourceFormat::lines($document['tables'], $format['rule'], static fn(array $columns) => (bool)array_intersect_key($columns, array_flip(self::IDENTIFIERS)));
+		[$lines, $tables] = Items_Service_SourceFormat::lines($document['tables'], $rule, static fn(array $columns) => (bool)array_intersect_key($columns, array_flip(self::IDENTIFIERS)));
 		if(!$lines) throw new DomainException('ITEMS_SOURCE_NO_TABLE');
 		$identity = new Items_Service_ItemIdentity($this->db, $this->clientId);
-		$chosen = $this->device($identity, trim($device), $format['manufacturerid'], $lock);
-		$held = []; $entries = [];
+		$chosen = null;
+		if($mode === 'file') {
+			if(trim($device) === '') throw new DomainException('ITEMS_SOURCE_RELATION_DEVICE');
+			$chosen = $this->devices($identity, [trim($device)], $format['manufacturerid'], $lock)[trim($device)];
+			if(isset($chosen['reason'])) throw new DomainException($chosen['reason'] === 'device_ambiguous' ? 'ITEMS_SOURCE_RELATION_DEVICE_AMBIGUOUS' : 'ITEMS_SOURCE_RELATION_DEVICE_MISSING');
+		}
+		// With devices as columns: per table read, the columns whose head names an item of the manufacturer; other heads
+		// besides those of the rule are named as not read.
+		[$matrix, $unread] = $mode === 'matrix' ? $this->matrix($identity, $document['tables'], $tables, $rule, $format['manufacturerid'], $lock) : [[], []];
+		$held = []; $entries = []; $texts = [];
 		foreach($lines as $line) {
 			$values = array_map('trim', $line['values']);
 			$identifier = ($values['sku'] ?? '') !== '' ? $values['sku'] : ($values['manufacturersku'] ?? '');
 			$row = ['line' => $line['line'], 'page' => $line['page'], 'identifier' => mb_substr($identifier, 0, 255)];
 			$reason = $line['unclear'] ? 'unclear' : ($identifier === '' ? 'identifier' : null);
 			if($reason !== null) { $held[] = $row + ['reason' => $reason]; continue; }
-			$quantity = preg_replace('/\s+/u', ' ', $values['quantity'] ?? '');
-			$entries[] = $row + ['sku' => $values['sku'] ?? '', 'manufacturersku' => $values['manufacturersku'] ?? '', 'gtin' => '',
-				'quantity' => mb_strlen($quantity) <= self::QUANTITY && !preg_match('/[\x00-\x1f\x7f]/', $quantity) ? $quantity : '', 'recommended' => self::recommended($values['recommended'] ?? '')];
+			$quantity = self::quantity($values['quantity'] ?? '');
+			// The devices of the row, each with its quantity: the one of the file, those the row names, or its marked columns.
+			$fits = match($mode) {
+				'file' => [$chosen['text'] => $quantity],
+				'column' => array_fill_keys(self::split($values['fits'] ?? ''), $quantity),
+				'matrix' => self::marks($document['tables'], $line, $matrix[$line['table']] ?? [], $quantity),
+			};
+			foreach($fits as $name => $value) if($value === false) { $held[] = $row + ['reason' => 'unclear', 'fits' => (string)$name]; unset($fits[$name]); }
+			if(!$fits) { if($mode !== 'file' && !array_filter($held, static fn(array $done) => $done['line'] === $line['line'])) $held[] = $row + ['reason' => 'fits_empty']; continue; }
+			$texts += array_fill_keys(array_map('strval', array_keys($fits)), true);
+			$entries[] = $row + ['sku' => $values['sku'] ?? '', 'manufacturersku' => $values['manufacturersku'] ?? '', 'gtin' => '', 'fits' => $fits, 'recommended' => self::recommended($values['recommended'] ?? '')];
 		}
+		$devices = match($mode) { 'file' => [$chosen['text'] => $chosen], 'column' => $this->devices($identity, array_keys($texts), $format['manufacturerid'], $lock), 'matrix' => array_column(array_merge(...array_values(array_map('array_values', $matrix))), null, 'text') };
 		['results' => $matches, 'items' => $found, 'keys' => $keys] = $identity->resolve($entries, $format['manufacturerid'], $lock);
 		$groups = [];
 		foreach($entries as $index => $entry) {
 			$match = $matches[$index];
-			$reason = match(true) { $match['state'] === 'unique' && $match['itemid'] === $chosen['id'] => 'device', $match['state'] === 'unique' => null,
-				default => ['new' => 'missing', 'ambiguous' => 'ambiguous'][$match['state']] ?? $match['reason'] };
-			if($reason === null) { $groups[$match['itemid']][] = $entry; continue; }
-			$held[] = array_intersect_key($entry, array_flip(['line', 'page', 'identifier'])) + ['reason' => $reason] + ($reason === 'ambiguous' ? ['items' => array_map(static fn($id) => ['id' => $id, 'sku' => (string)$found[$id]['sku']], $match['items'])] : []);
+			$base = array_intersect_key($entry, array_flip(['line', 'page', 'identifier']));
+			if($match['state'] !== 'unique') {
+				$reason = ['new' => 'missing', 'ambiguous' => 'ambiguous'][$match['state']] ?? $match['reason'];
+				$held[] = $base + ['reason' => $reason] + ($reason === 'ambiguous' ? ['items' => array_map(static fn($id) => ['id' => $id, 'sku' => (string)$found[$id]['sku']], $match['items'])] : []);
+				continue;
+			}
+			foreach($entry['fits'] as $name => $quantity) {
+				$name = (string)$name;
+				$target = $devices[$name];
+				$reason = $target['reason'] ?? ($target['id'] === $match['itemid'] ? 'device' : null);
+				if($reason !== null) { $held[] = $base + ['reason' => $reason] + ($mode === 'file' ? [] : ['fits' => $name]); continue; }
+				$groups[$target['id'].':'.$match['itemid']][] = ['device' => $target, 'part' => $match['itemid'], 'quantity' => $quantity] + $entry;
+			}
 		}
-		$existing = $this->existing($chosen['id'], $format['rule']['type'], array_keys($groups), $lock);
+		$existing = $this->existing(array_unique(array_map(static fn(array $group) => $group[0]['device']['id'], $groups)), $rule['type'], array_unique(array_map(static fn(array $group) => $group[0]['part'], $groups)), $lock);
 		$name = mb_substr((string)$document['filename'], 0, self::FILENAME);
-		$summary = ['rows' => count($lines), 'new' => 0, 'existing' => 0, 'duplicates' => 0, 'held' => 0, 'missing' => 0];
+		$summary = ['rows' => count($lines), 'new' => 0, 'existing' => 0, 'duplicates' => 0, 'held' => 0, 'missing' => 0, 'devices' => 0];
 		$relations = [];
-		foreach($groups as $id => $group) {
-			// Rows of one part count once when they agree; with another quantity or recommendation none is chosen.
+		foreach($groups as $key => $group) {
+			// Rows of one part of a device count once when they agree; with another quantity or recommendation none is chosen.
 			if(count(array_unique(array_map(static fn(array $row) => json_encode([$row['quantity'], $row['recommended']], JSON_THROW_ON_ERROR), $group))) > 1) {
-				foreach($group as $row) $held[] = array_intersect_key($row, array_flip(['line', 'page', 'identifier'])) + ['reason' => 'part_twice', 'lines' => array_values(array_diff(array_column($group, 'line'), [$row['line']]))];
+				foreach($group as $row) $held[] = array_intersect_key($row, array_flip(['line', 'page', 'identifier'])) + ['reason' => 'part_twice', 'lines' => array_values(array_diff(array_column($group, 'line'), [$row['line']]))]
+					+ ($mode === 'file' ? [] : ['fits' => $row['device']['text']]);
 				continue;
 			}
 			$entry = $group[0];
+			$id = $entry['part'];
 			$note = implode(' · ', array_filter([$text('ITEMS_SOURCE_RELATION_NOTE', [$name, (int)$entry['page']]), $entry['quantity'] !== '' ? $text('ITEMS_SOURCE_RELATION_NOTE_QUANTITY', [$entry['quantity']]) : '',
 				$entry['recommended'] ? $text('ITEMS_SOURCE_RELATION_NOTE_RECOMMENDED') : '']));
-			$state = isset($existing[$id]) ? 'existing' : 'new';
+			$state = isset($existing[$key]) ? 'existing' : 'new';
 			$summary[$state]++;
 			$summary['duplicates'] += count($group) - 1;
 			$relations[] = ['line' => $entry['line'], 'page' => $entry['page'], 'itemid' => $id, 'sku' => (string)$found[$id]['sku'], 'title' => (string)$found[$id]['title'], 'quantity' => $entry['quantity'],
-				'recommended' => $entry['recommended'], 'note' => mb_substr($note, 0, 255), 'state' => $state, 'duplicates' => array_column(array_slice($group, 1), 'line')];
+				'recommended' => $entry['recommended'], 'note' => mb_substr($note, 0, 255), 'state' => $state, 'duplicates' => array_column(array_slice($group, 1), 'line'),
+				'device' => array_intersect_key($entry['device'], array_flip(['id', 'sku', 'title']))];
 		}
-		usort($held, static fn(array $a, array $b) => $a['line'] <=> $b['line']);
+		usort($held, static fn(array $a, array $b) => [$a['line'], $a['fits'] ?? ''] <=> [$b['line'], $b['fits'] ?? '']);
 		$summary['held'] = count($held);
 		$summary['missing'] = count(array_filter($held, static fn(array $row) => $row['reason'] === 'missing'));
-		$context = ['format' => [$format['id'], $format['sha256']], 'version' => $document['versionid'], 'file' => $document['fileid'], 'partial' => $document['partial'], 'device' => $chosen, 'type' => $format['rule']['type']];
+		$summary['devices'] = count(array_unique(array_column(array_column($relations, 'device'), 'id')));
+		$context = ['format' => [$format['id'], $format['sha256']], 'version' => $document['versionid'], 'file' => $document['fileid'], 'partial' => $document['partial'], 'device' => $chosen, 'type' => $rule['type'],
+			'devices' => $devices, 'unread' => $unread];
 		$fingerprint = hash('sha256', json_encode([$context, $relations, $held, $tables, $summary, $existing, ...$keys], JSON_THROW_ON_ERROR));
-		return ['summary' => $summary, 'device' => $chosen, 'type' => $format['rule']['type'], 'relations' => array_slice($relations, 0, self::SHOWN), 'all' => $relations, 'held' => array_slice($held, 0, self::SHOWN),
-			'heldcount' => count($held), 'tables' => $tables, 'partial' => $document['partial'], 'rule' => ['id' => $format['id'], 'name' => $format['name'], 'revision' => $format['revision']],
-			'fingerprint' => $fingerprint, 'document' => $document];
+		return ['summary' => $summary, 'mode' => $mode, 'device' => $chosen, 'type' => $rule['type'], 'unread' => $unread, 'relations' => array_slice($relations, 0, self::SHOWN), 'all' => $relations,
+			'held' => array_slice($held, 0, self::SHOWN), 'heldcount' => count($held), 'tables' => $tables, 'partial' => $document['partial'],
+			'rule' => ['id' => $format['id'], 'name' => $format['name'], 'revision' => $format['revision']], 'fingerprint' => $fingerprint, 'document' => $document];
 	}
 
-	// The device named by $text among the items of the manufacturer: by its item number, else its manufacturer number or
-	// model name (also written otherwise); refused when it names none or several.
-	private function device(Items_Service_ItemIdentity $identity, string $text, int $manufacturer, string $lock): array
+	// The items of the manufacturer that the texts name as devices, by text: by item number, else by manufacturer number or
+	// model name (also written otherwise); a text naming none or several gives its reason (device_missing,
+	// device_ambiguous). An item of another manufacturer is not the device of this document.
+	private function devices(Items_Service_ItemIdentity $identity, array $texts, int $manufacturer, string $lock): array
 	{
-		if($text === '') throw new DomainException('ITEMS_SOURCE_RELATION_DEVICE');
-		foreach([['sku' => $text, 'manufacturersku' => '', 'gtin' => ''], ['sku' => '', 'manufacturersku' => $text, 'gtin' => '']] as $row) {
-			$found = $identity->resolve([$row], $manufacturer, $lock, $row['sku'] === '' ? [] : null);
-			$result = $found['results'][0];
-			if($result['state'] === 'ambiguous') throw new DomainException('ITEMS_SOURCE_RELATION_DEVICE_AMBIGUOUS');
-			// An item of another manufacturer, or one whose numbers name two items, is not the device of this document.
-			if($result['state'] !== 'unique') continue;
-			$item = $found['items'][$result['itemid']];
-			return ['id' => (int)$result['itemid'], 'sku' => (string)$item['sku'], 'title' => (string)$item['title'], 'text' => $text];
+		$texts = array_values(array_unique(array_map('strval', $texts)));
+		if(!$texts) return [];
+		$bySku = $identity->resolve(array_map(static fn(string $text) => ['sku' => $text, 'manufacturersku' => '', 'gtin' => ''], $texts), $manufacturer, $lock);
+		$byNumber = $identity->resolve(array_map(static fn(string $text) => ['sku' => '', 'manufacturersku' => $text, 'gtin' => ''], $texts), $manufacturer, $lock, []);
+		$devices = [];
+		foreach($texts as $index => $text) {
+			$devices[$text] = ['reason' => 'device_missing'];
+			foreach([$bySku, $byNumber] as $found) {
+				$result = $found['results'][$index];
+				if($result['state'] === 'ambiguous') { $devices[$text] = ['reason' => 'device_ambiguous']; break; }
+				if($result['state'] !== 'unique') continue;
+				$item = $found['items'][$result['itemid']];
+				$devices[$text] = ['id' => (int)$result['itemid'], 'sku' => (string)$item['sku'], 'title' => (string)$item['title'], 'text' => $text];
+				break;
+			}
 		}
-		throw new DomainException('ITEMS_SOURCE_RELATION_DEVICE_MISSING');
+		return $devices;
 	}
 
-	// The parts the device already has a relation of the type to (part id => true).
-	private function existing(int $device, string $type, array $parts, string $lock): array
+	// The device columns of the tables read under a rule with devices as columns: [table => [column => device]], and the
+	// other heads besides those of the rule, which name no single item of the manufacturer and are not read.
+	private function matrix(Items_Service_ItemIdentity $identity, array $read, array $tables, array $rule, int $manufacturer, string $lock): array
 	{
-		if(!$parts) return [];
-		$ids = $this->db->fetchCol($this->db->quoteInto('SELECT relateditemid FROM itemrelation WHERE clientid = '.$this->clientId.' AND itemid = '.$device.' AND type = '.$this->db->quote($type)
-			.' AND deleted = 0 AND relateditemid IN (?) ORDER BY relateditemid', array_map('intval', $parts)).$lock);
-		return array_fill_keys(array_map('intval', $ids), true);
+		$known = [];
+		foreach($rule['columns'] as $headers) foreach($headers as $header) $known[Items_Service_SourceFormat::same($header)] = true;
+		$used = array_column(array_filter($tables, static fn(array $table) => $table['state'] === 'used'), 'table');
+		$heads = [];
+		foreach($read as $table) if(in_array((int)$table['table'], $used, true)) foreach($table['columns'] as $column) {
+			$title = trim((string)preg_replace('/\s+/u', ' ', (string)$column['title']));
+			if($title !== '' && !isset($known[Items_Service_SourceFormat::same($title)])) $heads[(int)$table['table']][(int)$column['column']] = $title;
+		}
+		$devices = $this->devices($identity, $heads ? array_merge(...array_values(array_map('array_values', $heads))) : [], $manufacturer, $lock);
+		$matrix = []; $unread = [];
+		foreach($heads as $table => $columns) foreach($columns as $column => $title) {
+			if(isset($devices[$title]['id'])) $matrix[$table][$column] = $devices[$title];
+			else $unread[$title] = true;
+		}
+		return [$matrix, array_keys($unread)];
+	}
+
+	// The marked devices of a row of a matrix, device text => quantity: a number is the quantity, a mark (x, ●, yes) takes
+	// the quantity of the row, an empty cell or a no names no device; anything else, or a cell not read for sure, is
+	// false (unclear).
+	private static function marks(array $read, array $line, array $columns, string $quantity): array
+	{
+		$cells = [];
+		foreach($read as $table) if((int)$table['table'] === $line['table']) foreach($table['rows'] as $row) if((int)$row['row'] === $line['row']) foreach($row['cells'] as $cell) if($cell['column'] !== null) $cells[(int)$cell['column']] = $cell;
+		$fits = [];
+		foreach($columns as $column => $device) {
+			$cell = $cells[$column] ?? null;
+			$value = trim((string)($cell['text'] ?? ''));
+			if($value === '') continue;
+			if($cell['state'] !== 'ok') { $fits[$device['text']] = false; continue; }
+			if(preg_match('/^\d{1,6}(?:[.,]\d{1,3})?$/D', $value)) { if((float)str_replace(',', '.', $value) > 0) $fits[$device['text']] = $value; continue; }
+			$mark = self::recommended($value);
+			if($mark === true) $fits[$device['text']] = $quantity;
+			elseif($mark === null) $fits[$device['text']] = false;
+		}
+		return $fits;
+	}
+
+	// The devices a "fits" cell names: separated by comma, semicolon, a line break or a slash between spaces; a slash
+	// within a number keeps the number whole.
+	private static function split(string $value): array
+	{
+		return array_values(array_unique(array_filter(array_map(static fn(string $part) => mb_substr(trim($part), 0, 255), preg_split('/\s*[,;\n]\s*|\s+\/\s+/u', $value) ?: []), 'strlen')));
+	}
+
+	// A quantity cell as text, empty when longer than QUANTITY or with control characters.
+	private static function quantity(string $value): string
+	{
+		$value = (string)preg_replace('/\s+/u', ' ', trim($value));
+		return mb_strlen($value) <= self::QUANTITY && !preg_match('/[\x00-\x1f\x7f]/', $value) ? $value : '';
+	}
+
+	/** Where a relation rule finds the devices: one per file (file), a column of the rows (column) or columns (matrix). */
+	public static function mode(array $rule): string
+	{
+		return isset($rule['columns']['fits']) ? 'column' : (($rule['devices'] ?? null) === 'matrix' ? 'matrix' : 'file');
+	}
+
+	// The relations of the type that exist between the devices and the parts ("device:part" => true).
+	private function existing(array $devices, string $type, array $parts, string $lock): array
+	{
+		if(!$devices || !$parts) return [];
+		$rows = $this->db->fetchAll('SELECT itemid, relateditemid FROM itemrelation WHERE clientid = '.$this->clientId.' AND type = '.$this->db->quote($type).' AND deleted = 0'
+			.$this->db->quoteInto(' AND itemid IN (?)', array_map('intval', array_values($devices))).$this->db->quoteInto(' AND relateditemid IN (?)', array_map('intval', array_values($parts))).' ORDER BY itemid, relateditemid'.$lock);
+		$existing = [];
+		foreach($rows as $row) $existing[(int)$row['itemid'].':'.(int)$row['relateditemid']] = true;
+		return $existing;
 	}
 
 	// Whether a cell of the "recommended" column says yes (true), no (false) or nothing readable (null); "SI/YES" is yes.

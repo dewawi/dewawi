@@ -4,6 +4,11 @@
 
 ### Verbesserungen
 
+- Artikel › Herstellerunterlagen: Ersatzteil- und Zubehörlisten mehrerer Geräte werden je Teil zugeordnet. Die
+  Formatregel nennt eine Spalte *Passend für* mit einem oder mehreren Geräten je Teil, oder jedes Gerät steht als eigene
+  Spalte mit Kreuz oder Menge. Die Vorschau zeigt jedes Teil mit seinem Gerät; ein Gerät, das keinem oder mehreren
+  Artikeln des Herstellers entspricht, und unklare Zellen werden zurückgestellt. Wie bisher werden nur fehlende
+  Beziehungen ergänzt. [Details](docs/documents.md#limits-of-the-take-over)
 - Verkauf, Einkauf und Vorgänge › Positionen: Die Positionsliste eines Entwurfs liest die Artikel ihrer Positionen für
   die Hinweise zu Sperre, Produktstatus, Sonderpreis und Lieferantenpreis jetzt mit einer Abfrage statt mit einer je
   Position; lange Positionslisten laden dadurch schneller.
@@ -455,9 +460,9 @@ Sieben Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migratio
 - Artikel › Herstellerunterlagen: Neue Artikel werden nur aus Tabellen mit einer Zeile je Artikel vorgeschlagen, etwa
   aus Ersatzteillisten; Geräte, die eine Unterlage nur als Spalte nennt, werden von Hand angelegt.
   [Details](docs/documents.md#limits-of-the-take-over)
-- Artikel › Herstellerunterlagen: Eine Ersatzteil- oder Zubehörliste ergänzt die Teile eines Geräts je Datei. Nennt sie
-  die passenden Baugrößen oder Geräte nur im Beschreibungstext, werden die Teile weiterer Geräte von Hand oder mit dem
-  Blatt *Beziehungen* des Produktimports eingetragen; Preise für Ersatzteile kommen weiter aus Preislisten.
+- Artikel › Herstellerunterlagen: Nennt eine Ersatzteil- oder Zubehörliste die passenden Baugrößen oder Geräte nur im
+  Beschreibungstext, nicht in einer eigenen Spalte, werden die Teile weiterer Geräte von Hand oder mit dem Blatt
+  *Beziehungen* des Produktimports eingetragen; Preise für Ersatzteile kommen weiter aus Preislisten.
   [Details](docs/documents.md#limits-of-the-take-over)
 
 ## 1.3.2 – 28.12.2026
