@@ -2359,6 +2359,15 @@ filtering and paging request no AI check and change nothing on the mail server.
      under *Zu prüfen* (*Datum prüfen – die Frist am Original prüfen und bestätigen*) and never suggested
      for tidying up until a person confirms or removes the deadline. "morgen" in an old message is not
      tomorrow, and no date is invented.
+     A deadline of the AI that names only a period of minutes or hours after its number and no other
+     day or number (*innerhalb von 10 Minuten*, *24h*, *eine Stunde*, in German, English or Turkish,
+     `Mail_Service_Language::MINUTES`, `HOURS`) is, as a rule, the validity of a link or code. Once that
+     period has passed since the message arrived, it is neither urgent nor due and names no day: the
+     message is listed under *Zu prüfen* (*Frist „…“ abgelaufen (Mail vom …) – prüfen, ob noch etwas zu
+     tun ist*; for a notice about an account or its security, as below, *Gültigkeit „…“ abgelaufen (Mail
+     vom …) – kam die Anfrage nicht von Ihnen, den Zugang prüfen*), stays held back
+     when tidying up and is neither moved nor done (`Mail_Model_Inbox::expired()`). A mark *Wichtig*, a
+     request taken up, a follow-up or a day a person confirmed decide as before.
   3. *Antwort nötig* – people decided *Wir müssen antworten*, the AI asks for a reply that is not yet
      known as sent, or the other side answered a matter we wait for (below); *Neue Nachricht im
      Verlauf eingegangen* then links that answer, and *Antworten* answers it, the current mail of the

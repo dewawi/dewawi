@@ -464,4 +464,29 @@ check($code === 0 && $json['apply'] === true && $json['changes'] === 1 && $json[
 	'With --apply the command writes the day in the tenant\'s time zone (received 11.12. in Berlin, tomorrow is the 12th), reports it without words and leaves the unchecked result: ' . $output);
 check($cli(['--task=deadlines', '--client=1', '--apply'])[1]['changes'] === 0, 'Run again with --apply: nothing left to change');
 $zoneBefore ? $db->update('config', ['timezone' => $zoneBefore['timezone']], ['clientid = ?' => 1]) : $db->delete('config', ['clientid = ?' => 1]);
+// --- A period of the AI's deadline that ended (VM-191) -------------------------------------------------------------------
+// A sign-in link valid for ten minutes that the AI read as urgent with a reply asked for, two hours later: to check with
+// the hint that another person may have asked for it, neither due nor urgent, and held back when tidying up; a call back
+// asked for within two hours, three hours later: to check; within 24 hours: still urgent. A person's mark or confirmed
+// day decides as before. Nothing is removed or done.
+$received = static fn(int $id) => (string)$db->fetchOne('SELECT receivedutc FROM mailmessage WHERE id = ?', [$id]);
+$link = $import($own, 'Ihr Anmeldelink', ['Auto-Submitted: auto-generated'], 'Dienst <noreply@dienst.test>', 'Ihr Anmeldelink ist heute nur 10 Minuten gültig.');
+$result($link, 'Sonstiges', 'dringend', 'ja', 'heute nur 10 Minuten', Mail_Service_Deadline::resolve('heute nur 10 Minuten', $received($link), $berlin));
+$callback = $import($own, 'Rückruf', [], 'Kunde <kunde@kunde.test>', 'Bitte innerhalb von 2 Stunden zurückrufen.', 3);
+$result($callback, 'Sonstiges', 'dringend', 'ja', 'innerhalb von 2 Stunden');
+$running = $import($own, 'Rückruf morgen', [], 'Kunde <kunde@kunde.test>', 'Bitte innerhalb von 24 Stunden zurückrufen.');
+$result($running, 'Sonstiges', 'dringend', 'ja', 'innerhalb von 24 Stunden');
+$marked = $import($own, 'Code', [], 'Kunde <kunde@kunde.test>', 'Der Code gilt 15 Min.', 3);
+$result($marked, 'Sonstiges', 'dringend', 'nein', '15 Min.');
+$db->update('mailmessage', ['mark' => 'important'], ['id = ?' => $marked]);
+$rows = $open(2901, $own);
+$state = static fn(int $id) => [(int)$rows[$id]['openrank'], (int)$rows[$id]['aiexpired'], $rows[$id]['duedate']];
+check($db->fetchOne('SELECT duedate FROM mailai WHERE mailmessageid = ?', [$link]) !== null && $state($link) === [7, 2, null] && $state($callback) === [7, 1, null] && $state($running) === [2, 0, null]
+	&& $state($marked) === [4, 1, null], 'A period that ended is to check, with the access hint for a sign-in link; one still running stays urgent; a mark decides: ' . json_encode(array_map($state, [$link, $callback, $running, $marked])));
+check(!in_array($link, $tidy(), true) && count($db->fetchCol('SELECT id FROM mailmessage WHERE id IN (' . (int)$link . ', ' . (int)$callback . ') AND mark IS NULL AND workstate IS NULL AND serverremoved IS NULL')) === 2,
+	'Held back when tidying up; nothing removed or done');
+// The reasons to check go through sprintf with the deadline words and the mail day: no other % in them.
+foreach (['de_DE', 'en_US'] as $language) foreach (require BASE_PATH . "/languages/$language/mail/common.php" as $key => $text) if (str_starts_with($key, 'MAIL_OPEN_CHECK_'))
+	check(!str_contains(preg_replace('/%s/', '', $text, 2), '%'), "$language $key has no other %");
+check($change(2901, $callback, 'deadline', $day(0), 0) === 'follow_deadline' && $rank(2901, $callback) === 1 && (int)$open(2901, $own)[$callback]['aiexpired'] === 0, 'A day a person confirmed counts as before');
 echo "PASS: $checks open matter and follow-up checks\n";

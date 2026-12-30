@@ -45,6 +45,11 @@ final class Mail_Service_Language
 		'tr' => '(?!yar[ıi]ndan)\p{L}*(?:dan|den|tan|ten)\s+(?:önce|sonra|itibaren)|önce|itibaren|en\s+erken|gelecek|önümüzdeki|haftaya|hafta' . self::TR . '|ay|ay[ıi]n'
 			. '|sonu' . self::TR . '|baş[ıi]' . self::TR . '|ortas[ıi]' . self::TR . '|yak[ıi]nda|en\s+k[ıi]sa\s+sürede|çeyre[kğ]' . self::TR,
 	];
+	// A period of minutes or hours after its number ("10 Minuten", "24h", "eine Stunde"): the validity of a link or code, no
+	// deadline of ours once it ended (Mail_Model_Inbox::expired()). ONE stands for the number 1.
+	public const MINUTES = ['de' => 'min(?:uten?)?', 'en' => 'min(?:utes?|s)?', 'tr' => 'dakika' . self::TR . '|dk'];
+	public const HOURS = ['de' => 'stunden?|std|h', 'en' => 'hours?|hrs?|h', 'tr' => 'saat' . self::TR];
+	public const ONE = ['de' => 'eine[mnrs]?', 'en' => 'an|one', 'tr' => 'bir'];
 	// A closing formula on a line of its own (the signature follows it).
 	public const CLOSING = [
 		'de' => '(mit\s+)?(freundlichen|besten|herzlichen|lieben|viele|beste|schöne)\s+grü(ß|ss)(e|en)\b|(mfg|vg)\b',

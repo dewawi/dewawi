@@ -1090,6 +1090,8 @@ return [
 	'MAIL_OPEN_CHECK_MANUAL' => 'Please check yourself (e.g. attachment only)',
 	'MAIL_OPEN_CHECK_UNCLEAR' => 'AI result unclear',
 	'MAIL_OPEN_CHECK_DEADLINE' => 'Check date – check the deadline at the original and confirm it',
+	'MAIL_OPEN_CHECK_EXPIRED' => 'Deadline “%s” passed (message of %s) – check whether anything is left to do',
+	'MAIL_OPEN_CHECK_EXPIRED_ACCOUNT' => 'Validity “%s” expired (message of %s) – if you did not ask for it, check the access',
 	'MAIL_OPEN_CHECK_UNCHECKED' => 'Not checked with AI yet',
 	'MAIL_OPEN_CHECK_UNREAD' => 'Unread',
 	'MAIL_OPEN_RESPONSE' => 'No answer for more than one working day',

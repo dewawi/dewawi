@@ -331,6 +331,9 @@
 
 ### Fehlerbehebungen
 
+- E-Mail › Was ist offen?: Eine KI-Frist, die nur eine Zeitspanne in Minuten oder Stunden nennt (etwa „Link 10 Minuten
+  gültig“), macht eine Nachricht nach Ablauf nicht mehr dringend oder fällig. Sie steht dann unter *Zu prüfen*, bei
+  Hinweisen zu Anmeldung oder Sicherheit mit dem Hinweis, den Zugang zu prüfen; nichts wird verschoben oder erledigt.
 - Artikel › Excel-Gesamtimport (Prüfbericht) und Kontakte › Anfragen › Technischer Kandidatenvergleich: Die erste
   Spalte mit der Zeilenüberschrift hatte keinen Innenabstand und keine Trennlinie. Sie steht jetzt bündig mit den
   anderen Spalten.

@@ -636,10 +636,31 @@ class Mail_Model_Inbox
 			. " AND n.messageid <> '' AND o.receivedutc >= m.receivedutc), ''))";
 	}
 
-	// The day of message m's deadline: the one people confirmed (or none when they removed it), else the day its AI deadline names.
+	// The day of message m's deadline: the one people confirmed (or none when they removed it), else the day its AI deadline
+	// names, unless that was only a period that ended (expired()).
 	private function deadline(): string
 	{
-		return "IF(mf.deadlineset <=> 1, mf.deadline, IF(" . $this->aiResult() . ', ait.duedate, NULL))';
+		return "IF(mf.deadlineset <=> 1, mf.deadline, IF(" . $this->aiResult() . ' AND NOT ' . $this->expired() . ', ait.duedate, NULL))';
+	}
+
+	/**
+	 * The AI's deadline of message m names only a period of minutes or hours after its number and no other day or number
+	 * ("innerhalb von 10 Minuten", "24h"; Mail_Service_Language::MINUTES, HOURS), that period ended since the message
+	 * arrived, and nobody confirmed or removed the deadline: as a rule the validity of a link or code, no deadline of ours.
+	 * It raises neither urgency nor rank and names no day (deadline()); the message is to be checked (rank()), as another
+	 * person may have asked for the link or code. Never null.
+	 */
+	private function expired(): string
+	{
+		$language = Mail_Service_Language::class;
+		$text = 'LOWER(ait.deadline)';
+		$units = $language::any($language::MINUTES) . '|' . $language::any($language::HOURS);
+		$period = $this->db->quote('(*UCP)^[^0-9]*(?<!\p{L})(?:[0-9]{1,4}\s*|(?:' . $language::any($language::ONE) . ')\s+)(?:' . $units . ')\.?(?!\p{L})[^0-9]*$');
+		$days = $this->db->quote('(*UCP)(?<!\p{L})(?:' . implode('|', array_map([$language, 'any'], [$language::TOMORROW, $language::AFTER_TOMORROW, $language::WEEKDAYS, $language::MONTHS])) . ')(?!\p{L})');
+		$hours = $this->db->quote('(*UCP)(?<!\p{L})(?:' . $language::any($language::HOURS) . ')\.?(?!\p{L})');
+		$minutes = "CAST(COALESCE(NULLIF(REGEXP_SUBSTR($text, '[0-9]+'), ''), '1') AS UNSIGNED) * IF($text REGEXP $hours, 60, 1)";
+		return "COALESCE(NOT (mf.deadlineset <=> 1) AND " . $this->aiResult() . " AND ait.deadline <> '' AND $text REGEXP $period AND NOT $text REGEXP $days"
+			. " AND m.receivedutc + INTERVAL $minutes MINUTE < " . $this->db->quote(gmdate('Y-m-d H:i:s')) . ', 0)';
 	}
 
 	// Message m is due by what people set: a deadline they confirmed or a follow-up today (tenant time zone) or past.
@@ -719,7 +740,8 @@ class Mail_Model_Inbox
 	 * "Aufräumen" only, never a second item here. 1 due: a deadline people confirmed or a follow-up is today (tenant time
 	 * zone) or past, or the deadline only the AI named while people decided nothing about the matter (a decision such as
 	 * "Wir warten" comes before an unconfirmed AI deadline, which stays a hint; peopleDue()). What people decided comes next and is never replaced by an AI result: waiting (3 once an answer arrived, else 5), a reply (3) or
-	 * internal work (4). Otherwise 2 urgent, 7 to check: a deadline the AI named without a certain day (vague, two days,
+	 * internal work (4). A deadline of the AI that was only a period that ended (expired()) is to check (7), never urgent,
+	 * unless a person marked the message as important, took it up or follows it up. Otherwise 2 urgent, 7 to check: a deadline the AI named without a certain day (vague, two days,
 	 * impossible) or had to leave out (unclarified(): until a person confirms or removes it), 3 a reply asked for and not
 	 * known to be sent (a written one or a call back by its kinds), 4 work by the AI category or by the kinds of the
 	 * response (another action, also after a reply was sent, or internal work without a written reply), a request of a shared mailbox open or in progress, marked as important,
@@ -753,12 +775,15 @@ class Mail_Model_Inbox
 		$kind = static fn(string $kind) => "FIND_IN_SET('$kind', ait.replykind) > 0";
 		$work = '(' . $kind('handlung') . ' OR ' . $kind('intern') . ' AND NOT ' . $kind('schriftlich') . ')';
 		$asked = "(COALESCE(ait.replykind, '') = '' OR " . $kind('schriftlich') . ' OR ' . $kind('rueckruf') . ')';
+		$expired = $this->expired();
 		return "(CASE WHEN m.workstate = 'done' AND b.type = 'shared' OR m.mark = 'done' AND b.type = 'personal' OR " . $this->tidied() . ' THEN 0'
 			. " WHEN $advert AND NOT ($people) THEN 0"
 			. ' WHEN ' . $this->peopleDue($zone) . ' OR mf.need IS NULL AND ' . $this->deadline() . " <= $today THEN 1"
 			. " WHEN mf.need = 'waiting' THEN IF(" . $this->answered() . ', 3, 5)'
 			. " WHEN mf.need = 'reply' THEN 3 WHEN mf.need = 'internal' THEN 4"
-			. " WHEN $ai AND ait.priority = 'dringend' THEN 2 WHEN " . $this->unclarified() . ' THEN 7'
+			// A period that ended (expired()): to check, unless a person marked, took up or follows up the message.
+			. " WHEN $expired AND NOT (m.mark <=> 'important' OR b.type = 'shared' AND m.workstate IN ('open', 'progress') OR " . self::followup() . ' IS NOT NULL) THEN 7'
+			. " WHEN $ai AND ait.priority = 'dringend' AND NOT $expired THEN 2 WHEN " . $this->unclarified() . " AND NOT $expired THEN 7"
 			. " WHEN $ai AND ait.reply = 'ja' AND $asked AND " . $this->replied() . " = '' THEN 3"
 			. " WHEN $ai AND ($action OR $work) OR b.type = 'shared' AND m.workstate IN ('open', 'progress') AND NOT ($mass AND m.workby IS NULL) OR m.mark = 'important' OR " . $this->deadline() . ' IS NOT NULL THEN 4'
 			. " WHEN $ai AND ait.reply = 'ja' OR " . self::followup() . ' IS NOT NULL THEN 5'
@@ -1347,7 +1372,7 @@ class Mail_Model_Inbox
 			'tidydoubt' => new Zend_Db_Expr($this->tidyDoubt()), 'tidyunclear' => new Zend_Db_Expr($this->tidyUnclear())]);
 		if (!empty($filter['rest'])) $select->columns(['tidyhold' => new Zend_Db_Expr($this->tidyHold())]);
 		if ($open) $select->columns(['openrank' => new Zend_Db_Expr($this->rank($zone)), 'replied' => new Zend_Db_Expr($this->replied()), 'aistate' => 'ait.state',
-			'aiexpected' => new Zend_Db_Expr($this->aiExpected()), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon', 'duedate' => new Zend_Db_Expr($this->deadline()),
+			'aiexpected' => new Zend_Db_Expr($this->aiExpected()), 'aiexpired' => new Zend_Db_Expr('IF(' . $this->expired() . ', IF(' . $this->account() . ', 2, 1), 0)'), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon', 'duedate' => new Zend_Db_Expr($this->deadline()),
 			'deadlineset' => 'mf.deadlineset', 'followup' => new Zend_Db_Expr(self::followup()), 'teamfollowup' => 'mf.followup', 'privatefollowup' => 'mp.followup',
 			'answered' => new Zend_Db_Expr("IF(mf.need = 'waiting', " . $this->answered() . ', 0)'), 'knowncontact' => new Zend_Db_Expr($this->known()),
 			'businesssign' => new Zend_Db_Expr($this->business()),

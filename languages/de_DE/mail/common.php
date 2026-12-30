@@ -1090,6 +1090,8 @@ return [
 	'MAIL_OPEN_CHECK_MANUAL' => 'Bitte selbst prüfen (z. B. nur Anhang)',
 	'MAIL_OPEN_CHECK_UNCLEAR' => 'KI-Ergebnis unklar',
 	'MAIL_OPEN_CHECK_DEADLINE' => 'Datum prüfen – die Frist am Original prüfen und bestätigen',
+	'MAIL_OPEN_CHECK_EXPIRED' => 'Frist „%s“ abgelaufen (Mail vom %s) – prüfen, ob noch etwas zu tun ist',
+	'MAIL_OPEN_CHECK_EXPIRED_ACCOUNT' => 'Gültigkeit „%s“ abgelaufen (Mail vom %s) – kam die Anfrage nicht von Ihnen, den Zugang prüfen',
 	'MAIL_OPEN_CHECK_UNCHECKED' => 'Noch nicht mit KI geprüft',
 	'MAIL_OPEN_CHECK_UNREAD' => 'Ungelesen',
 	'MAIL_OPEN_RESPONSE' => 'Seit mehr als einem Arbeitstag ohne Antwort',
