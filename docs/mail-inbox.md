@@ -2601,7 +2601,10 @@ filtering and paging request no AI check and change nothing on the mail server.
   group. A later message of the series is to check again; every other doubt and hold applies as before,
   also an AI result that arrives later, and the checks before every command stay
   (`Mail_Service_Move::protected()`). *Rückgängig machen* within 15 minutes takes back only the own
-  release; *Alle behalten* takes released messages too. The series and
+  release; *Alle behalten* takes released messages too. For members who may not see contacts, mail
+  of a known contact or its company keeps this protection and is only named *noch nicht mit KI
+  geprüft*; that it is protected – and so that its sender is known to the tenant as a contact or its
+  company – can show (the release leaves it out), its contact data do not. The series and
   senders are subqueries of the view's own query, read once and looked up by key
   (`Mail_Model_Inbox::ledSeries()`, `answeredSenders()`, `routineSeries()`): no query is added. It never
   goes with *Alle auswählen* or its whole group, only ticked one by one, and the hard holds are checked again under the lock when it is moved.
