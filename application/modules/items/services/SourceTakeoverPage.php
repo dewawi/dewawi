@@ -29,6 +29,7 @@ final class Items_Service_SourceTakeoverPage
 		$rules = $this->rules($formats, $file);
 		$chosen = $this->chosen((array)$request->getParam('rule', []), $rules, $request->isPost());
 		$price = $this->price((array)$request->getParam('price', []), $file);
+		$tried = $request->isPost() ? [] : $this->fit($request, $file, $rules, $chosen, $price);
 		$useSku = (bool)$request->getParam('usemanufacturersku');
 		$device = $this->device($request->getParam('device'), $file, $chosen, $rules);
 		$state = ['result' => [], 'created' => null, 'error' => null];
@@ -50,7 +51,7 @@ final class Items_Service_SourceTakeoverPage
 			$view->sourceTakeover = $takeover + ['editor' => $this->editor($area, $file, $rules, $chosen, $request)];
 			return;
 		}
-		[$sections, $newItems] = $this->previews($file, $rules, $chosen, $price, $device, $useSku, (bool)$request->getParam('preview'));
+		[$sections, $newItems] = $this->previews($file, $rules, $chosen, $price, $device, $useSku, (bool)$request->getParam('preview'), $tried);
 		$view->sourceTakeover = ['chosen' => $chosen] + $takeover + ['sections' => $sections, 'newItems' => $newItems];
 	}
 
@@ -123,6 +124,33 @@ final class Items_Service_SourceTakeoverPage
 		return $chosen;
 	}
 
+	// On a first visit an area with reviewed rules of several names takes the one whose latest revision alone finds a table in
+	// this document; with several that do none is chosen and the page names them, with none it stays without rule (KO A1).
+	// Returns per area the preview read for the rule chosen, or the note on several.
+	private function fit(Zend_Controller_Request_Http $request, array $file, array $rules, array &$chosen, array $price): array
+	{
+		$tried = [];
+		$asked = (array)$request->getParam('rule', []);
+		foreach($rules as $area => $list) {
+			if($chosen[$area] !== null || isset($asked[$area])) continue;
+			$latest = [];
+			foreach($list as $rule) if($rule['reviewed']) $latest[$rule['name']] ??= $rule['id'];
+			if(count($latest) < 2) continue;
+			$fits = [];
+			foreach($latest as $name => $id) {
+				$try = [$area => $id] + $chosen;
+				$section = self::attempt(fn() => ['preview' => $this->preview($area, $file['id'], $id, $price, $this->device($request->getParam('device'), $file, $try, $rules))]);
+				$error = $section['error'] ?? null;
+				// A failure that says nothing about the document leaves the choice to the user.
+				if($error === 'ITEMS_EXCEL_FAILED') continue 2;
+				if($error !== 'ITEMS_SOURCE_NO_TABLE') $fits[$name] = [$id, $section];
+			}
+			if(count($fits) === 1) [$chosen[$area], $tried[$area]] = current($fits);
+			elseif($fits) $tried[$area] = ['note' => ['ITEMS_SOURCE_TAKEOVER_SEVERAL', [implode(', ', array_keys($fits))]]];
+		}
+		return $tried;
+	}
+
 	// The header of the price list as entered; the title starts from the latest list of the manufacturer or the file name.
 	private function price(array $data, array $file): array
 	{
@@ -154,13 +182,16 @@ final class Items_Service_SourceTakeoverPage
 	// The previews of the chosen rules, each with its own error, and the proposals of new items from the item rule. A rule
 	// that finds no table in this document is not chosen here: a manufacturer's rules of other documents are the normal case,
 	// said quietly (KO VM-142). The price header is asked for quietly until it is sent with the preview button (KO VM-143),
-	// the device of the parts when the file name names none (P-D).
-	private function previews(array $file, array $rules, array &$chosen, array $price, string $device, bool $useSku, bool $sent): array
+	// the device of the parts when the file name names none (P-D). What fit() read is used as it is.
+	private function previews(array $file, array $rules, array &$chosen, array $price, string $device, bool $useSku, bool $sent, array $tried): array
 	{
 		$sections = [];
 		foreach(self::AREAS as $area) {
-			if($chosen[$area] === null) continue;
-			$section = self::attempt(fn() => ['preview' => $this->preview($area, $file['id'], $chosen[$area], $price, $device)]);
+			if($chosen[$area] === null) {
+				if(isset($tried[$area])) $sections[$area] = $tried[$area];
+				continue;
+			}
+			$section = $tried[$area] ?? self::attempt(fn() => ['preview' => $this->preview($area, $file['id'], $chosen[$area], $price, $device)]);
 			$error = $section['error'] ?? null;
 			if($error === 'ITEMS_SOURCE_NO_TABLE') {
 				$rule = current(array_filter($rules[$area], static fn(array $rule) => $rule['id'] === $chosen[$area]));

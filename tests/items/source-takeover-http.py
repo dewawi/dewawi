@@ -595,6 +595,44 @@ try:
         driver.execute("var u = new URL(location.href); ['step', 'area', 'models', 'from'].forEach(k => u.searchParams.delete(k)); location.href = u;")
         loaded("!!document.querySelector('a[href*=\"format=pricelist\"][href*=\"manufacturerid\"]') && !document.querySelector('#source-rule-name')")
         checks += 2
+        # On a first visit of a document the one rule of several names that finds a table in it is chosen (KO A1): of the item
+        # values and the data sheet only the data sheet rule reads this sheet.
+        sheet_file = driver.execute("return new URL(location.href).searchParams.get('file');")
+        latest = sql("SELECT id FROM sourceformat WHERE name = 'Kaelte Nord – Datenblatt' AND reviewed IS NOT NULL AND deleted = 0 ORDER BY revision DESC LIMIT 1")
+        values_before = sql("SELECT COUNT(*) FROM itematr")
+        visit = ("return {rules: Object.fromEntries([...document.querySelectorAll('[data-source-rules] select[name^=rule]')].map(s => [s.name, s.value])),"
+                 " values: !!document.querySelector('section[aria-labelledby=source-attributes]'), notes: [...document.querySelectorAll('[role=note]')].map(n => n.innerText)};")
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&file={sheet_file}")
+        loaded("!!document.querySelector('[data-source-rules]')")
+        fitted = driver.execute(page) | driver.execute(visit)
+        verify(fitted["rules"]["rule[attribute]"] == latest and fitted["values"] and not fitted["alerts"] and not fitted["raw"] and not fitted["errors"]
+               and not any("Datenblatt" in note or "Mehrere" in note for note in fitted["notes"]), f"The fitting rule chosen on a first visit: {fitted['rules']} {latest} {fitted['notes']}")
+        checks += 1
+        # Two rules of different names that both read the sheet: none is chosen and the page names both.
+        sql("INSERT INTO sourceformat (clientid, manufacturerid, name, kind, revision, mapping_json, mapping_sha256, created, createdby, modified, modifiedby, reviewed, reviewedby)"
+            " SELECT clientid, manufacturerid, 'Kaelte Nord – Datenblatt alt', kind, 1, mapping_json, mapping_sha256, NOW(), createdby, NOW(), modifiedby, NOW(), createdby"
+            f" FROM sourceformat WHERE id = {latest}")
+        copy = sql("SELECT MAX(id) FROM sourceformat")
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&file={sheet_file}")
+        loaded("!!document.querySelector('[data-source-rules]')")
+        several = driver.execute(page) | driver.execute(visit)
+        verify(several["rules"]["rule[attribute]"] == "" and not several["values"] and not several["alerts"] and not several["raw"] and not several["errors"]
+               and "Mehrere Formatregeln passen zu dieser Unterlage: Kaelte Nord – Datenblatt, Kaelte Nord – Datenblatt alt. Bitte oben die passende wählen." in several["notes"]
+               and sql("SELECT COUNT(*) FROM itematr") == values_before, f"Two fitting rules: {several['rules']} {several['notes']}")
+        driver.execute("[...document.querySelectorAll('[role=note]')].find(n => n.innerText.indexOf('Mehrere') >= 0).scrollIntoView({block: 'center'});")
+        shot("takeover-several-1280")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(page)
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and not narrow["raw"], f"Two fitting rules at 390 px: {narrow['overflow']}")
+        driver.execute("[...document.querySelectorAll('[role=note]')].find(n => n.innerText.indexOf('Mehrere') >= 0).scrollIntoView({block: 'center'});")
+        shot("takeover-several-390")
+        driver.emulate_viewport(1280)
+        # The rule chosen by the user is read as before.
+        driver.execute(f"document.querySelector('#source-rule-attribute').value = '{copy}'; document.querySelector('[data-source-rules] button[name=preview]').click();")
+        loaded("!!document.querySelector('section[aria-labelledby=source-attributes]')")
+        verify(driver.execute(visit)["rules"]["rule[attribute]"] == copy, "The rule chosen by the user")
+        sql(f"UPDATE sourceformat SET deleted = 1 WHERE id = {copy}")
+        checks += 3
         # A spare-part list (P-D): its rule built on the page, the device proposed from the file name, the parts added at once.
         driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&manufacturerid={manufacturer}")
         loaded("!!document.querySelector('#source-files')")
