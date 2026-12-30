@@ -4203,10 +4203,13 @@ cursor: default;
 .dw-import-report__errors dl { display: grid; grid-template-columns: minmax(70px, 120px) minmax(0, 1fr); gap: 4px 12px; }
 .dw-import-report__errors dd { margin: 0; white-space: pre-wrap; }
 .dw-import-report__sheets { max-width: 100%; overflow-x: auto; margin: 12px 0; }
-.dw-import-report__sheets .dw-table { min-width: 720px; }
+/* Columns take the width of their content like content tables: line numbers and quantities stay narrow, reasons and
+   hints get the rest and wrap between words instead of inside them. */
+.dw-import-report__sheets .dw-table { min-width: 720px; table-layout: auto; }
 /* Short tables with up to four columns fit a phone without scrolling sideways. */
 .dw-import-report__sheets .dw-table:not(:has(th:nth-child(5))) { min-width: 0; }
-.dw-import-report__sheets th { text-align: left; overflow-wrap: normal; word-break: normal; }
+.dw-import-report__sheets .dw-table :is(th, td) { overflow-wrap: break-word; word-break: normal; hyphens: auto; }
+.dw-import-report__sheets th { text-align: left; }
 
 /* eBay upload server: server key fingerprints wrap on small screens. */
 .dw-ebay-server code { overflow-wrap: anywhere; }
