@@ -391,7 +391,7 @@ try:
         driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&file={file_id}")
         loaded("!!document.querySelector('[data-source-rules]')")
         narrow = driver.execute(page)
-        verify(narrow["overflow"] <= 1 and not narrow["raw"] and not narrow["errors"], f"The page at 390 px: {narrow}")
+        verify(narrow["overflow"] <= 1 and not narrow["raw"] and not narrow["errors"] and any("Die Unterlage ändert mit den gewählten Formatregeln nichts." in s for s in narrow["status"]), f"The page at 390 px: {narrow}")
         checks += 1
         shot("takeover-390")
         # The editor at 390 px starts from the stored rule: its meanings, unit and settings are chosen again.
@@ -652,12 +652,19 @@ try:
         submit("button[value=confirm]")
         loaded("!!document.querySelector('ul[role=status]')")
         taken = driver.execute(page)
-        verify(any("Zubehör und Ersatzteile: ergänzte Teile: 2" in s for s in taken["status"]) and not taken["alerts"] and not taken["raw"]
+        # What was taken over in this step is not followed by the sentence that the document changes nothing (VM-184).
+        verify(any("Zubehör und Ersatzteile: ergänzte Teile: 2" in s for s in taken["status"]) and not any("ändert mit den gewählten Formatregeln nichts" in s for s in taken["status"]) and not taken["alerts"] and not taken["raw"]
                and sql("SELECT GROUP_CONCAT(CONCAT(i.sku, '>', p.manufacturersku, ':', r.type, ':', r.approved, ':', r.note) ORDER BY p.manufacturersku SEPARATOR '|') FROM itemrelation r JOIN item i ON i.id = r.itemid JOIN item p ON p.id = r.relateditemid WHERE r.deleted = 0")
                == "A-1>MX-12:sparepart:0:Aus „Ersatzteile MX-10.pdf“, Seite 1 · Menge 2 · empfohlen|A-1>MX-30:sparepart:0:Aus „Ersatzteile MX-10.pdf“, Seite 1 · Menge 1", f"The parts taken over: {taken['status']} " + sql("SELECT GROUP_CONCAT(note) FROM itemrelation"))
         verify(driver.execute("return document.querySelector('section[aria-labelledby=source-relations]').innerText.indexOf('Schon eingetragen: 2') >= 0 && !document.querySelector('input[name=\"take[relation]\"]');"), "Nothing left to add")
         shot("takeover-relations-done-1280")
-        checks += 2
+        driver.emulate_viewport(390)
+        narrow = driver.execute(page)
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and any("ergänzte Teile: 2" in s for s in narrow["status"]), f"The result of the step at 390 px: {narrow}")
+        driver.execute("document.querySelector('ul[role=status]').scrollIntoView();")
+        shot("takeover-relations-done-390")
+        driver.emulate_viewport(1280)
+        checks += 3
         # Accessories naming their devices per part (P-D2): the rule gives a column the meaning "fits", the page asks for no
         # device and shows each part under its device.
         driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&manufacturerid={manufacturer}")
