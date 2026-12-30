@@ -1,2 +1,9 @@
+<?php if ($this->mailReasons): ?>
+<div class="dw-alert dw-alert--danger" role="alert"><div class="dw-mail-alert">
+	<p><?php echo $this->escape($this->mailError); ?></p>
+	<?php foreach ($this->mailReasons as $reason): ?><p><?php echo $this->escape($reason); ?></p><?php endforeach; ?>
+</div></div>
+<?php else: ?>
 <p class="dw-alert dw-alert--danger" role="alert"><?php echo $this->escape($this->mailError); ?></p>
+<?php endif; ?>
 <p><a href="<?php echo $this->escape($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true)); ?>"><?php echo $this->escape($this->translate('MAIL_BACK')); ?></a></p>

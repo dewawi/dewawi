@@ -390,6 +390,10 @@
 
 ### Fehlerbehebungen
 
+- E-Mail › Antworten und Weiterleiten: Wer eine Antwort, Weiterleitung oder neue E-Mail direkt über ihre Adresse öffnete,
+  ohne einen nutzbaren Absender zu haben, las „Sie haben keinen Zugriff auf den Posteingang“. Die Seite nennt jetzt je
+  Absender den Grund mit dem nächsten Schritt, etwa das fehlende Senderecht für das Postfach. Wer schreiben darf, bleibt
+  unverändert. Ohne Datenbank-Update.
 - E-Mail › Ordner: Hat ein Postfach mehr als 1.000 Ordner, fehlten Gesendet, Papierkorb, Entwürfe oder Spam, wenn sie
   alphabetisch hinter den ersten 1.000 lagen. Ordner mit einer solchen Aufgabe werden jetzt immer übernommen, die übrigen
   wie bisher nach Namen bis zur Grenze. Ohne Datenbank-Update.

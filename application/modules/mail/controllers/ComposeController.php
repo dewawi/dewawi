@@ -92,8 +92,15 @@ class Mail_ComposeController extends Zend_Controller_Action
 				$draft['identity'] = Mail_Service_Compose::identityKey($draft);
 			} else {
 				$kind = (string)$this->_getParam('kind', 'new');
+				$sourceId = $this->id('source', $kind === 'new');
+				try {
+					$values = $compose->prefill($kind, $sourceId, is_string($this->_getParam('identity')) ? $this->_getParam('identity') : null);
+				} catch (RuntimeException $exception) {
+					if ($exception->getMessage() !== 'MAIL_COMPOSE_DENIED') throw $exception;
+					return $this->denied($compose->allowed($kind, $sourceId !== null ? $compose->source($sourceId) : null));
+				}
 				// The editor's key for this message (Mail_Service_Compose::claim()): every request before the id is known names it.
-				$draft = ['id' => 0, 'revision' => 0, 'token' => Mail_Service_Compose::token(), 'files' => [], 'state' => 'open', 'targets' => null] + $compose->prefill($kind, $this->id('source', $kind === 'new'), is_string($this->_getParam('identity')) ? $this->_getParam('identity') : null);
+				$draft = ['id' => 0, 'revision' => 0, 'token' => Mail_Service_Compose::token(), 'files' => [], 'state' => 'open', 'targets' => null] + $values;
 				// Answers already sent when the editor opens; one sent later (also before the first save) needs the author's follow-up.
 				if ($draft['sourceid'] !== null) $draft['seen'] = $compose->latest((int)$draft['sourceid']);
 			}
@@ -510,6 +517,17 @@ class Mail_ComposeController extends Zend_Controller_Action
 	{
 		$config = Zend_Registry::isRegistered('Config') ? Zend_Registry::get('Config') : [];
 		try { return new DateTimeZone((string)($config['timezone'] ?? 'UTC')); } catch (Exception $exception) { return new DateTimeZone('UTC'); }
+	}
+
+	// No usable sender for a new message, reply or forward: the page names the reason of each allowed sender (as the
+	// drafts page does), or, without any sender for it, how writing from a message becomes possible; who may write is unchanged.
+	private function denied(array $identities): void
+	{
+		$this->getResponse()->setHttpResponseCode(403);
+		$this->view->assign(['mailError' => $this->view->translate($identities ? 'MAIL_COMPOSE_NO_SENDER' : 'MAIL_COMPOSE_DENIED'), 'mailReasons' => $identities
+			? array_map(fn(array $identity) => ($identity['mailboxid'] !== null ? $identity['mailbox'] . ': ' : '') . $this->view->translate(Mail_Service_Compose::problemKey((string)$identity['problem'])), $identities)
+			: [$this->view->translate('MAIL_COMPOSE_DENIED_NEXT')]]);
+		$this->_helper->viewRenderer->setRender('error');
 	}
 
 	private function failure(Exception $exception): void

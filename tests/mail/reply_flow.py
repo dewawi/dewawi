@@ -4,7 +4,8 @@ the GET changes nothing; "Senden und erledigen", "Senden und warten bis" (counte
 +3 working days) and "Nur senden" send once through the synthetic SMTP server (nothing relayed) with recipients, sender
 and subject of the server only; fields of the list for recipients, sender, subject or files are ignored; a refused
 follow-up sends nothing; a send not accepted by every recipient leaves the message open; a repeated request sends
-nothing again. Then headless Chromium in German and English at 1280 and 390 px with screenshots."""
+nothing again. Then headless Chromium in German and English at 1280 and 390 px with screenshots. The editor opened directly
+without a usable sender names the reason (VM-176)."""
 from pathlib import Path
 import base64
 import datetime
@@ -176,6 +177,26 @@ offset = (datetime.date.fromisoformat(day) - datetime.date.fromisoformat(minimum
 check(datetime.date.fromisoformat(day).isoweekday() <= 5 and 3 <= offset <= 5, f'+3 working days, from today on: {day} {minimum}')
 check(form(expand(writer, ids['done']))['fields']['token'] != shown['fields']['token'], 'A new token per unfolding')
 check(form(expand(Session(2702), ids['done'])) is None and 'data-mail-reply' not in expand(Session(2702), ids['done']), 'A reader without the send permission is offered no reply')
+# VM-176: the editor opened directly (kind=reply) without a usable sender names the reason of each allowed sender with
+# its next step, a new message without one the missing permission; without the mailbox (no member) or outside the
+# account's own tenant the refusal stays as it was. Nothing is stored.
+alert = lambda page: re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', (re.search(r'<(?:div|p) class="dw-alert dw-alert--danger" role="alert">.*?</(?:div|p)>(?=\s*<p><a)', page, re.S) or re.match('', '')).group(0)))).strip()
+direct = f'/mail/compose/edit?kind=reply&source={ids["done"]}'
+drafts = "echo $db->fetchOne('SELECT COUNT(*) FROM maildraft WHERE clientid = 1');"
+stored = php(drafts)
+status, page, _ = Session(2702).get(direct)
+check(status == 403 and alert(page) == 'Diese E-Mail kann noch nicht geschrieben werden, weil kein Absender nutzbar ist: Vertrieb Flow: Für dieses Postfach fehlt Ihnen das Senderecht. Es vergibt die Verwaltung des Postfachs.'
+      and 'data-mail-compose' not in page, 'Direct reply without a usable sender names the reason: ' + str((status, alert(page))))
+status, page, _ = Session(2702, locale='en_US').get(direct)
+check(status == 403 and alert(page) == "This email cannot be written yet because no sender can be used: Vertrieb Flow: You do not have the permission to send as this mailbox. The mailbox's administrators grant it.",
+      'Reason in English: ' + str((status, alert(page))))
+status, page, _ = Session(2703).get('/mail/compose/edit')
+check(status == 403 and alert(page) == 'Diese E-Mail kann noch nicht geschrieben werden, weil kein Absender nutzbar ist: Ihnen fehlt die Berechtigung zum Senden von E-Mails.', 'New message without the send permission names it: ' + str((status, alert(page))))
+status, page, _ = Session(2703).get(direct)
+check(status == 404 and alert(page) == 'Die Nachricht oder der Anhang ist nicht vorhanden oder für Sie nicht freigegeben.', 'Without the mailbox the message stays unknown: ' + str((status, alert(page))))
+status, page, _ = Session(2701, 3).get(direct)
+check(status == 403 and alert(page) == 'Sie haben keinen Zugriff auf den Posteingang.', 'Outside the own tenant: no access, no sender named: ' + str((status, alert(page))))
+check(php(drafts) == stored, 'A refused editor stores nothing')
 
 # Senden und erledigen, with foreign fields that must not reach the message: only the text counts, escaped, in the body only.
 foreign = [('to', 'evil@evil.test'), ('recipients', 'evil@evil.test'), ('cc', 'cc@evil.test'), ('bcc', 'bcc@evil.test'), ('subject', 'Gefälscht'), ('identity', 'user'), ('attachments[]', '1'), ('targets[]', 'contact:1')]
@@ -345,6 +366,22 @@ for locale, waiting, sent_to in [('de_DE', 'Bitte wählen, auf wen wir warten.',
         subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--hide-scrollbars', '--virtual-time-budget=10000', f'--window-size={width},{1100 if width > 500 else 1800}',
                         '--screenshot='+str(shots/f'reply-{locale}-{width}.png'), '--user-data-dir='+str(work/f'chromium-reply-shot-{locale}-{width}'), address+'/browser.html'], capture_output=True, timeout=90)
         check((shots/f'reply-{locale}-{width}.png').stat().st_size > 5000, 'Screenshot reply')
+# The refusal of VM-176 as the reader sees it: one alert, the reason below the cause, within the width, the way back, no editor.
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        path = f'/mail/compose/edit?kind=reply&source={ids["done"]}&actor=2702&tenant=1&locale={locale}'
+        (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="f" style="width:%dpx" src="%s"></iframe>'
+                                         '<script>document.getElementById("f").onload=function(){var d=this.contentDocument,a=d.querySelector(".dw-alert--danger"),r=a?a.getBoundingClientRect():null,b=d.querySelector(".dw-alert--danger + p a"),p=a?[...a.querySelectorAll("p")].map(e=>e.getBoundingClientRect()):[];'
+                                         'document.getElementById("result").textContent=JSON.stringify({alerts:d.querySelectorAll(".dw-alert--danger").length,reasons:p.length,stacked:p.length===2&&p[1].top>=p[0].bottom&&p[1].left===p[0].left,left:r?r.left:-1,right:r?r.right:1e9,'
+                                         'width:d.documentElement.clientWidth,scroll:d.documentElement.scrollWidth,back:b?b.textContent.trim():null,editor:!!d.querySelector("[data-mail-compose]")});};</script>' % (width, path))
+        browser = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--virtual-time-budget=20000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-denied-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=120)
+        match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+        shown = json.loads(html.unescape(match.group(1))) if match and match.group(1).startswith('{') else None
+        check(shown and shown['alerts'] == 1 and shown['reasons'] == 2 and shown['stacked'] and shown['left'] >= 0 and shown['right'] <= shown['width'] and shown['scroll'] <= shown['width'] and shown['back'] and not shown['editor'],
+              f'Refusal {locale} {width}: ' + str(shown or browser.stderr[-2000:]))
+        subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--hide-scrollbars', '--virtual-time-budget=10000', f'--window-size={width},900',
+                        '--screenshot='+str(shots/f'compose-denied-{locale}-{width}.png'), '--user-data-dir='+str(work/f'chromium-denied-shot-{locale}-{width}'), address+path], capture_output=True, timeout=90)
+        check((shots/f'compose-denied-{locale}-{width}.png').stat().st_size > 5000, 'Screenshot refusal')
 export = os.environ.get('DEWAWI_MAIL_SCREENSHOTS')
 if export:
     shutil.copytree(shots, export, dirs_exist_ok=True)
