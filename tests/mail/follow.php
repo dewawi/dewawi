@@ -483,6 +483,10 @@ $rows = $open(2901, $own);
 $state = static fn(int $id) => [(int)$rows[$id]['openrank'], (int)$rows[$id]['aiexpired'], $rows[$id]['duedate']];
 check($db->fetchOne('SELECT duedate FROM mailai WHERE mailmessageid = ?', [$link]) !== null && $state($link) === [7, 2, null] && $state($callback) === [7, 1, null] && $state($running) === [2, 0, null]
 	&& $state($marked) === [4, 1, null], 'A period that ended is to check, with the access hint for a sign-in link; one still running stays urgent; a mark decides: ' . json_encode(array_map($state, [$link, $callback, $running, $marked])));
+// Each rank of the overview lists exactly the messages of that rank, also those whose rank a pattern decides (expired()).
+$ranked = array_map(static fn(array $row) => (int)$row['openrank'], $rows);
+$sorted = static function (array $ids): array { sort($ids); return $ids; };
+foreach (Mail_Model_Inbox::OPEN_RANKS as $number => $key) check(($listed = $sorted(array_keys($open(2901, $own, ['rank' => $key])))) === $sorted(array_keys($ranked, $number, true)), "The filter $key lists the messages of rank $number: " . json_encode($listed));
 check(!in_array($link, $tidy(), true) && count($db->fetchCol('SELECT id FROM mailmessage WHERE id IN (' . (int)$link . ', ' . (int)$callback . ') AND mark IS NULL AND workstate IS NULL AND serverremoved IS NULL')) === 2,
 	'Held back when tidying up; nothing removed or done');
 // The reasons to check go through sprintf with the deadline words and the mail day: no other % in them.

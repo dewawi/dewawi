@@ -444,8 +444,8 @@ class Mail_Model_Inbox
 				// when it is done, answered or moved, never because of its age.
 				$select->where($this->openable($zone));
 				if ($ranked) $select->where($this->rank($zone) . ' > 0');
-				// One rank of the overview.
-				if ($filter['rank'] !== '') $select->where($this->rank($zone) . ' = ?', array_search($filter['rank'], self::OPEN_RANKS, true));
+				// One rank of the overview. Its number is appended, not bound: binding would replace every ? of the patterns in rank().
+				if ($filter['rank'] !== '') $select->where($this->rank($zone) . ' = ' . (int)array_search($filter['rank'], self::OPEN_RANKS, true));
 			} else {
 				// What is open is listed there only, so no message is in both views: an unread one to check moves here once read.
 				$select->where($this->tidyKind() . ' IN (?)', self::TIDY_KINDS)->where('NOT ' . $this->open($zone));
