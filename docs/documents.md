@@ -242,6 +242,10 @@ the rule says where the model numbers stand (*Wo stehen die Werte?*), also in a 
 and whether they are item or manufacturer numbers. A value that a document names twice, such as in
 the Italian and the English block of a data sheet, is taken once and the second place is named
 (*Gleicher Wert auch*); values that disagree are held back at every place.
+When a price list names exactly one date from which it is valid (such as *gültig ab 01.04.2026*,
+*valido dal 1° luglio 2026* or *valid from July 1, 2026*), that date is entered as its *Preisstand*
+and marked as the one the document names; check it before taking the prices over. A list naming
+several such dates, or none, gets no proposal, nor do files read before this was added.
 
 Operators can also bring such files in from the shell. Copy the
 PDF files into `files/import/source/<company id>/` of the installation (the folder is refused to the
