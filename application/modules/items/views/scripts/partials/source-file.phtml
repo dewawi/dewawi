@@ -47,6 +47,7 @@ $hasRules = (bool)array_filter($t['rules']);
 		: $this->translate('ITEMS_SOURCE_TAKEOVER_SAVED_'.$area, [(int)match($area) { 'attribute' => $saved['new'] + $saved['changed'], 'item' => $saved['fields'], 'pricelist' => $saved['new'] + $saved['changed'] + $saved['unchanged'], 'relation' => $saved['new'] }]))); ?></li>
 	<?php endforeach; ?>
 </ul>
+<?php if($file['next']): ?><p><a href="<?php echo $e($base.'?format=source&file='.(int)$file['next']['id']); ?>"><?php echo $e($this->translate('ITEMS_SOURCE_TAKEOVER_NEXT', [$file['next']['name']])); ?></a></p><?php endif; ?>
 <?php endif; ?>
 
 <?php if($editor = $t['editor'] ?? null):

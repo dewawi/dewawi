@@ -258,6 +258,8 @@ def submit(selector):
 
 
 saved_rules = []
+# The links to the next document of the case after a take-over: text, file and whether it stays in view.
+next_link = "return [...document.querySelectorAll('.dw-source-takeover a')].filter(a => a.innerText.startsWith('Nächste Unterlage')).map(a => [a.innerText, new URL(a.href).searchParams.get('file'), a.getBoundingClientRect().right <= innerWidth + 1]);"
 editor = """return {overflow: document.documentElement.scrollWidth - innerWidth, raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText), errors: window.dwTestErrors,
     name: document.querySelector('#source-rule-name').value, heads: [...document.querySelectorAll('.dw-source-rule-heads > li strong')].map(i => i.innerText),
     meanings: [...document.querySelector('select[name^=meaning]').options].map(o => o.text), text: document.body.innerText};"""
@@ -378,6 +380,8 @@ try:
         done = driver.execute(page)
         verify(any("übernommene Werte: 3" in s and "übernommene Felder" in s and "gespeicherte Listenpreise" in s for s in done["status"]) and not done["alerts"] and not done["raw"], f"The take-over: {done}")
         verify(sql(f"SELECT GROUP_CONCAT(CONCAT(i.sku, '=', a.value, a.unitcode) ORDER BY i.sku) FROM itematr a JOIN item i ON i.id = a.parentid WHERE a.deleted = 0 AND a.attrkey = 'weight' AND a.origin = 'document'") == "A-1=96kg,A-2=98kg,MX-30=40kg", "The technical values stored: " + sql("SELECT GROUP_CONCAT(CONCAT(parentid, '=', value, IFNULL(unitcode, ''), '/', origin)) FROM itematr"))
+        # With only this document in the case there is no next one to offer (KO A3).
+        verify(not driver.execute(next_link), "A next document offered with only one in the case")
         # Prices already taken over are not taken again by default (DES F1).
         verify(driver.execute("var box = document.querySelector('input[name=\"take[pricelist]\"]'); return !box || !box.checked;"), "The prices taken over are not chosen again")
         checks += 2
@@ -683,6 +687,20 @@ try:
         driver.execute("[...document.querySelectorAll('[role=note]')].find(n => n.innerText.indexOf('Gerät eintragen') >= 0).scrollIntoView();")
         shot("takeover-relations-nodevice-1280")
         verify(not driver.execute(page)["alerts"] and not driver.execute("return !!document.querySelector('input[name=\"take[relation]\"]');"), "No device, no take-over")
+        # The next document after a take-over (KO A3): a file of the case not read yet and a file of another tenant that comes
+        # before it are not offered, the next readable file of the case in upload order is.
+        job = sql(f"SELECT jobid FROM sourcejobfile WHERE id = {sheet_file}")
+        copy_file = ("INSERT INTO sourcejobfile (clientid, jobid, sourceclientid, versionid, sha256, kind, pages, state, created, createdby, modified)"
+                     " SELECT {client}, {job}, sourceclientid, versionid, REPEAT('{sign}', 64), kind, pages, '{state}', NOW(), createdby, NOW() FROM sourcejobfile WHERE id = " + sheet_file)
+        sql(copy_file.format(client=client_id, job=job, sign="a", state="pending"))
+        unread = sql("SELECT MAX(id) FROM sourcejobfile")
+        sql("INSERT INTO client (parentid, company, deleted) VALUES (0, 'Fremder Mandant', 0)")
+        other = sql("SELECT MAX(id) FROM client")
+        sql(f"INSERT INTO sourcejob (clientid, title, state, created, createdby, modified, modifiedby) VALUES ({other}, 'Fremder Fall', 'done', NOW(), 1, NOW(), 1)")
+        other_job = sql("SELECT MAX(id) FROM sourcejob")
+        sql(copy_file.format(client=other, job=other_job, sign="b", state="done"))
+        sql(copy_file.format(client=client_id, job=job, sign="c", state="done"))
+        again = sql("SELECT MAX(id) FROM sourcejobfile")
         driver.execute("document.querySelector('#source-relation-device').value = 'A-1';")
         submit("[data-source-rules] button[type=submit]")
         loaded("!!document.querySelector('input[name=\"take[relation]\"]')")
@@ -695,14 +713,19 @@ try:
                and sql("SELECT GROUP_CONCAT(CONCAT(i.sku, '>', p.manufacturersku, ':', r.type, ':', r.approved, ':', r.note) ORDER BY p.manufacturersku SEPARATOR '|') FROM itemrelation r JOIN item i ON i.id = r.itemid JOIN item p ON p.id = r.relateditemid WHERE r.deleted = 0")
                == "A-1>MX-12:sparepart:0:Aus „Ersatzteile MX-10.pdf“, Seite 1 · Menge 2 · empfohlen|A-1>MX-30:sparepart:0:Aus „Ersatzteile MX-10.pdf“, Seite 1 · Menge 1", f"The parts taken over: {taken['status']} " + sql("SELECT GROUP_CONCAT(note) FROM itemrelation"))
         verify(driver.execute("return document.querySelector('section[aria-labelledby=source-relations]').innerText.indexOf('Schon eingetragen: 2') >= 0 && !document.querySelector('input[name=\"take[relation]\"]');"), "Nothing left to add")
+        verify(driver.execute(next_link) == [["Nächste Unterlage: Dati tecnici.pdf", again, True]], f"The next document of the case: {driver.execute(next_link)} {again}")
         shot("takeover-relations-done-1280")
         driver.emulate_viewport(390)
         narrow = driver.execute(page)
         verify(narrow["overflow"] <= 1 and not narrow["errors"] and any("ergänzte Teile: 2" in s for s in narrow["status"]), f"The result of the step at 390 px: {narrow}")
         driver.execute("document.querySelector('ul[role=status]').scrollIntoView();")
+        verify(driver.execute(next_link) == [["Nächste Unterlage: Dati tecnici.pdf", again, True]], f"The next document at 390 px: {driver.execute(next_link)}")
         shot("takeover-relations-done-390")
         driver.emulate_viewport(1280)
-        checks += 3
+        sql(f"DELETE FROM sourcejobfile WHERE id IN ({unread}, {again}) OR clientid = {other}")
+        sql(f"DELETE FROM sourcejob WHERE id = {other_job}")
+        sql(f"DELETE FROM client WHERE id = {other}")
+        checks += 5
         # Accessories naming their devices per part (P-D2): the rule gives a column the meaning "fits", the page asks for no
         # device and shows each part under its device.
         driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&manufacturerid={manufacturer}")
@@ -775,7 +798,13 @@ try:
         verify(any("Zubehör und Ersatzteile: ergänzte Teile: 2" in s for s in taken["status"]) and not taken["alerts"] and not taken["raw"]
                and sql("SELECT GROUP_CONCAT(CONCAT(i.sku, '>', p.manufacturersku, ':', r.approved, ':', r.note) ORDER BY i.sku SEPARATOR '|') FROM itemrelation r JOIN item i ON i.id = r.itemid JOIN item p ON p.id = r.relateditemid WHERE r.deleted = 0 AND r.type = 'accessory'")
                == "A-1>MX-30:0:Aus „Zubehoer Serie MX.pdf“, Seite 1|A-2>MX-30:0:Aus „Zubehoer Serie MX.pdf“, Seite 1", f"The accessories taken over: {taken['status']} " + sql("SELECT GROUP_CONCAT(note) FROM itemrelation"))
-        checks += 2
+        # After the last document of the case the next is the first: the link opens it.
+        verify(driver.execute(next_link) == [["Nächste Unterlage: Listino 2028.pdf", str(file_id), True]], f"The next document after the last: {driver.execute(next_link)}")
+        driver.execute("[...document.querySelectorAll('.dw-source-takeover a')].find(a => a.innerText.startsWith('Nächste Unterlage')).click();")
+        loaded(f"location.search.indexOf('file={file_id}') > 0 && !!document.querySelector('[data-source-rules]')")
+        opened_next = driver.execute(page)
+        verify(driver.execute("return document.querySelector('.dw-source-takeover h3').innerText;") == "Listino 2028.pdf" and not opened_next["alerts"] and not opened_next["raw"] and not opened_next["errors"], f"The next document opened: {opened_next['alerts']}")
+        checks += 4
         # The link to the Excel price list of the manufacturer chooses it on the price list page; a manufacturer that is not
         # the tenant's is not chosen (VM-145).
         driver.execute("document.querySelector('a[href*=\"format=pricelist\"][href*=\"manufacturerid\"]').click();")

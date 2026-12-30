@@ -94,7 +94,8 @@ final class Items_Service_SourceTakeoverPage
 		return $rules;
 	}
 
-	// The file of an open case of a manufacturer of the tenant, read in full or in part, that the user may read; or null.
+	// The file of an open case of a manufacturer of the tenant, read in full or in part, that the user may read; or null. With
+	// it the next such file of the case in upload order, after the last the first, for the link after a take-over (KO A3).
 	private function file(int $fileId): ?array
 	{
 		$items = new Items_Model_DbTable_Item();
@@ -102,12 +103,12 @@ final class Items_Service_SourceTakeoverPage
 		$row = $db->fetchRow('SELECT f.jobid, j.manufacturerid, m.name AS manufacturer FROM sourcejobfile f JOIN sourcejob j ON j.clientid = f.clientid AND j.id = f.jobid AND j.closed IS NULL'
 			.' JOIN manufacturer m ON m.clientid = j.clientid AND m.id = j.manufacturerid AND m.deleted = 0 WHERE f.clientid = ? AND f.id = ?', [$items->getClientId(), $fileId]);
 		if(!$row) return null;
-		foreach((new Items_Service_Source())->files((int)$row['jobid']) as $file) {
-			if($file['id'] !== $fileId) continue;
-			if(!$file['visible'] || !in_array($file['state'], ['done', 'partial'], true)) return null;
-			return $file + ['jobid' => (int)$row['jobid'], 'manufacturerid' => (int)$row['manufacturerid'], 'manufacturer' => $row['manufacturer']];
-		}
-		return null;
+		// files() lists the newest first.
+		$files = array_reverse(array_values(array_filter((new Items_Service_Source())->files((int)$row['jobid']), static fn(array $file): bool => $file['visible'] && in_array($file['state'], ['done', 'partial'], true))));
+		$index = array_search($fileId, array_column($files, 'id'), true);
+		if($index === false) return null;
+		$next = count($files) > 1 ? $files[($index + 1) % count($files)] : null;
+		return $files[$index] + ['jobid' => (int)$row['jobid'], 'manufacturerid' => (int)$row['manufacturerid'], 'manufacturer' => $row['manufacturer'], 'next' => $next === null ? null : ['id' => $next['id'], 'name' => $next['name']]];
 	}
 
 	// The rule chosen per area: a reviewed rule of the manufacturer named by the request, otherwise on a first visit the only
