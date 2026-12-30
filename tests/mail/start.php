@@ -431,6 +431,57 @@ $db->query('DELETE FROM maildraft WHERE id = ?', [$foreignDraft]);
 $db->query('DELETE FROM mailmessage WHERE id IN (' . implode(',', $others) . ')');
 $db->query('DELETE FROM mailboxuser WHERE mailboxid IN (?, ?)', [$elsewhere, $foreignBox]);
 $db->query('DELETE FROM mailbox WHERE id IN (?, ?)', [$elsewhere, $foreignBox]);
+// An answer to a later message of the other side that replies to m (In-Reply-To) answers m as well, as the conversation
+// overview counts it (M3): from the mailbox's own address or sent through DEWAWI, after m, in m's mailbox, one step.
+// Only the reply state changes: m's own deadline, action and AI hint stay, and nothing is completed.
+$customer = 'Kunde <kunde@resp.test>';
+$follow3 = [];
+foreach (['own', 'sent', 'early', 'chain', 'mailbox', 'deadline', 'action', 'hint'] as $name) {
+	$follow3[$name] = $import($sales, $customer, 'Rückmeldung Folge ' . $name, $old, [], 'Text', true);
+	$follow3[$name . '-b'] = $import($name === 'mailbox' ? $team : $sales, $customer, 'Re: Rückmeldung Folge ' . $name, $old - 60, ['In-Reply-To: ' . $messageId($follow3[$name])], 'Noch etwas', true);
+}
+$follow3['chain-c'] = $import($sales, $customer, 'Re: Re: Rückmeldung Folge chain', $old - 70, ['In-Reply-To: ' . $messageId($follow3['chain-b']),
+	'References: ' . $messageId($follow3['chain']) . ' ' . $messageId($follow3['chain-b'])], 'Und noch etwas', true);
+$change(4401, $follow3['deadline'], 'deadline', $day(-1));
+$result($follow3['action'], 'Reklamation', 'normal', 'ja');
+$result($follow3['hint'], 'Information', 'normal', 'ja');
+$respIds += $follow3;
+$state3 = static function () use ($inbox, $sales, $berlin, $follow3): array {
+	$rows = array_column($inbox(4401)->messages($sales, 1, ['view' => 'open'], $berlin)['rows'], null, 'id');
+	return array_map(static fn(int $id) => [(int)($rows[$id]['openrank'] ?? 0), (string)($rows[$id]['replied'] ?? ''), $rows[$id]['duedate'] ?? null], $follow3);
+};
+$unanswered3 = static fn() => array_values(array_intersect(array_map('intval', array_column($inbox(4401)->messages($sales, 1, Mail_Model_Inbox::filter(['unanswered' => '1', 'q' => 'Rückmeldung Folge']), $berlin)['rows'], 'id')), $follow3));
+$before3 = $state3();
+check($before3['own'][0] === 6 && $before3['sent'][0] === 6 && $before3['early'][0] === 6 && $before3['chain'][0] === 6 && $before3['mailbox'][0] === 6 && $before3['deadline'] === [1, '', $day(-1)]
+	&& $before3['action'][0] === 3 && $before3['hint'][0] === 3 && $sorted($unanswered3()) === $sorted(array_values(array_diff_key($follow3, ['mailbox-b' => 0]))),
+	'Before any answer: the earlier messages and their follow-ups wait for an answer: ' . json_encode($before3));
+$ours3 = static fn(int $mailbox, string $address, int $to, int $minutesAgo) => $import($mailbox, $address, 'Re: Rückmeldung', $minutesAgo, ['In-Reply-To: ' . $messageId($to)], 'Antwort', true);
+foreach (['own-b', 'chain-c', 'deadline-b', 'action-b', 'hint-b'] as $name) $respIds['ours-' . $name] = $ours3($sales, 'Vertrieb <vertrieb@start.test>', $follow3[$name], $old - 90);
+$respIds['ours-mailbox-b'] = $ours3($team, 'Team <team@start.test>', $follow3['mailbox-b'], $old - 90);
+// Sent through DEWAWI to the follow-up: after m (sent), and once before m's receipt (a clock or import order cannot make it an answer to m).
+$sent3 = [];
+foreach (['sent' => gmdate('Y-m-d H:i:s'), 'early' => (string)$db->fetchOne('SELECT receivedutc - INTERVAL 1 DAY FROM mailmessage WHERE id = ?', [$follow3['early']])] as $name => $finished) {
+	$db->insert('maildraft', ['clientid' => 1, 'userid' => 4401, 'mailboxid' => $sales, 'kind' => 'reply', 'state' => 'sent', 'created' => $now, 'modified' => $now]);
+	$draft3 = (int)$db->lastInsertId();
+	$db->insert('mailsend', ['clientid' => 1, 'userid' => 4401, 'draftid' => $draft3, 'revision' => 1, 'fingerprint' => str_repeat('e', 64), 'mailboxid' => $sales, 'kind' => 'reply', 'sourceid' => $follow3[$name . '-b'],
+		'state' => 'accepted', 'messageid' => "follow-$name@start.test", 'created' => $now, 'finished' => $finished]);
+	$sent3[] = $draft3;
+}
+$after3 = $state3();
+// Read, without an AI result or anything else open, an answered message leaves the open view and "Unbeantwortet".
+$answered3 = static fn(string $name) => $after3[$name][0] === 0 && !in_array($follow3[$name], $unanswered3(), true);
+check($answered3('own') && $answered3('sent') && $answered3('own-b') && $answered3('sent-b') && $answered3('chain-b') && $answered3('chain-c'),
+	'An answer to the follow-up answers the earlier message: from the own address or sent through DEWAWI: ' . json_encode($after3));
+check($after3['early'][0] === 6 && $after3['early'][1] === '' && $after3['early-b'][0] === 0 && $after3['chain'][0] === 6 && $after3['mailbox'][0] === 6 && $after3['mailbox'][1] === ''
+	&& $sorted($unanswered3()) === $sorted([$follow3['early'], $follow3['chain'], $follow3['mailbox']]),
+	'Not an answer to the earlier message: sent before it, two steps away (overview only), or in another mailbox: ' . json_encode($after3));
+check($after3['deadline'][0] === 1 && $after3['deadline'][2] === $day(-1) && $after3['deadline'][1] !== '' && $after3['action'][0] === 4 && $after3['hint'][0] === 5
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailfollow WHERE mailmessageid = ? AND deadlineset = 1', [$follow3['deadline']]) === 1
+	&& $db->fetchOne('SELECT workstate FROM mailmessage WHERE id = ?', [$follow3['action']]) === null,
+	'Its own deadline, action and AI hint stay listed and nothing is completed; only the reply state changed: ' . json_encode($after3));
+$db->query("DELETE FROM mailsend WHERE messageid IN ('follow-sent@start.test', 'follow-early@start.test')");
+$db->query('DELETE FROM maildraft WHERE id IN (' . implode(',', $sent3) . ')');
+foreach (['mailfollowlog', 'mailfollow', 'mailai'] as $table) $db->query("DELETE FROM $table WHERE mailmessageid IN (" . implode(',', $follow3) . ')');
 foreach (['mailmessagelinklog', 'mailmessagelink', 'mailmessageuser', 'mailmessagesource', 'mailattachment'] as $table) $db->query("DELETE FROM $table WHERE mailmessageid IN (" . implode(',', $respIds) . ')');
 $db->query('DELETE FROM mailmessage WHERE id IN (' . implode(',', $respIds) . ')');
 $db->query('DELETE FROM email WHERE parentid = ? AND module = ?', [$respContact, 'contacts']);

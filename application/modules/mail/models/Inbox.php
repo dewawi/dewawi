@@ -617,11 +617,20 @@ class Mail_Model_Inbox
 	}
 
 	// A sent answer to m: one sent through DEWAWI, or a message of the mailbox from its own address that refers to m (sent
-	// with another mail program and retrieved). Its time, NULL when none is known; an answer elsewhere stays unknown.
+	// with another mail program and retrieved); also one to a later message n of the mailbox that replies to m (In-Reply-To),
+	// sent after m, as the conversation overview counts it (one step; longer chains only there). Its time, '' when none is
+	// known; an answer elsewhere stays unknown. Only the reply state: m's own matter, deadline and hints stay.
 	public static function replied(): string
 	{
-		return "GREATEST(COALESCE((SELECT MAX(s.finished) FROM mailsend s WHERE s.clientid = m.clientid AND s.sourceid = m.id AND s.kind IN ('reply', 'replyall') AND s.state IN ('accepted', 'partial')), ''),"
-			. ' COALESCE((SELECT MAX(o.receivedutc) FROM mailmessage o WHERE o.clientid = m.clientid AND o.mailboxid = m.mailboxid AND o.inreplyto = m.messageid AND o.fromaddress = b.address), \'\'))';
+		$send = "s.clientid = m.clientid AND s.kind IN ('reply', 'replyall') AND s.state IN ('accepted', 'partial')";
+		// The follow-ups n first, by their In-Reply-To, then their answers by index: read by its receipt time instead, each
+		// message would scan the newer ones of its mailbox.
+		$later = 'FROM mailmessage n FORCE INDEX (mailbox_inreplyto) STRAIGHT_JOIN %s WHERE n.clientid = m.clientid AND n.mailboxid = m.mailboxid AND n.inreplyto = m.messageid AND n.id <> m.id';
+		return "GREATEST(COALESCE((SELECT MAX(s.finished) FROM mailsend s WHERE $send AND s.sourceid = m.id), ''),"
+			. ' COALESCE((SELECT MAX(o.receivedutc) FROM mailmessage o WHERE o.clientid = m.clientid AND o.mailboxid = m.mailboxid AND o.inreplyto = m.messageid AND o.fromaddress = b.address), \'\'),'
+			. ' COALESCE((SELECT MAX(s.finished) ' . sprintf($later, "mailsend s FORCE INDEX (source_send) ON $send AND s.sourceid = n.id") . ' AND s.finished >= m.receivedutc), \'\'),'
+			. ' COALESCE((SELECT MAX(o.receivedutc) ' . sprintf($later, 'mailmessage o FORCE INDEX (mailbox_inreplyto) ON o.clientid = n.clientid AND o.mailboxid = n.mailboxid AND o.inreplyto = n.messageid AND o.fromaddress = b.address')
+			. " AND n.messageid <> '' AND o.receivedutc >= m.receivedutc), ''))";
 	}
 
 	// The day of message m's deadline: the one people confirmed (or none when they removed it), else the day its AI deadline names.

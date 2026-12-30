@@ -2366,7 +2366,12 @@ filtering and paging request no AI check and change nothing on the mail server.
      A requested reply shows *Antwort gesendet am …* when an answer is known (sent through DEWAWI, or a
      message of the mailbox from its own address that refers to it); otherwise *keine gesendete Antwort
      bekannt (vielleicht anders beantwortet)* – an answer from another program or address stays
-     unknown. A sent answer alone never closes a matter. Where the user may answer, the row's main
+     unknown. An answer to a later message of the same mailbox that replies to it (its `In-Reply-To`),
+     such as the customer's follow-up, answers it as well when it was sent after it, as the
+     conversation on the message page counts it; the list follows this one step only, a longer chain
+     of follow-ups only the message page (`Mail_Model_Inbox::replied()`). This changes only the reply
+     state (*Antwort nötig*, *Rückmeldung prüfen*, *Unbeantwortet*): the message's own deadline, action,
+     urgency, hint and people's decisions stay listed. A sent answer alone never closes a matter. Where the user may answer, the row's main
      action is *Antworten* (the existing draft, nothing is sent) – also for a due or urgent matter
      (ranks 1 and 2) that waits for our reply by the hint or by people's decision.
      By the kinds of the response (instruction version 5, below) only a written reply asked for keeps
@@ -2381,7 +2386,7 @@ filtering and paging request no AI check and change nothing on the mail server.
      an answered request, or a follow-up that is not due yet.
   6. *Rückmeldung prüfen* – a message from a contact or contact person of the tenant (an active
      entry, exact address) or from the company of one (see *Zu prüfen* below) without an AI result that nobody answered (no answer sent through
-     DEWAWI or from the mailbox's own address that refers to it) after one working day: 8 hours
+     DEWAWI or from the mailbox's own address that refers to it or to a follow-up of it, as under 3) after one working day: 8 hours
      Monday to Friday between 8 and 16 o'clock in the user's time zone, evenings and weekends apart
      (a fixed rule, no setting; `Mail_Model_Inbox::responseSince()`), however old: the INBOX is a
      working list, and a message leaves it when it is done, answered or moved to another folder, never

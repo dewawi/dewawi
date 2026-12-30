@@ -4,6 +4,10 @@
 
 ### Verbesserungen
 
+- E-Mail › Was ist offen?: Beantworten Sie die Nachfrage eines Kunden zu einer früheren Nachricht, gilt auch die frühere
+  als beantwortet, wie in der Unterhaltung auf der Nachrichtenseite; sie steht nicht mehr unter *Antwort nötig*,
+  *Rückmeldung prüfen* oder *Unbeantwortet*. Ihre eigene Frist, Handlung, Dringlichkeit und Entscheidung bleiben sichtbar,
+  und nichts wird dadurch erledigt. Ohne KI und ohne Datenbank-Update. [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - Artikel › Herstellerunterlagen: Ersatzteil- und Zubehörlisten mehrerer Geräte werden je Teil zugeordnet. Die
   Formatregel nennt eine Spalte *Passend für* mit einem oder mehreren Geräten je Teil, oder jedes Gerät steht als eigene
   Spalte mit Kreuz oder Menge. Die Vorschau zeigt jedes Teil mit seinem Gerät; ein Gerät, das keinem oder mehreren
