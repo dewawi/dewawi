@@ -131,9 +131,10 @@ $today = (new DateTimeImmutable('now', $this->zone))->format('Y-m-d');
 $dayWeek = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $this->zone->getName(), null, 'EEE, ' . $dayFormat->getPattern());
 $day = fn(string $value) => $dayWeek->format(new DateTimeImmutable($value, $this->zone));
 $due = fn(string $value) => $value < $today ? ' <strong class="dw-mail-reason__due">' . $e($this->translate('MAIL_FOLLOW_OVERDUE')) . '</strong>' : ($value === $today ? ' <strong class="dw-mail-reason__due">' . $e($this->translate('MAIL_FOLLOW_TODAY')) . '</strong>' : '');
-// The kinds of the response the AI read for a message whose need people did not decide (instruction version 5), or null
-// (none read: a result before it, or a decision of people): a written reply, a call back, another action, internal work.
-$kinds = fn(array $row): ?array => $row['need'] === null && ($kind = (string)($this->hints[(int)$row['id']]['replykind'] ?? '')) !== '' ? explode(',', $kind) : null;
+// The kinds of the response the AI read for a ranked message whose need people did not decide (instruction version 5), or
+// null (none read: a result before it, a decision of people, or a row of a list without ranks, which has no need): a written
+// reply, a call back, another action, internal work.
+$kinds = fn(array $row): ?array => isset($row['openrank']) && $row['need'] === null && ($kind = (string)($this->hints[(int)$row['id']]['replykind'] ?? '')) !== '' ? explode(',', $kind) : null;
 $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $url, $placeParam, $kinds): string {
 	$hint = $this->hints[(int)$row['id']] ?? null;
 	$kind = $kinds($row);

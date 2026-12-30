@@ -295,6 +295,8 @@
 
 ### Fehlerbehebungen
 
+- E-Mail › Liste: Zeilen ohne Rangfolge erzeugten im Serverprotokoll bei jedem Aufruf eine PHP-Warnung zur fehlenden
+  Bearbeitungsentscheidung; die Anzeige war richtig. Ein Testablauf scheitert jetzt an jeder PHP-Warnung seiner Seiten. <!-- intern -->
 - Lager › Lagerbuch: Eine Umlagerung in ein nicht vorhandenes oder fremdes Ziellager führte zur allgemeinen
   Fehlerseite. Jetzt bittet das Formular wie bei fehlendem Ziellager um die Auswahl; die Eingaben bleiben erhalten, und
   gebucht wird nichts.

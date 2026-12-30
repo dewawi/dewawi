@@ -490,6 +490,9 @@ echo json_encode(['box' => $box, 'messages' => $ids, 'access' => $access, 'today
     finally:
         php(f"$db->update('mailai', ['error' => 'attachment'], ['mailmessageid = ?' => {M[15]}]); echo 'null';")
     check(editor.get(f'/admin/ai/index')[0] in (302, 403, 404), 'Administration only for administrators')
+    # Every page of the flow without a PHP warning, notice or deprecation (the server log is printed only on a failure).
+    warnings = [line for line in (work/'ai-now-http.log').read_text().splitlines() if any(kind in line for kind in ('PHP Warning', 'PHP Notice', 'PHP Deprecated'))]
+    check(not warnings, f'{len(warnings)} PHP warnings of the pages: ' + '\n'.join(warnings[:5]))
     print('Measured (seconds, stand-in without delay): ' + json.dumps({key: round(value, 3) for key, value in measured.items()}))
     print(f'PASS: {checks} immediate AI processing HTTP, concurrency, limit, error, rights and browser checks; screenshots in {shots}')
 finally:
