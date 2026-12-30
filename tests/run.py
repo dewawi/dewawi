@@ -68,6 +68,11 @@ OWN_DIR = re.compile(r'/tmp/(dewawi-[A-Za-z0-9._-]+)')
 # names only, because some of them carry passwords or key files.
 ENVIRONMENT = ('DEWAWI_MARIADB_TEST_BASEDIR', 'DEWAWI_MAIL_TIMING', 'DEWAWI_TEST_OVERLAY', 'LD_LIBRARY_PATH', 'PHP_CLI_SERVER_WORKERS', 'LANG', 'LC_ALL', 'TZ')
 CHECK_COUNT = re.compile(rb'(\d+)')
+# The check count of a PASS line: a number followed by "checks" or "assertions" ("(12 checks)", "851 checks on"),
+# otherwise the number right after the mark ("PASS: 82 start view checks"); a digit inside a name or a width
+# ("PASS e6-values-proof", "at 390px") is no count (VM-117).
+COUNTED = re.compile(rb'(?<![\w.,/-])(\d+) (?:checks?|assertions)\b')
+LEADING = re.compile(rb'\W*(\d+)\b')
 
 
 def git(*args, cwd):
@@ -274,7 +279,7 @@ def relay(stream, log, marks):
             target.write(b'[%7.1f] ' % (time.monotonic() - began) + line)
         if match := MARK.match(line):
             marks[match.group(1).decode()] += 1
-            if match.group(1) == b'PASS' and (count := CHECK_COUNT.search(line, match.end())):
+            if match.group(1) == b'PASS' and (count := COUNTED.search(line, match.end()) or LEADING.match(line, match.end())):
                 marks['checks'] = int(count.group(1))
         if line.startswith(b'{'):
             document = bytearray()

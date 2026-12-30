@@ -46,6 +46,9 @@ elif mode == 'orphans':
         zombies += state == 'Z' and parent == runner
     print(f'PASS: {zombies} zombies')
 elif mode == 'counted': print('PASS: 4 first checks'); print('PASS: 7 checks in all')
+elif mode == 'named': print('PASS e6-values-proof (12 checks)')
+elif mode == 'uncounted': print('PASS: isolated rollback and 2 concurrent requests at 390px')
+elif mode == 'trailing': print('PASS: HTTP guards; 851 checks on 10.11')
 elif mode == 'checks': print('step'); print('OK (3 checks)')
 elif mode == 'checks-fail': print('OK (3 checks)'); sys.exit(1)
 elif mode == 'ok-early': print('OK (3 checks)'); print('more output')
@@ -490,6 +493,13 @@ try:
     left = Path(output.split('PASS: left ', 1)[1].strip()) if 'PASS: left ' in output else None
     check(returned == 0 and left and not left.exists() and 'leftover_processes 1' in errors, f'Leftovers of the run remain: {output} {errors[-500:]}')
     check(not subprocess.run(['pgrep', '-f', str(left)], capture_output=True).stdout, 'A process of the run survived it')
+
+    # The count of a PASS line is "N checks"/"N assertions" or the number right after the mark, never a digit of a name
+    # or a width (VM-117). Last, as the summary and take-over checks above read the earlier runs of the log.
+    for mode, count in [('named', 12), ('uncounted', None), ('trailing', 851)]:
+        returned, _, errors = run('python3', 'tests/stub.py', mode)
+        logged = json.loads((shared / '.git/dewawi-test-runs.jsonl').read_text().splitlines()[-1])
+        check(returned == 0 and logged['status'] == 'PASS' and logged.get('checks') == count, f'{mode}: wrong check count in the run log: {logged.get("checks")}')
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
