@@ -496,4 +496,11 @@
 	'ITEMS_SOURCE_NEW_REASON_sku_taken' => 'Artikelnummer schon vergeben',
 	'ITEMS_SOURCE_NEW_REASON_gtin_taken' => 'GTIN schon an einem anderen Artikel',
 	'ITEMS_SOURCE_NEW_REASON_duplicate_identity' => 'Mehrere Zeilen mit dieser Artikelnummer und abweichenden Angaben',
+	'ITEMS_SOURCE_NEW_BUILD_SKU' => 'Artikelnummer aus Serie und Modell vorschlagen',
+	'ITEMS_SOURCE_NEW_BUILD_SKU_HINT' => 'Für Geräte, die die Unterlage nur mit Modellname oder Baugröße nennt, etwa „%s“. Der Modellname bleibt am Artikel als Modellname erhalten.',
+	'ITEMS_SOURCE_NEW_TAKE_FOR' => '%s anlegen',
+	'ITEMS_SOURCE_NEW_SKU_FOR' => 'Artikelnummer für %s',
+	'ITEMS_SOURCE_NEW_SKU_CONFLICT' => 'Nichts angelegt: Einige Artikelnummern sind nicht verwendbar. Bitte die markierten Zeilen ändern oder abwählen.',
+	'ITEMS_SOURCE_NEW_REASON_sku_invalid' => 'Bitte eine Artikelnummer ohne Steuerzeichen und mit höchstens 255 Zeichen eingeben',
+	'ITEMS_SOURCE_NEW_REASON_sku_twice' => 'Diese Artikelnummer kommt hier mehrfach vor',
 );

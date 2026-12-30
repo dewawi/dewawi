@@ -13,10 +13,10 @@ $keep = function() use ($t, $e): string {
 	foreach($t['chosen'] as $area => $id) $html .= '<input type="hidden" name="rule['.$area.']" value="'.($id === null ? '' : (int)$id).'">';
 	foreach($t['price'] as $key => $value) $html .= '<input type="hidden" name="price['.$key.']" value="'.$e($value).'">';
 	if($t['device'] !== '') $html .= '<input type="hidden" name="device" value="'.$e($t['device']).'">';
-	return $html.'<input type="hidden" name="usemanufacturersku" value="'.($t['usemanufacturersku'] ? '1' : '').'">';
+	return $html.'<input type="hidden" name="usemanufacturersku" value="'.($t['usemanufacturersku'] ? '1' : '').'"><input type="hidden" name="buildsku" value="'.($t['buildsku'] ? '1' : '').'">';
 };
 // The page with the choices kept, as a link back from the rule editor and as the form of the editor's display choice.
-$query = ['format' => 'source', 'file' => (int)$file['id'], 'rule' => array_map(static fn(?int $id) => $id ?? '', $t['chosen']), 'price' => $t['price'], 'usemanufacturersku' => $t['usemanufacturersku'] ? '1' : ''] + ($t['device'] === '' ? [] : ['device' => $t['device']]);
+$query = ['format' => 'source', 'file' => (int)$file['id'], 'rule' => array_map(static fn(?int $id) => $id ?? '', $t['chosen']), 'price' => $t['price'], 'usemanufacturersku' => $t['usemanufacturersku'] ? '1' : '', 'buildsku' => $t['buildsku'] ? '1' : ''] + ($t['device'] === '' ? [] : ['device' => $t['device']]);
 $here = $base.'?'.http_build_query($query);
 $sections = $t['sections'] ?? [];
 $titles = ['attribute' => 'ITEMS_SOURCE_ATTRIBUTES', 'item' => 'ITEMS_SOURCE_ITEMS', 'pricelist' => 'ITEMS_SOURCE_PRICES', 'relation' => 'ITEMS_SOURCE_RELATIONS'];
@@ -62,6 +62,7 @@ endif; ?>
 	<input type="hidden" name="format" value="source">
 	<input type="hidden" name="file" value="<?php echo (int)$file['id']; ?>">
 	<input type="hidden" name="usemanufacturersku" value="<?php echo $t['usemanufacturersku'] ? '1' : ''; ?>">
+	<input type="hidden" name="buildsku" value="<?php echo $t['buildsku'] ? '1' : ''; ?>">
 	<?php if(!$hasRules): ?><p role="note"><?php echo $this->translate('ITEMS_SOURCE_TAKEOVER_NO_RULES'); ?></p><?php endif; ?>
 	<div class="dw-form-row">
 	<?php foreach($t['rules'] as $area => $rules): $reviewed = array_filter($rules, static fn(array $rule) => $rule['reviewed']); if(!$reviewed) continue; ?>

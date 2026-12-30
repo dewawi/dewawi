@@ -31,6 +31,7 @@ final class Items_Service_SourceTakeoverPage
 		[$price, $dated] = $this->price((array)$request->getParam('price', []), $file);
 		$tried = $request->isPost() ? [] : $this->fit($request, $file, $rules, $chosen, $price);
 		$useSku = (bool)$request->getParam('usemanufacturersku');
+		$buildSku = (bool)$request->getParam('buildsku');
 		$device = $this->device($request->getParam('device'), $file, $chosen, $rules);
 		$state = ['result' => [], 'created' => null, 'error' => null];
 		if($request->isPost()) $state = $this->post($request->getPost(), $file, $chosen, $price, $device, $formats) + $state;
@@ -41,7 +42,7 @@ final class Items_Service_SourceTakeoverPage
 			$device = $this->device($request->getParam('device'), $file, $chosen, $rules);
 		}
 		$takeover = ['file' => $file, 'rules' => $rules, 'chosen' => $chosen, 'price' => $price, 'dated' => $dated, 'device' => $device, 'devices' => self::devices($chosen, $rules), 'currencies' => Items_Service_PriceList::allowed() ? (new Items_Service_PriceList())->currencies() : [],
-			'usemanufacturersku' => $useSku, 'editable' => ['attribute' => Items_Service_SourceItems::allowed(), 'pricelist' => Items_Service_PriceList::allowed(), 'item' => Items_Service_SourceItems::allowed(), 'relation' => Items_Service_SourceRelations::allowed()]] + $state;
+			'usemanufacturersku' => $useSku, 'buildsku' => $buildSku, 'editable' => ['attribute' => Items_Service_SourceItems::allowed(), 'pricelist' => Items_Service_PriceList::allowed(), 'item' => Items_Service_SourceItems::allowed(), 'relation' => Items_Service_SourceRelations::allowed()]] + $state;
 		// The rule editor of an area: asked for, listing other heads, or kept open with what was entered when its rule was
 		// refused.
 		$area = (string)$request->getParam('area', '');
@@ -51,7 +52,9 @@ final class Items_Service_SourceTakeoverPage
 			$view->sourceTakeover = $takeover + ['editor' => $this->editor($area, $file, $rules, $chosen, $request)];
 			return;
 		}
-		[$sections, $newItems] = $this->previews($file, $rules, $chosen, $price, $device, $useSku, (bool)$request->getParam('preview'), $tried);
+		[$sections, $newItems] = $this->previews($file, $rules, $chosen, $price, $device, $useSku, $buildSku, (bool)$request->getParam('preview'), $tried);
+		// Item numbers entered that were refused show again with their rows marked.
+		if(isset($state['newconflicts'], $newItems['preview'])) $newItems['preview'] += ['conflicts' => $state['newconflicts'], 'entered' => $state['newentered']];
 		$view->sourceTakeover = ['chosen' => $chosen] + $takeover + ['sections' => $sections, 'newItems' => $newItems];
 	}
 
@@ -199,7 +202,7 @@ final class Items_Service_SourceTakeoverPage
 	// that finds no table in this document is not chosen here: a manufacturer's rules of other documents are the normal case,
 	// said quietly (KO VM-142). The price header is asked for quietly until it is sent with the preview button (KO VM-143),
 	// the device of the parts when the file name names none (P-D). What fit() read is used as it is.
-	private function previews(array $file, array $rules, array &$chosen, array $price, string $device, bool $useSku, bool $sent, array $tried): array
+	private function previews(array $file, array $rules, array &$chosen, array $price, string $device, bool $useSku, bool $buildSku, bool $sent, array $tried): array
 	{
 		$sections = [];
 		foreach(self::AREAS as $area) {
@@ -218,7 +221,7 @@ final class Items_Service_SourceTakeoverPage
 		}
 		$models = isset($sections['attribute']['preview']) ? $chosen['attribute'] : null;
 		$newItems = ($chosen['item'] !== null || $models !== null) && Items_Service_SourceNewItems::allowed()
-			? self::attempt(static fn() => ['preview' => (new Items_Service_SourceNewItems())->preview($file['id'], $chosen['item'], $useSku, $models)]) : null;
+			? self::attempt(static fn() => ['preview' => (new Items_Service_SourceNewItems())->preview($file['id'], $chosen['item'], $useSku, $models, $buildSku)]) : null;
 		if($newItems && isset($newItems['preview']) && !$newItems['preview']['summary']['rows']) $newItems = null;
 		return [$sections, $newItems];
 	}
@@ -306,7 +309,9 @@ final class Items_Service_SourceTakeoverPage
 			$choice = is_array($data['new'] ?? null) ? $data['new'] : [];
 			// The models of the attribute rule only when its preview gave them (modelrule); the fingerprint holds whether it did.
 			$models = $chosen['attribute'] !== null && (string)($choice['modelrule'] ?? '') === (string)$chosen['attribute'] ? $chosen['attribute'] : null;
-			return self::attempt(static fn() => ['created' => (new Items_Service_SourceNewItems())->create($file['id'], $chosen['item'], $choice, is_string($choice['fingerprint'] ?? null) ? $choice['fingerprint'] : '', $models)]);
+			$created = self::attempt(static fn() => ['created' => (new Items_Service_SourceNewItems())->create($file['id'], $chosen['item'], $choice, is_string($choice['fingerprint'] ?? null) ? $choice['fingerprint'] : '', $models)]);
+			if(isset($created['created']['conflicts'])) return ['error' => 'ITEMS_SOURCE_NEW_SKU_CONFLICT', 'newconflicts' => $created['created']['conflicts'], 'newentered' => $created['created']['entered']];
+			return $created;
 		}
 		if($step !== 'confirm') return ['error' => 'ITEMS_EXCEL_EXPIRED'];
 		$take = array_values(array_filter(self::AREAS, static fn(string $area) => !empty($data['take'][$area]) && $chosen[$area] !== null));

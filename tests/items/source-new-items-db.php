@@ -5,7 +5,7 @@
 // number of the row or, by choice, its manufacturer number; numbers, former numbers and GTINs of other items held back;
 // rows of one number with other values held back; the preview without writes; the creation through the item import with
 // the chosen category and tax rate, status in development, no shop release, the manufacturer of the rule and the records
-// of the fields taken; the models of an attribute rule (P-C); the fingerprint, the required choices, rights and tenants. The rows are given as the reading of
+// of the fields taken; the models of an attribute rule (P-C) with item numbers from series and model by choice and numbers entered; the fingerprint, the required choices, rights and tenants. The rows are given as the reading of
 // Items_Service_SourceItems::newRows() would return them.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $work = $argv[1] ?? '';
@@ -243,6 +243,47 @@ $made = array_column($made, 'id', 'sku');
 check(array_map(static fn(array $row) => [$row['itemid'], $row['field'], $row['value'], $row['page']], array_slice($records(), $recordsBefore)) === [[$made['MXK-21'], 'manufacturersku', 'MXK-21', '4']], 'Only what was read is recorded for models '
 	. json_encode(array_slice($records(), $recordsBefore)));
 check(array_column(array_filter($service->preview($file, null, true, 6)['held'], static fn(array $row) => $row['reason'] === 'sku_taken'), 'identifier') === ['KV-20', 'MXK-21', 'n-16', 'A-1'], 'Models created propose nothing again');
+
+// --- Item numbers from series and model name, by choice; every number can be changed before the confirmation ---------
+$models = [
+	['page' => 7, 'cell' => 't4.h.c1', 'identifier' => '25', 'table' => 4, 'field' => 'model'],
+	['page' => 7, 'cell' => 't4.h.c2', 'identifier' => '32', 'table' => 4, 'field' => 'model'],
+	['page' => 7, 'cell' => 't4.h.c3', 'identifier' => '40', 'table' => 4, 'field' => 'model'],
+];
+$item(900, 'Kategorie 32-40');
+$item(901, 'T8-ONLY', [], 8);
+$itemsBefore = $rows();
+$recordsBefore = count($records());
+$sizes = $service->preview($file, null, true, 6);
+check(!$sizes['proposals'] && array_column($sizes['held'], 'reason') === ['nosku', 'nosku', 'nosku'] && $sizes['buildable'] === true && $sizes['example'] === 'Kategorie 32-25' && $sizes['buildsku'] === false, 'Sizes without the choice stay held ' . json_encode($sizes));
+$built = $service->preview($file, null, true, 6, true);
+check(array_map(static fn(array $row) => [$row['key'], $row['sku'], $row['alias'], $row['fields']['title']], $built['proposals']) === [['m1', 'Kategorie 32-25', '25', 'Kategorie 32 25'], ['m2', 'Kategorie 32-32', '32', 'Kategorie 32 32']]
+	&& array_map(static fn(array $row) => [$row['identifier'], $row['reason']], $built['held']) === [['Kategorie 32-40', 'sku_taken']] && $built['fingerprint'] !== $sizes['fingerprint'], 'Item numbers from series and model, a taken one held ' . json_encode($built));
+$series = null;
+$plain = $service->preview($file, null, true, 6, true);
+check(!$plain['proposals'] && $plain['buildable'] === false && array_column($plain['held'], 'reason') === ['nosku', 'nosku', 'nosku'], 'Without a series a size gets no item number ' . json_encode($plain));
+$series = 32;
+check($rows() === $itemsBefore && count($records()) === $recordsBefore, 'The previews wrote data');
+$take = ['catid' => 30, 'taxid' => 5, 'models' => [1, 2], 'usemanufacturersku' => '1', 'buildsku' => '1'];
+check(fails(static fn() => $service->create($file, null, ['buildsku' => ''] + $take, $built['fingerprint'], 6)) === 'ITEMS_EXCEL_CHANGED', 'Another choice of numbers than previewed');
+// Numbers entered: refused as a whole with the rows named and the numbers kept; never made unique.
+foreach ([[['m1' => 'K-32', 'm2' => 'k-32'], ['m1' => 'sku_twice', 'm2' => 'sku_twice']], [['m1' => 'Kategorie 32-32'], ['m1' => 'sku_twice', 'm2' => 'sku_twice']], [['m1' => 'A-1'], ['m1' => 'sku_taken']],
+	[['m1' => 'old-3'], ['m1' => 'sku_taken']], [['m2' => 'Kategorie 32-40'], ['m2' => 'sku_taken']], [['m1' => ' '], ['m1' => 'sku_invalid']], [['m1' => "K\t25"], ['m1' => 'sku_invalid']], [['m1' => str_repeat('K', 256)], ['m1' => 'sku_invalid']]] as [$entered, $expected]) {
+	$refused = $service->create($file, null, $take + ['sku' => $entered], $built['fingerprint'], 6);
+	check($refused['created'] === 0 && $refused['conflicts'] === $expected && array_keys($refused['entered']) === ['m1', 'm2'] && $refused['entered']['m1'] === trim($entered['m1'] ?? 'Kategorie 32-25'), 'Numbers entered refused ' . json_encode([$entered, $refused]));
+}
+check($rows() === $itemsBefore && count($records()) === $recordsBefore && !$db->fetchOne("SELECT COUNT(*) FROM itemalias WHERE type = 'model'"), 'A refused confirmation wrote data');
+// A number of another tenant is free here; the number entered is used, the model name stays the model name.
+$result = $service->create($file, null, $take + ['sku' => ['m1' => ' K-25 ', 'm2' => 'T8-ONLY']], $built['fingerprint'], 6);
+check($result === ['created' => 2, 'skipped' => 0, 'held' => 1], 'The creation with numbers entered ' . json_encode($result));
+$made = $db->fetchAll("SELECT i.id, i.sku, i.title, i.seriesid, i.manufacturerid, i.manufacturersku, a.value AS alias, a.source FROM item i LEFT JOIN itemalias a ON a.clientid = i.clientid AND a.itemid = i.id AND a.type = 'model' AND a.deleted = 0 WHERE i.clientid = 7 AND i.sku IN ('K-25', 'T8-ONLY') ORDER BY i.sku");
+check(array_map(static fn(array $row) => array_slice($row, 1), $made) === [['sku' => 'K-25', 'title' => 'Kategorie 32 25', 'seriesid' => '32', 'manufacturerid' => '3', 'manufacturersku' => null, 'alias' => '25', 'source' => 'ricambi.pdf'],
+	['sku' => 'T8-ONLY', 'title' => 'Kategorie 32 32', 'seriesid' => '32', 'manufacturerid' => '3', 'manufacturersku' => null, 'alias' => '32', 'source' => 'ricambi.pdf']], 'The new items of sizes ' . json_encode($made));
+check(count($records()) === $recordsBefore && $db->fetchOne("SELECT sku FROM item WHERE id = 901") === 'T8-ONLY' && $db->fetchOne("SELECT clientid FROM item WHERE id = 901") === '8', 'An entered number recorded, or the other tenant touched');
+// The next reading finds them by their series and model name, and no number changes (ItemIdentity, as newModels() reads).
+$found = (new Items_Service_ItemIdentity($db, 7))->resolve([['sku' => '', 'manufacturersku' => '', 'model' => '25', 'gtin' => ''], ['sku' => '', 'manufacturersku' => '', 'model' => '32', 'gtin' => '']], 3, '', ['series' => 32])['results'];
+check(array_map(static fn(array $row) => [$row['state'], (int)($row['itemid'] ?? 0)], $found) === [['unique', (int)$made[0]['id']], ['unique', (int)$made[1]['id']]], 'The new items found by their model name ' . json_encode($found));
+check($db->fetchPairs("SELECT id, sku FROM item WHERE clientid = 7 AND id IN (" . (int)$made[0]['id'] . ', ' . (int)$made[1]['id'] . ')') === [$made[0]['id'] => 'K-25', $made[1]['id'] => 'T8-ONLY'], 'A number changed');
 
 // --- Another tenant: its own categories and tax rates, never tenant 7's numbers ---------------------------------------
 $as(81);

@@ -298,14 +298,30 @@ rule and its number and assigned to that series (without a series in the rule, b
 alone); otherwise it gets the same defaults as an item
 from a row. A number that a row of the item rule also names is proposed by that row only.
 
+A device the document names only by its size or model name gets an item number when
+*Artikelnummer aus Serie und Modell vorschlagen* is chosen and the rule names a series: the series,
+a hyphen and the model name, such as *Serie Nord-25*. The model name stays the model name of the
+new item, so the next document finds the item by it. A number another item or a former number
+already carries is held back, never made unique.
+
+Every proposed item number can be changed in its row before *Gewählte Artikel anlegen*. When a number
+entered is already in use, appears twice or is not usable, nothing is created: the rows concerned
+are marked with their reason and keep what was entered. Existing items and their numbers never
+change here.
+
+Models the manufacturer's items already name, by number, series or model name, are not proposed.
+Price lists count once they are taken over: a stored price list names only existing items, so a
+price list not yet taken over does not supply numbers for new devices.
+
 ### Limits of the take-over
 
 What the take-over of a manufacturer document does not do yet, and what to do by hand instead:
 
-- **Devices named only by size.** A model that a table with models as columns names only by its
-  size or model name, without an item or manufacturer number, has no item number and is not
-  created: it is listed under *Zeilen ohne Vorschlag* with the reason *Ohne Artikelnummer*.
-  Create it by hand; its values and list prices are then taken over like those of any other item.
+- **Devices named only by size, without series.** A model that a table with models as columns
+  names only by its size or model name gets an item number only from the series of the rule. Under
+  a rule without series it is listed under *Zeilen ohne Vorschlag* with the reason
+  *Ohne Artikelnummer*; create it by hand, or enter the series in the rule. Its values and list
+  prices are then taken over like those of any other item.
 - **Spare parts and accessories of several devices.** A format rule of the area *Zubehör und
   Ersatzteile* reads parts as spare parts or as accessories, for devices named in one of three ways
   (*Geräte der Teile*): one device per file, entered once on the page and proposed only when the

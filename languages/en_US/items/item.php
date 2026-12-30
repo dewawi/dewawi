@@ -498,4 +498,11 @@
 	'ITEMS_SOURCE_NEW_REASON_sku_taken' => 'Item number already in use',
 	'ITEMS_SOURCE_NEW_REASON_gtin_taken' => 'GTIN already on another item',
 	'ITEMS_SOURCE_NEW_REASON_duplicate_identity' => 'Several rows with this item number and different details',
+	'ITEMS_SOURCE_NEW_BUILD_SKU' => 'Propose item numbers from series and model',
+	'ITEMS_SOURCE_NEW_BUILD_SKU_HINT' => 'For devices the document names only by model name or size, such as “%s”. The model name stays with the item as its model name.',
+	'ITEMS_SOURCE_NEW_TAKE_FOR' => 'Create %s',
+	'ITEMS_SOURCE_NEW_SKU_FOR' => 'Item number for %s',
+	'ITEMS_SOURCE_NEW_SKU_CONFLICT' => 'Nothing created: some item numbers cannot be used. Please change or clear the marked rows.',
+	'ITEMS_SOURCE_NEW_REASON_sku_invalid' => 'Please enter an item number without control characters and with at most 255 characters',
+	'ITEMS_SOURCE_NEW_REASON_sku_twice' => 'This item number appears more than once here',
 );
