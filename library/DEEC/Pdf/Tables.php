@@ -379,6 +379,16 @@ final class DEEC_Pdf_Tables
 				if ($cell['columns'][0] > 0 ? preg_match('/^[-+−]?\d/u', $cell['cell']['text']) : preg_match('/\d/u', $cell['cell']['text'])) { $header = $index; break 2; }
 			}
 		}
+		// A line of the header with only a text in the first column, below a line of several cells and as far from it as
+		// from the line after it, is the title of a first section of rows (such as "Zubehör"), not a part of the header.
+		$gap = static fn(array $upper, array $lower): float => $lower['y0'] - $upper['y1'];
+		for ($index = 1; $index < $header; $index++) {
+			$cells = $rows[$index]['cells'];
+			if (count($cells) !== 1 || $cells[0]['columns'] !== [0] || count($rows[$index - 1]['cells']) < 2) continue;
+			$height = $rows[$index]['y1'] - $rows[$index]['y0'];
+			if ($gap($rows[$index - 1], $rows[$index]) > 0.5 * $height && $gap($rows[$index - 1], $rows[$index]) >= 0.8 * $gap($rows[$index], $rows[$index + 1])
+				&& $height >= 0.9 * ($rows[$index - 1]['y1'] - $rows[$index - 1]['y0'])) { $header = $index; break; }
+		}
 		$levels = array_fill(0, $most, []);
 		foreach (array_slice($rows, 0, $header) as $row) foreach ($row['cells'] as $cell) {
 			foreach ($cell['columns'] as $column) $levels[$column][] = $cell['cell']['text'];
@@ -387,7 +397,8 @@ final class DEEC_Pdf_Tables
 		foreach ($columns as $index => $column) {
 			$table['columns'][] = ['column' => $index, 'x0' => self::round($column['x0']), 'x1' => self::round($column['x1']), 'header' => $levels[$index], 'title' => implode(' ', $levels[$index])];
 		}
-		foreach (array_slice($rows, $header) as $row) {
+		$body = array_slice($rows, $header);
+		foreach ($body as $position => $row) {
 			$cells = [];
 			foreach ($row['cells'] as $cell) {
 				$one = count($cell['columns']) === 1;
@@ -402,9 +413,34 @@ final class DEEC_Pdf_Tables
 					$cells[$last]['box'] = [$cells[$last]['box'][0], min($cells[$last]['box'][1], $entry['box'][1]), $entry['box'][2], max($cells[$last]['box'][3], $entry['box'][3])];
 				} else $cells[] = $entry;
 			}
+			// A line closer below a row than half its height and closer to it than to the next line, with words only below
+			// texts of that row, aligned with them on the left or centred under them, and none in the first column, is the
+			// next line of those cells (a description over two lines), not a row of its own. A line that starts with another
+			// sign (a note such as "*=…"), stands nearer to the next row (the first line of a text centred on that row) or
+			// starts beside the text above (a heading) stays a row.
+			$previous = array_key_last($table['rows']);
+			$above = $previous === null ? [] : array_column($table['rows'][$previous]['cells'], null, 'column');
+			$text = static fn(array $cell): bool => $cell['state'] === 'ok' && $cell['column'] !== null && preg_match('/^\p{L}/u', $cell['text']);
+			$distance = $previous === null ? null : $row['y0'] - $table['rows'][$previous]['y1'];
+			if ($previous !== null && $distance < 0.5 * ($row['y1'] - $row['y0']) && (!isset($body[$position + 1]) || $distance < $body[$position + 1]['y0'] - $row['y1'])
+				&& !array_filter($cells, static fn(array $cell): bool => !$text($cell) || $cell['column'] === 0 || !isset($above[$cell['column']]) || !$text($above[$cell['column']]) || !self::aligned($above[$cell['column']]['box'], $cell['box']))) {
+				foreach ($table['rows'][$previous]['cells'] as &$upper) foreach ($cells as $lower) if ($upper['column'] === $lower['column']) {
+					$upper['text'] .= ' ' . $lower['text'];
+					$upper['box'] = [min($upper['box'][0], $lower['box'][0]), $upper['box'][1], max($upper['box'][2], $lower['box'][2]), $lower['box'][3]];
+				}
+				unset($upper);
+				$table['rows'][$previous]['y1'] = self::round($row['y1']);
+				continue;
+			}
 			$table['rows'][] = ['page' => $page, 'y0' => self::round($row['y0']), 'y1' => self::round($row['y1']), 'cells' => $cells];
 		}
 		return $table;
+	}
+
+	/** Whether two boxes (x0, y0, x1, y1 in points) start at the same place or share their centre, within 1.5 pt. */
+	private static function aligned(array $upper, array $lower): bool
+	{
+		return abs($upper[0] - $lower[0]) <= 1.5 || abs($upper[0] + $upper[2] - $lower[0] - $lower[2]) <= 3.0;
 	}
 
 	/** The columns of the lines with $count cells, each over all of their cells in it; null when they do not line up. */

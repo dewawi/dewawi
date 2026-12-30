@@ -275,6 +275,11 @@
   die Zeilen der Tabelle, bestimmen jetzt die Tabellenzeilen die Spalten. Bisher bekamen Werte zwischen den
   Beschriftungen keine Spalte und wurden als unklar zurückgehalten, etwa jede zweite Modellspalte einer Baureihenseite.
   Bereits gelesene Unterlagen behalten ihr Ergebnis; neu gelesene erhalten die richtigen Spalten. <!-- intern -->
+- Artikel › Herstellerunterlagen: In Tabellen mit Abschnitten wie „Heizen“ oder „Zubehör“ wurde der erste Abschnitt
+  unter den Spaltenköpfen als Teil der Köpfe gelesen („Modell Heizen“), und die zweite Zeile einer Beschreibung über zwei
+  Zeilen wurde eine eigene Zeile ohne Artikelnummer. Jetzt bleibt der erste Abschnitt eine Zeile, und die zweite Zeile
+  gehört zu ihrer Beschreibung. Mittig über mehrere Zeilen gesetzte Texte, Fußnoten und Überschriften bleiben
+  eigene Zeilen. Bereits gelesene Unterlagen behalten ihr Ergebnis; neu gelesene erhalten die richtigen Zeilen. <!-- intern -->
 - E-Mail › Posteingang: Die Startansicht, *Was ist offen?* und *Aufräumen* bleiben schneller, wenn neben einem großen
   Postfach viele kleine geführt werden oder ein großes Postfach vollständig von der KI geprüft wurde. Die Datenbank
   schätzte die Nachrichten je Postfach zu niedrig und verglich dann jede Nachricht mit allen KI-Ergebnissen und

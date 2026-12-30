@@ -1,7 +1,7 @@
 <?php
 
 // Tables of text PDFs from the positions of their words (DEEC_Pdf_Tables): columns, two-line headers, empty and unclear
-// cells, rows without a number below the header, two tables on a page, notes between two tables in other columns, a table in
+// cells, rows without a number below the header, section titles, descriptions over two lines, two tables on a page, notes between two tables in other columns, a table in
 // which no line fills every column, the labels of a drawing above a table, columns that are not clear, values above each other, text around a table, a table over a page break with and without its header, texts written
 // in reverse order, special characters, control characters in the text of a font, scans, empty pages, password, defect and foreign bytes, the limits of pages,
 // words and cells per page and per document (with bounded memory), output and time, metadata with markup, no reader, and
@@ -69,6 +69,38 @@ check(count($priced['tables']) === 1 && $titles($priced['tables'][0]) === ['Arti
 	&& array_map(static fn($row) => $row['cells'][2]['text'], $priced['tables'][0]['rows']) === ['auf Anfrage', '–', '1.720,00', 'ab 2.050,00', '2.890,00'], 'Rows with a text price stay rows, on both pages: ' . json_encode(array_map($cells, $priced['tables'])));
 $bottom = $read(PdfTableFixtures::pdf([PdfTableFixtures::table([20, 70, 120], 30, [[null, 'Kälteleistung', 'Gewicht'], ['Modell', 'kW (A35/W7)', 'kg'], ['MX-10', '10,2', '95']])]));
 check($titles($bottom['tables'][0]) === ['Modell', 'Kälteleistung kW (A35/W7)', 'Gewicht kg'] && count($bottom['tables'][0]['rows']) === 1, 'A header label on the bottom line stays header: ' . json_encode($titles($bottom['tables'][0] ?? ['columns' => []])));
+
+// --- Section titles and descriptions over two lines -------------------------------------------------------------------------
+// A title of the first section of rows, as far below the header as the rows are apart, is a row and not part of the first
+// head; a second language in small type close below a head stays head.
+$sections = $read(PdfTableFixtures::pdf([PdfTableFixtures::table([20, 70, 120], 30, [['Art.-Nr.', 'Bezeichnung', 'Preis'], ['Wärmepumpen'], ['FH-06', 'Wärmepumpe 6 kW', '7.450,00'], ['Zubehör'], ['FZ-100', 'Pufferspeicher', '890,00']])]));
+check(count($sections['tables']) === 1 && $titles($sections['tables'][0]) === ['Art.-Nr.', 'Bezeichnung', 'Preis'] && $cells($sections['tables'][0]) === [[[0, 'Wärmepumpen', 'ok']],
+	[[0, 'FH-06', 'ok'], [1, 'Wärmepumpe 6 kW', 'ok'], [2, '7.450,00', 'ok']], [[0, 'Zubehör', 'ok']], [[0, 'FZ-100', 'ok'], [1, 'Pufferspeicher', 'ok'], [2, '890,00', 'ok']]],
+	'The first section title is a row, not part of the head: ' . json_encode([$titles($sections['tables'][0] ?? ['columns' => []]), $cells($sections['tables'][0] ?? ['rows' => []])], JSON_UNESCAPED_UNICODE));
+$languages = $read(PdfTableFixtures::pdf([array_merge(PdfTableFixtures::table([20, 70, 120], 30, [['Modello', 'Potenza', 'Peso'], ['MX-10', '10,2', '95']]), [[20, 33.5, 'Model', 7]])]));
+check($titles($languages['tables'][0]) === ['Modello Model', 'Potenza', 'Peso'] && count($languages['tables'][0]['rows']) === 1, 'A second language close below a head stays head: ' . json_encode($titles($languages['tables'][0] ?? ['columns' => []])));
+// A description over two lines is one cell; a row with a number in its first cell below it, a line in the price column and
+// a line farther below stay apart.
+$wrapped = $read(PdfTableFixtures::pdf([[
+	...PdfTableFixtures::table([20, 50, 150], 30, [['Art.-Nr.', 'Beschreibung', 'Preis'], ['FH-06-M', 'Wärmepumpe F-H 06 Monoblock,', '7.450,00'], [], ['FH-09-M', 'Wärmepumpe F-H 09 Monoblock', '8.990,00'], [], ['FZ-210', 'Raumbedienteil,', '245,50'], [null, 'Fernbedienung']]),
+	[50, 40.8, 'Außenaufstellung'], [150, 54.8, 'ab 1.1.'],
+]]));
+check(count($wrapped['tables']) === 1 && $cells($wrapped['tables'][0]) === [[[0, 'FH-06-M', 'ok'], [1, 'Wärmepumpe F-H 06 Monoblock, Außenaufstellung', 'ok'], [2, '7.450,00', 'ok']],
+	[[0, 'FH-09-M', 'ok'], [1, 'Wärmepumpe F-H 09 Monoblock', 'ok'], [2, '8.990,00', 'ok']], [[2, 'ab 1.1.', 'ok']], [[0, 'FZ-210', 'ok'], [1, 'Raumbedienteil,', 'ok'], [2, '245,50', 'ok']], [[1, 'Fernbedienung', 'ok']]],
+	'A description over two lines is one cell, other lines stay rows: ' . json_encode($cells($wrapped['tables'][0] ?? ['rows' => []]), JSON_UNESCAPED_UNICODE));
+// A text centred on the row of its number starts above that row, nearer to it than to the row before, and a note below a
+// row starts with another sign, and a heading below starts beside the text above: none goes on the text of the row before.
+$texts = static fn(array $table): array => array_map(static fn($row) => array_map(static fn($cell) => $cell['text'], $row['cells']), $table['rows']);
+$centred = $read(PdfTableFixtures::pdf([[
+	...PdfTableFixtures::table([20, 50, 150], 30, [['Pos.', 'Bezeichnung', 'Menge'], ['P-14', 'Lüfterhalter', '1']]),
+	[50, 40.2, 'Platte für'], [20, 42, 'P-15'], [150, 42, '1'], [50, 45, 'Wasseranschlüsse'],
+	[20, 52, 'P-16'], [50, 52, 'Fühlerhalter'], [150, 52, '1'], [50, 55.6, '*=nur mit Kit'],
+	[20, 62, 'P-17'], [50, 62, 'Halter'], [150, 62, '1'], [44, 65.6, 'Weitere Teile'],
+]]));
+check(count($centred['tables']) === 1 && $texts($centred['tables'][0]) === [['P-14', 'Lüfterhalter', '1'], ['Platte für'], ['P-15', '1'], ['Wasseranschlüsse'], ['P-16', 'Fühlerhalter', '1'], ['*=nur mit Kit'],
+	['P-17', 'Halter', '1'], ['Weitere Teile']], 'A centred text, a note and a heading that starts beside the column stay rows: ' . json_encode($texts($centred['tables'][0] ?? ['rows' => []]), JSON_UNESCAPED_UNICODE));
+$box = $wrapped['tables'][0]['rows'][0]['cells'][1]['box'];
+check($box[3] - $box[1] > 15 && $wrapped['tables'][0]['rows'][0]['y1'] === $box[3], 'The joined cell spans both lines: ' . json_encode($box));
 
 // --- Two tables on a page, special characters --------------------------------------------------------------------------------
 $two = $read(PdfTableFixtures::pdf([array_merge(PdfTableFixtures::table([20, 70], 30, [['Modell', 'Leistung'], ['MX-10', '10,2'], ['MX-12', '12,4']]),
