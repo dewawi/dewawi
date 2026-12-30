@@ -888,6 +888,10 @@ empty means the automatic choice). Administrators of the tenant release folders 
 mailbox for all its members in the mailbox details; releases and withdrawals are logged.
 Members see the INBOX and released folders only; a withdrawn folder disappears for them,
 its messages stay stored and reappear with their read states when it is released again.
+The answer state of a message and the signs 'answer' and 'correspondence' (earlier answers
+of the mailbox to this sender) count the mailbox's own messages in all its folders, without
+showing them: the folder release limits what members can open, not whether a message counts
+as answered.
 Drafts are only read, never edited. No configuration is needed for the usual case.
 
 **Scheduling.** Same worker, one connection per mailbox and run. Each run retrieves the
