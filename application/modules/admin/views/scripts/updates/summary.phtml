@@ -1,21 +1,31 @@
 <?php
 $label = function(string $key): string { return $this->escape($this->translate($key)); };
+$report = $this->updateReport;
+// A blocked history leads with its reason and the steps to review; the other rows only wait for that review.
+$blocking = array_values(array_intersect($report['issues'], ['history_unavailable', 'unresolved', 'checksum', 'invalid_history', 'catalog_invalid', 'version_invalid']));
+$review = array_values(array_filter($report['migrations'], static fn(array $m): bool => !in_array($m['status'], ['completed', 'pending', 'unverified', 'unknown'], true)));
+$status = static fn(array $m): string => $m['status'] === 'completed' ? (($m['origin'] ?? null) === 'snapshot' ? 'UPDATES_DB_INCLUDED' : 'UPDATES_DB_SUCCESS') : ($m['status'] === 'pending' ? 'UPDATES_DB_PENDING' : 'UPDATES_STATUS_' . strtoupper($m['status']));
 ?>
 <div class="dw-system-updates">
     <h2><?php echo $label('UPDATES_TITLE'); ?></h2>
     <p><?php echo $label('UPDATES_SCOPE'); ?></p>
+    <?php if ($blocking) : ?>
+    <div id="updates-review" class="dw-alert dw-alert--danger" role="alert" aria-labelledby="updates-review-head">
+        <div><h3 id="updates-review-head"><?php echo $label('UPDATES_DB_HEAD_REVIEW'); ?></h3>
+        <?php foreach ($blocking as $issue) : ?><p><?php echo $label('UPDATES_ISSUE_' . strtoupper($issue)); ?></p><?php endforeach; ?>
+        <?php if ($review) : ?><ul><?php foreach ($review as $migration) : ?><li><?php echo $this->escape($this->migrationNames[$migration['id']]); ?> — <strong><?php echo $label($status($migration)); ?></strong></li><?php endforeach; ?></ul><?php endif; ?></div>
+    </div>
+    <?php endif; ?>
     <p><?php echo $label('UPDATES_RELEASED_VERSION'); ?>: <strong><?php echo $this->escape($this->applicationVersion ?? $this->translate('APP_VERSION_UNKNOWN')); ?></strong></p>
-    <p><?php echo $label('UPDATES_DB_BASELINE'); ?>: <strong><?php echo $label('UPDATES_BASELINE_' . strtoupper($this->updateReport['baseline'])); ?></strong></p>
-    <?php if (!empty($this->updateReport['snapshot'])) : ?><p id="updates-snapshot-notice" class="dw-alert dw-alert--info"><?php echo $label('UPDATES_DB_SNAPSHOT_NOTICE'); ?></p><?php endif; ?>
+    <p><?php echo $label('UPDATES_DB_BASELINE'); ?>: <strong><?php echo $label('UPDATES_BASELINE_' . strtoupper($report['baseline'])); ?></strong></p>
+    <?php if (!empty($report['snapshot'])) : ?><p id="updates-snapshot-notice" class="dw-alert dw-alert--info"><?php echo $label('UPDATES_DB_SNAPSHOT_NOTICE'); ?></p><?php endif; ?>
     <?php if ($this->operatorStep) echo $this->render('updates/operator-notice.phtml'); ?>
-    <p><?php echo $label('UPDATES_DB_OUTSTANDING'); ?>: <strong><?php echo $this->updateReport['pending'] === null ? $label('UPDATES_STATUS_UNKNOWN') : (int)$this->updateReport['pending']; ?></strong></p>
+    <p><?php echo $label('UPDATES_DB_OUTSTANDING'); ?>: <strong><?php echo $report['pending'] === null ? $label('UPDATES_STATUS_UNKNOWN') : (int)$report['pending']; ?></strong></p>
     <h3><?php echo $label('UPDATES_AVAILABLE'); ?></h3>
     <ul class="dw-system-updates__steps">
-    <?php foreach ($this->updateReport['migrations'] as $migration) :
-        $name = $this->migrationNames[$migration['id']];
-        $status = $migration['status'] === 'completed' ? (($migration['origin'] ?? null) === 'snapshot' ? 'UPDATES_DB_INCLUDED' : 'UPDATES_DB_SUCCESS') : ($migration['status'] === 'pending' ? 'UPDATES_DB_PENDING' : (in_array($migration['status'], ['started', 'failed'], true) ? 'UPDATES_DB_FAILED' : 'UPDATES_STATUS_UNKNOWN')); ?>
-        <li><?php echo $this->escape($name); ?> — <strong><?php echo $label($status); ?></strong></li>
+    <?php foreach ($report['migrations'] as $migration) : ?>
+        <li><?php echo $this->escape($this->migrationNames[$migration['id']]); ?> — <strong><?php echo $label($status($migration)); ?></strong></li>
     <?php endforeach; ?>
     </ul>
-    <?php if (!$this->updateReport['migrations']) : ?><p><?php echo $label('UPDATES_STATUS_UNKNOWN'); ?></p><?php endif; ?>
+    <?php if (!$report['migrations']) : ?><p><?php echo $label('UPDATES_STATUS_UNKNOWN'); ?></p><?php endif; ?>
 </div>

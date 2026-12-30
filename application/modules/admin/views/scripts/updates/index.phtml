@@ -53,7 +53,7 @@ $smtp = $this->smtpReadiness; $followUp = $smtp && ($smtp['blocking'] || $smtp['
         <?php foreach ($report['migrations'] as $migration) : ?>
             <li>
                 <h4><code><?php echo $this->escape($migration['id']); ?></code></h4>
-                <p><?php echo $label($migration['id'] === 'baseline/1.1.8' ? 'UPDATES_DESCRIPTION_BASELINE' : ($migration['id'] === '1.1.8-1.1.9/001-shop-shipping.sql' ? 'UPDATES_DESCRIPTION_SHIPPING' : 'UPDATES_NO_DESCRIPTION')); ?></p>
+                <p><?php echo $migration['id'] === 'baseline/1.1.8' ? $label('UPDATES_DESCRIPTION_BASELINE') : ($migration['id'] === '1.1.8-1.1.9/001-shop-shipping.sql' ? $label('UPDATES_DESCRIPTION_SHIPPING') : $this->escape($this->migrationNames[$migration['id']])); ?></p>
                 <dl>
                     <dt><?php echo $label('UPDATES_TRANSITION'); ?></dt><dd><?php echo $migration['transition'] ? $this->escape($migration['transition']) : $label('UPDATES_BASELINE'); ?></dd>
                     <dt><?php echo $label('UPDATES_STATUS'); ?></dt><dd><?php echo $label('UPDATES_STATUS_' . strtoupper($migration['status'])); ?></dd>

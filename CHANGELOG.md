@@ -247,6 +247,10 @@
 - E-Mail: Große Postfächer brauchen einen InnoDB-Pufferspeicher der Datenbank, der ihre Tabellen fasst; die Messwerte
   zur Orientierung (100.000 Nachrichten: Startansicht etwa 30 s mit 32 MB, etwa 5 s mit 256 MB) stehen in der
   Beschreibung. DEWAWI ändert keine Servereinstellung. [Details](docs/mail-inbox.md#scale-measurements-vm-159) <!-- betrieb -->
+- Administration › Updates: Ist eine Migration begonnen oder fehlgeschlagen, nennt die Übersicht oben den Grund der
+  Sperre und den zu prüfenden Schritt mit seinem genauen Zustand; die übrigen Schritte heißen „Prüfung erforderlich –
+  Historie insgesamt blockiert“ statt „Unbekannt“. Die technischen Details zeigen zu jeder Migration ihren Titel statt
+  „Keine geprüfte Beschreibung“. <!-- betrieb -->
 
 ### Fehlerbehebungen
 

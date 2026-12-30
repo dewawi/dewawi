@@ -282,7 +282,6 @@
     'UPDATES_CHECKSUM_UNKNOWN' => 'Nicht prüfbar',
     'UPDATES_DESCRIPTION_BASELINE' => 'Eingefrorene M1-Schemabasis für 1.1.8. Die Registrierung bestätigt die damalige Schemaprüfung, keine Ausführung aller historischen SQL-Schritte.',
     'UPDATES_DESCRIPTION_SHIPPING' => 'C4A.2: Persistierte Versandklassen, Lieferzonen, Tarife und Artikelzuordnungen.',
-    'UPDATES_NO_DESCRIPTION' => 'Keine geprüfte Beschreibung hinterlegt.',
     'UPDATES_SECURITY' => 'Sicherheit',
     'UPDATES_BACKUP_NOTICE' => 'Vor einer späteren Aktualisierung sind ein geprüftes Backup, nachgewiesene Wiederherstellbarkeit und ein Wartungsfenster mit kontrollierten Anwendungsschreibzugriffen erforderlich.',
     'UPDATES_RECOVERY_NOTICE' => 'Begonnene oder fehlgeschlagene Migrationen bleiben gesperrt. Frühere SQL-Schritte können bereits dauerhaft wirksam sein. Tatsächlichen Zustand manuell prüfen; keine automatische Wiederholung oder Statuskorrektur.',

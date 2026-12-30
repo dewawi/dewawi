@@ -178,6 +178,20 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-') as directory:
                 check(status == 200 and 'UPDATES_' not in body and 'APP_VERSION_' not in body, 'Broken or untranslated overview: '+state+' '+locale)
                 check(not any(secret in body for secret in ['fixture-secret', 'PRIVATE_', 'CREATE TABLE', 'SELECT *', str(work), 'sqlstate_42000']), 'SQL, secret or private path leaked')
                 check('Prüfung erforderlich' in body if locale == 'de_DE' else 'Verification required' in body, 'Verification limitation not shown')
+                # VM-177: a blocked history leads the summary with the review notice and the exact state of the step to review.
+                summary, details = body.split('id="updates-technical"', 1)
+                de = locale == 'de_DE'
+                check(('id="updates-review"' in summary) == (reports[state]['pending'] is None), 'Review notice and blocked history disagree: '+state+' '+locale)
+                check(('Prüfung erforderlich – keine weiteren Updates möglich' if de else 'Review required – no further updates possible') in summary or reports[state]['pending'] is not None, 'Review heading missing: '+state)
+                if state in ['started', 'failed']:
+                    review = summary.split('id="updates-review"', 1)[1].split('</div>', 1)[0]
+                    exact = {'started': 'Begonnen oder unterbrochen – manuelle Prüfung erforderlich' if de else 'Started or interrupted – manual review required', 'failed': 'Fehlgeschlagen – manuelle Prüfung erforderlich' if de else 'Failed – manual review required'}[state]
+                    check(exact in review and ('Weitere Aktualisierungen sind bis zur manuellen Prüfung gesperrt' if de else 'Further updates are blocked pending manual review') in review, 'Step to review not named at the top: '+state+' '+locale)
+                    check(review.count('<li>') == 1, 'Only the step to review belongs in the notice: '+state)
+                if not any(m['status'] == 'unknown' for m in reports[state]['migrations']):
+                    check(summary.count('Unbekannt – Prüfung erforderlich' if de else 'Unknown – verification required') == (1 if reports[state]['pending'] is None else 0), 'Readable step shown as unknown: '+state+' '+locale)
+                names = re.findall(r'<li>([^<]*) — <strong>', summary.split('dw-system-updates__steps', 1)[1])
+                check(len(names) == len(reports[state]['migrations']) and all('<p>'+name+'</p>' in details for name in names[2:]), 'Migration title missing in the details: '+state+' '+locale)
         for role in ['reader', 'nonoperator', 'guest', 'inactive', 'deleted', 'mismatch']:
             for direct in ['', '&direct=1']:
                 for tenant in [7, 8, 9]:

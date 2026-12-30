@@ -282,7 +282,6 @@
     'UPDATES_CHECKSUM_UNKNOWN' => 'Cannot be checked',
     'UPDATES_DESCRIPTION_BASELINE' => 'Frozen M1 schema baseline for 1.1.8. Registration confirms the schema check at that time, not execution of every historical SQL step.',
     'UPDATES_DESCRIPTION_SHIPPING' => 'C4A.2: Persisted shipping classes, delivery zones, tariffs and item assignments.',
-    'UPDATES_NO_DESCRIPTION' => 'No reviewed description available.',
     'UPDATES_SECURITY' => 'Safety',
     'UPDATES_BACKUP_NOTICE' => 'Before a future update, verify the backup and restorability and arrange a maintenance window with controlled application writes.',
     'UPDATES_RECOVERY_NOTICE' => 'Started or failed migrations remain blocked. Earlier SQL steps may already be committed. Review the actual state manually; there is no automatic retry or history correction.',
