@@ -4,6 +4,9 @@
 
 ### Verbesserungen
 
+- Verwaltung › Benutzer › Benutzerrechte: Auf dem Smartphone erscheint jeder Bereich als Block mit seinen Rechten in zwei
+  Spalten und deren Namen neben den Kästchen, statt dass die Tabellen seitlich scrollen; Bildschirmleser nennen zu jedem
+  Kästchen Bereich und Recht.
 - Die alte Inventurseite unter Artikel (nur über die Adresse erreichbar, ohne Tabelle seit 1.1.3) ist mit ihren Ansichten,
   Modellen und Texten entfernt; die Inventur läuft über das Lagerbuch. Gespeicherte Daten bleiben unverändert. <!-- intern -->
 - Die alten Aktionen zum Bearbeiten, Anlegen und Kopieren von Artikeln unter den Attributen und Optionen (nur über die

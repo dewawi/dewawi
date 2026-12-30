@@ -79,6 +79,17 @@ foreach (DEEC_Translate::LOCALES as $locale) {
 	foreach (['default.index', 'default.comment', 'default.documents', 'calendar.index', 'contacts.email', 'items.ledger', 'items.inventory', 'items.purchaseprice', 'mail.mailbox', 'sales.invoice', 'statistics.customer', 'statistics.reporting'] as $name) {
 		check(isset($labels[$locale][$name]), $locale . ': row missing: ' . $name);
 	}
+	// Every right box is named by its area and right for screen readers, and carries the right's name shown beside it on a
+	// phone; both use the words of the table, never an internal key (VM-185).
+	$actions = ['add' => $translator->t('ADMIN_ADD'), 'edit' => $translator->t('ADMIN_EDIT'), 'view' => $translator->t('ADMIN_VIEW'), 'delete' => $translator->t('ADMIN_DELETE')];
+	preg_match_all('#<label class="dw-checkbox dw-permission-checkbox" data-label="([^"]*)">\s*<input[^>]*name="([a-z]+)__([a-z]+)__([a-z]+)"[^>]*aria-label="([^"]*)"#s', $html, $named, PREG_SET_ORDER);
+	check(count($named) === substr_count($html, 'class="dw-permission-item"') && count($named) > count($names), $locale . ': not every right box is named');
+	foreach ($named as [, $shown, $module, $area, $action, $aria]) {
+		$row = $area === 'legacyarea' ? 'legacyarea' : ($labels[$locale][$module . '.' . $area] ?? null);
+		$shown = html_entity_decode($shown, ENT_QUOTES, 'UTF-8');
+		$aria = html_entity_decode($aria, ENT_QUOTES, 'UTF-8');
+		check($row !== null && $shown === $actions[$action] && $aria === $row . ': ' . $actions[$action] && !preg_match('/\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/', $aria), $locale . ': box ' . "$module.$area.$action" . ' is named ' . $aria . ' / ' . $shown);
+	}
 	check(str_contains($html, 'name="items__purchaseprice__view"') && str_contains($html, 'name="sales__invoice__delete"') && !str_contains($html, 'name="items__purchaseprice__add"'), $locale . ': checkbox names changed');
 }
 check($labels['de_DE']['default.index'] === 'Startseite' && $labels['en_US']['default.index'] === 'Start page', 'The start page row is not named in both languages');

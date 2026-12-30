@@ -84,9 +84,10 @@ $controllerLabels = [
 
 						<tbody>
 							<?php foreach ($controllers as $controller => $enabledActions): ?>
+								<?php $area = isset($controllerLabels[$module][$controller]) ? $this->translate($controllerLabels[$module][$controller]) : $controller; ?>
 								<tr>
 									<td class="dw-permission-controller">
-										<?php echo $this->escape(isset($controllerLabels[$module][$controller]) ? $this->translate($controllerLabels[$module][$controller]) : $controller); ?>
+										<?php echo $this->escape($area); ?>
 									</td>
 
 									<?php foreach (['add', 'edit', 'view', 'delete'] as $action): ?>
@@ -109,11 +110,12 @@ $controllerLabels = [
 										?>
 
 										<td class="dw-permission-action">
-											<label class="dw-checkbox dw-permission-checkbox">
+											<label class="dw-checkbox dw-permission-checkbox" data-label="<?php echo $this->escape($this->translate($actions[$action])); ?>">
 												<input
 													type="checkbox"
 													class="dw-permission-item"
 													name="<?php echo $this->escape($name); ?>"
+													aria-label="<?php echo $this->escape($area . ': ' . $this->translate($actions[$action])); ?>"
 													data-permission-module="<?php echo $this->escape($module); ?>"
 													data-permission-action="<?php echo $this->escape($action); ?>"
 													data-module="admin"

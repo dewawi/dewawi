@@ -3307,13 +3307,63 @@ button.dw-nav-link {
 	display: none;
 }
 
+/* On narrow screens each area becomes a block instead of a table that scrolls sideways: its name across the full width,
+   its rights below in two columns with their names next to the boxes. The select-all boxes of the header come first in
+   the same layout; cells without a right stay empty and are left out. */
 @media (max-width: 767px) {
-	.dw-permission-table .dw-permission-controller {
-		min-width: 140px;
+	.dw-permission-module {
+		padding: var(--dw-space-2);
 	}
 
-	.dw-permission-table .dw-permission-action {
-		width: 90px;
+	.dw-permission-table,
+	.dw-permission-table :is(thead, tbody) {
+		display: block;
+		width: auto;
+	}
+
+	.dw-permission-table tr {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		column-gap: var(--dw-space-2);
+		padding: var(--dw-space-2);
+		border-top: 1px solid var(--dw-color-border);
+	}
+
+	.dw-permission-table thead tr {
+		border-top: 0;
+		background: var(--dw-color-surface-hover);
+	}
+
+	.dw-permission-table thead th {
+		background: none;
+	}
+
+	.dw-permission-table :is(.dw-permission-controller, .dw-permission-action) {
+		display: block;
+		width: auto;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		text-align: left;
+		white-space: normal;
+	}
+
+	.dw-permission-table .dw-permission-controller {
+		grid-column: 1 / -1;
+	}
+
+	.dw-permission-table thead .dw-permission-controller,
+	.dw-permission-table .dw-permission-action:empty {
+		display: none;
+	}
+
+	.dw-permission-table .dw-checkbox {
+		justify-content: flex-start;
+		gap: 6px;
+	}
+
+	.dw-permission-checkbox[data-label]::after {
+		content: attr(data-label);
 	}
 }
 
