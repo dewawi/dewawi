@@ -21,7 +21,7 @@ $change = static function(array $price): string {
 <?php // Prices taken over first, then the rows the list leaves open: unclear (several or contradicting items) and without item. ?>
 <p><?php foreach(['changed' => 'info', 'unchanged' => 'default', 'new' => 'created', 'unclear' => 'warning', 'missing' => 'default'] as $key => $tone):
 	$count = $key === 'unclear' ? $summary['ambiguous'] + $summary['conflicts'] : $summary[$key]; if(!$count) continue; ?><span class="dw-badge dw-badge--<?php echo $tone; ?>"><?php echo $this->translate('ITEMS_PRICELIST_COUNT_'.$key, [(int)$count]); ?></span> <?php endforeach; ?></p>
-<?php $counts = array_filter(array_intersect_key($summary, array_flip(['empty', 'deviations', 'zero', 'currency', 'levychanges', 'duplicates', 'trimmed', 'unlisted'])));
+<?php $counts = array_filter(array_intersect_key($summary, array_flip(['empty', 'deviations', 'zero', 'currency', 'levychanges', 'duplicates', 'trimmed', 'spelled', 'unlisted'])));
 $counts = array_map(fn(string $key): string => $this->translate('ITEMS_PRICELIST_COUNT_'.$key).': '.(int)$counts[$key], array_keys($counts)); ?>
 <?php if(count($counts) === 1): ?><p><?php echo $counts[0]; ?></p>
 <?php elseif($counts): ?>
@@ -39,7 +39,7 @@ $counts = array_map(fn(string $key): string => $this->translate('ITEMS_PRICELIST
 <?php if($preview['shown']): $title = $this->translate('ITEMS_PRICELIST_CHANGES');
 	// Change and notes only as columns when a shown row has one.
 	$rows = array_map(fn(array $price): array => ['price' => $price, 'change' => $change($price + ['currency_code' => $header['currency'], 'unit' => $header['priceunit']]),
-		'notes' => array_keys(array_filter(['deviation' => $price['deviation'], 'zero' => $price['zero'], 'currency' => $price['currency'], 'levychange' => $price['levychange'], 'duplicates' => $price['duplicates'], 'trimmed' => $price['trimmed']]))], $preview['shown']);
+		'notes' => array_keys(array_filter(['deviation' => $price['deviation'], 'zero' => $price['zero'], 'currency' => $price['currency'], 'levychange' => $price['levychange'], 'duplicates' => $price['duplicates'], 'trimmed' => $price['trimmed'], 'spelled' => $price['spelled']]))], $preview['shown']);
 	$levy = fn($value, string $currency): string => $value === null ? '' : '<br><small>'.$e($this->translate('ITEMS_PRICELIST_LEVY_OF', [$amount($value).' '.$currency])).'</small>';
 	$columns = array_filter(['ITEMS_PRICELIST_ITEM' => true, 'ITEMS_PRICELIST_NEW' => true, 'ITEMS_PRICELIST_OLD' => true, 'ITEMS_PRICELIST_CHANGE' => array_filter(array_column($rows, 'change')),
 		'ITEMS_PRICELIST_NOTES' => array_filter(array_column($rows, 'notes')), 'ITEMS_PRICELIST_LINE' => true]); ?>
@@ -55,7 +55,9 @@ $counts = array_map(fn(string $key): string => $this->translate('ITEMS_PRICELIST
 			<td><?php echo $e($amount($price['amount']).' '.$header['currency'].($header['priceunit'] > 1 ? ' / '.$header['priceunit'] : '')).$levy($price['levy'], $header['currency']); ?></td>
 			<td><?php echo $old ? $e($amount($old['amount']).' '.$old['currency'].($old['priceunit'] > 1 ? ' / '.$old['priceunit'] : '')).$levy($old['levy'], $old['currency']) : '–'; ?></td>
 			<?php if(isset($columns['ITEMS_PRICELIST_CHANGE'])): ?><td><?php echo $e($row['change']); ?></td><?php endif; ?>
-			<?php if(isset($columns['ITEMS_PRICELIST_NOTES'])): ?><td><?php foreach($row['notes'] as $note): ?><span class="dw-badge dw-badge--<?php echo in_array($note, ['currency', 'duplicates', 'trimmed'], true) ? 'info' : 'warning'; ?>"><?php echo $e($this->translate('ITEMS_PRICELIST_NOTE_'.$note, $note === 'duplicates' ? [implode(', ', $price['duplicates'])] : [])); ?></span> <?php endforeach; ?></td><?php endif; ?>
+			<?php if(isset($columns['ITEMS_PRICELIST_NOTES'])): ?><td><?php foreach($row['notes'] as $note): ?><span class="dw-badge dw-badge--<?php echo in_array($note, ['currency', 'duplicates', 'trimmed', 'spelled'], true) ? 'info' : 'warning'; ?>"><?php echo $e($this->translate('ITEMS_PRICELIST_NOTE_'.$note, $note === 'duplicates' ? [implode(', ', $price['duplicates'])] : [])); ?></span> <?php endforeach;
+				// The list's writing beside the item's, as small text that wraps (a badge does not) between, never inside, the numbers.
+				if($price['spelled']): ?><br><small><?php echo str_replace(['{list}', '{item}'], array_map(static fn(string $number): string => '<span style="white-space: nowrap">'.$e($number).'</span>', $price['spelled']), $e($this->translate('ITEMS_PRICELIST_SPELLED', ['{list}', '{item}']))); ?></small><?php endif; ?></td><?php endif; ?>
 			<td><?php echo (int)$price['line']; ?></td>
 		</tr>
 		<?php endforeach; ?>
@@ -64,15 +66,17 @@ $counts = array_map(fn(string $key): string => $this->translate('ITEMS_PRICELIST
 </section>
 <?php endif; ?>
 <?php foreach(['ambiguous' => 'ITEMS_PRICELIST_AMBIGUOUS', 'conflicts' => 'ITEMS_PRICELIST_CONFLICTS', 'missing' => 'ITEMS_PRICELIST_MISSING'] as $kind => $label): if(!$preview[$kind]) continue; $title = $this->translate($label, [(int)$summary[$kind]]);
-	$detail = ['ambiguous' => 'ITEMS_PRICELIST_CANDIDATES', 'conflicts' => 'ITEMS_IMPORT_REPORT_MESSAGE'][$kind] ?? null; ?>
+	// A row without item may name a hint: the item whose number differs only by its last part, or whose supplier number it is.
+	$detail = ['ambiguous' => 'ITEMS_PRICELIST_CANDIDATES', 'conflicts' => 'ITEMS_IMPORT_REPORT_MESSAGE', 'missing' => array_filter($preview['missing'], static fn(array $row): bool => isset($row['similar']) || isset($row['supplier'])) ? 'ITEMS_PRICELIST_HINT' : null][$kind] ?? null;
+	$link = fn(array $item): string => '<a href="'.$e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item['id']], null, true)).'">'.$e($item['sku']).'</a>'; ?>
 <details>
 	<summary><?php echo $e($title); ?></summary>
 	<?php if($kind === 'ambiguous'): ?><p><?php echo $this->translate('ITEMS_PRICELIST_AMBIGUOUS_HINT'); ?></p><?php endif; ?>
 	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">
-		<thead><tr><th scope="col"><?php echo $this->translate('ITEMS_PRICELIST_LINE'); ?></th><th scope="col"><?php echo $this->translate('ITEMS_IMPORT_REPORT_IDENTIFIER'); ?></th><?php if($detail): ?><th scope="col"><?php echo $this->translate($detail); ?></th><?php endif; ?></tr></thead>
+		<thead><tr><th scope="col" class="dw-col-id"><?php echo $this->translate('ITEMS_PRICELIST_LINE'); ?></th><th scope="col"><?php echo $this->translate('ITEMS_IMPORT_REPORT_IDENTIFIER'); ?></th><?php if($detail): ?><th scope="col"><?php echo $this->translate($detail); ?></th><?php endif; ?></tr></thead>
 		<tbody>
 		<?php foreach($preview[$kind] as $row): ?>
-		<tr><td><?php echo (int)$row['line']; ?></td><td><?php echo $e($row['identifier']); ?></td><?php if($kind === 'conflicts'): ?><td><?php echo $e($this->translate('ITEMS_PRICELIST_CONFLICT_'.$row['reason'], [implode(', ', $row['lines'] ?? $row['lists'] ?? [])])); ?></td><?php elseif($kind === 'ambiguous'): ?><td><?php echo implode(', ', array_map(fn(array $item): string => '<a href="'.$e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item['id']], null, true)).'">'.$e($item['sku']).'</a>', $row['items'])); ?></td><?php endif; ?></tr>
+		<tr><td class="dw-col-id"><?php echo (int)$row['line']; ?></td><td><?php echo $e($row['identifier']); ?></td><?php if($kind === 'conflicts'): ?><td><?php echo $e($this->translate('ITEMS_PRICELIST_CONFLICT_'.$row['reason'], [implode(', ', $row['lines'] ?? $row['lists'] ?? [])])); ?></td><?php elseif($kind === 'ambiguous'): ?><td><?php echo implode(', ', array_map($link, $row['items'])); ?></td><?php elseif($detail): ?><td><?php foreach(['similar', 'supplier'] as $hint) if(isset($row[$hint])) echo str_replace('{item}', $link($row[$hint]), $e($this->translate('ITEMS_PRICELIST_HINT_'.$hint, ['{item}']))); ?></td><?php endif; ?></tr>
 		<?php endforeach; ?>
 		</tbody>
 	</table></div>

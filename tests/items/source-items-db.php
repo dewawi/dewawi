@@ -171,6 +171,13 @@ $proposed = $sources->newRows($file, $first);
 check(array_map(static fn(array $row): array => [$row['line'], $row['page'], $row['sku'], $row['manufacturersku'], $row['values']], $proposed['new']) === [[5, 1, '', 'MX-99', ['title' => 'Fremd', 'weight' => '0.0100']], [13, 1, '', 'OT-1', ['title' => 'Fremd', 'weight' => '0.0200']]]
 	&& $proposed['manufacturerid'] === 3 && $proposed['document'] === ['jobid' => $job, 'fileid' => $file] && $proposed['context']['file'] === $file && array_values($proposed['elsewhere']) === ['Hersteller 4']
 	&& $sources->newRows($file, $first, true) === $proposed && !isset($preview['new']) && $rows() === $public, 'Rows for new items: ' . json_encode($proposed));
+// A number the document writes otherwise than the item (P-E) names the item if exactly one of the manufacturer fits: item 2
+// carried as 'mx 99' takes the row of MX-99, which is then neither held nor proposed as a new item (its old number MX-12 is).
+$db->update('item', ['manufacturersku' => 'mx 99'], 'id = 2');
+$spelled = $sources->preview($file, $first);
+check(array_column($spelled['held'], 'identifier', 'line')[2] === 'MX-12' && !isset(array_column($spelled['held'], 'identifier', 'line')[5]) && in_array(2, array_column($spelled['changes'], 'itemid'), true)
+	&& $spelled['summary']['missing'] === 2 && array_column($sources->newRows($file, $first)['new'], 'manufacturersku') === ['MX-12', 'OT-1'], 'A number written otherwise: ' . json_encode([$spelled['held'], array_column($spelled['changes'], 'itemid'), $spelled['summary']]));
+$db->update('item', ['manufacturersku' => 'MX-12'], 'id = 2');
 // The preview as the page shows it: every text translated, values of items and documents escaped.
 $translate = new DEEC_Translate('de_DE');
 $translate->loadModule('items');

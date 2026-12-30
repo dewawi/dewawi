@@ -1453,6 +1453,32 @@ try:
             driver.execute("document.querySelector('button[value=cancel]').click();")
             driver.wait("return document.readyState === 'complete' && !document.querySelector('button[value=confirm]')", 10)
             sql(f"UPDATE pricelist SET state = 'withdrawn' WHERE clientid = {client_id} AND title = 'Tabelle 2027'")
+            # A number written otherwise than the item's is matched and named with both writings (P-E); a number that differs only
+            # by a last part is a hint of its row without item, with the link to the item, readable on the phone as well.
+            driver.navigate(f"http://127.0.0.1:{port}{pricelist_url}")
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('#upload')", 10)
+            driver.execute("""var form = document.querySelector('#upload'); form.querySelector('[name=title]').value = 'Browserliste PE'; form.querySelector('[name=version]').value = 'PE';
+                form.querySelector('[name=manufacturerid]').value = arguments[0]; form.querySelector('[name=pricedate]').value = '2027-02-01';
+                var files = new DataTransfer(); files.items.add(new File([arguments[1]], 'browser-pe.csv', {type: 'text/csv'}));
+                form.querySelector('[name=separator]').value = 'semicolon'; form.querySelector('input[type=file]').files = files.files; form.requestSubmit();""", [maker, "Bestellnummer;Listenpreis\nhn 2;250\nHN-1-X;5\n"])
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('button[value=confirm]')", 15)
+            shown = driver.execute("""document.querySelectorAll('details').forEach(d => { if (!d.querySelector('#upload')) d.open = true; });
+                var cell = [...document.querySelectorAll('details td')].find(c => c.innerText.includes('Ähnliche Nummer')), link = cell ? cell.querySelector('a') : null;
+                if (cell) cell.scrollIntoView({block: 'center'});
+                var box = cell ? cell.getBoundingClientRect() : null;
+                return {overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors, raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText),
+                    badge: (b => !!b && b.getBoundingClientRect().right <= b.closest('td').getBoundingClientRect().right + 1)([...document.querySelectorAll('td .dw-badge')].find(b => b.innerText.trim() === 'anders geschrieben')),
+                    whole: [...document.querySelectorAll('td small span')].map(s => s.innerText + ':' + s.getClientRects().length).join(','),
+                    inside: !!box && box.left >= 0 && box.right <= innerWidth + 1, link: link ? link.innerText + '=' + link.getAttribute('href').split('/id/')[1] : '', text: document.body.innerText};""")
+            verify(shown["overflow"] <= 1 and not shown["errors"] and not shown["raw"] and shown["inside"] and shown["badge"] and shown["whole"] == "hn 2:1,HN-2:1" and shown["link"] == "PL-1=" + str(priced) and all(text in shown["text"] for text in ["1 erster Listenpreis",
+                   "Nummern anders geschrieben als am Artikel (zugeordnet): 1", "anders geschrieben", "Liste „hn 2“, Artikel „HN-2“", "Ähnliche Nummer bei PL-1. Derselbe Artikel? Dann dort die Nummer der Liste unter „Frühere und weitere Nummern“ eintragen."]),
+                   f"Numbers written otherwise at {width}px: { {k: v for k, v in shown.items() if k != 'text'} } {shown['text'][-800:]}")
+            if shots:
+                (shots / f"pricelist-spelled-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+                driver.execute("var b = [...document.querySelectorAll('td .dw-badge')].find(b => b.innerText.trim() === 'anders geschrieben'); if (b) b.scrollIntoView({block: 'center', inline: 'center'});")
+                (shots / f"pricelist-spelled-badge-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            driver.execute("document.querySelector('button[value=cancel]').click();")
+            driver.wait("return document.readyState === 'complete' && !document.querySelector('button[value=confirm]')", 10)
             # The next version of the stored list: its link in the list of price lists and the prefilled form.
             driver.navigate(f"http://127.0.0.1:{port}{pricelist_url}&from={list_id}")
             driver.wait("return document.readyState === 'complete' && !!document.querySelector('#upload')", 10)

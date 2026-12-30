@@ -197,12 +197,12 @@ class Items_Service_PriceList
 		}
 		$validation->finish();
 		$identity = new Items_Service_ItemIdentity($this->db, $this->clientId);
-		['results' => $matches, 'items' => $items, 'keys' => $keys] = $identity->resolve($entries, (int)$header['manufacturerid'], $lock);
+		['results' => $matches, 'items' => $items, 'hinted' => $hinted, 'keys' => $keys] = $identity->resolve($entries, (int)$header['manufacturerid'], $lock);
 		$previous = $this->current(array_keys($items), $lock !== '');
 		$versions = $this->versions(array_keys($items), $header, $sha256, $lock);
 		$prices = []; $groups = []; $conflicts = []; $ambiguous = []; $missing = [];
 		$summary = ['rows' => count($entries) + $empty, 'new' => 0, 'changed' => 0, 'unchanged' => 0, 'missing' => 0, 'ambiguous' => 0, 'conflicts' => 0, 'empty' => $empty, 'deviations' => 0, 'zero' => 0, 'currency' => 0,
-			'levies' => 0, 'levychanges' => 0, 'duplicates' => 0, 'trimmed' => 0];
+			'levies' => 0, 'levychanges' => 0, 'duplicates' => 0, 'trimmed' => 0, 'spelled' => 0];
 		$numbers = [];
 		foreach($entries as $index => $entry) {
 			$identifier = $entry['sku'] !== '' ? $entry['sku'] : $entry['manufacturersku'];
@@ -212,13 +212,16 @@ class Items_Service_PriceList
 			if($reason !== null) { $summary['conflicts']++; if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $entry['line'], 'identifier' => $identifier, 'reason' => $reason]; continue; }
 			if($match['state'] === 'new') {
 				$summary['missing']++;
-				if(count($missing) < self::SHOWN) $missing[] = ['line' => $entry['line'], 'identifier' => $identifier];
+				// A number that differs only by its last part, or another item's supplier number, is named as a hint, never taken.
+				$hint = isset($match['similar']) ? ['similar' => $hinted[$match['similar']]] : (isset($match['supplier']) ? ['supplier' => $hinted[$match['supplier']]] : []);
+				if(count($missing) < self::SHOWN) $missing[] = ['line' => $entry['line'], 'identifier' => $identifier] + $hint;
 				if($entry['manufacturersku'] !== '') $numbers[] = $entry['manufacturersku'];
 				continue;
 			}
 			// Several items of the tenant fit: none is chosen; their item numbers help to clear the row.
 			if($match['state'] === 'ambiguous') { $summary['ambiguous']++; if(count($ambiguous) < self::SHOWN) $ambiguous[] = ['line' => $entry['line'], 'identifier' => $identifier, 'items' => array_map(static fn($id) => ['id' => $id, 'sku' => (string)$items[$id]['sku']], $match['items'])]; continue; }
-			$groups[$match['itemid']][] = $entry + ['identifier' => $identifier];
+			// The number written otherwise than the item's (P-E): named beside the price, as the file and the item write it.
+			$groups[$match['itemid']][] = $entry + ['identifier' => $identifier, 'spelled' => isset($match['via']) ? [$entry['manufacturersku'], $match['from']] : null];
 		}
 		// Rows without an item whose number belongs to items of other manufacturers: the chosen manufacturer is to be checked.
 		$elsewhere = $numbers ? $identity->elsewhere($numbers, (int)$header['manufacturerid']) : [];
@@ -250,12 +253,14 @@ class Items_Service_PriceList
 			$deviation = $old && $old['currency'] === $header['currency'] && (float)$old['amount'] > 0 && abs($entry['amount'] / $header['priceunit'] - $old['amount'] / $old['priceunit']) > self::DEVIATION * $old['amount'] / $old['priceunit'];
 			$price = ['line' => $entry['line'], 'itemid' => $id, 'sku' => $item['sku'], 'title' => $item['title'], 'amount' => $entry['amount'], 'levy' => $entry['levy'], 'state' => $state, 'previous' => $old,
 				'deviation' => $deviation, 'zero' => (float)$entry['amount'] == 0, 'currency' => (string)$item['currency'] !== '' && $item['currency'] !== $header['currency'],
-				'levychange' => $old && $old['levy'] !== $entry['levy'], 'duplicates' => array_column(array_slice($group, 1), 'line'), 'trimmed' => in_array(true, array_column($group, 'trimmed'), true)];
+				'levychange' => $old && $old['levy'] !== $entry['levy'], 'duplicates' => array_column(array_slice($group, 1), 'line'), 'trimmed' => in_array(true, array_column($group, 'trimmed'), true),
+				'spelled' => $entry['spelled']];
 			$summary[$state]++;
 			$summary['duplicates'] += count($group) - 1;
 			if($price['trimmed']) $summary['trimmed']++;
 			if($entry['levy'] !== null) $summary['levies']++;
 			if($price['levychange']) $summary['levychanges']++;
+			if($price['spelled']) $summary['spelled']++;
 			foreach(['deviation' => 'deviations', 'zero' => 'zero', 'currency' => 'currency'] as $flag => $key) if($price[$flag]) $summary[$key]++;
 			$prices[] = $price;
 		}
@@ -270,7 +275,7 @@ class Items_Service_PriceList
 		ksort($previous);
 		ksort($versions);
 		$fingerprint = hash('sha256', json_encode([$sha256, $header, $prices, $conflicts, $ambiguous, $summary, $items, $previous, $versions, ...$keys, ...($context ? [$context] : [])], JSON_THROW_ON_ERROR));
-		$shown = array_slice(array_values(array_filter($prices, static fn($price) => $price['state'] !== 'unchanged' || $price['zero'] || $price['currency'] || $price['levychange'] || $price['duplicates'] || $price['trimmed'])), 0, self::SHOWN);
+		$shown = array_slice(array_values(array_filter($prices, static fn($price) => $price['state'] !== 'unchanged' || $price['zero'] || $price['currency'] || $price['levychange'] || $price['duplicates'] || $price['trimmed'] || $price['spelled'])), 0, self::SHOWN);
 		return ['summary' => $summary, 'prices' => $prices, 'shown' => $shown, 'conflicts' => $conflicts, 'ambiguous' => $ambiguous, 'missing' => $missing, 'elsewhere' => $elsewhere, 'fingerprint' => $fingerprint];
 	}
 

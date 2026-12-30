@@ -132,6 +132,12 @@
 - Artikel › Import › Preisliste: Gehören Nummern aus Zeilen ohne Artikel zu Artikeln eines anderen Herstellers, nennt
   die Vorschau diesen Hersteller, damit sich die Wahl des Herstellers prüfen lässt; zugeordnet oder übernommen wird
   dadurch nichts.
+- Artikel › Import › Preisliste und Herstellerunterlagen: Eine Nummer, die anders geschrieben ist als am Artikel, etwa
+  mit Leerzeichen statt Bindestrich, in Kleinbuchstaben, ohne führende Nullen, mit Fußnotensternen am Ende oder mit dem
+  „.0“ einer Tabellenkalkulation, findet ihren Artikel, wenn genau ein Artikel des Herstellers passt; passen mehrere,
+  wird die Zeile als mehrdeutig zurückgehalten. Die Vorschau der
+  Preisliste nennt beide Schreibweisen und bei Zeilen ohne Artikel als Hinweis einen Artikel mit ähnlicher Nummer (etwa
+  mit Zusatz) oder einen Artikel, dessen Lieferantennummer es ist; zugeordnet wird dadurch nichts.
 - Artikel › Merkmale: Ändert jemand auf der Artikelseite Wert, Anzeigetext oder Einheit eines Merkmals, gilt der Wert
   als *Von Hand erfasst*; eine Unterlage oder ein Datensatz, aus dem er stammte, bleibt als „abgeleitet von“ sichtbar.
   Das gilt auch für einen Wert, der über die Vorlage der technischen Gruppe neu eingetragen wird. So ist eine

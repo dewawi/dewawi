@@ -60,7 +60,7 @@ $bootstrap = null;
 $config = ['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '', 'dbname' => 'dewawi_pricelist_test', 'charset' => 'utf8mb4'];
 $adapter = new Zend_Db_Adapter_Pdo_Mysql($config);
 $schema = file_get_contents($root . '/install/config/structure.sql');
-foreach(['client', 'item', 'permission', 'itemalias', 'manufacturer', 'currency', 'pricelist', 'itemprice'] as $table) {
+foreach(['client', 'item', 'permission', 'itemalias', 'itemsupplier', 'manufacturer', 'currency', 'pricelist', 'itemprice'] as $table) {
 	if(!preg_match('/CREATE TABLE IF NOT EXISTS `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)
 		&& !preg_match('/CREATE TABLE `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
 	$adapter->query($match[0]);
@@ -176,7 +176,7 @@ check(array_column($warnings, 'column') === ['rabatt'], 'Unknown column not repo
 $sha = hash('sha256', $file);
 $preview = $prices->preview($rows, $header, $sha, $errors);
 check($preview['summary'] === ['rows' => 13, 'new' => 4, 'changed' => 0, 'unchanged' => 0, 'missing' => 4, 'ambiguous' => 1, 'conflicts' => 3, 'empty' => 1, 'deviations' => 0, 'zero' => 1, 'currency' => 1,
-	'levies' => 0, 'levychanges' => 0, 'duplicates' => 0, 'trimmed' => 1, 'unlisted' => 4, 'check' => false, 'known' => false], 'Summary ' . json_encode($preview['summary']));
+	'levies' => 0, 'levychanges' => 0, 'duplicates' => 0, 'trimmed' => 1, 'spelled' => 0, 'unlisted' => 4, 'check' => false, 'known' => false], 'Summary ' . json_encode($preview['summary']));
 check(array_map(static fn($p) => [$p['line'], $p['itemid'], $p['amount'], $p['state'], $p['zero'], $p['currency']], $preview['prices']) === [[2, 1, '100.0000', 'new', false, false], [3, 2, '50.5000', 'new', false, false], [4, 4, '20.0000', 'new', false, true], [11, 11, '0.0000', 'new', true, false]], 'Prices ' . json_encode($preview['prices']));
 check($preview['ambiguous'] === [['line' => 5, 'identifier' => 'DUP', 'items' => [['id' => 5, 'sku' => 'A-5'], ['id' => 6, 'sku' => 'A-6']]]], 'Ambiguous ' . json_encode($preview['ambiguous']));
 check($preview['conflicts'] === [['line' => 8, 'identifier' => 'A-3', 'reason' => 'manufacturer'], ['line' => 9, 'identifier' => 'A-1', 'reason' => 'identity'], ['line' => 10, 'identifier' => 'M-10', 'reason' => 'gtin']], 'Conflicts ' . json_encode($preview['conflicts']));
@@ -407,5 +407,38 @@ foreach([[['M-1;5', 'NONE-1;5', 'NONE-2;5'], true], [['M-1;5', 'M-2;5', 'NONE-1;
 	[$rows, $errors] = $read($csv(array_merge(['manufacturersku;listprice'], $lines)));
 	check($prices->preview($rows, $header, str_repeat('4', 64), $errors)['summary']['check'] === $expected, 'Manufacturer check ' . json_encode($lines));
 }
+
+// A number written otherwise than the item's (P-E), the same for every manufacturer: case, spaces and - . / _ do not count, nor
+// leading zeros of a number of digits only; it names an item only if exactly one of the manufacturer's items fits, and only
+// where no item fits exactly. A suffix or another item's supplier number is a hint of a row without item, never a match.
+$item(30, ['manufacturersku' => 'KV-002.1']);
+$item(31, ['manufacturersku' => '00123']);
+$item(32, ['manufacturersku' => 'A0123']);
+$item(33, ['manufacturersku' => 'AB-12']);
+$item(34, ['manufacturersku' => 'AB12']);
+$item(35, ['manufacturersku' => 'KV-500']);
+$item(36, ['manufacturersku' => 'Z-36']);
+$item(37, ['manufacturersku' => 'XY_9', 'clientid' => 8]); // another tenant, the list's manufacturer id
+$item(38, ['manufacturersku' => 'QQ-38', 'manufacturerid' => 4]);
+$adapter->insert('itemalias', ['clientid' => 7, 'itemid' => 32, 'type' => 'manufacturersku', 'value' => 'FR-32.A', 'created' => '2026-12-30 08:00:00']);
+$adapter->insert('itemsupplier', ['clientid' => 7, 'itemid' => 36, 'contactid' => 1, 'suppliersku' => 'LS-777', 'created' => '2026-12-30 08:00:00']);
+$adapter->insert('itemsupplier', ['clientid' => 8, 'itemid' => 8, 'contactid' => 1, 'suppliersku' => 'LS-888', 'created' => '2026-12-30 08:00:00']);
+[$rows, $errors] = $read($csv(['manufacturersku;listprice', 'kv 002 1;10', '123;11', 'A123;12', 'AB 12;13', 'ab12;14', 'KV-500-R32;15', 'LS-777;16', 'fr 32 a;17', 'XY9;18', 'LS-888;19', 'qq38;20']));
+$spelled = $prices->preview($rows, $header, str_repeat('5', 64), $errors);
+check(array_map(static fn($p) => [$p['line'], $p['itemid'], $p['spelled']], $spelled['prices']) === [[2, 30, ['kv 002 1', 'KV-002.1']], [3, 31, ['123', '00123']], [6, 34, null], [9, 32, ['fr 32 a', 'FR-32.A']]]
+	&& $spelled['summary']['spelled'] === 3, 'Numbers written otherwise: ' . json_encode([$spelled['prices'], $spelled['summary']]));
+check($spelled['ambiguous'] === [['line' => 5, 'identifier' => 'AB 12', 'items' => [['id' => 33, 'sku' => 'A-33'], ['id' => 34, 'sku' => 'A-34']]]], 'Two items written alike are both named: ' . json_encode($spelled['ambiguous']));
+check($spelled['missing'] === [['line' => 4, 'identifier' => 'A123'], ['line' => 7, 'identifier' => 'KV-500-R32', 'similar' => ['id' => '35', 'sku' => 'A-35', 'title' => 'Artikel 35']],
+	['line' => 8, 'identifier' => 'LS-777', 'supplier' => ['id' => '36', 'sku' => 'A-36', 'title' => 'Artikel 36']], ['line' => 10, 'identifier' => 'XY9'], ['line' => 11, 'identifier' => 'LS-888'], ['line' => 12, 'identifier' => 'qq38']],
+	'Rows without item and their hints: ' . json_encode($spelled['missing']));
+check($spelled['elsewhere'] === [4 => 'Andere GmbH'], 'Another manufacturer of a number written otherwise: ' . json_encode($spelled['elsewhere']));
+$identity = new Items_Service_ItemIdentity($adapter, 7);
+check(array_map([Items_Service_ItemIdentity::class, 'normal'], ['121.0', '0121*', '0109 T **', 'KV-002.1', '12.50', 'X*Y']) === ['121', '121', '0109t', 'kv0021', '1250', 'x*y'],
+	'Footnote stars and a spreadsheet\'s .0 do not count, other dots are separators');
+$plain = $identity->resolve([['sku' => '', 'manufacturersku' => 'M-1', 'gtin' => '']], 3);
+check(count($plain['keys']) === 2 && $plain['results'][0] === ['state' => 'unique', 'itemid' => 1] && $plain['hinted'] === [], 'A list matched exactly keeps its keys: ' . json_encode($plain));
+$permission(['item' => ['view', 'edit'], 'purchaseprice' => []]);
+check(!isset($identity->resolve([['sku' => '', 'manufacturersku' => 'LS-777', 'gtin' => '']], 3)['results'][0]['supplier']), 'A supplier number was named without the right to see purchase data');
+$permission(['item' => ['view', 'edit'], 'purchaseprice' => ['view', 'edit']]);
 
 echo 'PASS: ' . $checks . " price list checks on isolated MariaDB (rights, header, matching, conflicts, preview, fingerprint, saving, withdrawal, lock, tenants, workbook)\n";
