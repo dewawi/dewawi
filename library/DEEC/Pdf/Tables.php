@@ -327,24 +327,22 @@ final class DEEC_Pdf_Tables
 	/**
 	 * One table from its lines, of which those after $last count only while within the width of the table. Its columns
 	 * are those of the widest lines, or, when these do not line up (a table in which no line fills every column), the
-	 * ranges of overlapping cells of all lines with two or more cells; null when neither gives clear columns.
+	 * ranges of overlapping cells of all lines with two or more cells; null when neither gives clear columns. A wider line
+	 * that is no row of the table, such as the labels of a drawing above it, sets columns between which the values of the
+	 * rows fall: the columns of the lines of the most frequent width take their place when they leave fewer cells outside
+	 * every column.
 	 */
 	private static function table(array $lines, int $last, int $page): ?array
 	{
-		$most = max(array_map(static fn($line) => count($line['cells']), $lines));
-		$columns = [];
-		foreach ($lines as $line) {
-			if (count($line['cells']) !== $most) continue;
-			foreach ($line['cells'] as $index => $cell) {
-				$columns[$index] = isset($columns[$index]) ? ['x0' => min($columns[$index]['x0'], $cell['x0']), 'x1' => max($columns[$index]['x1'], $cell['x1'])] : ['x0' => $cell['x0'], 'x1' => $cell['x1']];
-			}
-		}
-		for ($index = 1; $index < $most; $index++) if ($columns[$index]['x0'] <= $columns[$index - 1]['x1']) break;
-		if ($index < $most) {
-			$columns = self::ranges(array_slice($lines, 0, $last + 1));
-			if ($columns === null) return null;
-			$most = count($columns);
-		}
+		$counts = array_map(static fn($line) => count($line['cells']), $lines);
+		$most = max($counts);
+		$columns = self::grid($lines, $most) ?? self::ranges(array_slice($lines, 0, $last + 1));
+		if ($columns === null) return null;
+		$widths = array_count_values(array_filter($counts, static fn($count) => $count >= 2));
+		krsort($widths);
+		$frequent = array_search(max($widths), $widths, true);
+		if ($frequent !== $most && ($other = self::grid($lines, $frequent)) !== null && self::outside($lines, $other) < self::outside($lines, $columns)) $columns = $other;
+		$most = count($columns);
 		foreach ($lines as $index => $line) {
 			if ($index <= $last) continue;
 			foreach ($line['cells'] as $cell) {
@@ -407,6 +405,30 @@ final class DEEC_Pdf_Tables
 			$table['rows'][] = ['page' => $page, 'y0' => self::round($row['y0']), 'y1' => self::round($row['y1']), 'cells' => $cells];
 		}
 		return $table;
+	}
+
+	/** The columns of the lines with $count cells, each over all of their cells in it; null when they do not line up. */
+	private static function grid(array $lines, int $count): ?array
+	{
+		$columns = [];
+		foreach ($lines as $line) {
+			if (count($line['cells']) !== $count) continue;
+			foreach ($line['cells'] as $index => $cell) {
+				$columns[$index] = isset($columns[$index]) ? ['x0' => min($columns[$index]['x0'], $cell['x0']), 'x1' => max($columns[$index]['x1'], $cell['x1'])] : ['x0' => $cell['x0'], 'x1' => $cell['x1']];
+			}
+		}
+		for ($index = 1; $index < $count; $index++) if ($columns[$index]['x0'] <= $columns[$index - 1]['x1']) return null;
+		return $columns;
+	}
+
+	/** The cells of the lines that overlap none of the columns. */
+	private static function outside(array $lines, array $columns): int
+	{
+		$outside = 0;
+		foreach ($lines as $line) foreach ($line['cells'] as $cell) {
+			if (!array_filter($columns, static fn($column) => min($cell['x1'], $column['x1']) - max($cell['x0'], $column['x0']) > 0)) $outside++;
+		}
+		return $outside;
 	}
 
 	/**

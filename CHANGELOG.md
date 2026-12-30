@@ -222,6 +222,10 @@
 
 ### Fehlerbehebungen
 
+- Artikel › Herstellerunterlagen: Steht über einer Tabelle eine Maßskizze, deren Beschriftungen in mehr Zellen stehen als
+  die Zeilen der Tabelle, bestimmen jetzt die Tabellenzeilen die Spalten. Bisher bekamen Werte zwischen den
+  Beschriftungen keine Spalte und wurden als unklar zurückgehalten, etwa jede zweite Modellspalte einer Baureihenseite.
+  Bereits gelesene Unterlagen behalten ihr Ergebnis; neu gelesene erhalten die richtigen Spalten. <!-- intern -->
 - eBay: Angebote nennen bei einem Merkmalwert an einer freigegebenen Bezugsbedingung deren Wortlaut, in den
   Artikelmerkmalen und in der Merkmaltabelle der Beschreibung, etwa „Schalldruck (In 1 m (EN ISO 3744))“. Werte gleichen
   Titels an verschiedenen Bedingungen erscheinen so getrennt; ein Merkmalname kommt in den Artikelmerkmalen nur einmal

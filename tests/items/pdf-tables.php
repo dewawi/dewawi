@@ -2,7 +2,7 @@
 
 // Tables of text PDFs from the positions of their words (DEEC_Pdf_Tables): columns, two-line headers, empty and unclear
 // cells, rows without a number below the header, two tables on a page, notes between two tables in other columns, a table in
-// which no line fills every column, columns that are not clear, values above each other, text around a table, a table over a page break with and without its header, texts written
+// which no line fills every column, the labels of a drawing above a table, columns that are not clear, values above each other, text around a table, a table over a page break with and without its header, texts written
 // in reverse order, special characters, control characters in the text of a font, scans, empty pages, password, defect and foreign bytes, the limits of pages,
 // words and cells per page and per document (with bounded memory), output and time, metadata with markup, no reader, and
 // the same result for the same file. Synthetic PDFs only; no database, no network. The reader settings run in a child
@@ -96,6 +96,15 @@ $tangled = $read(PdfTableFixtures::pdf([array_merge([[20, 30, 'Kennwert'], [45, 
 	PdfTableFixtures::table([20, 70], 60, [['Modell', 'Leistung'], ['MX-10', '10,2']]))]));
 check($tangled['status'] === 'partial' && $tangled['pages'][0]['state'] === 'unclear' && array_map($titles, $tangled['tables']) === [['Modell', 'Leistung']],
 	'Lines without clear columns make the page unclear and the document partial; the clear table is read: ' . json_encode([$tangled['status'], $tangled['pages']]));
+// The labels of a drawing just above a table, in more cells than its rows and between their values: the columns come from
+// the rows, so every value keeps its column (before, the widest line set the columns and every second value had none).
+$drawing = $read(PdfTableFixtures::pdf([array_merge([[22, 22, 'A'], [45, 22, 'B'], [58, 22, 'C'], [85, 22, 'D'], [92, 22, 'E'], [115, 22, 'F'], [122, 22, 'G'], [145, 22, 'H']],
+	PdfTableFixtures::table([20, 70, 100, 130], 30, [['Modell', 'Leistung', 'Strom', 'Gewicht'], ['MX-10', '10,2', '3,1', '51'], ['MX-12', '12,4', '3,9', '58'], ['MX-14', '14,1', '4,6', '64']]))]));
+$rowsOf = static fn(array $table): array => array_values(array_filter($cells($table), static fn($row) => str_starts_with($row[0][1], 'MX-')));
+check($drawing['status'] === 'ok' && count($drawing['tables']) === 1 && count($drawing['tables'][0]['columns']) === 4
+	&& $rowsOf($drawing['tables'][0]) === [[[0, 'MX-10', 'ok'], [1, '10,2', 'ok'], [2, '3,1', 'ok'], [3, '51', 'ok']], [[0, 'MX-12', 'ok'], [1, '12,4', 'ok'], [2, '3,9', 'ok'], [3, '58', 'ok']],
+		[[0, 'MX-14', 'ok'], [1, '14,1', 'ok'], [2, '4,6', 'ok'], [3, '64', 'ok']]],
+	'Drawing labels above a table set no columns: ' . json_encode([$drawing['status'], array_map($titles, $drawing['tables']), array_map($cells, $drawing['tables'])], JSON_UNESCAPED_UNICODE));
 
 // --- Values above each other -------------------------------------------------------------------------------------------------
 // Two values beside one name, one above the other (a variant above the normal value), in one line or in lines that overlap
