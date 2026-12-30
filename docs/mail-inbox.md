@@ -168,7 +168,9 @@ without paid AI calls and without any real mailbox. The tenant has its own admin
 personal mailbox, and holds 27 synthetic messages. The tool writes the AI hints of instruction version 5 for 20 of them
 through the normal check of a message, with a scripted local answer. The messages cover sorting, call backs, written
 replies, internal work, deadlines (including one across the year change), tidying up, a delivery report, own replies, a
-message people wait on and an unanswered message of a known contact.
+message people wait on and an unanswered message of a known contact. To try it, sign in as `demo-mail` and choose
+*Alle Posteingänge* or *Demo Team (künstlich)* under *Ordner*: the inbox may open with the personal mailbox, which
+has no AI hints.
 
 ```sh
 APPLICATION_ENV=<section> php tests/mail/demo.php create --test-installation=<database name>
@@ -4270,6 +4272,11 @@ Without and with the change (30.12., profile *quiet*, each column one run, media
   first messages to tidy up, counts, tidy groups, list state). With a buffer pool that does not hold the large mailbox
   each pass reads it from disk again (326,000 page reads for the rest of the list at 32 MB, none at 256 MB). At 100,000
   messages the start view stays above five seconds even with enough memory.
+- **For operators:** size the InnoDB buffer pool of the database server (`innodb_buffer_pool_size`) so that it holds
+  the mail tables of the largest mailboxes (`mailmessage`, `mailai`, `mailfollow`; their size is shown in
+  `information_schema.tables`). DEWAWI changes no server setting. As orientation from the measurement above: with
+  100,000 messages in one mailbox the start view took about 30 s with 32 MB and about 5 s with 256 MB, when nothing had
+  to be read from disk.
 
 ## Architecture decisions (E1B.4)
 

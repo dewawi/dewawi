@@ -123,12 +123,14 @@ final class Mail_Service_Folders
 	}
 
 	/**
-	 * Display state of a folder: removed (no longer on the server), off (not retrieved), requested, error (the last attempt
-	 * failed, retried automatically), waiting (not retrieved yet), importing or ok. The INBOX follows its mailbox.
+	 * Display state of a folder: removed (no longer on the server), paused (the mailbox's retrieval is switched off, so
+	 * nothing follows automatically), off (not retrieved), requested, error (the last attempt failed, retried
+	 * automatically), waiting (not retrieved yet), importing or ok. The INBOX follows its mailbox.
 	 */
 	public static function state(array $mailbox, array $folder): string
 	{
 		if ($folder['serverremoved'] !== null) return 'removed';
+		if (!(int)$mailbox['syncenabled']) return 'paused';
 		if (!self::enabled($mailbox['type'], $folder)) return 'off';
 		if ($folder['name'] === self::INBOX && ($mailbox['syncstatus'] ?? null) === 'importing') return 'importing';
 		if ($folder['syncrequested'] !== null) return 'requested';

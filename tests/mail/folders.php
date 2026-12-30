@@ -131,6 +131,12 @@ $boxes = array_column($owner->mailboxes(), null, 'id');
 $visible = array_column($owner->folders([$boxes[$personal]])[$personal], null, 'name');
 check(isset($visible['Drafts'], $visible['Unsubscribed'], $visible['Projekte']) && $visible['Drafts']['state'] === 'off' && $visible['Sent']['state'] === 'ok' && $visible['Sent']['unread'] === 2
 	&& $boxes[$personal]['unread'] === 2, 'Personal: every listed folder visible with its state; unread per folder; the mailbox counter is the INBOX');
+// A mailbox whose retrieval is switched off (paused, or without a server) promises no retrieval for any folder (VM-a).
+$paused = array_column($owner->folders([['syncenabled' => 0] + $boxes[$personal]])[$personal], 'state', 'name');
+$unsynced = ['serverremoved' => null, 'name' => 'INBOX', 'syncenabled' => null, 'selectable' => 1, 'syncrequested' => null, 'failures' => 0, 'lastsync' => null, 'pendingcount' => 0];
+check(array_unique(array_values($paused)) === ['paused'] && Mail_Service_Folders::state(['syncenabled' => 0, 'type' => 'shared'], $unsynced) === 'paused'
+	&& Mail_Service_Folders::state(['syncenabled' => 1, 'type' => 'shared'], $unsynced) === 'waiting' && Mail_Service_Folders::state(['syncenabled' => 0, 'type' => 'shared'], ['serverremoved' => gmdate('Y-m-d H:i:s')] + $unsynced) === 'removed',
+	'Retrieval switched off: no folder says that retrieval follows: ' . json_encode($paused));
 $sent = $owner->folder((int)$visible['Sent']['id']);
 $sentList = $owner->messages(null, 1, [], null, $sent);
 $inboxList = $owner->messages($personal, 1);

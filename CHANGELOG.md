@@ -222,6 +222,9 @@
   Zeilen ohne Artikelnummer oder Bezeichnung, mit bereits vergebener Artikelnummer, Altnummer oder GTIN und doppelte
   Nummern mit abweichenden Angaben. Die Herstellernummer dient nur auf ausdrückliche Wahl als Artikelnummer. Wahlweise
   erhalten die neuen Artikel eine technische Produktgruppe; ihre Datenblattwerte lassen sich dann im selben Ablauf übernehmen.
+- E-Mail: Große Postfächer brauchen einen InnoDB-Pufferspeicher der Datenbank, der ihre Tabellen fasst; die Messwerte
+  zur Orientierung (100.000 Nachrichten: Startansicht etwa 30 s mit 32 MB, etwa 5 s mit 256 MB) stehen in der
+  Beschreibung. DEWAWI ändert keine Servereinstellung. [Details](docs/mail-inbox.md#scale-measurements-vm-159) <!-- betrieb -->
 
 ### Fehlerbehebungen
 
@@ -250,6 +253,9 @@
   Festlegungen; außerdem wurde jede geprüfte Nachricht bewertet, auch wenn ihr Ergebnis nichts verlangte. Was angezeigt
   wird, Zahlen und Reihenfolge bleiben unverändert. Ohne Datenbank-Update.
   [Details](docs/mail-inbox.md#scale-measurements-vm-159)
+- E-Mail › Posteingang und Postfächer: Ist der Abruf eines Postfachs ausgeschaltet, kündigen seine Ordner keinen
+  automatischen Abruf mehr an („Der Abruf folgt automatisch“), sondern sagen, dass das Postfach zurzeit nicht vom
+  Mailserver abgerufen wird.
 - eBay: Angebote nennen bei einem Merkmalwert an einer freigegebenen Bezugsbedingung deren Wortlaut, in den
   Artikelmerkmalen und in der Merkmaltabelle der Beschreibung, etwa „Schalldruck (In 1 m (EN ISO 3744))“. Werte gleichen
   Titels an verschiedenen Bedingungen erscheinen so getrennt; ein Merkmalname kommt in den Artikelmerkmalen nur einmal
