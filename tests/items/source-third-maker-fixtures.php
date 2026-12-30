@@ -4,7 +4,8 @@
 // sheet with section rows (the first right below the heads), a unit column and right-aligned numbers; a price list with
 // section rows, descriptions over two lines and the euro sign after the price; and a spare-part list of one device, named
 // only in its heading, with descriptions in two languages, one over two lines, one centred over three lines on its row, a
-// quantity, a recommended mark and a note. Invented data only. With --out=DIR it writes the files and expected.json; it
+// quantity, a recommended mark and a note; a spare-part list of a series with a column naming the devices each part fits,
+// and one with a column per device marking the parts (a device matrix). Invented data only. With --out=DIR it writes the files and expected.json; it
 // checks the tables of every PDF (DEEC_Pdf_Tables). No database, no network.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 error_reporting(E_ALL);
@@ -83,6 +84,32 @@ $texts3[] = $text('in/out', 105, 64.8);
 foreach ($parts[4] as $column => $value) $texts3[] = $text($value, $columns[$column], 73);
 $texts3[] = $text('*=nur Ausführung R', 55, 76.8);
 $files['synth-f-ersatzteile-fh09.pdf'] = PdfTableFixtures::pdf([$texts3], false, null, 'Synth-F Ersatzteilliste F-H 09');
+// 4. Spare parts of a series, the devices of each part in a column of their own: several devices separated by a comma or a
+// semicolon, one written otherwise, one with a slash in its number, one unknown, one that several items may share, two
+// devices over two lines and one part without a device.
+$fits = [['E-1001', 'Verdichter', '1', 'SI/YES', ['FH-09, FH-12, F-H 15']], ['E-2001', 'Ventilatormotor', '1', 'NO', ['FH-09/2']],
+	['E-3001', 'Halteplatte', '2', 'NO', ['FH-12; FH-99']], ['E-6001', 'Fühler Wasser', '1', 'SI/YES', ['FH-06']],
+	['E-7001', 'Dichtung', '1', 'NO', ['FH-09,', 'FH-12']], ['E-8001', 'Schlauch', '1', 'NO', []]];
+$texts4 = [$text('Synth-F Ersatzteilliste Baureihe F-H', 15, 12, 11)];
+$columns = [15, 40, 85, 100, 122];
+foreach (['Teilenummer', 'Beschreibung', 'Menge', 'Empfohlen', 'Passend für'] as $index => $head) $texts4[] = $text($head, $columns[$index], 25);
+$y = 32;
+foreach ($fits as $part) {
+	foreach (array_slice($part, 0, 4) as $column => $value) $texts4[] = $text($value, $columns[$column], $y);
+	foreach ($part[4] as $line => $value) $texts4[] = $text($value, $columns[4], $y + $line * 3.8);
+	$y += 7 + (count($part[4]) > 1 ? 4 : 0);
+}
+$files['synth-f-ersatzteile-passend.pdf'] = PdfTableFixtures::pdf([$texts4], false, null, 'Synth-F Ersatzteilliste Baureihe F-H');
+// 5. A device matrix: a column per device, one head written otherwise, a column of remarks that is no device; a mark
+// (x or •, the bullet of the fonts of these fixtures) means the part fits, a number is its quantity, "?" is unclear.
+$matrix = [['E-1001', 'Verdichter', 'x', 'x', '•', null], ['E-2001', 'Ventilatormotor', '2', null, 'x', 'nur Ausführung R'],
+	['E-3001', 'Halteplatte', null, '?', 'x', null], ['E-4001', 'Fühler Wasser', '•', '•', null, null]];
+$heads = ['Teilenummer', 'Beschreibung', 'FH-09', 'F-H 12', 'FH-15', 'Bemerkung'];
+$texts5 = [$text('Synth-F Ersatzteile je Gerät', 15, 12, 11)];
+$columns = [15, 40, 90, 110, 130, 150];
+foreach ($heads as $index => $head) $texts5[] = $text($head, $columns[$index], 25);
+foreach ($matrix as $line => $part) foreach ($part as $column => $value) if ($value !== null) $texts5[] = $text($value, $columns[$column], 32 + $line * 7);
+$files['synth-f-ersatzteile-matrix.pdf'] = PdfTableFixtures::pdf([$texts5], false, null, 'Synth-F Ersatzteile je Gerät');
 
 // The tables as read.
 $data = $read($files['synth-f-datenblatt.pdf']);
@@ -103,8 +130,24 @@ check($texts($spare['tables'][0]) === [
 	[2 => 'Fühler Wasser', 3 => 'Water sensor'], [0 => '4', 1 => 'E-4001', 4 => '1', 5 => 'NO'], [2 => 'Ein/Aus', 3 => 'in/out'],
 	[0 => '5', 1 => 'E-5001*', 2 => 'Heizkabel', 3 => 'Heating cable', 4 => '1', 5 => 'SI/YES'], [2 => '*=nur Ausführung R'],
 ], 'Spare parts: rows as read: ' . json_encode($texts($spare['tables'][0]), JSON_UNESCAPED_UNICODE));
+$passend = $read($files['synth-f-ersatzteile-passend.pdf']);
+check($passend['status'] === 'ok' && count($passend['tables']) === 1 && $titles($passend['tables'][0]) === ['Teilenummer', 'Beschreibung', 'Menge', 'Empfohlen', 'Passend für'], 'Fitting devices: five heads: ' . json_encode(array_map($titles, $passend['tables']), JSON_UNESCAPED_UNICODE));
+check($texts($passend['tables'][0]) === array_map(static fn(array $part): array => array_filter([$part[0], $part[1], $part[2], $part[3], implode(' ', $part[4])], static fn(string $value): bool => $value !== ''), $fits), 'Fitting devices: one row per part, the devices over two lines in one cell: ' . json_encode($texts($passend['tables'][0]), JSON_UNESCAPED_UNICODE));
+$devices = $read($files['synth-f-ersatzteile-matrix.pdf']);
+check($devices['status'] === 'ok' && count($devices['tables']) === 1 && $titles($devices['tables'][0]) === $heads, 'Device matrix: a head per device: ' . json_encode(array_map($titles, $devices['tables']), JSON_UNESCAPED_UNICODE));
+check($texts($devices['tables'][0]) === array_map(static fn(array $part): array => array_filter($part, static fn(?string $value): bool => $value !== null), $matrix), 'Device matrix: marks, quantities and the unclear cell in their columns: ' . json_encode($texts($devices['tables'][0]), JSON_UNESCAPED_UNICODE));
 
-$expected = ['models' => $models, 'sheet' => $sheet, 'prices' => array_values(array_filter($prices, static fn(array $line): bool => $line[1] !== null)), 'device' => 'F-H 09', 'parts' => $parts, 'note' => ['part' => 'E-5001*', 'text' => '*=nur Ausführung R']];
+$expected = ['models' => $models, 'sheet' => $sheet, 'prices' => array_values(array_filter($prices, static fn(array $line): bool => $line[1] !== null)), 'device' => 'F-H 09', 'parts' => $parts, 'note' => ['part' => 'E-5001*', 'text' => '*=nur Ausführung R'],
+	// Each part with the devices its cell names, as written; with items FH-09, FH-09/2, FH-12 and FH-15 (F-H 15 written
+	// otherwise), FH-99 has no item, and FH-06 is ambiguous when two items carry that number (an exact number wins).
+	'fits' => ['file' => 'synth-f-ersatzteile-passend.pdf', 'parts' => array_map(static fn(array $part): array => ['part' => $part[0], 'quantity' => $part[2], 'recommended' => $part[3] === 'SI/YES', 'cell' => implode(' ', $part[4])], $fits),
+		'pairs' => ['E-1001' => ['FH-09', 'FH-12', 'F-H 15'], 'E-2001' => ['FH-09/2'], 'E-3001' => ['FH-12'], 'E-6001' => [], 'E-7001' => ['FH-09', 'FH-12'], 'E-8001' => []],
+		'held' => ['E-3001' => ['FH-99' => 'unknown'], 'E-6001' => ['FH-06' => 'ambiguous']]],
+	// Per device head (F-H 12 written otherwise; Bemerkung is no device): x or • fits, a number is the quantity, empty is
+	// nothing, "?" is held back.
+	'matrix' => ['file' => 'synth-f-ersatzteile-matrix.pdf', 'devices' => ['FH-09', 'F-H 12', 'FH-15'], 'nodevice' => ['Bemerkung'],
+		'pairs' => ['E-1001' => ['FH-09' => '', 'F-H 12' => '', 'FH-15' => ''], 'E-2001' => ['FH-09' => '2', 'FH-15' => ''], 'E-3001' => ['FH-15' => ''], 'E-4001' => ['FH-09' => '', 'F-H 12' => '']],
+		'held' => ['E-3001' => ['F-H 12' => '?']]]];
 if ($out !== null) {
 	if (!is_dir($out) && !mkdir($out, 0700, true)) { fwrite(STDERR, "FAIL: cannot create $out\n"); exit(1); }
 	foreach ($files as $name => $bytes) file_put_contents("$out/$name", $bytes);
