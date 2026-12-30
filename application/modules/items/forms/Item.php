@@ -641,6 +641,7 @@ class Items_Form_Item extends DEEC_Form
 				'cols' => 75,
 				'rows' => 18,
 				'class' => 'editor',
+				'data-editor-height' => 300,
 			],
 			'tab' => 'shop',
 		]);
@@ -658,6 +659,7 @@ class Items_Form_Item extends DEEC_Form
 				'cols' => 75,
 				'rows' => 18,
 				'class' => 'editor',
+				'data-editor-height' => 300,
 			],
 			'tab' => 'shop',
 		]);

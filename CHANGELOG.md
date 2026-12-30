@@ -4,8 +4,8 @@
 
 ### Verbesserungen
 
-- Artikel › Übersetzungen: Der Editor der kurzen Shop-Beschreibung ist niedriger als der der langen Beschreibung und
-  zeigt etwa neun Zeilen; so passen beide Texte einer Sprache besser auf eine Bildschirmseite.
+- Artikel › Shop und Übersetzungen: Die Editoren der kurzen Shop-Beschreibung und der Mini-Beschreibung sind niedriger
+  als der der langen Beschreibung und zeigen etwa neun Zeilen; so passen die Texte besser auf eine Bildschirmseite.
 - E-Mail › Was ist offen? und Aufräumen: Automatische Benachrichtigungen und Listenmails aus der Firma eines bekannten
   Kontakts gehen nicht mehr ungeprüft mit *Alle*, sondern stehen mit ihrem Grund unter *Zu prüfen*; eine persönliche
   Nachricht von dort, die seit einem Arbeitstag ohne Antwort ist, erscheint unter *Rückmeldung prüfen*. Zur Firma gehört
