@@ -82,8 +82,15 @@ final class Items_Service_SourceNewItems
 			$identities = [];
 			$result = $this->items->saveImport($this->items->prepareImport($rows, [], null, null, false, [], false), $rows, $identities);
 			if($result['created'] !== count($rows)) throw new RuntimeException('Source items were not all created');
-			// The import takes a technical group only by its path; the group checked above is set on the items just created.
-			if($techgroupid) $this->db->update('item', ['techgroupid' => $techgroupid], ['clientid = ?' => $this->clientId, 'id IN (?)' => array_map(static fn(array $proposal) => $identities[$proposal['sku']], $proposals)]);
+			// The import takes a technical group only by its path; the group checked above is set on the items just created. Each
+			// of them must carry it afterwards, else the whole takeover is rolled back (VM-147); counted from the rows, as the
+			// update counts only rows it changed.
+			$ids = array_map(static fn(array $proposal) => $identities[$proposal['sku']], $proposals);
+			if($techgroupid) {
+				$this->db->update('item', ['techgroupid' => $techgroupid], ['clientid = ?' => $this->clientId, 'id IN (?)' => $ids]);
+				if((int)$this->db->fetchOne($this->db->quoteInto('SELECT COUNT(*) FROM item WHERE id IN (?)', $ids).' AND clientid = ? AND techgroupid = ?', [$this->clientId, $techgroupid]) !== count($proposals))
+					throw new RuntimeException('The technical group was not set on all new items');
+			}
 			$now = date('Y-m-d H:i:s');
 			$user = (int)((array)Zend_Registry::get('User'))['id'];
 			foreach($proposals as $proposal) foreach($proposal['fields'] as $field => $value) $this->db->insert('sourcejobvalue', ['clientid' => $this->clientId, 'jobid' => $source['document']['jobid'],

@@ -403,6 +403,8 @@
 - Artikel › Merkmale: Wer eine Einheit, Bedingung, Quelle oder Sichtbarkeit wählt oder eine Lücke der Vorlage füllt,
   wird beim Verlassen der Seite nicht mehr nach ungespeicherten Änderungen gefragt; diese Felder lösen keine zweite,
   abgelehnte Speicherung mehr aus.
+- Artikel › Herstellerunterlagen: Erhalten nicht alle neu angelegten Artikel die gewählte technische Produktgruppe, wird
+  die ganze Übernahme zurückgenommen statt teilweise gespeichert. <!-- intern -->
 
 ### Sicherheit
 

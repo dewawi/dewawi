@@ -163,10 +163,19 @@ check(array_filter($rows(), static fn(array $row) => (int)$row['id'] <= 4) === $
 // Created items now have a number: the same rows propose nothing again.
 $again = $service->preview($file, 4, true);
 check(array_column($again['proposals'], 'sku') === ['N-16'] && array_column(array_filter($again['held'], static fn(array $row) => $row['reason'] === 'sku_taken'), 'line') === [2, 3, 5, 6, 12, 13], 'Proposals after the creation ' . json_encode($again));
-// A further run with a technical group: only its items get the group, so their data sheet values can be taken over.
+// A further run with a technical group: only its items get the group, so their data sheet values can be taken over. The group
+// must stick on every new item, else nothing is created (VM-147): first an item that refuses it, then one created with it
+// already (the update then changes no row, and the takeover still counts).
+$take = ['catid' => 30, 'taxid' => 5, 'techgroupid' => '33', 'take' => [$again['proposals'][0]['line']], 'usemanufacturersku' => '1'];
+$db->query("CREATE TRIGGER vm147_keep BEFORE UPDATE ON item FOR EACH ROW SET NEW.techgroupid = IF(OLD.sku = 'N-16', OLD.techgroupid, NEW.techgroupid)");
+check(fails(static fn() => $service->create($file, 4, $take, $again['fingerprint'])) === 'The technical group was not set on all new items'
+	&& $db->fetchOne("SELECT COUNT(*) FROM item WHERE sku = 'N-16'") === '0', 'A takeover whose technical group did not stick was kept');
+$db->query('DROP TRIGGER vm147_keep');
+$db->query("CREATE TRIGGER vm147_set BEFORE INSERT ON item FOR EACH ROW SET NEW.techgroupid = IF(NEW.sku = 'N-16', 33, NEW.techgroupid)");
 $grouped = $service->create($file, 4, ['catid' => 30, 'taxid' => 5, 'techgroupid' => '33', 'take' => [$again['proposals'][0]['line']], 'usemanufacturersku' => '1'], $again['fingerprint']);
 check($grouped['created'] === 1 && $db->fetchPairs("SELECT sku, techgroupid FROM item WHERE clientid = 7 AND id > 4 ORDER BY sku") === ['MX-11' => null, 'MX-77' => null, 'N-10' => null, 'N-16' => '33'], 'The technical group of the items of a run '
 	. json_encode($db->fetchPairs('SELECT sku, techgroupid FROM item WHERE clientid = 7 AND id > 4')));
+$db->query('DROP TRIGGER vm147_set');
 
 // --- Another tenant: its own categories and tax rates, never tenant 7's numbers ---------------------------------------
 $as(81);
