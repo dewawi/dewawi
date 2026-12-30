@@ -1316,7 +1316,12 @@ foreach (['list' => [], 'urgent' => ['aiurgent' => '1'], 'reply open' => ['airep
 	$list = $model->messages($perf, 2, Mail_Model_Inbox::filter($filter));
 	$hints = $model->hints($list['rows']);
 	$timings[$case] = round(microtime(true) - $start, 3);
-	check($list['total'] > 0 && count($list['rows']) === Mail_Model_Inbox::PAGE_SIZE && ($case === 'list' || count($hints) === Mail_Model_Inbox::PAGE_SIZE), "20,000 messages: $case");
+	$ok = $list['total'] > 0 && count($list['rows']) === Mail_Model_Inbox::PAGE_SIZE && ($case === 'list' || count($hints) === Mail_Model_Inbox::PAGE_SIZE);
+	// On a failure, what decided it (VM-103: the search failed once under load): the numbers of the page, and for the
+	// search the full-text hits against the same words by substring, read again now.
+	check($ok, "20,000 messages: $case" . ($ok ? '' : ' ' . json_encode(['total' => $list['total'], 'rows' => count($list['rows']), 'hints' => count($hints)] + ($case !== 'search' ? [] : [
+		'fulltext' => (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage m WHERE m.mailboxid = ? AND MATCH(m.subject, m.fromname, m.fromaddress, m.searchtext) AGAINST ('+anfrage*' IN BOOLEAN MODE)", [$perf]),
+		'substring' => (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND subject LIKE 'Anfrage %'", [$perf])]))));
 }
 check(max($timings) < 2.0, '20,000 messages: list and AI filters within 2 s: ' . json_encode($timings));
 $start = microtime(true);
