@@ -30,7 +30,7 @@ final class Items_Service_SourceAttributeImport
 	public const CONFLICTS = ['checked', 'source', 'manual'];
 	public const SHOWN = 200;
 	private const IDENTIFIERS = ['sku', 'manufacturersku'];
-	private const TABLES = ['client', 'item', 'itemalias', 'itematr', 'itematrset', 'itematrcondition'];
+	private const TABLES = ['client', 'item', 'itemalias', 'itematr', 'itematrset', 'itematrcondition', 'productimportlog', 'productimportitem'];
 
 	private Zend_Db_Adapter_Abstract $db;
 	private int $clientId;
@@ -49,7 +49,7 @@ final class Items_Service_SourceAttributeImport
 	 */
 	public function preview(int $fileId, int $formatId): array
 	{
-		return array_diff_key($this->plan($fileId, $formatId, ''), ['attributes' => true, 'import' => true, 'written' => true, 'new' => true]);
+		return array_diff_key($this->plan($fileId, $formatId, ''), ['attributes' => true, 'import' => true, 'written' => true, 'touched' => true, 'sha256' => true, 'new' => true]);
 	}
 
 	/**
@@ -84,7 +84,8 @@ final class Items_Service_SourceAttributeImport
 			if(!hash_equals($plan['fingerprint'], $fingerprint)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
 			if(!$plan['written']) throw new InvalidArgumentException('ITEMS_SOURCE_NOTHING');
 			$plan['import']->saveImport($plan['attributes'], [], 'add');
-			return $plan['summary'];
+			$log = (new Items_Service_ImportLog($this->db, $this->clientId))->source($plan['sha256'], 'attribute', 'sourceValues', $plan['written'], $plan['touched']);
+			return $plan['summary'] + ['log' => $log];
 		});
 	}
 
@@ -178,7 +179,7 @@ final class Items_Service_SourceAttributeImport
 		$conditions = $this->conditions(array_filter(array_column($read, 'conditionid')));
 		$choices = $this->choices(array_keys($attributes));
 		$summary = ['values' => count($read), 'items' => 0, 'new' => 0, 'changed' => 0, 'unchanged' => 0, 'conflicts' => 0, 'held' => 0, 'missing' => 0];
-		$changes = []; $written = 0;
+		$changes = []; $written = 0; $touched = [];
 		foreach($attributes as $itemId => &$list) {
 			$entry = ['itemid' => $itemId, 'sku' => (string)$found[$itemId]['sku'], 'title' => (string)$found[$itemId]['title'], 'values' => []];
 			foreach($list as &$row) {
@@ -200,7 +201,7 @@ final class Items_Service_SourceAttributeImport
 					'old' => $old ? $label(self::show($old['value'], $old['unitcode'], $old['description'])) : null, 'new' => $label(self::show($incoming['value'], $incoming['unitcode'])),
 					'read' => $value['unitcode'] !== $incoming['unitcode'] ? self::show($value['value'], $value['unitcode']) : null, 'state' => $state, 'conflict' => $conflict,
 					'also' => array_map(static fn(array $source): array => ['page' => $source['page'], 'cell' => $source['id']], $value['also'])];
-				if(!$old || $state === 'change') { $written++; continue; }
+				if(!$old || $state === 'change') { $written++; $touched[$itemId] = true; continue; }
 				// An unchanged or contradicting value stays exactly as stored: the row names the stored one only, so the import
 				// keeps it without a write.
 				$row = array_intersect_key($row, array_flip(['sku', 'parentid', 'itemid', '_stored', '_line', '_page'])) + ['set' => $old['settitle'], 'title' => $old['title'], 'attrkey' => $old['attrkey'], 'instancekey' => $old['instancekey'], 'conditionid' => $old['conditionid']];
@@ -221,7 +222,7 @@ final class Items_Service_SourceAttributeImport
 		$context = ['format' => [$format['id'], $format['sha256']], 'version' => $document['versionid'], 'file' => $document['fileid'], 'partial' => $document['partial']];
 		$fingerprint = hash('sha256', json_encode([$context, $tables, $read, $attributes, $held, $summary, $stored, $found, ...$keys], JSON_THROW_ON_ERROR));
 		return ['summary' => $summary, 'changes' => $changes, 'held' => array_slice($held, 0, self::SHOWN), 'heldcount' => count($held), 'elsewhere' => $elsewhere, 'tables' => $tables, 'partial' => $document['partial'],
-			'rule' => ['id' => $format['id'], 'name' => $format['name'], 'revision' => $format['revision']], 'fingerprint' => $fingerprint, 'attributes' => $attributes, 'import' => $import, 'written' => $written,
+			'rule' => ['id' => $format['id'], 'name' => $format['name'], 'revision' => $format['revision']], 'fingerprint' => $fingerprint, 'attributes' => $attributes, 'import' => $import, 'written' => $written, 'touched' => array_keys($touched), 'sha256' => $document['sha256'],
 			'new' => ['new' => array_values($new), 'manufacturerid' => (int)$format['manufacturerid'], 'series' => $rule['series'] ?? null, 'document' => ['jobid' => $document['jobid'], 'fileid' => $document['fileid']], 'context' => $fingerprint]];
 	}
 

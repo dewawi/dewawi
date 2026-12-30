@@ -237,8 +237,15 @@ $db->insert('sourcejobvalue', ['clientid' => 7, 'jobid' => $job, 'fileid' => $fi
 check(fails(static fn() => $sources->save($file, $first, $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED', 'A preview from before another take-over');
 $db->query('DELETE FROM sourcejobvalue WHERE itemid = 5');
 check(fails(static fn() => $sources->save($file, $metres, $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED', 'Another rule was saved under the preview');
+$entries = static fn(): int => (int)$db->fetchOne('SELECT COUNT(*) FROM productimportlog');
+check($entries() === 0, 'No take-over logged before');
 $saved = $sources->save($file, $first, $preview['fingerprint']);
 check($saved['changed'] === 3 && $saved['fields'] === 6, 'The counts of the take-over: ' . json_encode($saved));
+// B2: one entry of the product import log of the file's tenant names exactly the items whose fields changed.
+$logged = static fn(?int $log, int $of): ?array => ($row = $db->fetchRow('SELECT format, areas, counts, sha256, clientid FROM productimportlog WHERE id = ?', [(int)$log]))
+	&& $row['clientid'] === '7' && $row['sha256'] === $db->fetchOne('SELECT sha256 FROM sourcejobfile WHERE id = ?', [$of])
+	? [$row['format'], $row['areas'], $row['counts'], $db->fetchCol('SELECT itemid FROM productimportitem WHERE clientid = 7 AND logid = ? ORDER BY itemid', [(int)$log])] : null;
+check($logged($saved['log'], $file) === ['source', 'item', '{"sourceFields":6}', ['1', '4', '5']] && $entries() === 1, 'The take-over is logged with its items: ' . json_encode($logged($saved['log'], $file)));
 $after = $rows();
 $changed = static fn(int $index): array => array_keys(array_diff_assoc($after[$index], $public[$index]));
 check($changed(0) === ['title', 'length', 'weight', 'modified', 'modifiedby'] && $after[0]['title'] === 'Kuehler A' && $after[0]['weight'] === '9.5000' && $after[0]['length'] === '120.5000' && $after[0]['shoptitle'] === 'Shop 1'
@@ -252,7 +259,7 @@ check(array_slice($records(), 2) === [['itemid' => '1', 'field' => 'title', 'val
 	['itemid' => '5', 'field' => 'weight', 'value' => '0.7000', 'page' => '1', 'createdby' => '71']] && count(array_unique($db->fetchCol('SELECT CONCAT(jobid, ":", fileid) FROM sourcejobvalue'))) === 1, 'Every field taken over is recorded by the confirming account: ' . json_encode($records()));
 // E-2: no price of any kind changes.
 check($money() === $before && $prices() === [0, 0, 0], 'A take-over of item fields changed a price: ' . json_encode($money()));
-check(fails(static fn() => $sources->save($file, $first, $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED', 'The same preview saved twice');
+check(fails(static fn() => $sources->save($file, $first, $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED' && $entries() === 1, 'The same preview saved twice');
 $again = $sources->preview($file, $first);
 check(array_column($again['changes'], 'itemid') === [3, 4, 5] && $again['summary']['changed'] === 0 && $again['summary']['unchanged'] === 3 && fails(static fn() => $sources->save($file, $first, $again['fingerprint'])) === 'ITEMS_SOURCE_NOTHING',
 	'The same document again changes nothing: ' . json_encode($fields($again)));
@@ -432,6 +439,10 @@ check(fails(static fn() => $takeover->save($sheetFile, $sheetRule, $sheetPreview
 $db->update('itematr', ['value' => '1200'], ['id = ?' => $imported]);
 $saved = $takeover->save($sheetFile, $sheetRule, $sheetPreview['fingerprint']);
 check($saved['new'] === 4 && $saved['changed'] === 1, 'The counts of the attribute take-over: ' . json_encode($saved));
+// B2: logged are the items with a value written, as the preview showed them.
+$written = array_map('strval', array_column(array_filter($sheetPreview['changes'], static fn(array $entry): bool => (bool)array_filter($entry['values'], static fn(array $value): bool => in_array($value['state'], ['new', 'change'], true))), 'itemid'));
+sort($written);
+check($written && $logged($saved['log'], $sheetFile) === ['source', 'attribute', '{"sourceValues":5}', $written], 'The attribute take-over is logged with its items: ' . json_encode([$written, $logged($saved['log'], $sheetFile)]));
 // The models as columns: one model without its item is held back, the others are read; a cell naming two models of items
 // found is held back as several numbers, not as a missing one (VM-141).
 $modelPreview = $takeover->preview($sheetFile, $modelRule);
@@ -483,7 +494,8 @@ $sixWeight = (int)$db->fetchOne("SELECT id FROM itematr WHERE parentid = 6 AND a
 $db->update('itematr', ['value' => '59'], ['id = ?' => $sixWeight]);
 check(array_column($takeover->preview($sheetFile, $modelRule)['changes'][0]['values'], 'state', 'attrkey') === ['heating_capacity' => 'same', 'weight' => 'change'], 'The same source again is no conflict');
 $db->update('itematr', ['value' => '60'], ['id = ?' => $sixWeight]);
-check(fails(static fn() => $takeover->save($sheetFile, $sheetRule, $sheetPreview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED', 'The same attribute preview saved twice');
+$count = $entries();
+check(fails(static fn() => $takeover->save($sheetFile, $sheetRule, $sheetPreview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED' && $entries() === $count, 'The same attribute preview saved twice, logging nothing');
 $again = $takeover->preview($sheetFile, $sheetRule);
 check($again['summary']['new'] === 0 && $again['summary']['changed'] === 0 && $again['summary']['unchanged'] === 6 && $again['summary']['conflicts'] === 3 && fails(static fn() => $takeover->save($sheetFile, $sheetRule, $again['fingerprint'])) === 'ITEMS_SOURCE_NOTHING'
 	&& $attributeRows() === $after, 'The same data sheet again changes nothing: ' . json_encode($again['summary']));
@@ -593,7 +605,10 @@ $chosen = $newItems->preview($file, $first, true);
 check($plain['choice'] && !$plain['proposals'] && array_column($plain['held'], 'reason') === ['nosku', 'nosku'] && array_column($chosen['proposals'], 'sku') === ['MX-99', 'OT-1'] && $chosen['proposals'][0]['fields'] === ['manufacturersku' => 'MX-99', 'title' => 'Fremd', 'weight' => '0.0100'],
 	'New items proposed from the document: ' . json_encode([$plain['held'], $chosen['proposals']]));
 $count = count($rows());
-check($newItems->create($file, $first, ['catid' => 41, 'taxid' => 5, 'techgroupid' => 40, 'usemanufacturersku' => 1, 'take' => [5]], $chosen['fingerprint']) === ['created' => 1, 'skipped' => 1, 'held' => 0], 'One new item created');
+$made = $newItems->create($file, $first, ['catid' => 41, 'taxid' => 5, 'techgroupid' => 40, 'usemanufacturersku' => 1, 'take' => [5]], $chosen['fingerprint']);
+check(array_diff_key($made, ['log' => true]) === ['created' => 1, 'skipped' => 1, 'held' => 0], 'One new item created');
+// B2: the new item is the one item of its entry in the product import log.
+check($logged($made['log'], $file) === ['source', 'item', '{"newItems":1}', [(string)$db->fetchOne('SELECT MAX(id) FROM item')]], 'The new item is logged: ' . json_encode($logged($made['log'], $file)));
 $created = $db->fetchRow("SELECT * FROM item WHERE clientid = 7 AND sku = 'MX-99'");
 check(count($rows()) === $count + 1 && $created && [(int)$created['manufacturerid'], $created['manufacturersku'], $created['title'], (float)$created['weight'], (int)$created['catid'], (int)$created['taxid'], (int)$created['techgroupid'], $created['lifecycle'], (int)$created['shopenabled']] === [3, 'MX-99', 'Fremd', 0.01, 41, 5, 40, 'in_development', 0]
 	&& array_slice($records(), -3) === [['itemid' => $created['id'], 'field' => 'manufacturersku', 'value' => 'MX-99', 'page' => '1', 'createdby' => '71'], ['itemid' => $created['id'], 'field' => 'title', 'value' => 'Fremd', 'page' => '1', 'createdby' => '71'], ['itemid' => $created['id'], 'field' => 'weight', 'value' => '0.0100', 'page' => '1', 'createdby' => '71']]

@@ -29,7 +29,7 @@ final class Items_Service_SourceRelations
 	private const IDENTIFIERS = ['sku', 'manufacturersku'];
 	private const QUANTITY = 20;
 	private const FILENAME = 150;
-	private const TABLES = ['client', 'item', 'itemalias', 'itemrelation'];
+	private const TABLES = ['client', 'item', 'itemalias', 'itemrelation', 'productimportlog', 'productimportitem'];
 
 	private Zend_Db_Adapter_Abstract $db;
 	private int $clientId;
@@ -94,7 +94,9 @@ final class Items_Service_SourceRelations
 			if(!$new) throw new InvalidArgumentException('ITEMS_SOURCE_NOTHING');
 			$relations = new Items_Service_ItemRelation();
 			foreach($new as $relation) $relations->add($relation['device']['id'], $relation['itemid'], $plan['type'], '', '', $relation['note']);
-			return $plan['summary'];
+			$items = array_merge(...array_map(static fn(array $relation): array => [$relation['device']['id'], $relation['itemid']], $new));
+			$log = (new Items_Service_ImportLog($this->db, $this->clientId))->source($plan['document']['sha256'], 'relation', 'sourceParts', count($new), $items);
+			return $plan['summary'] + ['log' => $log];
 		});
 	}
 

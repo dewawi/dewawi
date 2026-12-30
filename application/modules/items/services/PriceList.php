@@ -110,10 +110,12 @@ class Items_Service_PriceList
 	}
 
 	// Writes the reviewed list in one transaction, after the same plan under the tenant's import lock matched the preview.
-	public function save(array $rows, array $header, string $sha256, string $filename, string $fingerprint, array $context = []): array
+	// $log, given by a caller that keeps a log entry, receives the priced items and the summary inside that transaction.
+	public function save(array $rows, array $header, string $sha256, string $filename, string $fingerprint, array $context = [], ?Closure $log = null): array
 	{
 		$this->require('edit');
-		return Items_Service_CsvImport::transaction($this->db, $this->clientId, ['client', 'item', 'itemalias', 'pricelist', 'itemprice'], function() use ($rows, $header, $sha256, $filename, $fingerprint, $context) {
+		$tables = array_merge(['client', 'item', 'itemalias', 'pricelist', 'itemprice'], $log ? ['productimportlog', 'productimportitem'] : []);
+		return Items_Service_CsvImport::transaction($this->db, $this->clientId, $tables, function() use ($rows, $header, $sha256, $filename, $fingerprint, $context, $log) {
 			$this->db->fetchOne('SELECT id FROM client WHERE id = ? FOR UPDATE', [$this->clientId]);
 			$plan = $this->plan($rows, $header, $sha256, [], ' FOR UPDATE', $context);
 			if(!hash_equals($plan['fingerprint'], $fingerprint)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
@@ -124,7 +126,7 @@ class Items_Service_PriceList
 			$list = (int)$this->db->lastInsertId();
 			foreach($plan['prices'] as $price) foreach([self::TYPE => $price['amount'], self::LEVY => $price['levy']] as $type => $amount) if($amount !== null) $this->db->insert('itemprice', ['clientid' => $this->clientId,
 				'itemid' => $price['itemid'], 'type' => $type, 'amount' => $amount, 'currency' => $header['currency'], 'priceunit' => $header['priceunit'], 'validfrom' => $header['pricedate'], 'pricelistid' => $list, 'created' => $now, 'createdby' => $user]);
-			return ['pricelistid' => $list] + $plan['summary'];
+			return ['pricelistid' => $list] + $plan['summary'] + ($log ? ['log' => $log(array_column($plan['prices'], 'itemid'), $plan['summary'])] : []);
 		});
 	}
 

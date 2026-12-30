@@ -27,7 +27,7 @@ final class Items_Service_SourceNewItems
 	// Why a row gets no proposal; each has its text ITEMS_SOURCE_NEW_REASON_<reason>.
 	public const REASONS = ['nosku', 'title', 'sku_taken', 'gtin_taken', 'duplicate_identity'];
 	public const SHOWN = 200;
-	private const TABLES = ['client', 'item', 'itemalias', 'sourcejobvalue', 'category', 'taxrate'];
+	private const TABLES = ['client', 'item', 'itemalias', 'sourcejobvalue', 'category', 'taxrate', 'productimportlog', 'productimportitem'];
 	private const CHUNK = 500;
 
 	private Zend_Db_Adapter_Abstract $db;
@@ -128,7 +128,9 @@ final class Items_Service_SourceNewItems
 			// The title of a model is made from the series and its number, not read: only what was read is recorded.
 			foreach($proposals as $proposal) foreach(array_diff_key($proposal['fields'], isset($proposal['model']) ? ['title' => true] : []) as $field => $value) $this->db->insert('sourcejobvalue', ['clientid' => $this->clientId, 'jobid' => $plan['document']['jobid'],
 				'fileid' => $plan['document']['fileid'], 'itemid' => $identities[$proposal['sku']], 'field' => $field, 'value' => $value, 'page' => $proposal['page'] ?: null, 'created' => $now, 'createdby' => $user]);
-			return ['created' => count($proposals), 'skipped' => count($plan['proposals']) - count($proposals), 'held' => count($plan['held'])];
+			$sha256 = (string)$this->db->fetchOne('SELECT sha256 FROM sourcejobfile WHERE clientid = ? AND id = ?', [$this->clientId, $plan['document']['fileid']]);
+			$log = (new Items_Service_ImportLog($this->db, $this->clientId))->source($sha256, 'item', 'newItems', count($ids), $ids);
+			return ['created' => count($proposals), 'skipped' => count($plan['proposals']) - count($proposals), 'held' => count($plan['held']), 'log' => $log];
 		});
 	}
 

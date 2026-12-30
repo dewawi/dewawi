@@ -64,6 +64,8 @@
 	'ITEMS_DISCONTINUE_DATE' => 'End date',
 	'ITEMS_BRAND' => 'Brand',
 	'ITEMS_CHECK' => 'Check',
+	'ITEMS_IMPORTLOG' => 'Import',
+	'ITEMS_IMPORTLOG_UNAVAILABLE' => 'not available',
 	'ITEMS_CHECK_NONE' => 'All items',
 	'ITEMS_CHECK_ANY' => 'All hints',
 	'ITEMS_CHECKS_SUMMARY' => 'Check hints: %1$s of %2$s items',

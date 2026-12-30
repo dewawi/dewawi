@@ -148,10 +148,18 @@ check($rows() === $before && $records() === [], 'A refused creation wrote data')
 
 $preview = $service->preview($file, 4, true);
 $result = $service->create($file, 4, ['catid' => '30', 'taxid' => '6', 'take' => ['2', '3', '13'], 'usemanufacturersku' => '1'], $preview['fingerprint']);
-check($result === ['created' => 3, 'skipped' => 1, 'held' => 7], 'The creation result ' . json_encode($result));
+check(array_diff_key($result, ['log' => true]) === ['created' => 3, 'skipped' => 1, 'held' => 7], 'The creation result ' . json_encode($result));
 $created = $db->fetchAll("SELECT id, sku, title, manufacturerid, manufacturersku, catid, taxid, techgroupid, lifecycle, shopenabled, shopid, weight, length FROM item WHERE sku IN ('N-10', 'MX-11', 'MX-77') AND clientid = 7 ORDER BY sku");
 $bySku = array_column($created, null, 'sku');
 check(count($created) === 3 && !$db->fetchOne("SELECT COUNT(*) FROM item WHERE sku = 'N-16'"), 'Only the lines taken were created ' . json_encode($created));
+// B2: one entry of the product import log names exactly the items created.
+$ids = array_column($created, 'id');
+sort($ids);
+$logged = static fn(?int $log, int $of): ?array => ($row = $db->fetchRow('SELECT format, areas, counts, sha256, clientid FROM productimportlog WHERE id = ?', [(int)$log]))
+	&& $row['clientid'] === '7' && $row['sha256'] === $db->fetchOne('SELECT sha256 FROM sourcejobfile WHERE id = ?', [$of])
+	? [$row['format'], $row['areas'], $row['counts'], $db->fetchCol('SELECT itemid FROM productimportitem WHERE clientid = 7 AND logid = ? ORDER BY itemid', [(int)$log])] : null;
+$entries = static fn(): int => (int)$db->fetchOne('SELECT COUNT(*) FROM productimportlog');
+check($logged($result['log'], $file) === ['source', 'item', '{"newItems":3}', $ids] && $entries() === 1, 'The new items are logged: ' . json_encode($logged($result['log'], $file)));
 foreach ($created as $row) check($row['manufacturerid'] === '3' && $row['catid'] === '30' && $row['taxid'] === '6' && $row['lifecycle'] === 'in_development' && $row['shopenabled'] === '0' && $row['shopid'] === '0' && $row['techgroupid'] === null, 'The defaults of a new item ' . json_encode($row));
 check($bySku['N-10']['title'] === 'Kühler 10' && $bySku['N-10']['manufacturersku'] === 'MX-10' && (float)$bySku['N-10']['weight'] === 9.5 && (float)$bySku['N-10']['length'] === 120.5 && $bySku['MX-11']['manufacturersku'] === 'MX-11', 'The fields of the new items ' . json_encode($bySku));
 check((int)$db->fetchOne('SELECT COUNT(*) FROM itemstock') === 0 && (int)$db->fetchOne('SELECT COUNT(*) FROM itemsupplier') === 0 && (int)$db->fetchOne('SELECT COUNT(*) FROM itemlifecyclelog WHERE previous IS NOT NULL AND previous <> \'\'') === 0, 'Stock, suppliers or status history were touched');
@@ -234,10 +242,13 @@ check(fails(static fn() => $service->create($file, null, $take, $foreignMaker['f
 $maker = 3;
 check($rows() === $itemsBefore && count($records()) === $recordsBefore, 'A refused model creation wrote data');
 $result = $service->create($file, null, ['catid' => '30', 'taxid' => '5', 'models' => ['1', '2'], 'usemanufacturersku' => '1'], $chosen['fingerprint'], 6);
-check($result === ['created' => 2, 'skipped' => 0, 'held' => 3], 'The model creation result ' . json_encode($result));
+check(array_diff_key($result, ['log' => true]) === ['created' => 2, 'skipped' => 0, 'held' => 3], 'The model creation result ' . json_encode($result));
 $made = $db->fetchAll("SELECT id, sku, title, manufacturerid, manufacturersku, seriesid, catid, taxid, lifecycle, shopenabled FROM item WHERE clientid = 7 AND sku IN ('KV-20', 'MXK-21', '25') ORDER BY sku");
 check(array_map(static fn(array $row) => [$row['sku'], $row['title'], $row['manufacturerid'], $row['manufacturersku'], $row['seriesid'], $row['catid'], $row['taxid'], $row['lifecycle'], $row['shopenabled']], $made)
 	=== [['KV-20', 'Kategorie 32 KV-20', '3', null, '32', '30', '5', 'in_development', '0'], ['MXK-21', 'Kategorie 32 MXK-21', '3', 'MXK-21', '32', '30', '5', 'in_development', '0']], 'The new model items ' . json_encode($made));
+$ids = array_column($made, 'id');
+sort($ids);
+check($logged($result['log'], $file) === ['source', 'item', '{"newItems":2}', $ids], 'The new model items are logged: ' . json_encode($logged($result['log'], $file)));
 check(!$db->fetchOne("SELECT COUNT(*) FROM item WHERE clientid = 7 AND (sku = '25' OR title LIKE '% 25')") && !$db->fetchOne("SELECT COUNT(*) FROM itemalias WHERE value = '25'"), 'A size became an item or an item number');
 $made = array_column($made, 'id', 'sku');
 check(array_map(static fn(array $row) => [$row['itemid'], $row['field'], $row['value'], $row['page']], array_slice($records(), $recordsBefore)) === [[$made['MXK-21'], 'manufacturersku', 'MXK-21', '4']], 'Only what was read is recorded for models '
@@ -275,10 +286,13 @@ foreach ([[['m1' => 'K-32', 'm2' => 'k-32'], ['m1' => 'sku_twice', 'm2' => 'sku_
 check($rows() === $itemsBefore && count($records()) === $recordsBefore && !$db->fetchOne("SELECT COUNT(*) FROM itemalias WHERE type = 'model'"), 'A refused confirmation wrote data');
 // A number of another tenant is free here; the number entered is used, the model name stays the model name.
 $result = $service->create($file, null, $take + ['sku' => ['m1' => ' K-25 ', 'm2' => 'T8-ONLY']], $built['fingerprint'], 6);
-check($result === ['created' => 2, 'skipped' => 0, 'held' => 1], 'The creation with numbers entered ' . json_encode($result));
+check(array_diff_key($result, ['log' => true]) === ['created' => 2, 'skipped' => 0, 'held' => 1], 'The creation with numbers entered ' . json_encode($result));
 $made = $db->fetchAll("SELECT i.id, i.sku, i.title, i.seriesid, i.manufacturerid, i.manufacturersku, a.value AS alias, a.source FROM item i LEFT JOIN itemalias a ON a.clientid = i.clientid AND a.itemid = i.id AND a.type = 'model' AND a.deleted = 0 WHERE i.clientid = 7 AND i.sku IN ('K-25', 'T8-ONLY') ORDER BY i.sku");
 check(array_map(static fn(array $row) => array_slice($row, 1), $made) === [['sku' => 'K-25', 'title' => 'Kategorie 32 25', 'seriesid' => '32', 'manufacturerid' => '3', 'manufacturersku' => null, 'alias' => '25', 'source' => 'ricambi.pdf'],
 	['sku' => 'T8-ONLY', 'title' => 'Kategorie 32 32', 'seriesid' => '32', 'manufacturerid' => '3', 'manufacturersku' => null, 'alias' => '32', 'source' => 'ricambi.pdf']], 'The new items of sizes ' . json_encode($made));
+$ids = array_column($made, 'id');
+sort($ids);
+check($logged($result['log'], $file) === ['source', 'item', '{"newItems":2}', $ids], 'The new items of sizes are logged: ' . json_encode($logged($result['log'], $file)));
 check(count($records()) === $recordsBefore && $db->fetchOne("SELECT sku FROM item WHERE id = 901") === 'T8-ONLY' && $db->fetchOne("SELECT clientid FROM item WHERE id = 901") === '8', 'An entered number recorded, or the other tenant touched');
 // The next reading finds them by their series and model name, and no number changes (ItemIdentity, as newModels() reads).
 $found = (new Items_Service_ItemIdentity($db, 7))->resolve([['sku' => '', 'manufacturersku' => '', 'model' => '25', 'gtin' => ''], ['sku' => '', 'manufacturersku' => '', 'model' => '32', 'gtin' => '']], 3, '', ['series' => 32])['results'];

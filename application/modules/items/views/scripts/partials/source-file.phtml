@@ -31,6 +31,10 @@ $takeable = array_filter($takeable, static fn(array $preview, string $area) => m
 // Preselected only what is still open: a price list of this file already taken over would become a second list (DES F1).
 $preselect = array_filter($takeable, static fn(array $preview, string $area) => $area !== 'pricelist' || !$preview['summary']['known'], ARRAY_FILTER_USE_BOTH);
 $hasRules = (bool)array_filter($t['rules']);
+// The product checks of exactly the items this step wrote: the entries of the product import log of its areas.
+$logs = array_filter([...array_map(static fn(array $result): ?int => $result['saved']['log'] ?? null, $t['result']), $t['created']['log'] ?? null]);
+$checks = $logs ? '<p><a href="'.$e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'index'], null, true).'?'.http_build_query(['check' => 'any', 'importlog' => implode(',', $logs)])).'">'
+	.$this->translate('ITEMS_SOURCE_TAKEOVER_CHECKS').'</a></p>' : '';
 ?>
 <p><a href="<?php echo $e($base.'?format=source&manufacturerid='.(int)$file['manufacturerid']); ?>"><?php echo $e($this->translate('ITEMS_SOURCE_TAKEOVER_BACK', [$file['manufacturer']])); ?></a></p>
 <h3><?php echo $e($file['name']); ?></h3>
@@ -39,7 +43,7 @@ $hasRules = (bool)array_filter($t['rules']);
 <?php if($file['state'] === 'partial'): ?><p role="note"><?php echo $this->translate('ITEMS_SOURCE_PARTIAL'); ?></p><?php endif; ?>
 <?php if($t['error']): ?><p role="alert" class="dw-alert dw-alert--danger"><?php echo $e($this->translate($t['error'])); ?></p><?php endif; ?>
 <?php if(!empty($t['reviewed'])): ?><p role="status"><?php echo $this->translate(!empty($t['saved']) ? 'ITEMS_SOURCE_TAKEOVER_RULE_SAVED' : 'ITEMS_SOURCE_TAKEOVER_REVIEWED'); ?></p><?php endif; ?>
-<?php if($created = $t['created']): ?><p role="status"><?php echo $e($this->translate('ITEMS_SOURCE_TAKEOVER_CREATED', [(int)$created['created']])); ?></p><?php endif; ?>
+<?php if($created = $t['created']): ?><p role="status"><?php echo $e($this->translate('ITEMS_SOURCE_TAKEOVER_CREATED', [(int)$created['created']])); ?></p><?php echo $checks; endif; ?>
 <?php if($t['result']): ?>
 <ul role="status" class="dw-alert dw-alert--success">
 	<?php foreach($t['result'] as $area => $result): $saved = $result['saved'] ?? null; ?>
@@ -47,6 +51,7 @@ $hasRules = (bool)array_filter($t['rules']);
 		: $this->translate('ITEMS_SOURCE_TAKEOVER_SAVED_'.$area, [(int)match($area) { 'attribute' => $saved['new'] + $saved['changed'], 'item' => $saved['fields'], 'pricelist' => $saved['new'] + $saved['changed'] + $saved['unchanged'], 'relation' => $saved['new'] }]))); ?></li>
 	<?php endforeach; ?>
 </ul>
+<?php echo $checks; ?>
 <?php if($file['next']): ?><p><a href="<?php echo $e($base.'?format=source&file='.(int)$file['next']['id']); ?>"><?php echo $e($this->translate('ITEMS_SOURCE_TAKEOVER_NEXT', [$file['next']['name']])); ?></a></p><?php endif; ?>
 <?php endif; ?>
 

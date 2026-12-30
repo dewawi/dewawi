@@ -177,14 +177,22 @@ check(!array_filter($preview['conflicts'], static fn($row) => $row['reason'] ===
 // Saving: the same reading under the lock; a changed header or rule is another preview.
 check(fails(static fn() => $sources->save($file, $first, ['version' => '2028b'] + $sheet, $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED' && $prices()[0] === 1, 'Another header was saved under the preview');
 check(fails(static fn() => $sources->save($file, $second, $sheet, $preview['fingerprint'])) === 'ITEMS_SOURCE_RULE_NOT_FOUND', 'An unreviewed revision is used');
+$logged = static fn(?int $log, int $of): ?array => ($row = $db->fetchRow('SELECT format, areas, counts, sha256, clientid FROM productimportlog WHERE id = ?', [(int)$log]))
+	&& $row['clientid'] === '7' && $row['sha256'] === $db->fetchOne('SELECT sha256 FROM sourcejobfile WHERE id = ?', [$of])
+	? [$row['format'], $row['areas'], $row['counts'], $db->fetchCol('SELECT itemid FROM productimportitem WHERE clientid = 7 AND logid = ? ORDER BY itemid', [(int)$log])] : null;
+$entries = static fn(): int => (int)$db->fetchOne('SELECT COUNT(*) FROM productimportlog');
+// B2: the spreadsheet list above keeps no log entry; the take-over keeps one with exactly its priced items.
+check($entries() === 0, 'A price list from a spreadsheet was logged');
 $saved = $sources->save($file, $first, $sheet, $preview['fingerprint']);
+check($logged($saved['log'], $file) === ['source', 'pricelist', '{"sourcePrices":' . ($saved['new'] + $saved['changed'] + $saved['unchanged']) . '}', ['1', '2', '6']] && $entries() === 1,
+	'The price take-over is logged with its items: ' . json_encode($logged($saved['log'], $file)));
 $list = $db->fetchRow('SELECT title, manufacturerid, version, pricedate, currency, priceunit, filename, sha256, state FROM pricelist WHERE id = ?', [$saved['pricelistid']]);
 check($list === ['title' => 'Kälte 2028', 'manufacturerid' => '3', 'version' => '2028', 'pricedate' => '2028-01-01', 'currency' => 'EUR', 'priceunit' => '1', 'filename' => 'katalog.pdf', 'sha256' => hash('sha256', $catalog), 'state' => 'active'], 'The list with the document as source: ' . json_encode($list));
 check($db->fetchAll('SELECT itemid, type, amount FROM itemprice WHERE pricelistid = ? ORDER BY itemid, type', [$saved['pricelistid']]) === [['itemid' => '1', 'type' => 'listprice', 'amount' => '1250.0000'], ['itemid' => '2', 'type' => 'levy', 'amount' => '2.5000'],
 	['itemid' => '2', 'type' => 'listprice', 'amount' => '980.5000'], ['itemid' => '6', 'type' => 'levy', 'amount' => '1.0000'], ['itemid' => '6', 'type' => 'listprice', 'amount' => '300.0000']], 'The prices taken over');
 // E-2: list prices only; purchase price, sales price and supplier prices of the items stay as they were.
 check($money() === $before && $prices()[2] === 0, 'A list price changed a purchase, sales or supplier price: ' . json_encode($money()));
-check(fails(static fn() => $sources->save($file, $first, $sheet, $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED', 'The same preview saved twice');
+check(fails(static fn() => $sources->save($file, $first, $sheet, $preview['fingerprint'])) === 'ITEMS_EXCEL_CHANGED' && $entries() === 1, 'The same preview saved twice');
 $again = $sources->preview($file, $first, $sheet);
 check($again['summary']['known'] && $again['summary']['unchanged'] === 3 && array_column($again['shown'], 'itemid') === [2], 'The same document again: known, nothing changes, only the hint on the double row stays shown: ' . json_encode([$again['summary'], $again['shown']]));
 

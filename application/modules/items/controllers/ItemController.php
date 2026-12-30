@@ -32,6 +32,14 @@ class Items_ItemController extends DEEC_Controller_Action
 			}
 		}
 
+		// The chip of a link to the items of an import: its time, or that the import is not available (another tenant's).
+		$importLog = $toolbar->getElement('importlog') ? (string)$toolbar->getValue('importlog') : '';
+		if ($importLog !== '') {
+			$items = new Items_Model_DbTable_Item();
+			$created = (new Items_Service_ImportLog($items->getAdapter(), $items->getClientId()))->linked($importLog);
+			$this->view->options = ['importlog' => [$importLog => $created ? date('d.m.Y H:i', strtotime((string)reset($created))) : 'ITEMS_IMPORTLOG_UNAVAILABLE']] + (array)$this->view->options;
+		}
+
 		$list->setOptions($options);
 	}
 

@@ -28,7 +28,7 @@ final class Items_Service_SourceItems
 	private const IDENTIFIERS = ['sku', 'manufacturersku'];
 	private const LENGTH = 255;
 	private const CHUNK = 500;
-	private const TABLES = ['client', 'item', 'itemalias', 'sourcejobvalue'];
+	private const TABLES = ['client', 'item', 'itemalias', 'sourcejobvalue', 'productimportlog', 'productimportitem'];
 
 	private Zend_Db_Adapter_Abstract $db;
 	private int $clientId;
@@ -81,10 +81,10 @@ final class Items_Service_SourceItems
 			$this->db->fetchOne('SELECT id FROM client WHERE id = ? FOR UPDATE', [$this->clientId]);
 			$plan = $this->plan($fileId, $formatId, ' FOR UPDATE');
 			if(!hash_equals($plan['fingerprint'], $fingerprint)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
-			$rows = []; $records = [];
+			$rows = []; $records = []; $touched = [];
 			foreach($plan['entries'] as $entry) {
 				$changed = array_filter($entry['fields'], static fn(array $field) => $field['state'] === 'change');
-				if($changed) $rows[] = ['_line' => $entry['line'], 'sku' => $entry['sku']] + array_map(static fn(array $field) => $field['new'], $changed);
+				if($changed) { $rows[] = ['_line' => $entry['line'], 'sku' => $entry['sku']] + array_map(static fn(array $field) => $field['new'], $changed); $touched[] = $entry['itemid']; }
 				foreach($entry['fields'] as $name => $field) if(in_array($field['state'], ['change', 'same'], true) && $field['new'] !== $field['last']) $records[] = [$entry['itemid'], $name, $field['new'], $entry['page']];
 			}
 			if(!$rows && !$records) throw new InvalidArgumentException('ITEMS_SOURCE_NOTHING');
@@ -94,7 +94,8 @@ final class Items_Service_SourceItems
 			$user = (int)((array)Zend_Registry::get('User'))['id'];
 			foreach($records as [$itemId, $field, $value, $page]) $this->db->insert('sourcejobvalue', ['clientid' => $this->clientId, 'jobid' => $plan['document']['jobid'], 'fileid' => $plan['document']['fileid'],
 				'itemid' => $itemId, 'field' => $field, 'value' => $value, 'page' => $page ?: null, 'created' => $now, 'createdby' => $user]);
-			return $plan['summary'];
+			$log = (new Items_Service_ImportLog($this->db, $this->clientId))->source($plan['document']['sha256'], 'item', 'sourceFields', $plan['summary']['fields'], $touched);
+			return $plan['summary'] + ['log' => $log];
 		});
 	}
 

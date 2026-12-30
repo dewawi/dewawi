@@ -266,6 +266,8 @@ def submit(selector):
 
 
 saved_rules = []
+# The link of a take-over to the product checks of its items: text, check filter and the entries of the import log named.
+checks_link = "return [...document.querySelectorAll('.dw-source-takeover a')].filter(a => a.innerText.startsWith('Produktprüfungen')).map(a => [a.innerText, new URL(a.href).searchParams.get('check'), new URL(a.href).searchParams.get('importlog')]);"
 # The links to the next document of the case after a take-over: text, file and whether it stays in view.
 next_link = "return [...document.querySelectorAll('.dw-source-takeover a')].filter(a => a.innerText.startsWith('Nächste Unterlage')).map(a => [a.innerText, new URL(a.href).searchParams.get('file'), a.getBoundingClientRect().right <= innerWidth + 1]);"
 editor = """return {overflow: document.documentElement.scrollWidth - innerWidth, raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText), errors: window.dwTestErrors,
@@ -401,7 +403,11 @@ try:
         verify(driver.execute("return document.querySelector('section[aria-labelledby=source-attributes]').innerText.indexOf('MX-30') >= 0;"), "The data sheet value of the new item is offered at once")
         room = driver.execute(spacing)
         verify(len(room["cards"]) >= 3 and min(room["cards"]) >= 12, f"Room between the cards: {room}")
-        checks += 3
+        # B2: the new item links to its product checks through its entry of the product import log.
+        new_log = sql(f"SELECT id FROM productimportlog WHERE clientid = {client_id} AND format = 'source' ORDER BY id DESC LIMIT 1")
+        verify(driver.execute(checks_link) == [["Produktprüfungen der übernommenen Artikel", "any", new_log]]
+               and sql(f"SELECT GROUP_CONCAT(i.manufacturersku) FROM productimportitem p JOIN item i ON i.id = p.itemid WHERE p.logid = {new_log}") == "MX-30", f"The link of the new item: {driver.execute(checks_link)}")
+        checks += 4
         shot("takeover-created-1280")
         # One confirmation for item fields and prices.
         submit("button[value=confirm]")
@@ -419,6 +425,57 @@ try:
         verify(sql(f"SELECT GROUP_CONCAT(CONCAT(cost, '/', price) ORDER BY sku) FROM item WHERE clientid = {client_id} AND sku IN ('A-1', 'A-2')") == "50.0000/90.0000,60.0000/110.0000", "Purchase and sales prices unchanged (E-2)")
         checks += 2
         shot("takeover-done-1280")
+        # B2: the result links to the product checks of exactly the items written; one entry per area taken over, in the order
+        # the areas are saved.
+        logs = sql(f"SELECT GROUP_CONCAT(id ORDER BY id) FROM productimportlog WHERE clientid = {client_id} AND format = 'source' AND id > {new_log}")
+        verify(driver.execute(checks_link) == [["Produktprüfungen der übernommenen Artikel", "any", logs]] and len(logs.split(",")) == 3
+               and sql(f"SELECT GROUP_CONCAT(areas ORDER BY id) FROM productimportlog WHERE id IN ({logs})") == "attribute,pricelist,item", f"The link of the take-over: {driver.execute(checks_link)} {logs}")
+        # An item of the tenant with an open check that the take-over did not touch stays out of the list.
+        sql(f"INSERT INTO item (catid, shopid, sku, title, type, uomid, taxid, lifecycle, clientid) VALUES ({category}, 0, 'B2-OTHER', 'Fremd geblieben', 'stockItem', 1, {tax}, 'active', {client_id})")
+        listed_ids = r"""return [...document.querySelectorAll('a[href*="/items/item/edit/id/"]')].map(a => a.getAttribute('href').match(/id\/(\d+)/)[1]).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b).join(',');"""
+        written_ids = sql(f"SELECT GROUP_CONCAT(DISTINCT itemid ORDER BY itemid) FROM productimportitem WHERE clientid = {client_id} AND logid IN ({logs})").split(",")
+        other = sql("SELECT id FROM item WHERE sku = 'B2-OTHER'")
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            driver.execute("document.querySelector('.dw-source-takeover a[href*=\"importlog=\"]').click();") if width == 1280 else driver.navigate(f"http://127.0.0.1:{port}/items/item/index?check=any&importlog={logs}")
+            loaded("location.pathname.indexOf('/items/item') === 0 && !!document.querySelector('[data-item-checks]')")
+            shown = driver.execute("""var chip = [...document.querySelectorAll('.dw-filter-chip')].find(c => c.innerText.indexOf('Import:') >= 0), r = chip && chip.getBoundingClientRect();
+                return {chip: chip ? chip.innerText.trim() : null, inview: !!r && r.right <= innerWidth + 1 && r.left >= 0, check: document.querySelector('[name=check]').value, importlog: document.querySelector('[name=importlog]').value,
+                    overflow: document.documentElement.scrollWidth - innerWidth, raw: /\\b(ITEMS|MESSAGES|TOOLBAR)_[A-Z_]{3,}\\b/.test(document.body.innerText), errors: window.dwTestErrors, counts: document.querySelector('[data-item-checks] summary').innerText};""")
+            rows = [row for row in driver.execute(listed_ids).split(",") if row]
+            verify(shown["chip"] and shown["chip"].startswith("Import: ") and shown["inview"] and shown["check"] == "any" and shown["importlog"] == logs and shown["overflow"] <= 1 and not shown["raw"] and not shown["errors"]
+                   and rows and set(rows) <= set(written_ids) and other not in rows, f"The product checks of the take-over at {width}px: {shown} {rows} {written_ids}")
+            checks += 1
+            shot(f"takeover-checks-{width}")
+        # Without the check filter the link lists all items written, and the chip resets to the whole list; the next visit
+        # of the list does not keep the import.
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/index?check=0&importlog={logs}")
+        loaded("!!document.querySelector('.dw-filter-chip')")
+        all_written = driver.execute(listed_ids)
+        verify(all_written.split(",") == written_ids and other not in written_ids, f"All items written: {all_written} {written_ids}")
+        driver.execute("[...document.querySelectorAll('.dw-filter-chip')].find(c => c.innerText.indexOf('Import:') >= 0).click();")
+        loaded("document.querySelector('[name=importlog]').value === '' && document.body.innerText.indexOf('B2-OTHER') >= 0 && !document.querySelector('[data-list-loading]')")
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/index")
+        loaded("!!document.querySelector('[data-item-checks]')")
+        verify(driver.execute("return document.querySelector('[name=importlog]').value === '' && ![...document.querySelectorAll('.dw-filter-chip')].some(c => c.innerText.indexOf('Import:') >= 0);"), "The import is kept for the next visit of the list")
+        checks += 2
+        sql("UPDATE item SET deleted = 1 WHERE sku = 'B2-OTHER'")
+        # The import log of the import page names each area taken over as from manufacturer documents, with the number of its
+        # result and its items, newest first, in plain words.
+        for width in [390, 1280]:
+            driver.emulate_viewport(width)
+            driver.navigate(f"http://127.0.0.1:{port}/items/item/import")
+            loaded("!!document.querySelector('#import-log')")
+            entries = driver.execute("""var log = document.querySelector('#import-log'); log.open = true;
+                return {items: [...log.querySelectorAll('li')].map(li => li.innerText.replace(/\\s+/g, ' ').trim()), overflow: document.documentElement.scrollWidth - innerWidth,
+                    raw: /\\b(ITEMS|MESSAGES)_[A-Z_a-z]{3,}\\b/.test(log.innerText)};""")
+            verify(len(entries["items"]) == 4 and not entries["raw"] and entries["overflow"] <= 1
+                   and re.search(r"· Artikel \(Herstellerunterlagen\) · \d+ Artikel \d+ Übernommene Felder$", entries["items"][0])
+                   and re.search(r"· Listenpreise \(Herstellerunterlagen\) · \d+ Artikel \d+ Gespeicherte Listenpreise$", entries["items"][1])
+                   and re.search(r"· Attribute \(Herstellerunterlagen\) · \d+ Artikel 3 Übernommene Werte$", entries["items"][2])
+                   and re.search(r"· Artikel \(Herstellerunterlagen\) · 1 Artikel 1 Neue Artikel$", entries["items"][3]), f"The import log at {width}px: {entries}")
+            checks += 1
+            shot(f"import-log-{width}")
         # At 390 px the same page with nothing left to take over.
         driver.emulate_viewport(390)
         driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&file={file_id}")

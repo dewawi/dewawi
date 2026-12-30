@@ -260,6 +260,18 @@ class Items_Form_Toolbar extends DEEC_Form
 					'wrap' => false,
 					'format' => ['type' => 'string'],
 				]);
+				// The items of one import or take-over, only from a link (the result of a take-over from a manufacturer document)
+				// and shown as its chip; never kept for the next visit of the list.
+				$this->addElement([
+					'name' => 'importlog',
+					'type' => 'hidden',
+					'label' => 'ITEMS_IMPORTLOG',
+					'default' => '',
+					'filter' => true,
+					'toolbar' => 'filters',
+					'wrap' => false,
+					'format' => ['type' => 'string'],
+				]);
 			}
 
 			// Bulk change of the item list and its refreshed results, not of the item selection; its fields are shown in the

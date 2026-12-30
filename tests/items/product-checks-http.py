@@ -296,6 +296,36 @@ try:
     verify(sql(f"SELECT COUNT(*) FROM item WHERE clientid = {client_id} AND modified IS NOT NULL") == "0", "Viewing the checks changed items")
     checks += 1
 
+    # B2: the items of one import or take-over, only from a link (importlog): exactly the items of the named entries of the
+    # tenant, together with the check filter; an entry of another tenant, a malformed value or more than four entries name none.
+    sql("INSERT INTO client (id, parentid, company, deleted) VALUES (9902, 0, 'Fremder Mandant', 0)")
+    sql(f"""INSERT INTO productimportlog (clientid, created, createdby, sha256, format, areas, modes, counts) VALUES ({client_id}, '2027-01-05 14:05:00', 1, '{"a" * 64}', 'source', 'item', '[]', '{{}}'),
+        ({client_id}, '2027-01-05 14:05:00', 1, '{"a" * 64}', 'source', 'pricelist', '[]', '{{}}'), (9902, '2027-01-06 09:00:00', 1, '{"b" * 64}', 'source', 'item', '[]', '{{}}')""")
+    own, second, foreign = map(int, sql("SELECT GROUP_CONCAT(id ORDER BY id) FROM productimportlog").split(","))
+    sql(f"""INSERT INTO productimportitem (clientid, logid, itemid) VALUES ({client_id}, {own}, {ids['CHK-1']}), ({client_id}, {own}, {ids['CHK-2']}), ({client_id}, {second}, {ids['CHK-3']}),
+        (9902, {foreign}, {ids['CHK-4']}), (9902, {foreign}, {ids['CHK-5']})""")
+    page = request(f"/items/item/index?check=0&importlog={own}")
+    verify(listed(page) == [ids["CHK-1"], ids["CHK-2"]] and "Import: 05.01.2027 14:05" in page and 'name="importlog"' in page and "Prüfhinweise: 1 von 2 Artikeln" in page, f"The items of an import: {listed(page)}")
+    page = request(f"/items/item/index?check=any&importlog={own}")
+    verify(listed(page) == [ids["CHK-2"]] and reasons(page) == ["Gewicht fehlt"], f"The items of an import with open checks: {listed(page)}")
+    verify(listed(request(f"/items/item/index?check=any&importlog={own},{second}")) == [ids["CHK-2"], ids["CHK-3"]], "The items of two entries with open checks")
+    page = request(f"/items/item/index?check=0&importlog={foreign}")
+    verify(listed(page) == [] and "Import: nicht verfügbar" in page and "06.01.2027" not in page, f"The entry of another tenant: {listed(page)}")
+    verify(listed(request(f"/items/item/index?check=0&importlog={own},{foreign}")) == [ids["CHK-1"], ids["CHK-2"]], "An entry of another tenant beside an own one names more items")
+    for value in ["abc", "-1", f"{own};1", f"{own},", ",".join([str(own)] * 5), "99999999999", f"{own}.0", f"0{own}"]:
+        page = request("/items/item/index?check=0&" + urlencode({"importlog": value}))
+        verify(listed(page) == [] and "Import: nicht verfügbar" in page, f"The malformed value {value!r} names items: {listed(page)}")
+    # Without the link, or with the empty value of the reset, the list is not limited.
+    for path in ["/items/item/index?check=0", "/items/item/index?check=0&importlog=", "/items/item/index?check=0&importlog=0"]:
+        page = request(path)
+        verify({ids["CHK-3"], ids["CHK-4"], ids["CHK-5"]} <= set(listed(page)) and "Import:" not in page, f"{path} limits the list")
+    refreshed = json.loads(request("/items/item/search", {"check": "any", "importlog": str(own), "keyword": "", "lifecycle": "current"}, ajax=True))
+    verify(listed(refreshed["content"]) == [ids["CHK-2"]] and re.search(rf'<input[^>]*name="importlog"[^>]*value="{own}"', refreshed["toolbar"]), f"The refresh of the list loses the import: {listed(refreshed['content'])}")
+    exported = request("/items/item/export", {"check": "0", "importlog": str(own), "keyword": "CHK", "lifecycle": "current"})
+    verify("CHK-1" in exported and "CHK-2" in exported and "CHK-3" not in exported and "CHK-4" not in exported, "The CSV export of the list ignores the import")
+    verify('name="importlog"' not in request("/items/item/select"), "The item picker offers the import filter")
+    checks += 1
+
     # Real browser: the counts set the filter, the list refreshes, and nothing overflows on desktop and phone width.
     driver = browser.WebDriver()
     try:
@@ -385,4 +415,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP and Chromium data quality hint checks (check filter, counts, reasons, escaping, purchase price right, refresh, picker, attribute links, 1280/390px)")
+print(f"PASS: {checks} real HTTP and Chromium data quality hint checks (check filter, counts, reasons, escaping, purchase price right, refresh, picker, import filter, attribute links, 1280/390px)")

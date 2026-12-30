@@ -148,6 +148,17 @@ class Items_Model_Entity_Item
 		else $select->where('1 = 0');
 	}
 
+	// The items written by the entries of the product import log that a link names (Items_Service_ImportLog::linked()), for
+	// example the areas of one take-over from a manufacturer document; only entries of the items' tenant count, else no item
+	// is listed.
+	public static function filterImportLog(Zend_Db_Select $select, $value, array $filter, array $config, array $params): void
+	{
+		$items = new Items_Model_DbTable_Item();
+		$logs = array_keys((new Items_Service_ImportLog($items->getAdapter(), $items->getClientId()))->linked($value));
+		$alias = $config['alias'];
+		$select->where($logs ? $select->getAdapter()->quoteInto($alias . '.id IN (SELECT p.itemid FROM productimportitem AS p WHERE p.clientid = ' . $alias . '.clientid AND p.logid IN (?))', $logs) : '1 = 0');
+	}
+
 	// The physical stock of an item over all warehouses of its own tenant; variants keep their own stock.
 	private const STOCK = '(SELECT COALESCE(SUM(s.quantity), 0) FROM itemstock AS s WHERE s.itemid = %1$s.id AND s.clientid = %1$s.clientid AND s.deleted = 0)';
 
@@ -233,6 +244,10 @@ class Items_Model_Entity_Item
 				'techgroupid' => [
 					'type' => 'callback',
 					'callback' => [self::class, 'filterTechgroup'],
+				],
+				'importlog' => [
+					'type' => 'callback',
+					'callback' => [self::class, 'filterImportLog'],
 				],
 			],
 

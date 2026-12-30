@@ -4,6 +4,10 @@
 
 ### Verbesserungen
 
+- Artikel › Herstellerunterlagen: Nach einer Übernahme führt *Produktprüfungen der übernommenen Artikel* zur
+  Artikelliste mit genau den Artikeln, die diese Übernahme geändert oder angelegt hat, und ihren offenen Prüfhinweisen;
+  der Filter steht als *Import* über der Liste und lässt sich zurücksetzen. Jeder übernommene Bereich steht mit seinen
+  Artikeln auch unter *Letzte Importe* der Importseite, gekennzeichnet als *Herstellerunterlagen*. Ohne Datenbank-Update.
 - Website › Produktfeed und Produktseite: Technische Merkmale, die die Produktseite zeigt, stehen jetzt auch im
   Produktfeed (Google Merchant Center, Produktdetails) und in den strukturierten Daten der Produktseite (schema.org).
   Übertragen werden nur Werte, die für den Produktfeed öffentlich sind, bei freigegebener Bezugsbedingung und ohne

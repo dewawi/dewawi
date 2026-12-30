@@ -222,8 +222,15 @@ $as(81);
 check(fails(static fn() => (new Items_Service_SourceRelations())->preview($file, $spare, 'FH-09', $words)) === 'ITEMS_SOURCE_RULE_NOT_FOUND' && fails(static fn() => (new Items_Service_SourceRelations())->save($file, $spare, 'FH-09', $words, $german['fingerprint'])) === 'ITEMS_SOURCE_RULE_NOT_FOUND'
 	&& $relations() === $stored, 'Another tenant reads and writes nothing');
 $as(71);
+$logged = static fn(?int $log, int $of): ?array => ($row = $db->fetchRow('SELECT format, areas, counts, sha256, clientid FROM productimportlog WHERE id = ?', [(int)$log]))
+	&& $row['clientid'] === '7' && $row['sha256'] === $db->fetchOne('SELECT sha256 FROM sourcejobfile WHERE id = ?', [$of])
+	? [$row['format'], $row['areas'], $row['counts'], $db->fetchCol('SELECT itemid FROM productimportitem WHERE clientid = 7 AND logid = ? ORDER BY itemid', [(int)$log])] : null;
+$entries = static fn(): int => (int)$db->fetchOne('SELECT COUNT(*) FROM productimportlog');
+check($entries() === 0, 'Nothing logged before the take-over');
 $saved = $service->save($file, $spare, 'FH-09', $words, $german['fingerprint']);
-check($saved === $german['summary'], 'The counts of the take-over: ' . json_encode($saved));
+check(array_diff_key($saved, ['log' => true]) === $german['summary'], 'The counts of the take-over: ' . json_encode($saved));
+// B2: logged are the device and the parts of the new relations, not the part of the relation that existed.
+check($logged($saved['log'], $file) === ['source', 'relation', '{"sourceParts":4}', ['1', '2', '4', '6', '11']] && $entries() === 1, 'The relation take-over is logged with its items: ' . json_encode($logged($saved['log'], $file)));
 check($relations() === [
 	['itemid' => '1', 'relateditemid' => '5', 'type' => 'sparepart', 'approved' => '0', 'note' => 'Von Hand', 'deleted' => '0'],
 	['itemid' => '1', 'relateditemid' => '6', 'type' => 'sparepart', 'approved' => '0', 'note' => 'Aus „synth-ersatzteile-fh09.pdf“, Seite 1 · Menge 1', 'deleted' => '0'],

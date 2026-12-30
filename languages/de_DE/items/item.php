@@ -68,6 +68,8 @@
 	'ITEMS_DISCONTINUE_DATE' => 'Auslaufdatum',
 	'ITEMS_BRAND' => 'Marke',
 	'ITEMS_CHECK' => 'Prüfung',
+	'ITEMS_IMPORTLOG' => 'Import',
+	'ITEMS_IMPORTLOG_UNAVAILABLE' => 'nicht verfügbar',
 	'ITEMS_CHECK_NONE' => 'Alle Artikel',
 	'ITEMS_CHECK_ANY' => 'Alle Hinweise',
 	'ITEMS_CHECKS_SUMMARY' => 'Prüfhinweise: %1$s von %2$s Artikeln',

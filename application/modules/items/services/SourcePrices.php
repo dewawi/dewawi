@@ -39,7 +39,9 @@ final class Items_Service_SourcePrices
 	public function save(int $fileId, int $formatId, array $data, string $fingerprint): array
 	{
 		$read = $this->read($fileId, $formatId, $data);
-		return $read['prices']->save($read['rows'], $read['header'], $read['sha256'], $read['filename'], $fingerprint, $read['context']);
+		$owner = new Items_Model_DbTable_Item();
+		$log = fn(array $items, array $summary): ?int => (new Items_Service_ImportLog($owner->getAdapter(), $owner->getClientId()))->source($read['sha256'], 'pricelist', 'sourcePrices', $summary['new'] + $summary['changed'] + $summary['unchanged'], $items);
+		return $read['prices']->save($read['rows'], $read['header'], $read['sha256'], $read['filename'], $fingerprint, $read['context'], $log);
 	}
 
 	private function read(int $fileId, int $formatId, array $data): array
