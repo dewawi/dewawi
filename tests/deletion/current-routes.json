@@ -758,7 +758,7 @@
             "class": "Items_AttributeController",
             "file": "application/modules/items/controllers/AttributeController.php",
             "implementation": "Items_AttributeController",
-            "line": 154,
+            "line": 5,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -810,7 +810,7 @@
             "class": "Items_OptionController",
             "file": "application/modules/items/controllers/OptionController.php",
             "implementation": "Items_OptionController",
-            "line": 154,
+            "line": 5,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",

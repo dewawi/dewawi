@@ -1146,14 +1146,23 @@ try:
     export = lambda: request("/items/item/productexport", {"profile": "prices", "format": "jsonl", "scope": "ids", "ids[]": str(priced)})
     def legacy_routes(state):
         # The older edit pages of attributes, options and inventory neither change nor show purchase prices, whatever the
-        # right: on this version they stop before reading the item (attributes and options have no lock table, inventory is
-        # closed since stock taking moved to the ledger); their actions also leave purchase prices to the right.
+        # right: they are removed (VM-04, VM-44) and answer as missing, also to a saving request with the page token. The
+        # attribute and option controllers keep only their import page and the refused deletion; their former creation and
+        # copy actions answer as missing too and create no item.
         before = sql(f"SELECT CONCAT_WS(',', cost, price, margin, modified) FROM item WHERE id = {priced}")
+        items = sql("SELECT COUNT(*) FROM item")
         for path in ("attribute", "option", "inventory"):
-            replies = [request(f"/items/{path}/edit/id/{priced}", values, ajax=True, expected=None) for values in ({"cost": "50,00"}, {"margin": "1"}, {"price": "31,00"})]
-            replies.append(request(f"/items/{path}/edit/id/{priced}", expected=None))
+            replies = [request(f"/items/{path}/edit/id/{priced}", values, ajax=True, expected=404) for values in ({"cost": "50,00"}, {"margin": "1"}, {"price": "31,00"})]
+            replies.append(request(f"/items/{path}/edit/id/{priced}", expected=404))
             after = sql(f"SELECT CONCAT_WS(',', cost, price, margin, modified) FROM item WHERE id = {priced}")
             verify(after == before and not any(re.search(r'"(cost|margin)"|name="(cost|margin)"|40[.,]00', reply) for reply in replies), f"The older {path} page with {state} changed or showed purchase prices: {before} -> {after}")
+        for path in ("attribute", "option"):
+            request(f"/items/{path}/add", {}, expected=404)
+            request(f"/items/{path}/copy/id/{priced}", {}, ajax=True, expected=404)
+            request(f"/items/{path}/view/id/{priced}", expected=404)
+            verify('"ok":false' in request(f"/items/{path}/delete/id/{priced}", {}, ajax=True, expected=403), f"The {path} deletion is no longer refused")
+            verify("import_csrf" in request(f"/items/{path}/import"), f"The {path} import page is gone")
+        verify(sql("SELECT COUNT(*) FROM item") == items and sql(f"SELECT CONCAT_WS(',', cost, price, margin, modified) FROM item WHERE id = {priced}") == before, f"A removed attribute or option action with {state} created or changed an item")
     def purchase_row(page):
         row = re.search(r'<td class="dw-permission-controller">\s*Einkaufspreise \(EK und Marge\)\s*</td>(.*?)</tr>', page, re.S)
         verify(row, "The permission tab lacks the purchase prices")

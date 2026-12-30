@@ -6,6 +6,10 @@
 
 - Die alte Inventurseite unter Artikel (nur über die Adresse erreichbar, ohne Tabelle seit 1.1.3) ist mit ihren Ansichten,
   Modellen und Texten entfernt; die Inventur läuft über das Lagerbuch. Gespeicherte Daten bleiben unverändert. <!-- intern -->
+- Die alten Aktionen zum Bearbeiten, Anlegen und Kopieren von Artikeln unter den Attributen und Optionen (nur über die
+  Adresse erreichbar; das Bearbeiten brach ab) sind entfernt und antworten als nicht vorhanden. Artikel werden in der
+  Artikelliste angelegt und kopiert, Attribute und Optionen im Artikel und über den Import gepflegt. Gespeicherte Daten
+  bleiben unverändert. <!-- intern -->
 - E-Mail › Was ist offen?: Beantworten Sie die Nachfrage eines Kunden zu einer früheren Nachricht, gilt auch die frühere
   als beantwortet, wie in der Unterhaltung auf der Nachrichtenseite; sie steht nicht mehr unter *Antwort nötig*,
   *Rückmeldung prüfen* oder *Unbeantwortet*. Ihre eigene Frist, Handlung, Dringlichkeit und Entscheidung bleiben sichtbar,

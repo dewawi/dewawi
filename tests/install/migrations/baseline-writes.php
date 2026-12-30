@@ -43,33 +43,14 @@ try { $item->create(['catid' => 0, 'shopid' => null]); throw new LogicException(
 catch(Zend_Db_Statement_Exception $e) { verifyWrite(str_contains($e->getMessage(), 'cannot be null'), 'NULL must not become zero'); }
 $adapter->insert('currency', ['code' => 'EUR', 'name' => 'Euro', 'symbol' => 'EUR', 'clientid' => 1]);
 $adapter->insert('taxrate', ['name' => 'Synthetic tax', 'rate' => 19, 'clientid' => 1]);
-foreach(['Item', 'Option', 'Attribute'] as $controller) require_once $root.'/application/modules/items/controllers/'.$controller.'Controller.php';
+require_once $root.'/application/modules/items/controllers/ItemController.php';
 $normal = new class(new Zend_Controller_Request_Simple('add','item','items'), new Zend_Controller_Response_Http()) extends Items_ItemController {
 	public function init() {}
 	public function createData(): array { return $this->getCreateData(); }
 };
 $id = $item->create($normal->createData());
 verifyWrite((int)$adapter->fetchOne('SELECT shopid FROM item WHERE id=?', $id) === 0, 'Normal article creation');
-Zend_Controller_Front::getInstance()->getRouter()->addRoute('default', new Zend_Controller_Router_Route(':module/:controller/:action', ['module' => 'items', 'controller' => 'item', 'action' => 'index']));
-Zend_Controller_Action_HelperBroker::getStaticHelper('redirector')->setExit(false);
-$request = new Zend_Controller_Request_Simple('add','item','items');
-$legacy = [
-	new class($request, new Zend_Controller_Response_Http()) extends Items_OptionController { public function init() { $this->_flashMessenger = $this->_helper->getHelper('FlashMessenger'); } },
-	new class($request, new Zend_Controller_Response_Http()) extends Items_AttributeController { public function init() { $this->_flashMessenger = $this->_helper->getHelper('FlashMessenger'); } },
-];
-foreach($legacy as $controller) {
-	$before = (int)$adapter->fetchOne('SELECT COUNT(*) FROM item');
-	$controller->addAction();
-	verifyWrite((int)$adapter->fetchOne('SELECT COUNT(*) FROM item') === $before+1 && (int)$adapter->fetchOne('SELECT shopid FROM item ORDER BY id DESC LIMIT 1') === 0, 'Legacy article action');
-}
-$source = $item->create(['catid' => 0, 'shopid' => 77, 'title' => 'Legacy copy source']);
-foreach($legacy as $controller) {
-	$controller->getRequest()->setParam('id', $source);
-	ob_start();
-	$controller->copyAction();
-	$copy = (int)ob_get_clean();
-	verifyWrite($copy > 0 && (int)$adapter->fetchOne('SELECT shopid FROM item WHERE id=?', $copy) === 77, 'Legacy article copy retains shop');
-}
+$source = $item->create(['catid' => 0, 'shopid' => 77, 'title' => 'Variant source']);
 $set = (new Items_Model_DbTable_Itemoptset())->create(['parentid' => $source, 'title' => 'Synthetic set']);
 $option = (new Items_Model_DbTable_Itemopt())->create(['parentid' => $source, 'optsetid' => $set, 'title' => 'Synthetic option']);
 $variant = (new Items_Service_Variant())->create($source, [$option]);
