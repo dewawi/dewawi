@@ -297,7 +297,7 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 		// A main position at the special price of its item names the list price it replaces while the document is a draft;
 		// it is derived from the current item, so finalized documents show only their stored values.
 		if (!$readonly && !$position->masterid && (int)$position->itemid > 0 && (float)$position->price > 0) {
-			$item = (new Items_Model_DbTable_Item())->getItemForEdit((int)$position->itemid);
+			$item = $this->getPositionItem((int)$position->itemid);
 			if ($item && (string)$item['sku'] === (string)$position->sku && (float)$item['specialprice'] == (float)$position->price && (float)$position->price < (float)$item['price']) {
 				$this->addPriceInfo($form, $form->translate('POSITIONS_SPECIAL_PRICE', [Zend_Locale_Format::toNumber((float)$item['price'], ['precision' => 2, 'locale' => $locale])]));
 			}

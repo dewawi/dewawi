@@ -4,6 +4,9 @@
 
 ### Verbesserungen
 
+- Verkauf, Einkauf und Vorgänge › Positionen: Die Positionsliste eines Entwurfs liest die Artikel ihrer Positionen für
+  die Hinweise zu Sperre, Produktstatus, Sonderpreis und Lieferantenpreis jetzt mit einer Abfrage statt mit einer je
+  Position; lange Positionslisten laden dadurch schneller.
 - Artikel › Shop und Übersetzungen: Die Editoren der kurzen Shop-Beschreibung und der Mini-Beschreibung sind niedriger
   als der der langen Beschreibung und zeigen etwa neun Zeilen; so passen die Texte besser auf eine Bildschirmseite.
 - E-Mail › Was ist offen? und Aufräumen: Automatische Benachrichtigungen und Listenmails aus der Firma eines bekannten

@@ -124,7 +124,7 @@ class Purchases_PositionController extends DEEC_Controller_PositionAction
 		$form = parent::buildPositionForm($position, $uoms, $taxrates, $orderingOptions, $locale, $readonly);
 		$infos = [];
 		if ((int)$position->itemid > 0 && (float)$position->cost <= 0 && (float)$position->price == 0) $infos[] = $form->translate('POSITIONS_PURCHASE_PRICE_MISSING');
-		$item = !$readonly && (int)$position->itemid > 0 && DEEC_Permission::purchasePrices('view') ? (new Items_Model_DbTable_Item())->getItemForEdit((int)$position->itemid) : null;
+		$item = !$readonly && (int)$position->itemid > 0 && DEEC_Permission::purchasePrices('view') ? $this->getPositionItem((int)$position->itemid) : null;
 		$parent = $item && (string)$item['sku'] === (string)$position->sku ? $this->positionParent((int)$position->parentid) : null;
 		if ($parent) {
 			$supplier = Purchases_Service_SupplierPrice::resolve($item, $parent, (string)$this->_getParam('parent'), (string)$position->uom, $this->itemUom($item));

@@ -2,6 +2,9 @@
 
 abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 {
+	// Items of the positions by id, as getItemForEdit gives them (null when deleted or of another tenant).
+	private array $positionItems = [];
+
 	protected function buildIndexView(): void
 	{
 		$this->disableLayout();
@@ -77,6 +80,7 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			$masterId = $this->normalizeMasterId($position->masterid);
 			if ($masterId !== null) $addedOptionSkus[$masterId][(string)$position->sku] = true;
 		}
+		if (!$this->isPositionParentReadonly($parent)) $this->preloadPositionItems($positions);
 
 		foreach ($positions as $position) {
 			$positionId = (int)$position->id;
@@ -731,7 +735,7 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		// A draft position whose item is blocked for this direction or has a product status other than active, e.g. after a
 		// copy or conversion, names it as a hint; the position stays unchanged.
 		if (!$readonly && (int)$position->itemid > 0 && $this->getTradeDirection() !== null) {
-			$item = (new Items_Model_DbTable_Item())->getItemForEdit((int)$position->itemid);
+			$item = $this->getPositionItem((int)$position->itemid);
 			if ($item && (string)$item['sku'] === (string)$position->sku) {
 				$hints = [];
 				if ($this->isTradeBlocked($item)) $hints[] = $form->translate($this->getPositionModule() === 'purchases' ? 'POSITIONS_PURCHASE_BLOCKED_HINT' : ((string)$this->_getParam('parent') === 'creditnote' ? 'POSITIONS_CREDITNOTE_BLOCKED_HINT' : 'POSITIONS_SALES_BLOCKED_HINT'));
@@ -855,6 +859,26 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 	private function getTradeDirection(): ?string
 	{
 		return ['purchases' => 'purchase', 'sales' => 'sales', 'processes' => 'sales'][$this->getPositionModule()] ?? null;
+	}
+
+	// The hints of a draft list read the items of all its positions with one query instead of one per position (VM-47).
+	private function preloadPositionItems(iterable $positions): void
+	{
+		$ids = [];
+		foreach ($positions as $position) if ((int)$position->itemid > 0) $ids[(int)$position->itemid] = null;
+		if (!$ids) return;
+		$itemDb = new Items_Model_DbTable_Item();
+		$adapter = $itemDb->getAdapter();
+		$rows = $itemDb->fetchAll([$adapter->quoteInto('id IN (?)', array_keys($ids)), $adapter->quoteInto('clientid = ?', $itemDb->getClientId()), $adapter->quoteInto('deleted = ?', 0)]);
+		foreach ($rows as $row) $ids[(int)$row->id] = $row->toArray();
+		$this->positionItems = $ids + $this->positionItems;
+	}
+
+	// The item of a position, from the preloaded list or, for a single form, loaded alone.
+	protected function getPositionItem(int $id): ?array
+	{
+		if (!array_key_exists($id, $this->positionItems)) $this->positionItems[$id] = (new Items_Model_DbTable_Item())->getItemForEdit($id);
+		return $this->positionItems[$id];
 	}
 
 	// Name and price currency of the item or option to be added; an empty currency is that of the document.

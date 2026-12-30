@@ -8,7 +8,8 @@ each block concerns only its direction. Copies and conversions keep such positio
 the position title while the document is a draft; finalized documents stay unchanged and show no hint. A quote draft
 from an inquiry leaves an article blocked for sale out, is still created and names the missing article in its message
 and internal notes. An option counts with the article it is linked to: an option of an article blocked in the document's
-direction is refused with the article's reason; an option without an article or with an allowed article is added."""
+direction is refused with the article's reason; an option without an article or with an allowed article is added. A draft
+list reads the items of its positions with one query, so a further position adds no item query."""
 import base64
 import importlib.util
 import os
@@ -159,6 +160,23 @@ UPDATE permission SET contacts = JSON_SET(contacts, '$.inquiry', JSON_ARRAY('add
     order = int(site.value('SELECT IFNULL(MAX(id), 0) FROM salesorder'))
     check(status == 200 and order > before and [count('salesorder', order, item) for item in (45, 46, 43)] == [2, 1, 1] and sorted(hints('sales', 'salesorder', order)) == sorted([PHASING_HINT] * 2 + [SALES_HINT + ' ' + ENDED_HINT]), 'Conversion dropped positions or shows no status hint: %s %s' % (status, hints('sales', 'salesorder', order)))
     check(site.rows('SELECT itemid, sku, title, price FROM quotepos WHERE id IN (95, 96) ORDER BY id') == [['45', 'L-1', 'Auslaufend', '1000.0000'], ['46', 'L-2', 'Ausgelaufen gesperrt', '1000.0000']], 'Positions with a product status changed')
+
+    # A draft list reads the items of its positions with one query, not one per position (VM-47): a further position adds
+    # no item query, in sales, in processes and in purchases.
+    def item_queries(module, parent, parentid):
+        site.sql("SET GLOBAL log_output = 'TABLE'; TRUNCATE TABLE mysql.general_log; SET GLOBAL general_log = 1;", db=None)
+        hints(module, parent, parentid)
+        site.sql('SET GLOBAL general_log = 0;', db=None)
+        return int(site.sql("SELECT COUNT(*) FROM mysql.general_log WHERE command_type IN ('Query', 'Execute') AND argument LIKE '%`item`%'", db=None).strip())
+
+    for module, parent, parentid in [('sales', 'salesorder', order), ('processes', 'process', 52), ('purchases', 'purchaseorder', 55)]:
+        first = item_queries(module, parent, parentid)
+        position = int(site.value('SELECT id FROM %spos WHERE parentid = %d AND deleted = 0 ORDER BY id LIMIT 1' % (parent, parentid)))
+        admin.get('/%s/%s/edit/id/%d' % (module, parent, parentid))
+        status, answer = admin.ajax('/%s/position/copy/id/%d/parent/%s/type/pos/parentid/%d' % (module, position, parent, parentid), {})
+        check(status == 200 and answer.get('ok') is not False, '%s %d: copy for the query count refused: %s %s' % (parent, parentid, status, answer))
+        second = item_queries(module, parent, parentid)
+        check(first >= 1 and second == first, '%s %d: item queries grow with the positions: %d, then %d' % (parent, parentid, first, second))
 
     # A quote draft from an inquiry leaves an article blocked for sale out, is still created and names the missing article.
     INQUIRY = 'Der Artikel Verkauf gesperrt (B-1) ist für den Verkauf gesperrt und wurde nicht in das Angebot übernommen. Bitte mit dem Kunden klären oder die Sperre am Artikel aufheben.'
