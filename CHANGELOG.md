@@ -222,6 +222,14 @@
 
 ### Fehlerbehebungen
 
+- Rechnungen › Rechnungsberichtigung: Die Übergangsregelungen nach § 27 Abs. 38 UStG gelten nach dem Leistungsdatum der
+  Rechnung und bis zu ihrer Frist für Freigabe und elektronischen Versand. Umsätze 2025 und 2026 sind bis 30.06.2027
+  berichtigbar (BMF-Schreiben vom 03.12.2026); für Umsätze 2027 gibt es neu die Grundlage „Vorjahresumsatz bis
+  800.000 Euro“, die ein Administrator je Berichtigung für das Kalenderjahr vor der Leistung bestätigt. Ohne
+  Leistungsdatum gilt das Rechnungsdatum nur nach Bestätigung. Eine nicht mehr geltende Regel wird nicht angeboten, und
+  nach ihrer Frist wird eine so freigegebene Berichtigung nicht mehr versendet; das PDF bleibt nur als Archivkopie
+  abrufbar. EDI gibt keine PDF-Berichtigung frei.
+  [Details](tests/documents/document-changes.md#transitions-of--27-abs-38-ustg)
 - Artikel › Herstellerunterlagen: Steht über einer Tabelle eine Maßskizze, deren Beschriftungen in mehr Zellen stehen als
   die Zeilen der Tabelle, bestimmen jetzt die Tabellenzeilen die Spalten. Bisher bekamen Werte zwischen den
   Beschriftungen keine Spalte und wurden als unklar zurückgehalten, etwa jede zweite Modellspalte einer Baureihenseite.

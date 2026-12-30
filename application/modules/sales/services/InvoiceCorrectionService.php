@@ -4,7 +4,78 @@ class Sales_Service_InvoiceCorrectionService
 {
 	private const FIELDS = ['billingname1', 'billingname2', 'billingdepartment', 'billingstreet', 'billingpostcode', 'billingcity', 'subject', 'reference'];
 	private const RIGHTS = ['view' => ['view'], 'create' => ['view', 'add', 'edit'], 'edit' => ['view', 'edit'], 'approve' => ['view', 'edit'], 'send' => ['view', 'add'], 'export' => ['view']];
+	// Transitions of § 27 Abs. 38 UStG for an otherwise permitted nonstructured invoice, which also hold for its correction (BMF
+	// 15.10.2024, Rn. 50, 63 and 64): the day of the supply must lie in the period, and the correction is issued and transmitted by
+	// the deadline. Supplies of 2025 and 2026 until 30.06.2027 (BMF to the DStV, 03.12.2026, III C 5 - S 7287-a/00019/015/094); Nr. 2
+	// needs the confirmed total turnover of the issuer in the year before the supply. EDI (Nr. 3) is never a basis: DEWAWI issues none.
+	public const TRANSITIONS = [
+		'transition_2026' => ['from' => '2025-01-01', 'until' => '2026-12-31', 'deadline' => '2027-06-30', 'turnover' => false],
+		'transition_2027_turnover' => ['from' => '2027-01-01', 'until' => '2027-12-31', 'deadline' => '2027-12-31', 'turnover' => true],
+	];
+	public const TURNOVER_LIMIT = 800000;
 	private const RECORD_FIELDS = ['clientid', 'invoiceid', 'sequence', 'previousid', 'reason', 'snapshot_json', 'snapshot_sha256', 'changes_json', 'revision', 'status', 'created', 'createdby', 'modified', 'modifiedby', 'approved', 'approvedby', 'approval_json', 'format_scope', 'format_reason', 'consent', 'path', 'filesize', 'sha256'];
+
+	private string $today;
+
+	// $today is the day of issue and transmission in Germany, whose tax law sets the deadlines; tests pass a fixed day.
+	public function __construct(?string $today = null)
+	{
+		$today ??= (new DateTimeImmutable('now', new DateTimeZone('Europe/Berlin')))->format('Y-m-d');
+		if (self::day($today) === null) throw new InvalidArgumentException('Invalid correction day');
+		$this->today = $today;
+	}
+
+	private static function day($value): ?string
+	{
+		$value = (string)$value; $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+		return $date && $date->format('Y-m-d') === $value && $value >= '1000-01-01' ? $value : null;
+	}
+
+	// The day of the supply: the delivery date of the invoice, else its invoice date once an administrator confirmed that the
+	// supply took place on that day. Null when it is unknown.
+	public static function supplyDate(array $document, array $approval = []): ?array
+	{
+		if ($day = self::day(substr((string)($document['deliverydate'] ?? ''), 0, 10))) return [$day, 'deliverydate'];
+		$day = self::day(substr((string)($document['invoicedate'] ?? ''), 0, 10));
+		return $day && ($approval['supply_date_confirmed'] ?? '') === '1' ? [$day, 'invoicedate_confirmed'] : null;
+	}
+
+	// The transitions whose period holds the supply (delivery date, else invoice date) and whose deadline has not passed.
+	public function transitionScopes(array $document): array
+	{
+		$day = self::supplyDate($document, ['supply_date_confirmed' => '1'])[0] ?? null;
+		return array_keys(array_filter(self::TRANSITIONS, fn(array $rule) => $day !== null && $day >= $rule['from'] && $day <= $rule['until'] && $this->today <= $rule['deadline']));
+	}
+
+	// The checked conditions of a transition scope for the approval record; refuses when one does not hold on the day of issue.
+	public function transition(string $scope, array $document, array $approval): array
+	{
+		$rule = self::TRANSITIONS[$scope];
+		$supply = self::supplyDate($document, $approval);
+		if ($supply === null) throw new RuntimeException('CORRECTION_SUPPLY_DATE_REQUIRED');
+		[$day, $basis] = $supply;
+		if ($day < $rule['from'] || $day > $rule['until'] || $this->today > $rule['deadline']) throw new RuntimeException('CORRECTION_TRANSITION_NOT_APPLICABLE');
+		$record = ['supply_date' => $day, 'supply_date_basis' => $basis, 'deadline' => $rule['deadline']];
+		if (!$rule['turnover']) return $record;
+		$year = (int)substr($day, 0, 4) - 1;
+		if (($approval['turnover_confirmed'] ?? '') !== '1' || ($approval['turnover_year'] ?? null) !== (string)$year) throw new RuntimeException('CORRECTION_TURNOVER_REQUIRED');
+		return $record + ['turnover_year' => $year, 'turnover_limit' => self::TURNOVER_LIMIT];
+	}
+
+	// A correction issued under a transition may be transmitted electronically only until its deadline; printing stays possible.
+	// A correction leaves electronically only under a basis this code knows, and under a transition only until the deadline the code sets for it.
+	// The supply day comes from the stored snapshot by the rule of approval.
+	public function transmittable(array $row): bool
+	{
+		$scope = $row['format_scope'] ?? '';
+		if (in_array($scope, ['consumer', 'outside_domestic_scope', 'pre2025_supply'], true)) return true;
+		if (!$rule = self::TRANSITIONS[$scope] ?? null) return false;
+		$approval = json_decode((string)($row['approval_json'] ?? ''), true); $approval = is_array($approval) ? $approval : [];
+		$supply = self::supplyDate($row['snapshot']['source']['document'], ['supply_date_confirmed' => ($approval['transition']['supply_date_basis'] ?? '') === 'invoicedate_confirmed' ? '1' : '0']);
+		if ($supply && $supply[0] >= $rule['from'] && $supply[0] <= $rule['until']) return $this->today <= $rule['deadline'];
+		// Corrections approved before the supply day was recorded keep the rule of their approval: transmission within 2026.
+		return $scope === 'transition_2026' && !isset($approval['transition']) && $this->today <= '2026-12-31';
+	}
 
 	public function context(int $id, string $operation = 'view'): array
 	{
@@ -148,15 +219,18 @@ class Sales_Service_InvoiceCorrectionService
 			$originReference = $approval['original_reference'] ?? '';
 			if (($approval['original_confirmed'] ?? '') !== '1' || !is_string($originReference) || trim($originReference) === '' || mb_strlen($originReference) > 2000) throw new RuntimeException('CORRECTION_ORIGIN_REQUIRED');
 			$scope = $approval['format_scope'] ?? ''; $basis = $approval['format_reason'] ?? '';
-			if (!is_string($scope) || !in_array($scope, ['consumer', 'outside_domestic_scope', 'transition_2026', 'pre2025_supply'], true) || !is_string($basis) || trim($basis) === '' || mb_strlen($basis) > 2000
-				|| ($scope === 'transition_2026' && date('Y') > '2026') || ($approval['identity_confirmed'] ?? '') !== '1' || ($approval['nonfinancial_confirmed'] ?? '') !== '1' || ($approval['structured_not_required'] ?? '') !== '1') throw new RuntimeException('CORRECTION_FORMAT_BLOCKED');
+			if (!is_string($scope) || !in_array($scope, ['consumer', 'outside_domestic_scope', 'pre2025_supply', ...array_keys(self::TRANSITIONS)], true) || !is_string($basis) || trim($basis) === '' || mb_strlen($basis) > 2000
+				|| ($approval['identity_confirmed'] ?? '') !== '1' || ($approval['nonfinancial_confirmed'] ?? '') !== '1' || ($approval['structured_not_required'] ?? '') !== '1') throw new RuntimeException('CORRECTION_FORMAT_BLOCKED');
 			if ($scope === 'outside_domestic_scope' && strtoupper(trim($row['snapshot']['issuer']['country'])) === 'DE' && strtoupper(trim($row['snapshot']['source']['document']['billingcountry'])) === 'DE') throw new RuntimeException('CORRECTION_FORMAT_BLOCKED');
 			if ($scope === 'pre2025_supply' && !empty($row['snapshot']['source']['document']['deliverydate']) && $row['snapshot']['source']['document']['deliverydate'] >= '2025-01-01') throw new RuntimeException('CORRECTION_FORMAT_BLOCKED');
+			$transition = isset(self::TRANSITIONS[$scope]) ? $this->transition($scope, $row['snapshot']['source']['document'], $approval) : null;
+			// Confirmations of the supply day and of the turnover are kept with the administrator who gave them and when.
+			if ($transition && ($transition['supply_date_basis'] === 'invoicedate_confirmed' || isset($transition['turnover_year']))) $transition += ['confirmed_by' => (int)Zend_Registry::get('User')['id'], 'confirmed_at' => date('Y-m-d H:i:s')];
 			$xml = $archive->inspect($archive->path((int)$row['clientid'], 'sales', 'invoice', $invoiceId, 'xml'), 'xml');
 			if ($xml['status'] !== 'missing' || (new Application_Model_DbTable_Documentarchive())->getForDocument($invoiceId, 'sales', 'invoice', 'xml')) throw new RuntimeException('CORRECTION_STRUCTURED_BLOCKED');
 			$fields = self::effective($row);
 			foreach (['billingname1', 'billingstreet', 'billingpostcode', 'billingcity'] as $field) if (trim($fields['document.' . $field]) === '') throw new RuntimeException('CORRECTION_RECIPIENT_INCOMPLETE');
-			$row = array_replace($row, ['status' => 'approved', 'approved' => date('Y-m-d H:i:s'), 'approvedby' => (int)Zend_Registry::get('User')['id'], 'approval_json' => json_encode(['original_confirmed_for_correction' => true, 'original_reference' => trim($originReference), 'identity_confirmed' => true, 'nonfinancial_confirmed' => true, 'structured_not_required' => true, 'reviewed_record_sha256' => $expectedHash], JSON_THROW_ON_ERROR), 'format_scope' => $scope, 'format_reason' => trim($basis), 'consent' => ($approval['recipient_consent'] ?? '') === '1' ? 1 : 0, 'revision' => $revision + 1]);
+			$row = array_replace($row, ['status' => 'approved', 'approved' => date('Y-m-d H:i:s'), 'approvedby' => (int)Zend_Registry::get('User')['id'], 'approval_json' => json_encode(['original_confirmed_for_correction' => true, 'original_reference' => trim($originReference), 'identity_confirmed' => true, 'nonfinancial_confirmed' => true, 'structured_not_required' => true, 'reviewed_record_sha256' => $expectedHash] + ($transition ? ['transition' => $transition] : []), JSON_THROW_ON_ERROR), 'format_scope' => $scope, 'format_reason' => trim($basis), 'consent' => ($approval['recipient_consent'] ?? '') === '1' ? 1 : 0, 'revision' => $revision + 1]);
 			$bytes = (new DEEC_Pdf())->correction($row); $target = $this->target($row);
 			$published = $archive->storeAt($bytes, $target, 'pdf'); if (!chmod($target, 0600)) throw new RuntimeException('CORRECTION_INTEGRITY_FAILED');
 			$row['path'] = substr($target, strlen(BASE_PATH) + 1); $row['filesize'] = $published['size']; $row['sha256'] = $published['sha256']; $row['record_sha256'] = self::fingerprint($row);
@@ -193,6 +267,7 @@ class Sales_Service_InvoiceCorrectionService
 		if (!hash_equals(Sales_Service_DocumentRevisionService::token('invoice', $invoiceId), $csrf)) throw new RuntimeException('DOCUMENT_CHANGES_ACCESS_DENIED');
 		$row = $this->get($invoiceId, $id);
 		if (empty($row['consent'])) throw new RuntimeException('CORRECTION_CONSENT_REQUIRED');
+		if (!$this->transmittable($row)) throw new RuntimeException('CORRECTION_TRANSMISSION_EXPIRED');
 		return ['path' => $this->path($row), 'filename' => $row['identity'] . '.pdf', 'invoicecorrectionid' => $id];
 	}
 

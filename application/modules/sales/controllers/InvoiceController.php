@@ -17,7 +17,7 @@ class Sales_InvoiceController extends DEEC_Controller_DocumentAction
 				if (!is_string($post['csrf_token'] ?? null) || !hash_equals(Sales_Service_DocumentRevisionService::token('invoice', $id), $post['csrf_token'])) throw new RuntimeException('DOCUMENT_CHANGES_ACCESS_DENIED');
 				$operation = $post['operation'] ?? '';
 				$allowed = ['csrf_token', 'operation', 'revision', 'expected_hash'];
-				$allowed = array_merge($allowed, $operation === 'create' ? ['reason', 'request_key'] : ($operation === 'save' ? ['reason', 'field_key', 'corrected_value'] : ['original_reference', 'original_confirmed', 'format_scope', 'format_reason', 'identity_confirmed', 'nonfinancial_confirmed', 'structured_not_required', 'recipient_consent']));
+				$allowed = array_merge($allowed, $operation === 'create' ? ['reason', 'request_key'] : ($operation === 'save' ? ['reason', 'field_key', 'corrected_value'] : ['original_reference', 'original_confirmed', 'format_scope', 'format_reason', 'identity_confirmed', 'nonfinancial_confirmed', 'structured_not_required', 'recipient_consent', 'supply_date_confirmed', 'turnover_confirmed', 'turnover_year']));
 				if (array_diff_key($post, array_flip($allowed))) throw new RuntimeException('CORRECTION_FINANCIAL_BLOCKED');
 				if ($operation === 'create') {
 					if (!is_string($post['reason'] ?? null) || !is_string($post['request_key'] ?? null)) throw new RuntimeException('DOCUMENT_CHANGES_REASON_REQUIRED');
@@ -37,7 +37,7 @@ class Sales_InvoiceController extends DEEC_Controller_DocumentAction
 			if (!in_array($request->getMethod(), ['GET', 'HEAD'], true)) { $this->disableView(); $this->getResponse()->setHttpResponseCode(405); return; }
 			$correctionId = filter_var($this->_getParam('correctionid'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 			if (!$correctionId) throw new RuntimeException('DOCUMENT_CHANGES_ACCESS_DENIED');
-			$this->view->invoice = $invoice; $this->view->correction = $service->get($id, $correctionId);
+			$this->view->invoice = $invoice; $this->view->correction = $service->get($id, $correctionId); $this->view->transitionScopes = $service->transitionScopes($this->view->correction['snapshot']['source']['document']); $this->view->transmittable = $service->transmittable($this->view->correction);
 			$this->view->canEditCorrection = $this->view->canApproveCorrection = false;
 			try { $service->context($id, 'edit'); $this->view->canEditCorrection = $this->view->correction['status'] === 'draft'; } catch (RuntimeException $error) {}
 			try { $service->context($id, 'approve'); $this->view->canApproveCorrection = $this->view->correction['status'] === 'draft'; } catch (RuntimeException $error) {}

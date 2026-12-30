@@ -40,17 +40,19 @@ $fields = Sales_Service_InvoiceCorrectionService::effective($row);
 <form method="post" action="<?= $this->escape($url('correction')) ?>" data-autosave="false">
 <?php foreach ($hidden + ['operation' => 'approve'] as $key => $value): ?><input type="hidden" name="<?= $key ?>" value="<?= $this->escape($value) ?>"><?php endforeach ?>
 <p><label><?= $this->escape($this->translate('CORRECTION_FORMAT_SCOPE')) ?><br><select name="format_scope" required style="max-width:100%"><option value=""><?= $this->escape($this->translate('CORRECTION_SELECT')) ?></option>
-<?php foreach (['structured_required', 'consumer', 'outside_domestic_scope', 'transition_2026', 'pre2025_supply'] as $scope): ?><option value="<?= $scope ?>"><?= $this->escape($this->translate('CORRECTION_FORMAT_' . strtoupper($scope))) ?></option><?php endforeach ?>
+<?php foreach (['structured_required', 'consumer', 'outside_domestic_scope', ...$this->transitionScopes, 'pre2025_supply'] as $scope): ?><option value="<?= $scope ?>"><?= $this->escape($this->translate('CORRECTION_FORMAT_' . strtoupper($scope))) ?></option><?php endforeach ?>
 </select></label></p>
 <p><label><?= $this->escape($this->translate('CORRECTION_FORMAT_REASON')) ?><br><textarea name="format_reason" required maxlength="2000" style="width:100%;box-sizing:border-box"></textarea></label></p>
 <p><label><?= $this->escape($this->translate('CORRECTION_ORIGIN_REFERENCE')) ?><br><textarea name="original_reference" required maxlength="2000" style="width:100%;box-sizing:border-box"></textarea></label></p>
 <p><label><input type="checkbox" name="original_confirmed" value="1" required> <?= $this->escape($this->translate('CORRECTION_CONFIRM_ORIGINAL')) ?></label></p>
 <?php foreach (['identity_confirmed', 'nonfinancial_confirmed', 'structured_not_required'] as $key): ?><p><label><input type="checkbox" name="<?= $key ?>" value="1" required> <?= $this->escape($this->translate('CORRECTION_CONFIRM_' . strtoupper($key))) ?></label></p><?php endforeach ?>
+<?php if ($this->transitionScopes && Sales_Service_InvoiceCorrectionService::supplyDate($invoice) === null): ?><p><label><input type="checkbox" name="supply_date_confirmed" value="1"> <?= $this->escape(sprintf($this->translate('CORRECTION_CONFIRM_SUPPLY_DATE'), $invoice['invoicedate'])) ?></label></p><?php endif ?>
+<?php if (in_array('transition_2027_turnover', $this->transitionScopes, true)): $turnoverYear = (int)substr(Sales_Service_InvoiceCorrectionService::supplyDate($invoice, ['supply_date_confirmed' => '1'])[0], 0, 4) - 1; ?><p><label><input type="checkbox" name="turnover_confirmed" value="1"><input type="hidden" name="turnover_year" value="<?= $turnoverYear ?>"> <?= $this->escape(sprintf($this->translate('CORRECTION_CONFIRM_TURNOVER'), $turnoverYear)) ?></label></p><?php endif ?>
 <p><label><input type="checkbox" name="recipient_consent" value="1"> <?= $this->escape($this->translate('CORRECTION_CONFIRM_CONSENT')) ?></label></p>
 <button type="submit"><?= $this->escape($this->translate('CORRECTION_APPROVE')) ?></button>
 </form>
 <?php elseif ($row['status'] === 'approved'): ?>
-<p><?= $this->escape($this->translate('CORRECTION_SEND_NOTICE')) ?></p>
+<p><?= $this->escape($this->translate($this->transmittable ? 'CORRECTION_SEND_NOTICE' : 'CORRECTION_TRANSMISSION_EXPIRED')) ?></p>
 <p>SHA-256: <?= $this->escape($row['sha256']) ?></p>
 <?php endif ?>
 </section>

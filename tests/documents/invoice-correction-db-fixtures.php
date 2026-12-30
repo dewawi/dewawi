@@ -66,6 +66,10 @@ $draft = $service->get(500, $id);
 correctionReject(fn() => $service->approve(500, $id, (int)$draft['revision'], $draft['record_sha256'], array_replace($approval, ['original_confirmed' => '0'])), 'CORRECTION_ORIGIN_REQUIRED');
 foreach (['document.total', 'document.taxes', 'document.currency', 'document.invoicedate', 'document.billingcountry', 'position.500.price', 'position.500.quantity', 'position.500.taxrate', 'position.99999.title'] as $key) correctionReject(fn() => $service->save(500, $id, (int)$draft['revision'], $draft['record_sha256'], 'Forbidden change', [$key => '1']), 'CORRECTION_FINANCIAL_BLOCKED');
 foreach (['structured_required', 'unresolved', 'outside_domestic_scope'] as $scope) correctionReject(fn() => $service->approve(500, $id, (int)$draft['revision'], $draft['record_sha256'], array_replace($approval, ['format_scope' => $scope])), 'CORRECTION_FORMAT_BLOCKED');
+// Past their deadline the transitions refuse whatever the supply day (§ 27 Abs. 38 Nr. 1 and 2 UStG); the draft stays a draft.
+correctionReject(fn() => (new Sales_Service_InvoiceCorrectionService('2027-07-01'))->approve(500, $id, (int)$draft['revision'], $draft['record_sha256'], array_replace($approval, ['format_scope' => 'transition_2026', 'supply_date_confirmed' => '1'])), 'CORRECTION_TRANSITION_NOT_APPLICABLE');
+correctionReject(fn() => (new Sales_Service_InvoiceCorrectionService('2028-01-01'))->approve(500, $id, (int)$draft['revision'], $draft['record_sha256'], array_replace($approval, ['format_scope' => 'transition_2027_turnover', 'supply_date_confirmed' => '1', 'turnover_confirmed' => '1', 'turnover_year' => '2026'])), 'CORRECTION_TRANSITION_NOT_APPLICABLE');
+integrityCheck($service->get(500, $id)['status'] === 'draft' && $service->get(500, $id)['record_sha256'] === $draft['record_sha256'], 'Refused transition changed the draft');
 $draftPages = correctionText((new DEEC_Pdf())->correction($draft));
 integrityCheck(str_contains(implode('', $draftPages), 'MUSTER') && str_contains(implode('', $draftPages), 'Synthetic recipent') && str_contains(implode('', $draftPages), 'Synthetic recipient'), 'Draft correction lost marking or before/after values');
 $user = Zend_Registry::get('User'); Zend_Registry::set('User', array_replace($user, ['admin' => 0]));
@@ -99,6 +103,28 @@ correctionReject(fn() => $service->save(500, $id, (int)$approved['revision'], $a
 correctionReject(fn() => $service->attachment(500, $id, 'invalid'), 'DOCUMENT_CHANGES_ACCESS_DENIED');
 $attachment = $service->attachment(500, $id, Sales_Service_DocumentRevisionService::token('invoice', 500));
 integrityCheck($attachment['path'] === $path && $attachment['invoicecorrectionid'] === $id, 'Correction email source identity lost');
+// Sending re-checks the basis on the day of sending, however early the correction was approved, also for an id requested directly:
+// the deadline comes from the code for the stored basis, the supply day from the stored snapshot. Records stored like corrections
+// approved before the supply day was recorded (no transition in approval_json) are used; the stored row is restored afterwards.
+$storedRow = $pdo->query('SELECT * FROM invoicecorrection WHERE id = ' . (int)$id)->fetch(PDO::FETCH_ASSOC);
+$asStored = function(string $scope, ?string $deliverydate) use ($pdo, $storedRow, $id): void {
+	$snapshot = json_decode($storedRow['snapshot_json'], true); $snapshot['source']['document']['deliverydate'] = $deliverydate;
+	$row = ['format_scope' => $scope, 'snapshot_json' => json_encode($snapshot, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)] + $storedRow; $row['snapshot_sha256'] = hash('sha256', $row['snapshot_json']);
+	$pdo->prepare('UPDATE invoicecorrection SET format_scope = ?, snapshot_json = ?, snapshot_sha256 = ?, record_sha256 = ? WHERE id = ?')->execute([$scope, $row['snapshot_json'], $row['snapshot_sha256'], Sales_Service_InvoiceCorrectionService::fingerprint($row), $id]);
+};
+$send = fn(string $today) => (new Sales_Service_InvoiceCorrectionService($today))->attachment(500, $id, Sales_Service_DocumentRevisionService::token('invoice', 500));
+$asStored('transition_2026', '2026-11-30');
+integrityCheck($send('2027-06-30')['invoicecorrectionid'] === $id, 'Correction of a 2026 supply not sent on its last day');
+correctionReject(fn() => $send('2027-07-01'), 'CORRECTION_TRANSMISSION_EXPIRED');
+integrityCheck($service->path($service->get(500, $id)) === $path, 'Expired transmission lost the archive copy');
+$asStored('transition_2026', '2027-02-01');
+correctionReject(fn() => $send('2027-03-01'), 'CORRECTION_TRANSMISSION_EXPIRED');
+$asStored('transition_2026', null);
+correctionReject(fn() => $send('2027-01-01'), 'CORRECTION_TRANSMISSION_EXPIRED');
+$asStored('transition_2025_removed', '2026-11-30');
+correctionReject(fn() => $send('2026-06-01'), 'CORRECTION_TRANSMISSION_EXPIRED');
+$pdo->prepare('UPDATE invoicecorrection SET format_scope = ?, snapshot_json = ?, snapshot_sha256 = ?, record_sha256 = ? WHERE id = ?')->execute([$storedRow['format_scope'], $storedRow['snapshot_json'], $storedRow['snapshot_sha256'], $storedRow['record_sha256'], $id]);
+integrityCheck($pdo->query('SELECT * FROM invoicecorrection WHERE id = ' . (int)$id)->fetch(PDO::FETCH_ASSOC) === $storedRow, 'Temporary transition record was not restored');
 
 $second = $service->create(500, 'Synthetic position wording', hash('sha256', 'second-correction')); $secondDraft = $service->get(500, $second);
 $service->save(500, $second, (int)$secondDraft['revision'], $secondDraft['record_sha256'], 'Synthetic position wording', ['position.500.title' => 'Synthetic corrected position']); $secondDraft = $service->get(500, $second);
@@ -196,8 +222,22 @@ foreach (['de_DE', 'en_US'] as $locale) {
 	$response = correctionRequest(500, $staleId, 'correction');
 	$view = new Zend_View(); $view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper'); $view->addScriptPath($root . '/application/modules/sales/views/scripts');
 	$view->invoice = $sourceInvoice; $view->correction = $service->get(500, $staleId); $view->canEditCorrection = true; $view->canApproveCorrection = true;
+	$view->transitionScopes = [];
+	$closed = $view->render('invoice/correction.phtml');
+	integrityCheck(!str_contains($closed, 'transition_') && !str_contains($closed, 'name="turnover_confirmed"') && !str_contains($closed, 'name="supply_date_confirmed"'), 'A transition that does not apply was offered');
+	// Both transitions offered show their confirmations; the turnover year comes from the supply, never from a field to choose.
+	$view->transitionScopes = array_keys(Sales_Service_InvoiceCorrectionService::TRANSITIONS);
 	$html = $view->render('invoice/correction.phtml');
+	$supplyYear = (int)substr(Sales_Service_InvoiceCorrectionService::supplyDate($view->correction['snapshot']['source']['document'], ['supply_date_confirmed' => '1'])[0], 0, 4);
+	integrityCheck(str_contains($html, 'value="transition_2026"') && str_contains($html, 'value="transition_2027_turnover"') && str_contains($html, 'name="turnover_confirmed"') && str_contains($html, 'name="turnover_year" value="' . ($supplyYear - 1) . '"')
+		&& str_contains($html, (string)($supplyYear - 1)) && !preg_match('/name="turnover_confirmed"[^>]*checked/', $html) && stripos($html, 'value="edi') === false, 'Transition confirmations missing, preselected or not derived from the supply');
 	integrityCheck(!str_contains($html, 'CORRECTION_') && !str_contains($html, 'name="total"') && str_contains($html, 'name="original_reference"') && substr_count($html, 'data-autosave="false"') === 2, 'Correction UI lost localization, original review or form isolation');
+	// After its deadline an approved correction names itself an archive copy and no longer points to sending or paper delivery.
+	$view->correction = $service->get(500, $id); $view->canEditCorrection = false; $view->canApproveCorrection = false; $archiveCopy = $locale === 'de_DE' ? 'Archivkopie' : 'archive copy';
+	$view->transmittable = true; $open = $view->render('invoice/correction.phtml');
+	$view->transmittable = false; $expired = $view->render('invoice/correction.phtml');
+	integrityCheck(!str_contains($open, $archiveCopy) && str_contains($expired, $archiveCopy) && !str_contains($expired, $locale === 'de_DE' ? 'Papierausgabe' : 'paper delivery'), 'Expired correction still suggested sending or paper delivery');
+	$view->correction = $service->get(500, $staleId); $view->canEditCorrection = true; $view->canApproveCorrection = true;
 	file_put_contents($work . '/correction-panel-' . $locale . '.html', '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="file://' . $root . '/css/ui.css"><body class="edit">' . $html . '<script src="file://' . $root . '/library/jQuery/jquery-4.1.0.min.js"></script><script>var language="en",module="sales",controller="invoice",action="correction",id=500,baseUrl="/fixture",cookiePath="/fixture"; var fixtureErrors=[]; window.addEventListener("error",function(e){fixtureErrors.push(e.message);}); $.fn.datepicker=function(){return this;}; function autosize(){}</script><script src="file://' . $root . '/js/global.js"></script></body></html>');
 }
 integrityCheck($pdo->query('SELECT * FROM invoice WHERE id = 500')->fetch(PDO::FETCH_ASSOC) === $sourceInvoice && $pdo->query('SELECT * FROM invoicepos WHERE parentid = 500')->fetchAll(PDO::FETCH_ASSOC) === $sourcePositions && $pdo->query('SELECT * FROM increment WHERE clientid = 7')->fetch(PDO::FETCH_ASSOC) === $sourceCounter, 'Correction changed historical invoice, positions or numbering');
