@@ -15,10 +15,11 @@ final class Items_Service_SourceRuleForm
 	public const SHOWN = 60;
 
 	/**
-	 * The heads of the read tables in reading order, each text once: [text, tables, examples]. With $models (the row of the
-	 * model numbers, 0 for the column heads) the row labels instead, and the label of the model row first.
+	 * The heads of the read tables in reading order, each text once: [text, tables, examples]. With $models (models(): the row
+	 * of the model numbers, 0 for the column heads) the row labels instead, and the label of the model row first; a model row
+	 * without label (bare) has none, so its first entry is the model numbers themselves, with the text '' (KO L2).
 	 */
-	public static function heads(array $tables, ?int $models): array
+	public static function heads(array $tables, ?array $models): array
 	{
 		$heads = [];
 		$add = static function(string $text, int $table, array $examples) use (&$heads): void {
@@ -39,19 +40,22 @@ final class Items_Service_SourceRuleForm
 				}
 				continue;
 			}
-			// The model row names the label of the numbers in its first filled column; columns with a model number hold values,
-			// the others the label of each row, as Items_Service_SourceAttributes reads them.
-			$texts = [];
-			if($models === 0) foreach($table['columns'] as $column) $texts[$column['column']] = trim((string)$column['title']);
-			else foreach($table['rows'] as $row) if((int)$row['row'] === $models) foreach($row['cells'] as $cell) if($cell['column'] !== null) $texts[$cell['column']] = trim((string)$cell['text']);
-			$texts = array_filter($texts, 'strlen');
+			// The model row names the label of the numbers in its first filled column, or without label only numbers; columns with
+			// a model number hold values, the others the label of each row, as Items_Service_SourceAttributes reads them.
+			$texts = self::modelRow($table, $models['row']);
 			if(!$texts) continue;
-			ksort($texts);
-			$label = reset($texts);
-			$valued = array_keys(array_filter($texts, static fn(string $text) => $text !== $label));
-			$add($label, $number, array_slice(array_values(array_diff_key($texts, [array_key_first($texts) => true])), 0, self::EXAMPLES));
+			if($models['bare']) {
+				$valued = array_keys($texts);
+				$heads[''] ??= ['text' => '', 'tables' => [], 'examples' => []];
+				if(!in_array($number, $heads['']['tables'], true)) $heads['']['tables'][] = $number;
+				foreach($texts as $text) if(count($heads['']['examples']) < self::EXAMPLES && !in_array($text, $heads['']['examples'], true)) $heads['']['examples'][] = $text;
+			} else {
+				$label = reset($texts);
+				$valued = array_keys(array_filter($texts, static fn(string $text) => $text !== $label));
+				$add($label, $number, array_slice(array_values(array_diff_key($texts, [array_key_first($texts) => true])), 0, self::EXAMPLES));
+			}
 			foreach($table['rows'] as $row) {
-				if($models > 0 && (int)$row['row'] <= $models) continue;
+				if($models['row'] > 0 && (int)$row['row'] <= $models['row']) continue;
 				$parts = $values = [];
 				foreach($row['cells'] as $cell) {
 					if($cell['column'] === null) continue;
@@ -62,6 +66,17 @@ final class Items_Service_SourceRuleForm
 			}
 		}
 		return array_values($heads);
+	}
+
+	/** The filled texts of the model row $row of a table (0: its column heads) by column, in column order. */
+	public static function modelRow(array $table, int $row): array
+	{
+		$texts = [];
+		if($row === 0) foreach($table['columns'] as $column) $texts[$column['column']] = trim((string)$column['title']);
+		else foreach($table['rows'] as $line) if((int)$line['row'] === $row) foreach($line['cells'] as $cell) if($cell['column'] !== null) $texts[$cell['column']] = trim((string)$cell['text']);
+		$texts = array_filter($texts, 'strlen');
+		ksort($texts);
+		return $texts;
 	}
 
 	/** The meanings a head can have in area $area: field => text key; for attributes only the item numbers. */
@@ -99,7 +114,8 @@ final class Items_Service_SourceRuleForm
 		foreach($heads as $index => $head) {
 			$same = Items_Service_SourceFormat::same($head['text']);
 			if($search !== '' && $same === $search) $lead[$index] = true;
-			if(isset($meanings[$same])) $shown[] = $index;
+			// The model numbers of a model row without label are the one head the rule cannot do without.
+			if(isset($meanings[$same]) || $head['text'] === '') $shown[] = $index;
 			elseif(isset($lead[$index])) $exact[] = $index;
 			elseif($search === '' || str_contains($same, $search)) $found[] = $index;
 		}
@@ -132,7 +148,10 @@ final class Items_Service_SourceRuleForm
 			foreach($base['attributes'] ?? [] as $entry) foreach($entry['headers'] as $head) if(!isset($here[Items_Service_SourceFormat::same($head)])) $entries[] = [$head, 'attr:'.$entry['attrkey'], $entry['unit'] ?? null, $entry['condition'] ?? null];
 		}
 		$columns = $attributes = [];
+		$field = null;
 		foreach($entries as [$head, $meaning, $unit, $condition]) {
+			// What the numbers of a model row without label are: the field of the models, not a column head.
+			if($head === '') { $field = $meaning; continue; }
 			if($area === 'attribute' && str_starts_with($meaning, 'attr:')) {
 				$key = json_encode([substr($meaning, 5), $condition]);
 				$attributes[$key] ??= ['headers' => [], 'attrkey' => substr($meaning, 5), 'unit' => $unit, 'condition' => $condition];
@@ -151,13 +170,30 @@ final class Items_Service_SourceRuleForm
 			foreach(Items_Service_SourceItems::KINDS as $kind => $fields) if(array_intersect($fields, array_keys($columns))) $units[$kind] = $text($list('units')[$kind] ?? '');
 			return $rule + ['units' => $units, 'number' => $number, 'columns' => $columns];
 		}
-		return $rule + ['number' => $number, 'columns' => $columns, 'attributes' => array_values($attributes), 'models' => ($row = self::models($data['models'] ?? null)) === null ? null : ['row' => $row]];
+		$models = self::models($data['models'] ?? null);
+		if($models !== null && $models['bare'] && !in_array($field, ['sku', 'manufacturersku'], true)) throw new DomainException('ITEMS_SOURCE_RULE_MODELS_FIELD');
+		return $rule + ['number' => $number, 'columns' => $columns, 'attributes' => array_values($attributes), 'models' => $models === null ? null : ['row' => $models['row']] + ($models['bare'] ? ['field' => $field] : [])];
 	}
 
-	/** The row of the model numbers the form names: null for one row per item, 0 for the column heads, else the row. */
-	public static function models($value): ?int
+	/**
+	 * Where the form says the values stand: null for one row per item, else the row of the model numbers (0 for the column
+	 * heads) and whether it is bare, without a label of its own ('2b').
+	 */
+	public static function models($value): ?array
 	{
-		return is_string($value) && preg_match('/^\d{1,3}$/D', $value) ? (int)$value : null;
+		return is_string($value) && preg_match('/^(\d{1,3})(b?)$/D', $value, $match) ? ['row' => (int)$match[1], 'bare' => $match[2] === 'b'] : null;
+	}
+
+	/** The same for a stored rule: its models, a field naming a bare model row. */
+	public static function stored(?array $models): ?array
+	{
+		return $models === null ? null : ['row' => (int)$models['row'], 'bare' => isset($models['field'])];
+	}
+
+	/** The form value of models(). */
+	public static function value(?array $models): string
+	{
+		return $models === null ? '' : $models['row'].($models['bare'] ? 'b' : '');
 	}
 
 	/**
@@ -170,8 +206,9 @@ final class Items_Service_SourceRuleForm
 		if($rule) {
 			foreach($rule['columns'] as $field => $texts) foreach($texts as $head) $meanings[Items_Service_SourceFormat::same($head)] = [$field, null, null];
 			foreach($rule['attributes'] ?? [] as $entry) foreach($entry['headers'] as $head) $meanings[Items_Service_SourceFormat::same($head)] = ['attr:'.$entry['attrkey'], $entry['unit'] ?? null, $entry['condition'] ?? null];
+			if(isset($rule['models']['field'])) $meanings[''] = [$rule['models']['field'], null, null];
 		}
 		return ['meanings' => $meanings, 'number' => $rule['number'] ?? null, 'units' => $rule['units'] ?? [], 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'] ?? 1,
-			'models' => $rule['models']['row'] ?? null];
+			'models' => self::stored($rule['models'] ?? null)];
 	}
 }

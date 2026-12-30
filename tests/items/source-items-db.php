@@ -327,11 +327,18 @@ $formats->review($modelRule);
 // The rule editor of the take-over page (Items_Service_SourceRuleForm): the heads of the read tables, or with models as
 // columns the row labels, and the rules built from the meanings given there.
 $sheetTables = (new Items_Service_Source())->result($sheetFile)['tables'];
-$headTexts = static fn(?int $models): array => array_map(static fn(array $head): string => $head['text'] . ' [' . implode(',', $head['tables']) . '] ' . implode('|', $head['examples']), Items_Service_SourceRuleForm::heads($sheetTables, $models));
+$headTexts = static fn(?array $models, ?array $tables = null): array => array_map(static fn(array $head): string => $head['text'] . ' [' . implode(',', $head['tables']) . '] ' . implode('|', $head['examples']), Items_Service_SourceRuleForm::heads($tables ?? $sheetTables, $models));
 check($headTexts(null) === ['Codice [1] MX-10|MX-12|MX-14', 'Peso kg [1] 96|98|50', 'Potenza W A7/W35 [1] 9.500|10500|8000', 'Refrigerante [1] R32|R290|R744', 'Modell [2] Potenza W A7/W35|Peso kg', 'MX-20 [2] 7000|60', 'MX-22 [2] 7500|61', 'MX-98 [2] 8000|62', 'MX-20 / MX-22 [2] 7100|63'],
 	'The column heads with examples: ' . json_encode($headTexts(null)));
-check($headTexts(0) === ['Codice [1] Peso kg|Potenza W A7/W35|Refrigerante', 'MX-10 [1] 96|9.500', 'MX-12 [1] 98|10500|R32', 'MX-14 [1] 50|8000|R290', 'MX-16 [1] 1.250,5|R744', 'MX-18 [1] 0,7', 'MX-99 [1] 5', 'Modell [2] MX-20|MX-22|MX-98', 'Potenza W A7/W35 [2] 7000|7500|8000', 'Peso kg [2] 60|61|62'],
-	'With the models in the heads the row labels: ' . json_encode($headTexts(0)));
+check($headTexts(['row' => 0, 'bare' => false]) === ['Codice [1] Peso kg|Potenza W A7/W35|Refrigerante', 'MX-10 [1] 96|9.500', 'MX-12 [1] 98|10500|R32', 'MX-14 [1] 50|8000|R290', 'MX-16 [1] 1.250,5|R744', 'MX-18 [1] 0,7', 'MX-99 [1] 5', 'Modell [2] MX-20|MX-22|MX-98', 'Potenza W A7/W35 [2] 7000|7500|8000', 'Peso kg [2] 60|61|62'],
+	'With the models in the heads the row labels: ' . json_encode($headTexts(['row' => 0, 'bare' => false])));
+// A model row without label (KO L2): with a label the first model number would be taken as it and its column as the row
+// labels; bare, every number of the row is a model, the first entry stands for them all and the rows keep their labels.
+$bareTable = [['table' => 9, 'pages' => [3], 'continued' => false, 'columns' => [['column' => 0, 'title' => 'Serie 4'], ['column' => 1, 'title' => ''], ['column' => 2, 'title' => '']],
+	'rows' => [['row' => 1, 'page' => 3, 'cells' => [['column' => 1, 'text' => '12'], ['column' => 2, 'text' => '15']]], ['row' => 2, 'page' => 3, 'cells' => [['column' => 0, 'text' => 'Peso kg'], ['column' => 1, 'text' => '96'], ['column' => 2, 'text' => '98']]]]]];
+check($headTexts(['row' => 1, 'bare' => false], $bareTable) === ['12 [9] 15', 'Peso kg 96 [9] 98'] && $headTexts(['row' => 1, 'bare' => true], $bareTable) === [' [9] 12|15', 'Peso kg [9] 96|98']
+	&& Items_Service_SourceRuleForm::shown(Items_Service_SourceRuleForm::heads($bareTable, ['row' => 1, 'bare' => true]), [], 'peso') === [0, 1],
+	'A model row without label, read with and without a label, the numbers always listed: ' . json_encode([$headTexts(['row' => 1, 'bare' => false], $bareTable), $headTexts(['row' => 1, 'bare' => true], $bareTable)]));
 // The form names each head by its index in heads(); the texts come from the file again.
 $sheetHeads = ['Codice', 'Peso kg', 'Potenza W A7/W35', 'Refrigerante', 'Modell'];
 $form = ['meaning' => ['manufacturersku', 'attr:weight', 'attr:heating_capacity', 'attr:refrigerant', ''], 'unit' => ['', 'kg', 'W', '', ''],
@@ -357,6 +364,16 @@ check(Items_Service_SourceRuleForm::start($attributeRule)['meanings'][Items_Serv
 check(Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('attribute', ['meaning' => ['manufacturersku', 'attr:weight'], 'unit' => ['', 'kg'], 'models' => '0'] + $form, ['Modell', 'Peso kg']))['models'] === ['row' => 0]
 	&& Items_Service_SourceRuleForm::rule('item', ['meaning' => ['manufacturersku', 'weight', ''], 'units' => ['weight' => 'kg', 'length' => 'mm']], ['Codice', 'Peso kg', 'Descrizione'])['units'] === ['weight' => 'kg'],
 	'Models as columns and the units of the item fields used');
+// The numbers of a bare model row are item or manufacturer numbers, saved as the field of the models, not as a head; the
+// editor gets the choice back.
+$bareForm = ['meaning' => ['manufacturersku', 'attr:weight'], 'unit' => ['', 'kg'], 'models' => '1b'] + $form;
+$bareRule = Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('attribute', $bareForm, ['', 'Peso kg']));
+check($bareRule['models'] === ['row' => 1, 'field' => 'manufacturersku'] && $bareRule['columns'] === [] && Items_Service_SourceRuleForm::start($bareRule)['models'] === ['row' => 1, 'bare' => true]
+	&& Items_Service_SourceRuleForm::start($bareRule)['meanings'][''] === ['manufacturersku', null, null] && Items_Service_SourceRuleForm::value(Items_Service_SourceRuleForm::start($bareRule)['models']) === '1b'
+	&& Items_Service_SourceRuleForm::models('0') === ['row' => 0, 'bare' => false] && Items_Service_SourceRuleForm::models('1x') === null && Items_Service_SourceRuleForm::stored(['row' => 0]) === ['row' => 0, 'bare' => false],
+	'A bare model row in the rule: ' . json_encode($bareRule));
+foreach ([['meaning' => ['', 'attr:weight']], ['meaning' => ['attr:weight', 'attr:weight']], ['meaning' => ['title', 'attr:weight']]] as $change) check(fails(static fn() => Items_Service_SourceRuleForm::rule('attribute', $change + $bareForm, ['', 'Peso kg'])) === 'ITEMS_SOURCE_RULE_MODELS_FIELD',
+	'The model numbers need item or manufacturer numbers: ' . json_encode($change));
 // Every thousands sign of the editor is saved, the space too (DAT E-7 F1).
 foreach (array_keys(Items_Service_SourceFormat::THOUSANDS) as $sign) check(Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('item', ['meaning' => ['manufacturersku', 'weight'], 'units' => ['weight' => 'kg'], 'decimal' => $sign === ',' ? '.' : ',', 'thousands' => $sign], ['Codice', 'Peso kg']))['number']['thousands'] === $sign,
 	'The thousands sign ' . json_encode($sign) . ' saved');
@@ -455,6 +472,27 @@ check(fails(static fn() => (new Items_Service_SourceAttributeImport())->preview(
 $as(81);
 check(fails(static fn() => (new Items_Service_SourceAttributeImport())->preview($sheetFile, $sheetRule)) === 'ITEMS_SOURCE_RULE_NOT_FOUND' && $attributeRows() === $after, 'Another tenant uses no attribute rule of the tenant');
 $as(71);
+// A data sheet whose model row has no label (KO L2, catalogue tables with only the sizes over the values): a bare rule
+// reads every number of the row as a model and the rows by their labels; on a table whose row has a label that label would be
+// a model, no row an attribute beside them, so such a table gives none. A row label beside its unit in a column of its own
+// names its attribute here too (VM-167).
+$bare = PdfTableFixtures::pdf([PdfTableFixtures::table([15, 45, 90, 120], 40, [[null, null, 'MX-20', 'MX-22'], ['Potenza W', 'A7/W35', '7000', '7500'], ['Refrigerante', null, 'R32', 'R290']])]);
+$db->query('INSERT INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $bare), strlen($bare), 'application/pdf']);
+$path = DEEC_Storage::library(7, hash('sha256', $bare));
+if (!is_dir(dirname(BASE_PATH . '/' . $path))) mkdir(dirname(BASE_PATH . '/' . $path), 0770, true);
+file_put_contents(BASE_PATH . '/' . $path, $bare);
+$db->insert('librarydocument', ['clientid' => 7, 'title' => 'Serie 2', 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
+$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => 'serie.pdf', 'contenttype' => 'application/pdf', 'size' => strlen($bare), 'sha256' => hash('sha256', $bare), 'status' => 'ok',
+	'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
+$bareFile = $source->capture($job, (int)$db->lastInsertId());
+check((new Items_Service_SourceWorker($db))->run(60)['done'] === 1, 'The worker read the sheet without model label');
+$bareFormat = $formats->save(3, 'Serie ohne Beschriftung', ['columns' => [], 'models' => ['row' => 0, 'field' => 'manufacturersku']] + $attributeRule);
+$formats->review($bareFormat);
+$barePreview = $takeover->preview($bareFile, $bareFormat);
+check($barePreview['tables'] === [['table' => 1, 'pages' => [1], 'state' => 'used']] && $states($barePreview) === [[6, [['heating_capacity', '7 kW', '7 kW', 'same', null], ['refrigerant', null, 'r32', 'new', null]]], [7, [['heating_capacity', '7.5 kW', '7.5 kW', 'same', null], ['refrigerant', null, 'r290', 'new', null]]]] && !$barePreview['held'],
+	'The models of a row without label: ' . json_encode([$barePreview['tables'], $states($barePreview), $barePreview['held']]));
+check(fails(static fn() => $takeover->preview($sheetFile, $bareFormat)) === 'ITEMS_SOURCE_NO_TABLE' && fails(static fn() => $takeover->preview($bareFile, $modelRule)) === 'ITEMS_SOURCE_NO_TABLE' && $attributeRows() === $after,
+	'A bare rule reads no labelled table, a labelled rule no bare one; a preview writes nothing');
 
 // New items from the rows without an item (ART): proposed only with the manufacturer number chosen as item number, created in
 // the chosen category, tax rate and technical group, then found by the next previews of the documents: its item fields and,

@@ -56,8 +56,10 @@ final class Items_Service_SourceFormat
 	{
 		$area = $rule['area'] ?? null;
 		$fields = match($area) { 'pricelist' => Items_Service_PriceList::FIELDS, 'item' => Items_Service_SourceItems::FIELDS, 'attribute' => ['sku', 'manufacturersku'], default => [] };
+		// The numbers of a model row without label stand under no column head: its field names them (KO L2).
+		$bare = $area === 'attribute' && is_array($rule['models'] ?? null) && isset($rule['models']['field']);
 		$valid = $fields && !array_diff(array_keys($rule), self::KEYS[$area]) && ($rule['version'] ?? null) === self::VERSION
-			&& is_array($rule['columns'] ?? null) && $rule['columns'] && !array_diff(array_keys($rule['columns']), $fields) && (isset($rule['columns']['sku']) || isset($rule['columns']['manufacturersku']))
+			&& is_array($rule['columns'] ?? null) && !array_diff(array_keys($rule['columns']), $fields) && ($bare || isset($rule['columns']['sku']) || isset($rule['columns']['manufacturersku']))
 			&& match($area) {
 				'item' => (bool)array_diff(array_keys($rule['columns']), ['sku', 'manufacturersku']),
 				'attribute' => is_array($rule['attributes'] ?? null) && array_is_list($rule['attributes']) && $rule['attributes'] && count($rule['attributes']) <= self::ATTRIBUTES,
@@ -99,7 +101,9 @@ final class Items_Service_SourceFormat
 				$attributes[] = ['headers' => $headers($entry['headers'] ?? null), 'attrkey' => $attrkey, 'unit' => $unit, 'condition' => $condition];
 			}
 			$models = $rule['models'] ?? null;
-			if($models !== null && (!is_array($models) || array_keys($models) !== ['row'] || !is_int($models['row']) || $models['row'] < 0)) throw new DomainException('ITEMS_SOURCE_RULE');
+			// A model row without label names the field its numbers are (KO L2).
+			if($models !== null && (!is_array($models) || !in_array(array_keys($models), [['row'], ['row', 'field']], true) || !is_int($models['row']) || $models['row'] < 0
+				|| array_key_exists('field', $models) && !in_array($models['field'], ['sku', 'manufacturersku'], true))) throw new DomainException('ITEMS_SOURCE_RULE');
 			return ['version' => self::VERSION, 'area' => $area, 'number' => $number, 'columns' => $columns, 'attributes' => $attributes, 'models' => $models];
 		}
 		if($area === 'pricelist') return ['version' => self::VERSION, 'area' => $area, 'basis' => 'net', 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'], 'number' => $number, 'columns' => $columns];

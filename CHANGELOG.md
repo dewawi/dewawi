@@ -222,6 +222,10 @@
   Zeilen ohne Artikelnummer oder Bezeichnung, mit bereits vergebener Artikelnummer, Altnummer oder GTIN und doppelte
   Nummern mit abweichenden Angaben. Die Herstellernummer dient nur auf ausdrückliche Wahl als Artikelnummer. Wahlweise
   erhalten die neuen Artikel eine technische Produktgruppe; ihre Datenblattwerte lassen sich dann im selben Ablauf übernehmen.
+- Artikel › Herstellerunterlagen: Kataloge, deren Modellzeile nur die Modellnummern ohne Beschriftung trägt, lassen sich
+  übernehmen. Im Regeleditor wird dafür die Modellzeile „ohne Beschriftung“ gewählt und angegeben, ob die Nummern Artikel-
+  oder Herstellernummern sind; Merkmalszeilen werden wie bisher an ihrer Beschriftung erkannt, auch mit der Einheit in
+  einer eigenen Spalte.
 - E-Mail: Große Postfächer brauchen einen InnoDB-Pufferspeicher der Datenbank, der ihre Tabellen fasst; die Messwerte
   zur Orientierung (100.000 Nachrichten: Startansicht etwa 30 s mit 32 MB, etwa 5 s mit 256 MB) stehen in der
   Beschreibung. DEWAWI ändert keine Servereinstellung. [Details](docs/mail-inbox.md#scale-measurements-vm-159) <!-- betrieb -->

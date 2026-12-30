@@ -424,6 +424,24 @@ try:
         checks += 2
         submit("[data-source-rules] a[href*='area=attribute']")
         loaded("!!document.querySelector('#source-rule-models')")
+        # A model row without label (KO L2): its numbers are one entry, listed first, that offers only item and manufacturer
+        # numbers. Chosen for this sheet, whose heads have the label 'Modello', the label is one of the numbers and no column
+        # is left for the row labels, so only that entry is listed.
+        driver.execute("document.querySelector('#source-rule-models').value = '0b'; document.querySelector('#source-rule-models').form.querySelector('button[type=submit]').click();")
+        loaded("location.search.indexOf('models=0b') > 0 && !!document.querySelector('.dw-source-rule-heads > li')")
+        bare = driver.execute("var li = document.querySelector('.dw-source-rule-heads > li'); return {option: document.querySelector('#source-rule-models option[value=\"0b\"]').innerText, head: li.querySelector('strong').innerText, examples: li.querySelector('small').innerText,"
+                              " choices: [...li.querySelectorAll('select[name^=meaning] option')].map(o => o.value), extra: li.querySelectorAll('[data-source-rule-attribute]').length, listed: document.querySelectorAll('.dw-source-rule-heads > li').length,"
+                              " hidden: document.querySelector('form[method=post] input[name=models]').value, errors: window.dwTestErrors};")
+        verify("ohne Beschriftung" in bare["option"] and bare["head"] == "Modellnummern der Zeile ohne Beschriftung" and "Modello · MX-10 · MX-12" in bare["examples"] and bare["choices"] == ["", "sku", "manufacturersku"]
+               and bare["extra"] == 0 and bare["listed"] == 1 and bare["hidden"] == "0b" and not bare["errors"], f"The model row without label in the editor: {bare}")
+        shot("rule-bare-1280")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(editor)
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and not driver.execute("return [...document.querySelectorAll('.dw-source-rule-heads select, #source-rule-models')].filter(s => s.offsetParent && s.getBoundingClientRect().right > innerWidth + 1).length;"), f"The model row without label at 390 px: {narrow['overflow']}")
+        driver.execute("document.querySelector('.dw-source-rule-heads').scrollIntoView();")
+        shot("rule-bare-390")
+        driver.emulate_viewport(1280)
+        checks += 2
         driver.execute("document.querySelector('#source-rule-models').value = '0'; document.querySelector('#source-rule-models').form.querySelector('button[type=submit]').click();")
         loaded("location.search.indexOf('models=0') > 0 && !!document.querySelector('#source-rule-search')")
         fields = "return {listed: document.querySelectorAll('.dw-source-rule-heads > li').length, fields: document.querySelectorAll('form[method=post] [name]').length, notes: [...document.querySelectorAll('[role=note]')].map(n => n.innerText), errors: window.dwTestErrors};"

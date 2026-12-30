@@ -24,7 +24,9 @@ $number = $start['number'];
 			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-models"><?php echo $this->translate('ITEMS_SOURCE_RULE_MODELS'); ?></label>
 				<select class="dw-select" id="source-rule-models" name="models">
 					<?php echo $option('', $this->translate('ITEMS_SOURCE_RULE_MODELS_ROWS'), $editor['models'] === null);
-					foreach(range(0, 5) as $row) echo $option((string)$row, $this->translate($row === 0 ? 'ITEMS_SOURCE_RULE_MODELS_HEAD' : 'ITEMS_SOURCE_RULE_MODELS_ROW', [$row]), $editor['models'] === $row); ?>
+					// Each place of the model numbers with its label in front, or bare, the numbers alone (KO L2).
+					foreach(range(0, 5) as $row) foreach([false, true] as $bare) echo $option(Items_Service_SourceRuleForm::value(['row' => $row, 'bare' => $bare]),
+						$this->translate(($row === 0 ? 'ITEMS_SOURCE_RULE_MODELS_HEAD' : 'ITEMS_SOURCE_RULE_MODELS_ROW').($bare ? '_BARE' : ''), [$row]), $editor['models'] === ['row' => $row, 'bare' => $bare]); ?>
 				</select></div>
 		</div>
 		<div class="dw-toolbar__main"><button class="dw-btn" type="submit"><?php echo $this->translate('ITEMS_SOURCE_RULE_SHOW'); ?></button></div>
@@ -37,7 +39,7 @@ $number = $start['number'];
 		// arrive in full. ?>
 		<input type="hidden" name="shown" value="<?php echo implode(',', array_map('intval', $editor['shown'])); ?>">
 		<input type="hidden" name="from" value="<?php echo (int)$editor['from']; ?>">
-		<?php if($area === 'attribute'): ?><input type="hidden" name="models" value="<?php echo $editor['models'] === null ? '' : (int)$editor['models']; ?>"><?php endif; ?>
+		<?php if($area === 'attribute'): ?><input type="hidden" name="models" value="<?php echo $e(Items_Service_SourceRuleForm::value($editor['models'])); ?>"><?php endif; ?>
 		<div class="dw-form-row">
 			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-name"><?php echo $this->translate('ITEMS_SOURCE_RULE_NAME_LABEL'); ?></label>
 				<input class="dw-input" id="source-rule-name" name="name" value="<?php echo $e($editor['name'] ?? $editor['manufacturer'].' – '.$this->translate('ITEMS_SOURCE_RULE_AREA_'.$area)); ?>" maxlength="128" required></div>
@@ -56,17 +58,19 @@ $number = $start['number'];
 			.'<label class="dw-label" for="source-rule-'.$name.'-'.$index.'">'.$e($label).'</label><select class="dw-select" id="source-rule-'.$name.'-'.$index.'" name="'.$name.'['.$index.']"'.($name === 'meaning' ? ' data-source-rule-meaning' : '').'>'.$options.'</select></div>'; ?>
 		<?php if(count($editor['shown']) < count($editor['heads'])): ?><p role="note"><?php echo $e($this->translate('ITEMS_SOURCE_RULE_SHOWN', [count($editor['shown']), count($editor['heads'])])); ?></p><?php endif; ?>
 		<ul class="dw-source-rule-heads" aria-label="<?php echo $e($title); ?>">
-		<?php foreach($editor['shown'] as $index): $head = $editor['heads'][$index]; [$meaning, $unit, $condition] = $start['meanings'][Items_Service_SourceFormat::same($head['text'])] ?? ['', null, null]; $named = str_starts_with($meaning, 'attr:'); ?>
+		<?php foreach($editor['shown'] as $index): $head = $editor['heads'][$index]; [$meaning, $unit, $condition] = $start['meanings'][Items_Service_SourceFormat::same($head['text'])] ?? ['', null, null]; $named = str_starts_with($meaning, 'attr:');
+		// The model numbers of a row without label are item or manufacturer numbers, nothing else.
+		$bare = $head['text'] === ''; ?>
 			<li>
-				<div><strong><?php echo $e($head['text']); ?></strong>
+				<div><strong><?php echo $e($bare ? $this->translate('ITEMS_SOURCE_RULE_MODELS_NUMBERS') : $head['text']); ?></strong>
 					<?php if($head['examples']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_RULE_EXAMPLES').': '.implode(' · ', $head['examples'])); ?></small><?php endif; ?>
 					<br><small><?php echo $e($this->translate('ITEMS_SOURCE_RULE_TABLES', [implode(', ', $head['tables'])])); ?></small></div>
 				<div class="dw-source-rule-choices">
 					<?php $options = $option('', $this->translate('ITEMS_SOURCE_RULE_IGNORE'), $meaning === '');
-					foreach($editor['fields'] as $key => $label) $options .= $option($key, $this->translate($label), $meaning === $key);
-					if($catalog) foreach($catalog['attributes'] as $key => $attribute) $options .= $option('attr:'.$key, $attribute['title'].(($symbol = isset(Items_Service_AttributeUnits::UNITS[$attribute['unit'] ?? '']) ? Items_Service_AttributeUnits::symbol($attribute['unit']) : '') === '' ? '' : ' ('.$symbol.')'), $meaning === 'attr:'.$key);
+					foreach($editor['fields'] as $key => $label) if(!$bare || in_array($key, ['sku', 'manufacturersku'], true)) $options .= $option($key, $this->translate($label), $meaning === $key);
+					if($catalog && !$bare) foreach($catalog['attributes'] as $key => $attribute) $options .= $option('attr:'.$key, $attribute['title'].(($symbol = isset(Items_Service_AttributeUnits::UNITS[$attribute['unit'] ?? '']) ? Items_Service_AttributeUnits::symbol($attribute['unit']) : '') === '' ? '' : ' ('.$symbol.')'), $meaning === 'attr:'.$key);
 					echo $field('meaning', $index, $this->translate('ITEMS_SOURCE_RULE_MEANING'), $options);
-					if($area === 'attribute') {
+					if($area === 'attribute' && !$bare) {
 						$options = $option('', $this->translate('ITEMS_SOURCE_RULE_UNIT_NONE'), $unit === null);
 						foreach($units as [$code, $symbol]) $options .= $option($code, $symbol, $unit === $code);
 						echo $field('unit', $index, $this->translate('ITEMS_SOURCE_RULE_UNIT_LABEL'), $options, !$named);

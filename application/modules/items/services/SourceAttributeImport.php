@@ -219,19 +219,27 @@ final class Items_Service_SourceAttributeImport
 		$row = $rule['models']['row'];
 		if($row === 0) $labels = array_map(static fn(array $column): array => ['column' => $column['column'], 'text' => (string)$column['title'], 'state' => 'ok', 'page' => (int)$table['pages'][0], 'id' => 't' . (int)$table['table'] . '.h.c' . $column['column']], $table['columns']);
 		else $labels = array_values(array_filter(array_values(array_filter($table['rows'], static fn(array $line): bool => (int)$line['row'] === $row))[0]['cells'] ?? [], static fn(array $cell): bool => $cell['column'] !== null));
-		$named = array_values(array_filter($labels, static fn(array $label): bool => isset($texts[Items_Service_SourceFormat::same($label['text'])])));
-		if(!$named) return ['columns', []];
-		if(count($named) > 1) return ['ambiguous', []];
+		// A model row without label (KO L2): every filled cell is a model number, of the field the rule names. With a label, the
+		// cell the rule names as item or manufacturer number labels the others.
+		$bare = isset($rule['models']['field']);
+		if($bare) $label = null;
+		else {
+			$named = array_values(array_filter($labels, static fn(array $label): bool => isset($texts[Items_Service_SourceFormat::same($label['text'])])));
+			if(!$named) return ['columns', []];
+			if(count($named) > 1) return ['ambiguous', []];
+			$label = $named[0]['column'];
+		}
 		// Models in columns only beside a row of an attribute of the rule: a price list with the same head over its numbers
 		// gives no column heads as models (KO VM-142). A row's label is the text of its cells outside the model columns, as
 		// the rule editor shows it, so a label beside its unit ("Cooling capacity | kW") names its attribute too.
 		$heads = [];
 		foreach($rule['attributes'] as $attribute) foreach($attribute['headers'] as $text) $heads[Items_Service_SourceFormat::same($text)] = true;
-		$models = array_column(array_filter($labels, static fn(array $label): bool => $label['column'] !== $named[0]['column'] && trim($label['text']) !== ''), 'column');
+		$found = array_values(array_filter($labels, static fn(array $cell): bool => $cell['column'] !== $label && trim($cell['text']) !== ''));
+		$models = array_column($found, 'column');
 		$text = static fn(array $line): string => implode(' ', array_map(static fn(array $cell): string => (string)$cell['text'], array_filter($line['cells'], static fn(array $cell): bool => $cell['column'] !== null && !in_array($cell['column'], $models, true))));
-		if(!array_filter($table['rows'], static fn(array $line): bool => isset($heads[Items_Service_SourceFormat::same($text($line))]))) return ['columns', []];
-		$field = $texts[Items_Service_SourceFormat::same($named[0]['text'])];
-		foreach($labels as $label) if($label['column'] !== $named[0]['column'] && trim($label['text']) !== '') $numbers[] = $entry($label['column'], (int)$label['page'], (string)$label['id'], $field, $label['text'], $label['state'] !== 'ok');
+		if($bare && !$found || !array_filter($table['rows'], static fn(array $line): bool => isset($heads[Items_Service_SourceFormat::same($text($line))]))) return ['columns', []];
+		$field = $bare ? $rule['models']['field'] : $texts[Items_Service_SourceFormat::same($named[0]['text'])];
+		foreach($found as $cell) $numbers[] = $entry($cell['column'], (int)$cell['page'], (string)$cell['id'], $field, $cell['text'], $cell['state'] !== 'ok');
 		return ['used', $numbers];
 	}
 

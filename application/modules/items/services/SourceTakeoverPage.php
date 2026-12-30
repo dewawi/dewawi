@@ -60,7 +60,7 @@ final class Items_Service_SourceTakeoverPage
 		$from = (int)$request->getParam('from') ?: ($chosen[$area] ?? ($rules[$area][0]['id'] ?? 0));
 		$base = current(array_filter($rules[$area], static fn(array $rule) => $rule['id'] === $from)) ?: null;
 		$raw = $request->getParam('models');
-		$models = $area !== 'attribute' ? null : ($raw === null ? $base['rule']['models']['row'] ?? null : Items_Service_SourceRuleForm::models((string)$raw));
+		$models = $area !== 'attribute' ? null : ($raw === null ? Items_Service_SourceRuleForm::stored($base['rule']['models'] ?? null) : Items_Service_SourceRuleForm::models((string)$raw));
 		$heads = self::heads($file, $models);
 		$start = Items_Service_SourceRuleForm::start($request->isPost() ? Items_Service_SourceRuleForm::rule($area, $request->getPost(), array_column($heads, 'text')) : $base['rule'] ?? null);
 		$search = trim((string)$request->getParam('q', ''));
@@ -71,7 +71,7 @@ final class Items_Service_SourceTakeoverPage
 	}
 
 	// The heads of the read file as the editor lists them, the models as columns from row $models.
-	private static function heads(array $file, ?int $models): array
+	private static function heads(array $file, ?array $models): array
 	{
 		return Items_Service_SourceRuleForm::heads((new Items_Service_Source())->result($file['id'])['tables'], $models);
 	}
@@ -206,7 +206,7 @@ final class Items_Service_SourceTakeoverPage
 				$from = (int)($data['from'] ?? 0);
 				$base = current(array_filter($formats->rules($file['manufacturerid']), static fn(array $rule) => (int)$rule['id'] === $from && $rule['reviewed'] !== null && $rule['rule']['area'] === $area)) ?: null;
 				$name = is_string($data['name'] ?? null) ? $data['name'] : '';
-				$same = $base && trim($name) === $base['name'] && ($base['rule']['models']['row'] ?? null) === $models;
+				$same = $base && trim($name) === $base['name'] && Items_Service_SourceRuleForm::stored($base['rule']['models'] ?? null) === $models;
 				$rule = Items_Service_SourceRuleForm::rule($area, $data, $heads, $same ? $base['rule'] : null);
 				// The one choice of the page the rule check only refuses in general: say which (KO VM-136).
 				if($rule['number'] !== null && $rule['number']['decimal'] === $rule['number']['thousands']) throw new DomainException('ITEMS_SOURCE_RULE_SIGNS');

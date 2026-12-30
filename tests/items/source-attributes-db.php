@@ -192,10 +192,13 @@ foreach([['attributes' => []], ['attributes' => ['a' => $entry]], ['attributes' 
 	// One header text names one thing; one attribute at one point once, also with another unit.
 	['attributes' => [['headers' => ['MODELLO']] + $entry]], ['attributes' => [$entry, ['headers' => ['peso ']] + $entry]], ['attributes' => [$entry, ['headers' => ['Peso g'], 'unit' => 'g'] + $entry]],
 	['columns' => ['manufacturersku' => ['Modello'], 'title' => ['Nome']]], ['columns' => ['title' => ['Nome']]], ['columns' => []], ['number' => ['decimal' => ',', 'thousands' => ',']], ['number' => ['decimal' => ',']], ['units' => []], ['version' => 2],
-	['models' => ['row' => -1]], ['models' => ['row' => '0']], ['models' => ['row' => 0, 'column' => 1]], ['models' => 0]] as $change) {
+	['models' => ['row' => -1]], ['models' => ['row' => '0']], ['models' => ['row' => 0, 'column' => 1]], ['models' => 0],
+	// A model row without label names its numbers as item or manufacturer numbers, and only that (KO L2).
+	['models' => ['row' => 0, 'field' => 'gtin']], ['models' => ['row' => 0, 'field' => null]], ['models' => ['field' => 'sku', 'row' => 0]], ['columns' => [], 'models' => ['row' => 0]], ['columns' => [], 'models' => null]] as $change) {
 	check($fails(static fn() => Items_Service_SourceFormat::check(array_merge($stored, $change))) === 'ITEMS_SOURCE_RULE', 'Refused attribute rule ' . json_encode($change));
 }
 check(count(Items_Service_SourceFormat::check(['attributes' => [$entry, ['headers' => ['Peso A7'], 'condition' => 'a7_w35@1'] + $entry]] + $stored)['attributes']) === 2, 'One attribute at two points');
+check(Items_Service_SourceFormat::check(['columns' => [], 'models' => ['row' => 2, 'field' => 'sku']] + $stored)['models'] === ['row' => 2, 'field' => 'sku'], 'A model row without label needs no column head');
 // The number format of an attribute rule (IMP Q3b): thousands signs only in its signs; 1.250 stays unclear with or without
 // it, and a rule without a format reads as before.
 $german = Items_Service_SourceFormat::check(['number' => ['decimal' => ',', 'thousands' => '.']] + $stored);
