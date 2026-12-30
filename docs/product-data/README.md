@@ -273,8 +273,11 @@ unveränderte Importe hinterlassen keinen. Der Eintrag entsteht in derselben Tra
 - **Listen:** Attribute, Optionen, Bilder und Downloads ergänzt der Import. Wer eine Liste bereinigen will, liefert sie
   vollständig und wählt in der Vorschau *Ersetzen*.
 - **Marke und Baureihe:** per Name (`brand`, `series`) oder per ID aus DEWAWI (`brandid`, `seriesid`). Baureihen
-  findet der Name nur unter den aktiven; die Marke wird nie aus dem Hersteller abgeleitet. Stehen Name und ID in einer
-  Datei, müssen sie denselben Eintrag bezeichnen, sonst wird die Zeile mit beiden Werten abgelehnt.
+  findet der Name nur unter den aktiven; die Marke wird nie aus dem Hersteller abgeleitet.
+- **Name und ID nebeneinander:** Hersteller, Marke, Baureihe, Steuersatz, Einheit, Kategorie und Shop-Kategorie dürfen
+  mit Name (bzw. Pfad) und ID zugleich stehen. Die ID muss zu einem Eintrag dieses Namens gehören und wählt ihn, wenn
+  mehrere so heißen; sonst wird die Zeile abgelehnt (`reference_conflict`). Ohne ID wird ein mehrdeutiger Name
+  abgelehnt, nie geraten. Die Exporte schreiben die ID nur in Zeilen, deren Name nicht eindeutig ist.
 - **Stammdaten vorher anlegen:** Hersteller, Marken, Baureihen, Kategorien, Einheiten und Steuersätze legt der Import
   nie an.
 - **Bilder:** Dateien vorher in den Bildordner hochladen. `image{n}url` gibt den Pfad relativ zum Bildordner an, die
@@ -588,7 +591,8 @@ Exportieren darf, wer Artikel ansehen darf; die Datei enthält nur, was die Arti
 nur mit dem Recht *Einkaufspreise* (Ansicht). Ändern lassen sie sich im Import nur mit dessen Recht *Bearbeiten*; ohne
 dieses lehnt die Vorschau jede Zeile ab, die einen Einkaufspreis ändert, und ein unveränderter Wert bleibt erlaubt. Interne Merkmale stehen
 nur im vollständigen Export. Das Profil *KI* ist für Leser außerhalb von DEWAWI gedacht: Hersteller, Marke, Baureihe,
-Kategorie, Shop-Kategorie, Steuersatz und Einheit stehen darin mit Namen statt IDs, wie im Profil *Allgemein*. Es
+Kategorie, Shop-Kategorie, Steuersatz und Einheit stehen darin mit Namen statt IDs, wie im Profil *Allgemein*; nur wo
+ein Name nicht eindeutig ist, steht die ID in der Spalte daneben. Es
 enthält keine Einkaufsdaten, Notizen, Preiskonditionen und internen Arbeitsfelder (Lagerführung, Meldebestand, Lager,
 Shop, Marktplatzkategorien, Anheften) und Merkmalswerte unter einer Bezugsbedingung nur, wenn diese veröffentlicht ist,
 mit `condition` als `Schlüssel@Revision` und dem öffentlichen Text in `conditiontext`; die übrigen fehlen, und das

@@ -12,7 +12,8 @@ class Items_Service_ProductProfiles
 	// A download also carries its facts (Application_Service_Documents::DOWNLOAD_FACTS); an image has none.
 	const MEDIA = ['image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering', 'media{n}doctype', 'media{n}language', 'media{n}revision', 'media{n}validfrom', 'media{n}validuntil'];
 
-	// Names and paths that the import resolves to a stored reference; a profile never holds one together with its target.
+	// Names and paths that the import resolves to a stored reference; a profile holds one without its target, which the
+	// export adds beside it only for references without a unique name (VM-66).
 	const ALIASES = ['manufacturer' => 'manufacturerid', 'tax' => 'taxid', 'uom' => 'uomid', 'brand' => 'brandid', 'series' => 'seriesid', 'category' => 'catid', 'shopcategory' => 'shopcatid'];
 
 	// Columns no profile exports: the discount the import applies to a price, which nothing stores, and the eBay listing

@@ -22,9 +22,6 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 
 	const IMPORT_NAME_REFERENCES = ['manufacturer' => ['manufacturerid', 'name'], 'tax' => ['taxid', 'rate'], 'uom' => ['uomid', 'title'], 'brand' => ['brandid', 'name'], 'series' => ['seriesid', 'title']];
 
-	// Name aliases that may stand beside their ID column, as an export with both writes them; both must name one record.
-	const IMPORT_NAMES_WITH_ID = ['brand', 'series'];
-
 	// The technical product group (PD-02 P4) is set only by its path among the live technical groups of the tenant, never by
 	// its ID (techgroupid is excluded).
 	const IMPORT_CATEGORY_PATHS = ['category' => 'catid', 'shopcategory' => 'shopcatid', 'technicalgroup' => 'techgroupid'];
@@ -218,26 +215,28 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			}
 			foreach(self::IMPORT_NAME_REFERENCES as $alias => [$field, $label]) {
 				if(!array_key_exists($alias, $row)) continue;
-				$withId = array_key_exists($field, $row);
-				if($withId && !in_array($alias, self::IMPORT_NAMES_WITH_ID, true)) { $validation->add($row, $field, 'duplicate_reference'); continue; }
 				$table = self::IMPORT_REFERENCES[$field][0];
 				// A series is found by its name only among the active series; a brand never follows the manufacturer.
 				$references = $alias === 'series' ? array_filter($load($table), static fn(array $category): bool => $category['type'] === 'series' && (int)$category['activated'] === 1) : $load($table);
-				$resolved = $validation->capture($row, $alias, fn() => $this->importReference($references, $label, $row[$alias], $line, $alias));
-				if($resolved === null || ($withId && $row[$alias] === '')) continue;
-				if($withId && trim((string)$row[$field]) !== '') {
-					// ID 0 (none) beside a name conflicts too; an ID outside the tenant is left to the reference check, which names no record.
-					$id = trim((string)$row[$field]);
-					if($id !== (string)$resolved && ($id === '0' || in_array($id, array_map('strval', array_column($load($table), 'id')), true))) $validation->add($row, $alias, 'reference_conflict', ['id' => $id]);
-					continue;
-				}
-				$row[$field] = $resolved;
+				// A name may stand beside its ID column, as the export writes both where a name is not unique (VM-66).
+				$id = array_key_exists($field, $row) ? Items_Service_CsvImport::idCell((string)$row[$field]) : null;
+				$resolved = $validation->capture($row, $alias, fn() => Items_Service_CsvImport::named($references, $load($table), $label, $row[$alias], $id, $line, $alias));
+				if($resolved !== null) $row[$field] = $resolved;
 			}
 			$group = null;
 			foreach(self::IMPORT_CATEGORY_PATHS as $alias => $field) {
 				if(!array_key_exists($alias, $row)) continue;
-				if(array_key_exists($field, $row)) { $validation->add($row, $field, 'duplicate_reference'); continue; }
+				$id = array_key_exists($field, $row) ? Items_Service_CsvImport::idCell((string)$row[$field]) : null;
+				if($id !== null && $field === 'techgroupid') { $validation->add($row, $field, 'duplicate_reference'); continue; }
 				if($field === 'shopcatid' && (!$hasShopContext || $validation->failed($row, 'shopid'))) continue;
+				// A path beside its filled ID column (VM-66): the ID decides when the path is its own; as for names, ID 0 or
+				// another category of the tenant conflicts.
+				if($id !== null && $id !== '' && $row[$alias] !== '') {
+					$categories = array_column($load('category'), null, 'id');
+					if($id === '0' || (isset($categories[$id]) && $this->importCategoryPath($categories, (int)$id, self::IMPORT_CATEGORY_TYPES[$field], (int)$shopId) !== $row[$alias])) $validation->add($row, $alias, 'reference_conflict', ['id' => $id]);
+					continue;
+				}
+				if($id !== null && $row[$alias] === '') continue;
 				$resolved = $validation->capture($row, $alias, fn() => $this->importCategory($load('category'), $row[$alias], self::IMPORT_CATEGORY_TYPES[$field], (int)$shopId, $line));
 				if($resolved !== null && $field === 'techgroupid') $group = $resolved;
 				elseif($resolved !== null) $row[$field] = $resolved;
@@ -449,11 +448,19 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 
 	protected function importReference(array $references, string $label, string $value, int $line, string $field): int
 	{
-		if($value === '') return 0;
-		$numeric = $label === 'rate' ? Items_Service_CsvImport::decimal($value, $line, $field) : null;
-		$matches = array_values(array_filter($references, static fn($reference) => $numeric !== null ? (float)$reference[$label] === (float)$numeric : (string)$reference[$label] === $value));
-		if(count($matches) !== 1) throw new Items_Service_ImportValueError('CSV row '.$line.': unknown or ambiguous '.$field, $matches ? 'reference_ambiguous' : 'reference_missing', $field);
-		return (int)$matches[0]['id'];
+		return Items_Service_CsvImport::named($references, $references, $label, $value, null, $line, $field);
+	}
+
+	// The path "A > B" of category $id of $type, or null if it is none of them.
+	protected function importCategoryPath(array $categories, int $id, string $type, int $shopId): ?string
+	{
+		$titles = [];
+		for($current = $id, $depth = 0; $current !== 0; $current = (int)$category['parentid']) {
+			$category = $categories[$current] ?? null;
+			if(!$category || $category['type'] !== $type || ($type === 'shop' && (int)$category['shopid'] !== $shopId) || ++$depth > 32) return null;
+			array_unshift($titles, (string)$category['title']);
+		}
+		return implode(' > ', $titles);
 	}
 
 	// The technical group each item row of a file assigns (0: none), by planned item ID, for the checks planned before the

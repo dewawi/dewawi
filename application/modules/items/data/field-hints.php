@@ -20,8 +20,8 @@ return [
 				'en' => 'Category',
 			],
 			'note' => [
-				'de' => 'Interne Kategorie (Typ item) des Mandanten; 0 = keine. Alternativ Spalte category mit Pfad „Ober > Unter“.',
-				'en' => 'Internal category (type item) of the tenant; 0 = none. Alternatively the column category with the path “Parent > Child”.',
+				'de' => 'Interne Artikelkategorie des Mandanten; 0 = keine. Alternativ Spalte category mit Pfad „Ober > Unter“. Der Export füllt diese Spalte neben category nur dort, wo der Pfad nicht eindeutig ist.',
+				'en' => 'Internal item category of the tenant; 0 = none. Alternatively the column category with the path “Parent > Child”. The export fills this column next to category only where the path is not unique.',
 			],
 		],
 		'shopcatid' => [
@@ -30,8 +30,8 @@ return [
 				'en' => 'Shop category',
 			],
 			'note' => [
-				'de' => 'Shopkategorie derselben Website. Ein Wechsel ändert die Shop-Adresse; die alte wird weitergeleitet.',
-				'en' => 'Shop category of the same website. A change changes the shop address; the old one is redirected.',
+				'de' => 'Shopkategorie derselben Website. Ein Wechsel ändert die Shop-Adresse; die alte wird weitergeleitet. Der Export füllt diese Spalte neben shopcategory nur dort, wo der Pfad nicht eindeutig ist.',
+				'en' => 'Shop category of the same website. A change changes the shop address; the old one is redirected. The export fills this column next to shopcategory only where the path is not unique.',
 			],
 		],
 		'ebaycatid' => [
@@ -319,8 +319,8 @@ return [
 				'en' => 'VAT',
 			],
 			'note' => [
-				'de' => 'Steuersatz des Mandanten. Neue Artikel ohne Angabe erhalten den ersten Steuersatz. Alternativ Spalte tax mit dem Prozentsatz.',
-				'en' => 'Tax rate of the tenant. New items without one get the first tax rate. Alternatively the column tax with the percentage.',
+				'de' => 'Steuersatz des Mandanten. Neue Artikel ohne Angabe erhalten den ersten Steuersatz. Alternativ Spalte tax mit dem Prozentsatz. Der Export füllt diese Spalte neben tax nur dort, wo der Prozentsatz nicht eindeutig ist.',
+				'en' => 'Tax rate of the tenant. New items without one get the first tax rate. Alternatively the column tax with the percentage. The export fills this column next to tax only where the percentage is not unique.',
 			],
 		],
 		'uomid' => [
@@ -328,14 +328,20 @@ return [
 				'de' => 'Mengeneinheit',
 				'en' => 'UOM',
 			],
-			'note' => null,
+			'note' => [
+				'de' => 'Einheit des Mandanten. Der Export füllt diese Spalte neben uom nur dort, wo die Bezeichnung nicht eindeutig ist.',
+				'en' => 'Unit of the tenant. The export fills this column next to uom only where the title is not unique.',
+			],
 		],
 		'manufacturerid' => [
 			'label' => [
 				'de' => 'Hersteller',
 				'en' => 'Manufacturer',
 			],
-			'note' => null,
+			'note' => [
+				'de' => 'Hersteller des Mandanten. 0 entfernt die Zuordnung. Der Export füllt diese Spalte neben manufacturer nur dort, wo der Name nicht eindeutig ist.',
+				'en' => 'Manufacturer of the tenant. 0 removes the assignment. The export fills this column next to manufacturer only where the name is not unique.',
+			],
 		],
 		'manufacturersku' => [
 			'label' => [
@@ -461,8 +467,8 @@ return [
 				'en' => 'Brand',
 			],
 			'note' => [
-				'de' => 'Marke des Mandanten (Administration › Stammdaten › Marken), getrennt vom Hersteller. 0 entfernt die Zuordnung.',
-				'en' => 'Brand of the tenant (Administration › Master data › Brands), separate from the manufacturer. 0 removes the assignment.',
+				'de' => 'Marke des Mandanten (Administration › Stammdaten › Marken), getrennt vom Hersteller. 0 entfernt die Zuordnung. Der Export füllt diese Spalte neben brand nur dort, wo der Name nicht eindeutig ist.',
+				'en' => 'Brand of the tenant (Administration › Master data › Brands), separate from the manufacturer. 0 removes the assignment. The export fills this column next to brand only where the name is not unique.',
 			],
 		],
 		'seriesid' => [
@@ -471,8 +477,8 @@ return [
 				'en' => 'Product series',
 			],
 			'note' => [
-				'de' => 'Kategorie vom Typ Baureihe des Mandanten. 0 entfernt die Zuordnung.',
-				'en' => 'Category of the type series of the tenant. 0 removes the assignment.',
+				'de' => 'Kategorie vom Typ Baureihe des Mandanten. 0 entfernt die Zuordnung. Der Export füllt diese Spalte neben series nur dort, wo der Name nicht eindeutig ist.',
+				'en' => 'Category of the type series of the tenant. 0 removes the assignment. The export fills this column next to series only where the name is not unique.',
 			],
 		],
 		'archivepublic' => [
@@ -561,8 +567,8 @@ return [
 				'en' => 'Manufacturer (name)',
 			],
 			'note' => [
-				'de' => 'Name eines Herstellers des Mandanten; nicht zusammen mit manufacturerid.',
-				'en' => 'Name of a manufacturer of the tenant; not together with manufacturerid.',
+				'de' => 'Name eines Herstellers des Mandanten. Darf neben manufacturerid stehen; dann muss die ID zu einem Hersteller dieses Namens gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Namen wird abgelehnt; bleibt der Name leer, gilt die ID allein.',
+				'en' => 'Name of a manufacturer of the tenant. May stand next to manufacturerid; then the ID must belong to a manufacturer of this name and decides when there are several. 0 next to a name is refused; if the name stays empty, the ID alone counts.',
 			],
 		],
 		'tax' => [
@@ -570,14 +576,20 @@ return [
 				'de' => 'Steuersatz (Prozent)',
 				'en' => 'Tax rate (percent)',
 			],
-			'note' => null,
+			'note' => [
+				'de' => 'Prozentsatz eines Steuersatzes des Mandanten. Darf neben taxid stehen; dann muss die ID zu einem Steuersatz dieses Prozentsatzes gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Prozentsatz wird abgelehnt; bleibt der Prozentsatz leer, gilt die ID allein.',
+				'en' => 'Percentage of a tax rate of the tenant. May stand next to taxid; then the ID must belong to a tax rate of this percentage and decides when there are several. 0 next to a percentage is refused; if the percentage stays empty, the ID alone counts.',
+			],
 		],
 		'uom' => [
 			'label' => [
 				'de' => 'Einheit (Bezeichnung)',
 				'en' => 'Unit (title)',
 			],
-			'note' => null,
+			'note' => [
+				'de' => 'Bezeichnung einer Einheit des Mandanten. Darf neben uomid stehen; dann muss die ID zu einer Einheit dieser Bezeichnung gehören und entscheidet, wenn es mehrere gibt. 0 neben einer Bezeichnung wird abgelehnt; bleibt die Bezeichnung leer, gilt die ID allein.',
+				'en' => 'Title of a unit of the tenant. May stand next to uomid; then the ID must belong to a unit of this title and decides when there are several. 0 next to a title is refused; if the title stays empty, the ID alone counts.',
+			],
 		],
 		'brand' => [
 			'label' => [
@@ -585,8 +597,8 @@ return [
 				'en' => 'Brand (name)',
 			],
 			'note' => [
-				'de' => 'Name einer Marke des Mandanten; nie aus dem Hersteller abgeleitet. Darf neben brandid stehen, wenn beide dieselbe Marke bezeichnen.',
-				'en' => 'Name of a brand of the tenant; never derived from the manufacturer. May stand next to brandid when both name the same brand.',
+				'de' => 'Name einer Marke des Mandanten; nie aus dem Hersteller abgeleitet. Darf neben brandid stehen; dann muss die ID zu einer Marke dieses Namens gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Namen wird abgelehnt; bleibt der Name leer, gilt die ID allein.',
+				'en' => 'Name of a brand of the tenant; never derived from the manufacturer. May stand next to brandid; then the ID must belong to a brand of this name and decides when there are several. 0 next to a name is refused; if the name stays empty, the ID alone counts.',
 			],
 		],
 		'series' => [
@@ -595,8 +607,8 @@ return [
 				'en' => 'Series (name)',
 			],
 			'note' => [
-				'de' => 'Name einer aktiven Baureihe des Mandanten. Darf neben seriesid stehen, wenn beide dieselbe Baureihe bezeichnen.',
-				'en' => 'Name of an active series of the tenant. May stand next to seriesid when both name the same series.',
+				'de' => 'Name einer aktiven Baureihe des Mandanten. Darf neben seriesid stehen; dann muss die ID zu einer Baureihe dieses Namens gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Namen wird abgelehnt; bleibt der Name leer, gilt die ID allein.',
+				'en' => 'Name of an active series of the tenant. May stand next to seriesid; then the ID must belong to a series of this name and decides when there are several. 0 next to a name is refused; if the name stays empty, the ID alone counts.',
 			],
 		],
 		'category' => [
@@ -605,8 +617,8 @@ return [
 				'en' => 'Category (path)',
 			],
 			'note' => [
-				'de' => 'Pfad interner Kategorien mit „ > “ als Trenner; nicht zusammen mit catid.',
-				'en' => 'Path of internal categories with “ > ” as separator; not together with catid.',
+				'de' => 'Pfad interner Kategorien mit „ > “ als Trenner. Darf neben catid stehen; dann muss die ID zu einer Kategorie dieses Pfads gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Pfad wird abgelehnt; bleibt der Pfad leer, gilt die ID allein.',
+				'en' => 'Path of internal categories with “ > ” as separator. May stand next to catid; then the ID must belong to a category of this path and decides when there are several. 0 next to a path is refused; if the path stays empty, the ID alone counts.',
 			],
 		],
 		'shopcategory' => [
@@ -615,8 +627,8 @@ return [
 				'en' => 'Shop category (path)',
 			],
 			'note' => [
-				'de' => 'Pfad der Shopkategorien der Website; nicht zusammen mit shopcatid.',
-				'en' => 'Path of the shop categories of the website; not together with shopcatid.',
+				'de' => 'Pfad der Shopkategorien der Website. Darf neben shopcatid stehen; dann muss die ID zu einer Shopkategorie dieses Pfads gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Pfad wird abgelehnt; bleibt der Pfad leer, gilt die ID allein.',
+				'en' => 'Path of the shop categories of the website. May stand next to shopcatid; then the ID must belong to a shop category of this path and decides when there are several. 0 next to a path is refused; if the path stays empty, the ID alone counts.',
 			],
 		],
 		'technicalgroup' => [

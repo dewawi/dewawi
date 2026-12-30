@@ -509,15 +509,29 @@ $expected['000123']['attributes'] = array_values(array_filter($expected['000123'
 $sorted = $expectedSkus;
 sort($sorted, SORT_STRING);
 checkImport($summary['newItems'] === 6 && array_keys($copied) === $sorted && roundtripDiff($copied, $expected) === [], 'General export did not carry the items into another tenant: '.json_encode([$summary['newItems'], array_keys($copied), roundtripDiff($copied, $expected)]));
-// An ambiguous name puts the stored ID of every item into the file and says so in the marker.
+// An ambiguous name keeps its column and adds the stored ID right after it, only in the rows whose name is not unique,
+// and says so in the marker; the file imports without a write (VM-66).
 $adapter->insert('manufacturer', ['name' => 'Musterhersteller GmbH', 'clientid' => $tenant]);
 $duplicate = (int)$adapter->lastInsertId();
 [$plan, $path] = exportFile($tenant, 'general', 'csv');
 [$archive, $manifest] = exportArchive($path);
-checkImport(in_array('manufacturerid', $archive['items']['columns'], true) && !in_array('manufacturer', $archive['items']['columns'], true) && $manifest['references'] === ['manufacturerid'] && in_array('tax', $archive['items']['columns'], true), 'Ambiguous manufacturer name exported: '.json_encode($manifest['references']));
+$columns = $archive['items']['columns'];
+$makers = array_column($adapter->fetchAll("SELECT i.sku, i.manufacturerid, m.name FROM item i LEFT JOIN manufacturer m ON m.id = i.manufacturerid AND m.clientid = i.clientid WHERE i.clientid = ? AND i.deleted = 0", [$tenant]), null, 'sku');
+$open = array_filter($archive['items']['rows'], static fn($row) => isset($row['manufacturerid']));
+$named = array_filter($archive['items']['rows'], static fn($row) => ($row['manufacturer'] ?? '') === 'Musterhersteller GmbH');
+checkImport(array_search('manufacturerid', $columns, true) === array_search('manufacturer', $columns, true) + 1 && $manifest['references'] === ['manufacturerid'] && in_array('tax', $columns, true)
+	&& $open && array_column($open, 'sku') === array_column($named, 'sku')
+	&& array_filter($open, static fn($row) => $row['manufacturerid'] !== (string)$makers[$row['sku']]['manufacturerid']) === [], 'Ambiguous manufacturer name exported: '.json_encode([$manifest['references'], $columns, array_values($open)]));
+// The workbook of the same export holds both columns too and imports without a write.
+[$plan, $path] = exportFile($tenant, 'general', 'xlsx');
+$book = exportWorkbook($path);
+$state = roundtripState($tenant); $writes = $adapter->writes;
+$summary = exportImport($tenant, $path);
+checkImport(array_search('manufacturerid', $book['items']['columns'], true) === array_search('manufacturer', $book['items']['columns'], true) + 1 && array_column(array_filter($book['items']['rows'], static fn($row) => isset($row['manufacturerid'])), 'sku') === array_column($open, 'sku')
+	&& $summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, 'Export with an ambiguous manufacturer did not import unchanged: '.json_encode($summary));
 $adapter->delete('manufacturer', ['id = ?' => $duplicate]);
 // The AI export names its references like the general one and imports without a write, also when a category title is
-// taken twice under one parent: then it keeps the stored category ID instead of the ambiguous path. A series is named
+// taken twice under one parent: then it adds the stored category ID beside the ambiguous path. A series is named
 // by its title among the active series, as the import finds it.
 $activeSeries = $adapter->fetchRow("SELECT id, title FROM category WHERE clientid = ? AND type = 'series' AND activated = 1 AND deleted = 0 ORDER BY id LIMIT 1", [$tenant]);
 $adapter->update('item', ['seriesid' => (int)$activeSeries['id']], ['clientid = ?' => $tenant, 'sku = ?' => 'DEMO-1000']);
@@ -533,7 +547,8 @@ $duplicate = (int)$adapter->lastInsertId();
 [$plan, $path] = exportFile($tenant, 'ai', 'xlsx');
 $state = roundtripState($tenant); $writes = $adapter->writes;
 $summary = exportImport($tenant, $path);
-checkImport(in_array('catid', $plan['sheets']['items'], true) && !in_array('category', $plan['sheets']['items'], true)
+$items = $plan['sheets']['items'];
+checkImport(array_search('catid', $items, true) === array_search('category', $items, true) + 1
 	&& $summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, 'AI export with an ambiguous category did not import unchanged: '.json_encode([$plan['sheets']['items'], $summary]));
 $adapter->delete('category', ['id = ?' => $duplicate]);
 $adapter->update('item', ['seriesid' => null], ['clientid = ?' => $tenant, 'sku = ?' => 'DEMO-1000']);

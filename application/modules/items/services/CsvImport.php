@@ -301,6 +301,33 @@ class Items_Service_CsvImport
 		return $adapter->fetchAll('SELECT * FROM '.$adapter->quoteIdentifier($table).' WHERE clientid = ? AND deleted = 0', [$clientId]);
 	}
 
+	// A filled ID cell as the number the import stores ("05" and "+5" as "5", see values()), for comparing it with the IDs
+	// of records; any other text stays as it is and fails the check of its column.
+	public static function idCell(string $value): string
+	{
+		$value = trim($value);
+		return preg_match('/^[+-]?\d{1,10}$/D', $value) ? (string)(int)$value : $value;
+	}
+
+	// The record that name $value of column $field names among $references by $label (a tax rate by its rate), as every
+	// name column of the product data resolves it: 0 for an empty name, null where the filled ID $id of the ID column beside
+	// it decides (VM-66). That ID must belong to one of the records of the name, also when the name alone is ambiguous; ID 0
+	// (none) or another of the tenant's $records conflicts, an ID outside them is left to the check of the ID column, which
+	// names no record. A name without a record, or an ambiguous one without an ID, is refused.
+	public static function named(array $references, array $records, string $label, string $value, ?string $id, int $line, string $field): ?int
+	{
+		if($value === '') return $id === null ? 0 : null;
+		$numeric = $label === 'rate' ? self::decimal($value, $line, $field) : null;
+		$matches = array_map(static fn(array $reference): string => (string)$reference['id'], array_values(array_filter($references, static fn($reference) => $numeric !== null ? (float)$reference[$label] === (float)$numeric : (string)$reference[$label] === $value)));
+		if(!$matches) throw new Items_Service_ImportValueError('CSV row '.$line.': unknown or ambiguous '.$field, 'reference_missing', $field);
+		if($id === null || $id === '') {
+			if(count($matches) !== 1) throw new Items_Service_ImportValueError('CSV row '.$line.': unknown or ambiguous '.$field, 'reference_ambiguous', $field);
+			return (int)$matches[0];
+		}
+		if(!in_array($id, $matches, true) && ($id === '0' || in_array($id, array_map('strval', array_column($records, 'id')), true))) throw new Items_Service_ImportValueError('CSV row '.$line.': '.$field.' names another record than its ID', 'reference_conflict', $field, ['id' => $id]);
+		return null;
+	}
+
 	public static function currency(string $value, array $currencies, int $line): string
 	{
 		if($value === '') return '';

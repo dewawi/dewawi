@@ -526,6 +526,42 @@ foreach(['Nur Artikel' => 'an item category', 'Reihe X' => 'a series', 'Alt' => 
 }
 invalidProduct($itemDb, "sku;technicalgroup\nPRODUCT;Doppelt\n", 'Ambiguous technical group', 'technicalgroup_ambiguous');
 invalidProduct($itemDb, "sku;technicalgroup;techgroupid\nPRODUCT;Kälte;9300\n", 'Technical group beside its ID', 'duplicate_reference');
+// VM-66: a name or path beside its filled ID column, as the export writes both where a name is not unique. The ID decides
+// among the records of that name, also when the name alone is ambiguous; an empty ID cell resolves the name. A unique
+// name of another record, ID 0 or an unknown name refuse the row, an ID of another tenant fails the reference check.
+$referenceBefore = $adapter->fetchRow('SELECT manufacturerid, taxid, catid FROM item WHERE id = 50');
+$adapter->insert('manufacturer', ['id' => 66, 'name' => 'Maker', 'clientid' => 7]);
+$adapter->insert('manufacturer', ['id' => 67, 'name' => 'Single', 'clientid' => 7]);
+$adapter->insert('taxrate', ['id' => 66, 'name' => 'VAT again', 'rate' => 19, 'clientid' => 7]);
+$adapter->insert('taxrate', ['id' => 68, 'name' => 'Reduced', 'rate' => 7, 'clientid' => 7]);
+foreach([[9661, 'VM66 Doppelt'], [9662, 'VM66 Doppelt'], [9663, 'VM66 Andere']] as [$id, $title]) $adapter->insert('category', ['id' => $id, 'parentid' => 0, 'shopid' => 0, 'type' => 'item', 'title' => $title, 'clientid' => 7]);
+$referenced = static fn(): array => array_map('intval', array_values($adapter->fetchRow('SELECT manufacturerid, taxid, catid FROM item WHERE id = 50')));
+foreach(["sku;manufacturer;manufacturerid;tax;taxid;category;catid\nPRODUCT;Maker;66;19;66;VM66 Doppelt;9662\n" => [66, 66, 9662],
+	"sku;manufacturer;manufacturerid;tax;taxid;category;catid\nPRODUCT;Maker;1;19;1;VM66 Doppelt;9661\n" => [1, 1, 9661],
+	"sku;manufacturer;manufacturerid;category;catid\nPRODUCT;Single;67;VM66 Andere;9663\n" => [67, 1, 9663],
+	"sku;manufacturer;manufacturerid;category;catid\nPRODUCT;Single;;VM66 Andere;\n" => [67, 1, 9663],
+	"sku;manufacturer;manufacturerid;category;catid\nPRODUCT;Maker;066;VM66 Doppelt;+9662\n" => [66, 1, 9662]] as $csv => $expected) {
+	productCsv($itemDb, $csv);
+	checkImport($referenced() === $expected, 'VM-66 name beside its ID not resolved: '.json_encode([$csv, $referenced()]));
+}
+foreach(["sku;manufacturer;manufacturerid\nPRODUCT;Single;1\n" => ['a unique name beside the ID of another manufacturer', 'reference_conflict'],
+	"sku;manufacturer;manufacturerid\nPRODUCT;Maker;0\n" => ['an ambiguous name beside ID 0', 'reference_conflict'],
+	"sku;manufacturer;manufacturerid\nPRODUCT;Maker;67\n" => ['an ambiguous name beside an ID of another name', 'reference_conflict'],
+	"sku;manufacturer;manufacturerid\nPRODUCT;Single;01\n" => ['a unique name beside the ID of another manufacturer with a leading zero', 'reference_conflict'],
+	"sku;manufacturer;manufacturerid\nPRODUCT;Maker;-0\n" => ['an ambiguous name beside a signed zero', 'reference_conflict'],
+	"sku;category;catid\nPRODUCT;VM66 Doppelt;09663\n" => ['a path beside the ID of another category with a leading zero', 'reference_conflict'],
+	"sku;tax;taxid\nPRODUCT;19;68\n" => ['a tax rate beside the ID of another rate', 'reference_conflict'],
+	"sku;category;catid\nPRODUCT;VM66 Doppelt;9663\n" => ['a path beside the ID of another category', 'reference_conflict'],
+	"sku;manufacturer\nPRODUCT;Maker\n" => ['an ambiguous name without its ID', 'reference_ambiguous'],
+	"sku;category\nPRODUCT;VM66 Doppelt\n" => ['an ambiguous path without its ID', 'category_ambiguous'],
+	"sku;manufacturer;manufacturerid\nPRODUCT;Nobody;1\n" => ['an unknown name beside an ID', 'reference_missing'],
+	"sku;manufacturer;manufacturerid\nPRODUCT;Maker;2\n" => ['a name beside the ID of a manufacturer of another tenant', 'reference_invalid']] as $csv => [$case, $reason])
+	invalidProduct($itemDb, $csv, 'VM-66 '.$case, $reason);
+$adapter->update('item', $referenceBefore, ['id = ?' => 50]);
+$adapter->delete('manufacturer', ['id IN (66, 67)']);
+$adapter->delete('taxrate', ['id IN (66, 68)']);
+$adapter->delete('category', ['id IN (9661, 9662, 9663)']);
+checkImport($adapter->fetchRow('SELECT manufacturerid, taxid, catid FROM item WHERE id = 50') == $referenceBefore, 'VM-66 cases left the references changed');
 // The stored ID is no import column: a file with it alone changes nothing.
 productCsv($itemDb, "sku;techgroupid\nPRODUCT;9305\n");
 checkImport($group('PRODUCT') === '9301', 'A raw technical group ID was imported');

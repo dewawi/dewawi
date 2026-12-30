@@ -73,10 +73,9 @@ class Items_Service_ProductExport
 				$columns = $this->mediaColumns($columns, $filter);
 				foreach(Items_Service_ProductProfiles::ALIASES as $alias => $field) {
 					if(!in_array($alias, $columns, true)) continue;
-					$names = $this->names($alias, $filter);
-					// An ambiguous or unknown name of one item puts the stored ID of every item into the file.
-					if($names === null) { $columns[array_search($alias, $columns, true)] = $field; $references[$alias] = $field; }
-					else $references[$alias] = $names;
+					[$references[$alias], $open] = $this->names($alias, $filter);
+					// A reference without a unique name is named by its stored ID beside the name, only in its rows (VM-66).
+					if($open) { array_splice($columns, array_search($alias, $columns, true) + 1, 0, [$field]); $references[$field] = array_fill_keys($open, true); }
 				}
 				$columns = Items_Service_ProductProfiles::translations($profile, $columns, array_keys((new Items_Service_ItemText($this->clientId, $this->adapter))->languages()));
 			}
@@ -184,7 +183,7 @@ class Items_Service_ProductExport
 	// The marker of the file: it only describes the format and grants nothing on import.
 	public function manifest(array $plan, array $counts): array
 	{
-		$ids = array_filter($plan['references'], 'is_string');
+		$ids = array_keys(array_diff_key($plan['references'], Items_Service_ProductProfiles::ALIASES));
 		return [
 			'format' => Items_Service_ProductWorkbook::PROPERTY,
 			'version' => 1,
@@ -194,7 +193,7 @@ class Items_Service_ProductExport
 			// Lists of attributes and options other than the full export leave out columns or rows: their import adds, never replaces.
 			'lists' => $plan['profile'] === 'full' ? 'complete' : 'partial',
 			'csv' => $plan['format'] === 'csv' ? ['separator' => ';', 'enclosure' => '"', 'bom' => true, 'apostrophe' => 'reversible'] : null,
-			'references' => $ids ? array_values($ids) : [],
+			'references' => $ids,
 			'sheets' => array_map(static fn($columns) => ['columns' => $columns], array_diff_key($plan['sheets'], Items_Service_ProductArchive::READ_ONLY)),
 			'rows' => array_diff_key($counts, Items_Service_ProductArchive::READ_ONLY),
 			// Files of the archive that no import reads (attribute templates, gaps and hints).
@@ -234,42 +233,50 @@ class Items_Service_ProductExport
 		return $result;
 	}
 
-	// The names the import resolves for the stored references of the exported items, or null if one is ambiguous or unknown.
-	private function names(string $alias, string $filter): ?array
+	// [names, open] of the stored references of the exported items: the name or path of each that the import resolves,
+	// and the IDs of those without a unique name, which the file names by their ID beside the name. An ambiguous name is
+	// still written, as the import accepts it beside its ID; a removed reference or one whose name would not read back
+	// unchanged has none.
+	private function names(string $alias, string $filter): array
 	{
 		$field = Items_Service_ProductProfiles::ALIASES[$alias];
 		$used = array_map('intval', $this->adapter->fetchCol('SELECT DISTINCT i.'.$field.' FROM item i WHERE '.$filter.' AND i.'.$field.' <> 0'));
-		if(!$used) return [];
+		if(!$used) return [[], []];
 		$table = Items_Model_DbTable_Item::IMPORT_REFERENCES[$field][0];
 		$rows = array_column(Items_Service_CsvImport::references($this->adapter, $this->clientId, $table), null, 'id');
 		// As in the import, a series is named by its title among the active series, categories by their path.
 		if($alias === 'series') $rows = array_filter($rows, static fn(array $row): bool => $row['type'] === 'series' && (int)$row['activated'] === 1);
-		$names = [];
+		$names = $open = [];
 		foreach($used as $id) {
-			if(!isset($rows[$id])) return null;
+			if(!isset($rows[$id])) { $open[] = $id; continue; }
 			if($alias === 'category' || $alias === 'shopcategory') {
-				$name = $this->path($rows, $id, $alias === 'category' ? 'item' : 'shop');
-				if($name === null) return null;
+				$type = $alias === 'category' ? 'item' : 'shop';
+				$name = $this->path($rows, $id, $type);
+				if($name === null) { $open[] = $id; $name = $this->path($rows, $id, $type, false); }
 			} else {
 				$label = Items_Model_DbTable_Item::IMPORT_NAME_REFERENCES[$alias][1];
 				$name = (string)$rows[$id][$label];
 				$same = array_filter($rows, static fn($row) => $label === 'rate' ? (float)$row[$label] === (float)$name : (string)$row[$label] === $name);
-				if(count($same) !== 1 || trim($name) !== $name || $name === '') return null;
+				if(count($same) !== 1 || trim($name) !== $name || $name === '') $open[] = $id;
+				if(trim($name) !== $name || $name === '') $name = null;
 			}
 			$names[$id] = $name;
 		}
-		return $names;
+		return [$names, $open];
 	}
 
-	// The path "A > B" that the import resolves to exactly this category, or null.
-	private function path(array $rows, int $id, string $type): ?string
+	// The path "A > B" that the import resolves to exactly this category, or null. Not $unique: the path the import
+	// compares with the category's ID beside it, also where a title repeats under one parent; null where a title would not
+	// read back unchanged.
+	private function path(array $rows, int $id, string $type, bool $unique = true): ?string
 	{
 		$titles = [];
 		for($current = $id, $depth = 0; $current !== 0; $current = (int)$rows[$current]['parentid']) {
 			$row = $rows[$current] ?? null;
-			if(!$row || $row['type'] !== $type || ++$depth > 32 || str_contains((string)$row['title'], ' > ') || (string)$row['title'] === '') return null;
+			if(!$row || $row['type'] !== $type || ++$depth > 32 || (string)$row['title'] === '') return null;
+			if($unique ? str_contains((string)$row['title'], ' > ') : trim((string)$row['title']) !== (string)$row['title']) return null;
 			$siblings = array_filter($rows, static fn($other) => (int)$other['parentid'] === (int)$row['parentid'] && $other['title'] === $row['title'] && $other['type'] === $type && ($type !== 'shop' || (int)$other['shopid'] === (int)$row['shopid']));
-			if(count($siblings) !== 1) return null;
+			if($unique && count($siblings) !== 1) return null;
 			array_unshift($titles, (string)$row['title']);
 		}
 		return implode(' > ', $titles);
@@ -412,7 +419,8 @@ class Items_Service_ProductExport
 				foreach($columns as $column) {
 					if(isset($listFields[$column])) $row[] = isset($listPrices[$id]) ? (string)$listPrices[$id][$listFields[$column]] : null;
 					elseif(preg_match('/^(image|media)(\d+)(url|title|ordering|'.implode('|', Application_Service_Documents::DOWNLOAD_FACTS).')$/D', $column, $match)) $row[] = $media[$id][$match[1]][$match[2] - 1][$match[3]] ?? null;
-					elseif(is_array($plan['references'][$column] ?? null)) $row[] = $plan['references'][$column][(int)$item[Items_Service_ProductProfiles::ALIASES[$column]]] ?? null;
+					elseif(isset(Items_Service_ProductProfiles::ALIASES[$column], $plan['references'][$column])) $row[] = $plan['references'][$column][(int)$item[Items_Service_ProductProfiles::ALIASES[$column]]] ?? null;
+					elseif(isset($plan['references'][$column])) $row[] = isset($plan['references'][$column][(int)$item[$column]]) ? (string)$item[$column] : null;
 					elseif(isset($read[$column])) $row[] = $read[$column][$id] ?? null;
 					elseif(isset($translated[$column])) $row[] = $texts[$id][$translated[$column]['language']][$translated[$column]['field']] ?? null;
 					else $row[] = $item[$column] ?? null;

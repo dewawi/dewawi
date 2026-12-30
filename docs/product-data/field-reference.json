@@ -210,7 +210,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": "Interne Kategorie (Typ item) des Mandanten; 0 = keine. Alternativ Spalte category mit Pfad „Ober > Unter“."
+                    "notes": "Interne Artikelkategorie des Mandanten; 0 = keine. Alternativ Spalte category mit Pfad „Ober > Unter“. Der Export füllt diese Spalte neben category nur dort, wo der Pfad nicht eindeutig ist."
                 },
                 {
                     "name": "shopcatid",
@@ -237,7 +237,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": "Shopkategorie derselben Website. Ein Wechsel ändert die Shop-Adresse; die alte wird weitergeleitet."
+                    "notes": "Shopkategorie derselben Website. Ein Wechsel ändert die Shop-Adresse; die alte wird weitergeleitet. Der Export füllt diese Spalte neben shopcategory nur dort, wo der Pfad nicht eindeutig ist."
                 },
                 {
                     "name": "ebaycatid",
@@ -1252,7 +1252,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": "Steuersatz des Mandanten. Neue Artikel ohne Angabe erhalten den ersten Steuersatz. Alternativ Spalte tax mit dem Prozentsatz."
+                    "notes": "Steuersatz des Mandanten. Neue Artikel ohne Angabe erhalten den ersten Steuersatz. Alternativ Spalte tax mit dem Prozentsatz. Der Export füllt diese Spalte neben tax nur dort, wo der Prozentsatz nicht eindeutig ist."
                 },
                 {
                     "name": "uomid",
@@ -1279,7 +1279,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": null
+                    "notes": "Einheit des Mandanten. Der Export füllt diese Spalte neben uom nur dort, wo die Bezeichnung nicht eindeutig ist."
                 },
                 {
                     "name": "manufacturerid",
@@ -1306,7 +1306,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": null
+                    "notes": "Hersteller des Mandanten. 0 entfernt die Zuordnung. Der Export füllt diese Spalte neben manufacturer nur dort, wo der Name nicht eindeutig ist."
                 },
                 {
                     "name": "manufacturersku",
@@ -1774,7 +1774,7 @@
                     "supported": true,
                     "template": true,
                     "example": null,
-                    "notes": "Marke des Mandanten (Administration › Stammdaten › Marken), getrennt vom Hersteller. 0 entfernt die Zuordnung."
+                    "notes": "Marke des Mandanten (Administration › Stammdaten › Marken), getrennt vom Hersteller. 0 entfernt die Zuordnung. Der Export füllt diese Spalte neben brand nur dort, wo der Name nicht eindeutig ist."
                 },
                 {
                     "name": "seriesid",
@@ -1801,7 +1801,7 @@
                     "supported": true,
                     "template": true,
                     "example": null,
-                    "notes": "Kategorie vom Typ Baureihe des Mandanten. 0 entfernt die Zuordnung."
+                    "notes": "Kategorie vom Typ Baureihe des Mandanten. 0 entfernt die Zuordnung. Der Export füllt diese Spalte neben series nur dort, wo der Name nicht eindeutig ist."
                 },
                 {
                     "name": "archivepublic",
@@ -2053,7 +2053,7 @@
                     "supported": true,
                     "template": true,
                     "example": "Musterhersteller GmbH",
-                    "notes": "Name eines Herstellers des Mandanten; nicht zusammen mit manufacturerid."
+                    "notes": "Name eines Herstellers des Mandanten. Darf neben manufacturerid stehen; dann muss die ID zu einem Hersteller dieses Namens gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Namen wird abgelehnt; bleibt der Name leer, gilt die ID allein."
                 },
                 {
                     "name": "tax",
@@ -2080,7 +2080,7 @@
                     "supported": true,
                     "template": true,
                     "example": "19",
-                    "notes": null
+                    "notes": "Prozentsatz eines Steuersatzes des Mandanten. Darf neben taxid stehen; dann muss die ID zu einem Steuersatz dieses Prozentsatzes gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Prozentsatz wird abgelehnt; bleibt der Prozentsatz leer, gilt die ID allein."
                 },
                 {
                     "name": "uom",
@@ -2107,7 +2107,7 @@
                     "supported": true,
                     "template": true,
                     "example": "Stk.",
-                    "notes": null
+                    "notes": "Bezeichnung einer Einheit des Mandanten. Darf neben uomid stehen; dann muss die ID zu einer Einheit dieser Bezeichnung gehören und entscheidet, wenn es mehrere gibt. 0 neben einer Bezeichnung wird abgelehnt; bleibt die Bezeichnung leer, gilt die ID allein."
                 },
                 {
                     "name": "brand",
@@ -2134,7 +2134,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": "Name einer Marke des Mandanten; nie aus dem Hersteller abgeleitet. Darf neben brandid stehen, wenn beide dieselbe Marke bezeichnen."
+                    "notes": "Name einer Marke des Mandanten; nie aus dem Hersteller abgeleitet. Darf neben brandid stehen; dann muss die ID zu einer Marke dieses Namens gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Namen wird abgelehnt; bleibt der Name leer, gilt die ID allein."
                 },
                 {
                     "name": "series",
@@ -2161,7 +2161,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": "Name einer aktiven Baureihe des Mandanten. Darf neben seriesid stehen, wenn beide dieselbe Baureihe bezeichnen."
+                    "notes": "Name einer aktiven Baureihe des Mandanten. Darf neben seriesid stehen; dann muss die ID zu einer Baureihe dieses Namens gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Namen wird abgelehnt; bleibt der Name leer, gilt die ID allein."
                 },
                 {
                     "name": "category",
@@ -2188,7 +2188,7 @@
                     "supported": true,
                     "template": true,
                     "example": "Kältetechnik > Kaltwassersätze",
-                    "notes": "Pfad interner Kategorien mit „ > “ als Trenner; nicht zusammen mit catid."
+                    "notes": "Pfad interner Kategorien mit „ > “ als Trenner. Darf neben catid stehen; dann muss die ID zu einer Kategorie dieses Pfads gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Pfad wird abgelehnt; bleibt der Pfad leer, gilt die ID allein."
                 },
                 {
                     "name": "shopcategory",
@@ -2215,7 +2215,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": "Pfad der Shopkategorien der Website; nicht zusammen mit shopcatid."
+                    "notes": "Pfad der Shopkategorien der Website. Darf neben shopcatid stehen; dann muss die ID zu einer Shopkategorie dieses Pfads gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Pfad wird abgelehnt; bleibt der Pfad leer, gilt die ID allein."
                 },
                 {
                     "name": "technicalgroup",

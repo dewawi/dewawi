@@ -47,6 +47,11 @@
   Durchgängen, und die Freigabe der KI-Hinweise wird je Abfrage einmal statt für jede Nachricht geprüft. Bei 100 000
   Nachrichten öffnet sie sich so etwa vier- bis sechsmal schneller; Inhalt, Reihenfolge und Zahlen bleiben gleich.
   Ohne Datenbank-Update. [Details](docs/mail-inbox.md#scale-measurements-vm-159)
+- Artikel › Import und Produktdaten exportieren: Ist ein Hersteller-, Marken- oder Baureihenname, ein Steuersatz, eine
+  Einheit oder ein Kategoriepfad nicht eindeutig, behält der Export die Namensspalte und schreibt nur in diesen Zeilen
+  die ID daneben. Der Import nimmt Name und ID zusammen an: die ID wählt unter gleichnamigen Einträgen, passt sie nicht
+  zum Namen, wird die Zeile abgelehnt. Ohne ID bleibt ein mehrdeutiger Name ein Fehler. Siehe
+  [Produktdaten](docs/product-data/README.md).
 - Artikel › Import › Produktdaten exportieren und Artikelliste › Exportieren: Der Hinweis sagt, dass zur Weitergabe
   außerhalb des Unternehmens nur der Inhalt „Für externe KI“ gedacht ist; die anderen Inhalte können interne Angaben
   enthalten, etwa Werte an internen Betriebspunkten.
