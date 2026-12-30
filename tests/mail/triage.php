@@ -1140,6 +1140,98 @@ check(!array_intersect(array_keys($expect), array_keys($rowsOf(2110, $platform, 
 	&& CountingProvider::$calls === $callsBefore && (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder NOT IN ('INBOX', 'Gesendet', 'Archiv')", [$platform]) === 0,
 	'Read: no longer open, still to check; no AI request, nothing moved: ' . json_encode([array_diff_assoc($readDoubts, $readExpect) + array_diff_assoc($readExpect, $readDoubts), CountingProvider::$calls - $callsBefore]));
 
+// --- Business correspondence without AI (M2) ------------------------------------------------------------------------
+// From the company of a known contact: the sender's domain is that of a stored address of the contact (or of one of its
+// contact persons) and the host of its stored website. A domain without such a website (free mail, also of a single
+// contact), a website of another domain, a subdomain, the tenant's own address or website, the mailbox's own domain, a
+// contact of another tenant and a deleted website or contact count for no one. The company is named only to users who may
+// see contacts; to them a message from it that waited a working day without an answer is a response to check. No AI.
+$firmBox = $box('Firma', 'personal', 2110, [2110 => 0]);
+foreach (['INBOX' => 'inbox', 'Papierkorb' => 'trash'] as $folder => $role) $db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $firmBox, 'name' => $folder, 'role' => $role, 'pathdelimiter' => '/', 'selectable' => 1, 'created' => $now]);
+$firmOwn = (string)$db->fetchOne('SELECT address FROM mailbox WHERE id = ?', [$firmBox]);
+$tenant = $db->fetchRow('SELECT email, website FROM client WHERE id = 1');
+$db->update('client', ['email' => 'buero@eigen-mail.test', 'website' => 'https://www.eigen-firma.test/'], ['id = ?' => 1]);
+$firms = [];
+$firm = static function (int $client, string $name, array $addresses, array $sites, array $people = [], int $deleted = 0, int $siteDeleted = 0) use ($db, &$firms): void {
+	$db->insert('contact', ['catid' => 0, 'clientid' => $client, 'contactid' => 92100 + count($firms), 'name1' => $name, 'deleted' => $deleted]);
+	$firms[] = $id = (int)$db->lastInsertId();
+	foreach ($addresses as $address) $db->insert('email', ['module' => 'contacts', 'controller' => 'contact', 'parentid' => $id, 'email' => $address, 'password' => 'fixture', 'clientid' => $client, 'deleted' => 0]);
+	foreach ($people as $address) {
+		$db->insert('contactperson', ['parentid' => $id, 'module' => 'contacts', 'controller' => 'contact', 'firstname' => 'Lea', 'lastname' => $name, 'clientid' => $client, 'deleted' => 0]);
+		$db->insert('email', ['module' => 'contacts', 'controller' => 'contactperson', 'parentid' => (int)$db->lastInsertId(), 'email' => $address, 'password' => 'fixture', 'clientid' => $client, 'deleted' => 0]);
+	}
+	foreach ($sites as $site) $db->insert('internet', ['module' => 'contacts', 'controller' => 'contact', 'parentid' => $id, 'internet' => $site, 'clientid' => $client, 'deleted' => $siteDeleted]);
+};
+$firm(1, 'Kunde Firma', ['einkauf@kunde-firma.test'], ['https://www.Kunde-Firma.test/kontakt']);
+$firm(1, 'Werk Nord', [], ['werk-nord.test'], ['leiter@werk-nord.test']);
+$firm(1, 'Einzel', ['einzel@freemail.test'], []);
+$firm(1, 'Einzel Zwei', ['zwei@freemail.test'], ['www.einzel-zwei.test']);
+$firm(1, 'Haupt', ['info@haupt.test'], ['haupt.test']);
+$firm(1, 'Eigen Firma', ['info@eigen-firma.test'], ['eigen-firma.test']);
+$firm(1, 'Eigen Mail', ['info@eigen-mail.test'], ['eigen-mail.test']);
+$firm(1, 'Postfach', ['info@triage.test'], ['triage.test']);
+$firm(2, 'Fremd Firma', ['a@fremd-firma.test'], ['fremd-firma.test']);
+$firm(1, 'Alt Firma', ['a@alt-firma.test'], ['alt-firma.test'], [], 0, 1);
+$firm(1, 'Weg Firma', ['a@weg-firma.test'], ['weg-firma.test'], [], 1);
+$senders = ['company' => 'neu@kunde-firma.test', 'company person' => 'neu@werk-nord.test', 'free mail' => 'jemand@freemail.test', 'subdomain' => 'x@mail.haupt.test',
+	'own website' => 'kollege@eigen-firma.test', 'own address' => 'kollege@eigen-mail.test', 'mailbox domain' => 'kollegin@triage.test', 'other tenant' => 'b@fremd-firma.test',
+	'deleted website' => 'b@alt-firma.test', 'deleted contact' => 'b@weg-firma.test'];
+$firmMails = [];
+foreach ($senders as $name => $address) $firmMails[$name] = $at($firmBox, "Absender <$address>", "Mitteilung $name", 3, ['List-Id: <' . str_replace(' ', '-', $name) . '.liste.test>']);
+$expectSigns = array_map(static fn(string $name) => str_starts_with($name, 'company') ? 'company' : 'unchecked', array_combine(array_keys($senders), array_keys($senders)));
+$responses = ['company' => $at($firmBox, 'Kunde <anfrage@kunde-firma.test>', 'Anfrage Angebot', 120), 'free mail' => $at($firmBox, 'Jemand <jemand@freemail.test>', 'Anfrage privat', 120)];
+$signsOf = static function () use ($rowsOf, $firmBox, $firmMails, $responses): array {
+	$open = $rowsOf(2110, $firmBox, ['view' => 'open']);
+	return [array_map(static fn(int $id) => [(int)($open[$id]['openrank'] ?? 0), $open[$id]['businesssign'] ?? null], $firmMails), array_map(static fn(int $id) => (int)($open[$id]['openrank'] ?? 0), $responses)];
+};
+$readDoubtsOf = static function () use ($inbox, $rowsOf, $firmBox, $firmMails): array {
+	foreach ($firmMails as $id) $inbox(2110)->mark($id, true);
+	$doubts = array_column($rowsOf(2110, $firmBox, ['view' => 'tidy']), 'tidydoubt', 'id');
+	foreach ($firmMails as $id) $inbox(2110)->mark($id, false);
+	return array_map(static fn(int $id) => $doubts[$id] ?? null, $firmMails);
+};
+[$withoutSigns, $withoutRanks] = $signsOf();
+$withoutDoubts = $readDoubtsOf();
+$db->insert('permission', ['userid' => 2110, 'clientid' => 1, 'deleted' => 0, 'contacts' => json_encode(['contact' => ['view']])]);
+[$withSigns, $withRanks] = $signsOf();
+$withDoubts = $readDoubtsOf();
+$companyState = $inbox(2110)->tidyState($inbox(2110)->message($firmMails['company']));
+check($tenant !== false && $withSigns === array_map(static fn(string $sign) => [7, $sign], $expectSigns) && $withDoubts === $expectSigns && $withRanks === ['company' => 6, 'free mail' => 7],
+	'A contact\'s company by address domain and website: to check, also through a contact person; free mail, another domain, a subdomain, the own tenant and mailbox, another tenant and deleted entries are none: '
+	. json_encode([array_diff_assoc(array_column($withSigns, 1), $expectSigns), array_diff_assoc($withDoubts, $expectSigns), $withRanks]));
+check($withoutSigns === array_map(static fn(string $sign) => [7, $sign === 'company' ? null : $sign], $expectSigns) && $withoutDoubts === array_fill_keys(array_keys($senders), 'unchecked')
+	&& $withoutRanks === ['company' => 7, 'free mail' => 7] && $companyState['doubt'] === 'company' && $texts('de_DE', Mail_Model_Inbox::doubtKeys('company', [])) === 'Absender aus der Firma eines bekannten Kontakts, noch nicht mit KI geprüft',
+	'Without the contact permission the company is not named and no response is due: ' . json_encode([array_column($withoutSigns, 1), $withoutDoubts, $withoutRanks]));
+// A reply in a conversation of the mailbox of which a message is assigned, has a matter of the team or a reminder of the
+// user: never suggested for tidying up, the reason named; unread, to check. A colleague's reminder and a conversation of
+// another mailbox keep nothing.
+$roots = [];
+foreach (['linked', 'team matter', 'own reminder', 'colleague reminder', 'unread'] as $name) $roots[$name] = $at($firmBox, 'Kunde <kunde@fall.test>', "Anfrage $name", 30, [], true);
+$roots['other mailbox'] = $at($elsewhere, 'Kunde <kunde@fall.test>', 'Anfrage anderswo', 30, [], true);
+foreach (['linked', 'unread', 'other mailbox'] as $name) $link($roots[$name]);
+$matter = static fn(int $message, int $user, array $values) => $db->insert('mailfollow', $values + ['clientid' => 1, 'mailboxid' => (int)$db->fetchOne('SELECT mailboxid FROM mailmessage WHERE id = ?', [$message]), 'mailmessageid' => $message, 'userid' => $user, 'deadlineset' => 0, 'revision' => 1, 'changedby' => 2110, 'changed' => $now]);
+$matter($roots['team matter'], 0, ['need' => 'reply']);
+$matter($roots['own reminder'], 2110, ['followup' => '2027-01-20']);
+$matter($roots['colleague reminder'], 2111, ['followup' => '2027-01-20']);
+$replies = [];
+foreach ($roots as $name => $root) $replies[$name] = $at($firmBox, 'Portal <ticket@fall-portal.test>', "Ticket $name", 2, ['List-Id: <' . str_replace(' ', '-', $name) . '.fall-portal.test>', $name === 'team matter' ? 'References: <beginn@fall-portal.test> <' . $mid($root) . '>' : 'In-Reply-To: <' . $mid($root) . '>'], $name !== 'unread');
+$caseHolds = $holds(2110, $firmBox);
+$caseTidy = array_column($rowsOf(2110, $firmBox, ['view' => 'tidy']), 'tidydoubt', 'id');
+$caseOpen = $rowsOf(2110, $firmBox, ['view' => 'open']);
+$held = ['linked', 'team matter', 'own reminder'];
+check(array_map(static fn(string $name) => $caseHolds[$replies[$name]] ?? null, $held) === ['case', 'case', 'case'] && !array_intersect_key($caseTidy, array_flip(array_intersect_key($replies, array_flip([...$held, 'unread']))))
+	&& ($caseTidy[$replies['colleague reminder']] ?? null) === 'unchecked' && ($caseTidy[$replies['other mailbox']] ?? null) === 'unchecked'
+	&& [(int)($caseOpen[$replies['unread']]['openrank'] ?? 0), $caseOpen[$replies['unread']]['businesssign'] ?? null] === [7, 'case']
+	&& $inbox(2110)->tidyState($inbox(2110)->message($replies['linked']))['hold'] === 'case' && $texts('de_DE', ['MAIL_TIDY_HOLD_CASE']) === 'Antwort in einer zugeordneten Unterhaltung',
+	'A reply in an assigned conversation or one with a matter is held, unread to check; a colleague\'s reminder and another mailbox keep nothing: ' . json_encode([array_intersect_key($caseHolds, array_flip($replies)), array_intersect_key($caseTidy, array_flip($replies))]));
+check(CountingProvider::$calls === $callsBefore, 'No AI request for the signs of business correspondence');
+$db->delete('permission', ['userid = ?' => 2110]);
+$db->update('client', $tenant, ['id = ?' => 1]);
+foreach (['internet', 'email'] as $table) $db->delete($table, ['parentid IN (?)' => $firms, 'controller = ?' => 'contact']);
+$db->query("DELETE e FROM email e JOIN contactperson p ON p.id = e.parentid WHERE e.controller = 'contactperson' AND p.parentid IN (" . implode(',', $firms) . ')');
+$db->delete('contactperson', ['parentid IN (?)' => $firms]);
+$db->delete('contact', ['id IN (?)' => $firms]);
+
 // Required cases of the user's addendum (synthetic): personal messages through a platform, a question about opening hours,
 // a supplier's holidays and a project reference sent as notifications or list messages are never part of "all"; an
 // uncertain result is checked one by one; an automatic business message the AI found as Sonstiges without reply is to

@@ -197,8 +197,9 @@ final class Mail_Service_Move
 	/**
 	 * Messages people took up after the request, checked before every command: taken, handed over, released or reopened in a
 	 * shared mailbox, assigned to an ERP record, or given a need, a confirmed deadline or a follow-up (the team's matter or
-	 * the requesting user's reminder); and those an AI check finished since found to be kept (the holds of
-	 * Mail_Model_Inbox::holds(): business, urgent, a reply asked for, a deadline that is not one of advertising). What held
+	 * the requesting user's reminder), also in the conversation it replies in; and those an AI check finished since found
+	 * to be kept (the holds of Mail_Model_Inbox::holds(): business, urgent, a reply asked for, a deadline that is not one of
+	 * advertising). What held
 	 * before the request was the user's own choice and does not count. @return list<int>
 	 */
 	private function protected(array $job, array $ids): array
@@ -210,10 +211,15 @@ final class Mail_Service_Move
 			. ' OR EXISTS (SELECT 1 FROM mailmessagelink l WHERE l.clientid = m.clientid AND l.mailmessageid = m.id AND l.created >= ?)'
 			. ' OR EXISTS (SELECT 1 FROM mailfollow f WHERE f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid IN (0, ?) AND f.changed >= ?'
 			. ' AND (f.need IS NOT NULL OR f.deadlineset = 1 AND f.deadline IS NOT NULL OR f.followup IS NOT NULL))'
+			// Assigned since, or given a matter, in the conversation the message replies in (Mail_Model_Inbox::conversation()).
+			. ' OR COALESCE(m.inreplyto, m.threadreferences) IS NOT NULL AND EXISTS (SELECT 1 FROM mailmessage cm WHERE cm.clientid = m.clientid AND cm.mailboxid = m.mailboxid'
+			. ' AND cm.messageid IN ' . Mail_Model_Inbox::referenced('m') . ' AND (EXISTS (SELECT 1 FROM mailmessagelink cl WHERE cl.clientid = cm.clientid AND cl.mailmessageid = cm.id AND cl.created >= ?)'
+			. ' OR EXISTS (SELECT 1 FROM mailfollow cf WHERE cf.clientid = cm.clientid AND cf.mailmessageid = cm.id AND cf.userid IN (0, ?) AND cf.changed >= ?'
+			. ' AND (cf.need IS NOT NULL OR cf.deadlineset = 1 AND cf.deadline IS NOT NULL OR cf.followup IS NOT NULL))))'
 			// Advertising the AI asks nothing for keeps no deadline (Mail_Model_Inbox::advert()): a doubt, which the request decided.
 			. " OR EXISTS (SELECT 1 FROM mailai a WHERE a.clientid = m.clientid AND a.mailmessageid = m.id AND a.checked >= ? AND (a.priority = 'dringend' OR a.reply = 'ja' OR $business"
 			. " OR a.deadline <> '' AND NOT (a.category = 'Werbung' AND a.reply IN ('nein', 'unklar') AND a.priority IN ('normal', 'unklar')))))",
-			[(int)$job['clientid'], $since, $since, (int)$job['userid'], $since, $since]));
+			[(int)$job['clientid'], $since, $since, (int)$job['userid'], $since, $since, (int)$job['userid'], $since, $since]));
 	}
 
 	/** Items of a job in one state, by message id. */

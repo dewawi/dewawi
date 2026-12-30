@@ -2380,7 +2380,7 @@ filtering and paging request no AI check and change nothing on the mail server.
   5. *Wir warten* – people decided that we wait for the customer, the supplier or an internal answer,
      an answered request, or a follow-up that is not due yet.
   6. *Rückmeldung prüfen* – a message from a contact or contact person of the tenant (an active
-     entry, exact address) without an AI result that nobody answered (no answer sent through
+     entry, exact address) or from the company of one (see *Zu prüfen* below) without an AI result that nobody answered (no answer sent through
      DEWAWI or from the mailbox's own address that refers to it) after one working day: 8 hours
      Monday to Friday between 8 and 16 o'clock in the user's time zone, evenings and weekends apart
      (a fixed rule, no setting; `Mail_Model_Inbox::responseSince()`), however old: the INBOX is a
@@ -2411,11 +2411,13 @@ filtering and paging request no AI check and change nothing on the mail server.
      stays out; with attachments, every message is listed. Routine and earlier messages stay in the
      list, among the unread and in the tidy group of their series; nothing is checked by the AI, moved or deleted for this.
      The series are read once per view, grouped (Mail_Model_Inbox::representatives()).
-     An unread notification or list message that answers an own message or comes from a sender the
-     mailbox answered before (`Mail_Model_Inbox::business()`, below under *Aufräumen › Zu prüfen*) is
+     An unread notification or list message that replies in an assigned conversation, answers an own
+     message, comes from a sender the mailbox answered before or, to users who may see contacts, from
+     the company of a known contact (`Mail_Model_Inbox::business()`, below under *Aufräumen › Zu prüfen*) is
      listed on its own as well, also after an AI result *Sonstiges* without reply, urgency or deadline:
-     *Antwort auf eine eigene Nachricht …* or *Von einem Absender, dem dieses Postfach schon geantwortet
-     hat …*; the newest message of a series that was worked on says *Aus einer Reihe, mit der schon
+     *Antwort in einer Unterhaltung, die einem Datensatz zugeordnet ist oder einen Vorgang hat …*,
+     *Antwort auf eine eigene Nachricht …*, *Von einem Absender, dem dieses Postfach schon geantwortet
+     hat …* or *Aus der Firma eines bekannten Kontakts, automatisch oder über eine Liste versandt …*; the newest message of a series that was worked on says *Aus einer Reihe, mit der schon
      gearbeitet wurde …*, each ending in *– kurz prüfen, ob etwas zu tun ist*. Unread it is listed here only, not under
      *Aufräumen*; once read it leaves *Was ist offen?* and is to check under *Aufräumen*. An AI result that found no advertising is a
      reason to check before tidying up only, not an open matter.
@@ -2495,7 +2497,10 @@ filtering and paging request no AI check and change nothing on the mail server.
   whose AI result names business (Angebotsanfrage, Bestellung, Service, Reklamation, Lieferung,
   Buchhaltung), urgency, a reply or an unclear case, or a deadline it named or left out that no person
   confirmed or removed, messages with an active matter (a need, a day a person confirmed, a follow-up
-  of the team or the user's own reminder; a matter emptied again keeps nothing, its history stays), messages whose requested check has no result yet, and notifications
+  of the team or the user's own reminder; a matter emptied again keeps nothing, its history stays), messages whose requested check has no result yet,
+  replies in a conversation of the mailbox of which a message is assigned to a record or has such a
+  matter (by its In-Reply-To or the first or last of its References; `Mail_Model_Inbox::conversation()`;
+  also checked again before each move command), and notifications
   and list messages from the address of a known contact (as above) before an AI check found nothing
   to do; suspected spam stays spam, since spam forges its senders. A delivery delay
   with a deadline sent in the layout of a newsletter therefore stays among the open matters. No message
@@ -2521,8 +2526,8 @@ filtering and paging request no AI check and change nothing on the mail server.
 - **Why not.** A message of *Weitere Nachrichten* and a message page that look like mass mail
   (declared features, the AI category Werbung or only an unsubscribe link) but are not suggested
   name the first reason in the order of the rules: *Nicht zum Aufräumen:* marked „Behalten“ or
-  important, with an attachment, in progress, assigned to a record, a matter or follow-up set, the
-  AI check still running, a known contact not checked yet (*noch nicht mit KI geprüft* without the
+  important, with an attachment, in progress, assigned to a record, a matter or follow-up set, a reply
+  in an assigned conversation (*Antwort in einer zugeordneten Unterhaltung*), the AI check still running, a known contact not checked yet (*noch nicht mit KI geprüft* without the
   contact permission), business content, urgent, a reply asked for, a deadline named, a deadline
   left out (*Frist unklar*), an unclear AI result, or only an unsubscribe link (`Mail_Model_Inbox::tidyHold()`).
 - **Zu prüfen.** A suggested message the server is not sure about stays in its group, unticked and
@@ -2533,7 +2538,13 @@ filtering and paging request no AI check and change nothing on the mail server.
   message (*Antwort auf eigene Nachricht*: its In-Reply-To or the first or last of its References names
   a message of the mailbox from its own address or one sent from it through DEWAWI), a sender the
   mailbox answered before (*Absender schon beantwortet*: through DEWAWI, or from its own address
-  referring to their message), a known contact before a check, a series of which a message led to
+  referring to their message), a known contact before a check, a sender from the company of a known
+  contact before a check (*Absender aus der Firma eines bekannten Kontakts*: the domain of the sender's
+  address is that of a stored address of an active contact or of one of its contact persons and the host
+  of the contact's stored website, `www.` and path apart; not a subdomain, not the domain of the
+  tenant's own address or website or of the mailbox; so a free-mail domain, which is no contact's
+  website, counts for no one; named only to users who may see contacts,
+  `Mail_Model_Inbox::companySender()`), a series of which a message led to
   something (*Reihe mit Vorgang*: in any folder the user sees kept or marked *Wichtig*, taken,
   assigned, given a matter or reminder, answered, or checked as business, urgent or asking a reply),
   and an AI result *Sonstiges* without reply, urgency or deadline (*KI: keine Werbung*). Only the

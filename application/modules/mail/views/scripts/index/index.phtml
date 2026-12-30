@@ -170,7 +170,7 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 		// A sign of business of a notification or list message (Mail_Model_Inbox::business()): its headers never decide; a
 		// reply to an own message also when the AI read advertising (the AI tag names that), and a delivery report of a
 		// failure or delay (the badge beside the subject names which).
-		in_array($row['businesssign'] ?? null, ['delivery', 'answer', 'correspondence', 'series'], true) => $row['businesssign'],
+		in_array($row['businesssign'] ?? null, ['delivery', 'case', 'answer', 'correspondence', 'company', 'series'], true) => $row['businesssign'],
 		$hint !== null => 'unclear',
 		// Sent automatically or to a list by a known contact: never left out before a check (Mail_Model_Inbox::known()); named
 		// only to users who may see contacts.

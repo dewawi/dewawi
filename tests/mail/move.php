@@ -356,6 +356,31 @@ $db->update('mailmessage', ['workstate' => null, 'workuserid' => null, 'workby' 
 $db->delete('mailfollow', ['mailmessageid IN (?)' => [$deadlineTeam, $colleagueTeam, $followOwn]]);
 $db->delete('mailmessagelink', ['mailmessageid IN (?)' => [$linkedOwn, $linkedOther]]);
 $db->delete('mailai', ['mailmessageid IN (?)' => $checkedOwn]);
+// Assigned or given the team's matter since the request in the conversation a message replies in (M2): it stays; one
+// replying to a message of another mailbox assigned since moves.
+[$caseRoot, $matterRoot] = array_slice($inboxOf($own), 0, 2);
+$otherRoot = $inboxOf($team)[0];
+$caseReplies = array_combine(array_slice($inboxOf($own), 3, 3), [$caseRoot, $matterRoot, $otherRoot]);
+$caseBefore = $db->fetchPairs('SELECT id, inreplyto FROM mailmessage WHERE id IN (' . implode(',', array_keys($caseReplies)) . ')');
+$messageIdOf = static fn(int $id): string => (string)$db->fetchOne('SELECT messageid FROM mailmessage WHERE id = ?', [$id]);
+foreach ($caseReplies as $reply => $root) $db->update('mailmessage', ['inreplyto' => $messageIdOf($root)], ['id = ?' => $reply]);
+$caseJob = $startAll(2301, ['target' => 'trash', 'picked' => array_keys($caseReplies)]);
+$later = gmdate('Y-m-d H:i:s', time() + 1);
+foreach ([$caseRoot, $otherRoot] as $id) $db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $id, 'targettype' => 'contact', 'targetclientid' => 1, 'targetid' => 1, 'created' => $later, 'createdby' => 2301]);
+$follow($matterRoot, $own, 0, ['need' => 'reply']);
+imapControl(['op' => 'reset']);
+foreach ($caseJob['mailboxes'] as $box) $inbox(2301)->moveNow($box);
+$caseItems = array_replace(...array_map($items, $caseJob['jobs']));
+[$replyLinked, $replyMatter, $replyOther] = array_keys($caseReplies);
+check($caseItems == [$replyLinked => 'remaining/protected', $replyMatter => 'remaining/protected', $replyOther => 'moved'] && !in_array($messageIdOf($otherRoot), array_map($messageIdOf, $inboxOf($own)), true)
+	&& !array_diff([$replyLinked, $replyMatter], $inboxOf($own)), 'Assigned or given a matter since in its conversation: protected; another mailbox\'s conversation is none: ' . json_encode($caseItems));
+$caseSum = $inbox(2301)->moveResults($caseJob['jobs']);
+$caseBack = $inbox(2301)->moveBackAll(explode(',', (string)($caseSum['backid'] ?? $caseSum['id'])), explode(',', $caseSum['token']));
+foreach ($caseBack['mailboxes'] as $box) $inbox(2301)->moveNow($box);
+check(!array_diff(array_keys($caseReplies), $inboxOf($own)), 'The moved reply is back');
+foreach ($caseBefore as $id => $inReplyTo) $db->update('mailmessage', ['inreplyto' => $inReplyTo], ['id = ?' => (int)$id]);
+$db->delete('mailmessagelink', ['mailmessageid IN (?)' => [$caseRoot, $otherRoot]]);
+$db->delete('mailfollow', ['mailmessageid = ?' => $matterRoot]);
 // A tidy group (VM-60): three list messages of a series a person released (VM-63: the list header alone never makes them
 // part of "all"); between the request and its execution a check of one again finds a reply asked for: it stays protected,
 // the two others move; the move back is never held.

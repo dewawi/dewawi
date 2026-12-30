@@ -4,6 +4,14 @@
 
 ### Verbesserungen
 
+- E-Mail › Was ist offen? und Aufräumen: Automatische Benachrichtigungen und Listenmails aus der Firma eines bekannten
+  Kontakts gehen nicht mehr ungeprüft mit *Alle*, sondern stehen mit ihrem Grund unter *Zu prüfen*; eine persönliche
+  Nachricht von dort, die seit einem Arbeitstag ohne Antwort ist, erscheint unter *Rückmeldung prüfen*. Zur Firma gehört
+  ein Absender, wenn seine Domain die einer gespeicherten Adresse des Kontakts und zugleich die seiner Website ist;
+  Freemail-Domains, die eigene Firma und das eigene Postfach zählen nie, und die Firma wird nur Benutzern genannt, die
+  Kontakte sehen dürfen. Antworten in einer Unterhaltung, deren Nachricht einem Datensatz zugeordnet ist oder einen
+  Vorgang hat, werden nicht mehr zum Aufräumen vorgeschlagen und vor dem Verschieben erneut geprüft. Gilt auch für
+  vorhandene Nachrichten, ohne KI und ohne Datenbank-Update. [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - Artikel › Herstellerunterlagen: Ersatzteil- und Zubehörlisten tragen ihre Teile beim Gerät ein. Eine Formatregel
   *Zubehör und Ersatzteile* nennt die Spalte der Teilenummern, wahlweise Menge und Empfehlung; das Gerät wird einmal je
   Datei gewählt und nur vorgeschlagen, wenn der Dateiname genau einen Artikel des Herstellers nennt. Die Vorschau zeigt

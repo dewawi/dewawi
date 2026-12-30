@@ -64,14 +64,15 @@ class Mail_Model_Inbox
 	public const GROUP_MARKS = ['keep', 'release'];
 	// Why a message that looks like mass mail is not suggested for tidying (tidyHold()), and the reasons that a tidy mark
 	// does not override: what people do with the message.
-	public const TIDY_HOLDS = ['keep', 'important', 'work', 'link', 'matter', 'pending', 'business', 'urgent', 'reply', 'deadline', 'unsub'];
+	// case: a reply in a conversation of which a message is assigned or has a matter (conversation()).
+	public const TIDY_HOLDS = ['keep', 'important', 'work', 'link', 'matter', 'case', 'pending', 'business', 'urgent', 'reply', 'deadline', 'unsub'];
 	public const TIDY_BOUND = ['work', 'link', 'matter'];
 	// Why a message to tidy up is to be checked before it is moved (tidyDoubt()): a document or a file of unknown kind
 	// attached, a deadline of advertising (end of an offer?), a deadline left out, an unclear result, and the signs of
 	// business (business()): a delivery report of a failure or delay, a reply to an own message, a sender answered before, a
-	// known contact (unchecked: named so to users who may not see contacts), a series with an earlier action, an AI result
-	// that found no advertising.
-	public const TIDY_DOUBTS = ['document', 'filetype', 'deadline', 'omitted', 'unclear', 'delivery', 'answer', 'correspondence', 'contact', 'unchecked', 'series', 'notadvert'];
+	// known contact or a sender from the company of one (companySender(); both unchecked to users who may not see contacts),
+	// a series with an earlier action, an AI result that found no advertising.
+	public const TIDY_DOUBTS = ['document', 'filetype', 'deadline', 'omitted', 'unclear', 'delivery', 'answer', 'correspondence', 'contact', 'company', 'unchecked', 'series', 'notadvert'];
 	// Attached images that need no check: these types, with a file name extension of the same type or none.
 	private const IMAGE_TYPES = ['image/png' => ['png'], 'image/jpeg' => ['jpg', 'jpeg', 'jpe', 'jfif'], 'image/gif' => ['gif'], 'image/webp' => ['webp']];
 	// Attached documents (MAIL_TIDY_DOUBT_DOCUMENT); any other part that is no such image is a file of unknown kind.
@@ -502,6 +503,35 @@ class Mail_Model_Inbox
 	}
 
 	/**
+	 * The sender of m writes from the company of a contact: the domain of its address is that of a stored address of an
+	 * active contact of the contact tenant (or of one of its contact persons) and the host of the contact's stored website
+	 * (without www.), and neither that of the tenant itself (its address and website) nor that of the mailbox. A domain of
+	 * free mail is no contact's website, so it counts for no one; a subdomain is another domain. One subquery for the
+	 * query, independent of m.
+	 */
+	private function companySender(): string
+	{
+		$owner = $this->links()->owner('contact');
+		if ($owner <= 0) return '0';
+		$domain = "LOWER(SUBSTRING_INDEX(m.fromaddress, '@', -1))";
+		$at = static fn(string $alias) => "LOWER(SUBSTRING_INDEX($alias.email, '@', -1)) = kh.host";
+		return "($domain <> LOWER(SUBSTRING_INDEX(b.address, '@', -1)) AND $domain IN (SELECT kh.host FROM (SELECT " . self::host('ki.internet') . ' AS host, ki.parentid FROM internet ki'
+			. $this->db->quoteInto(" WHERE ki.clientid = ? AND ki.deleted = 0 AND ki.module = 'contacts' AND ki.controller = 'contact') kh", $owner)
+			. $this->db->quoteInto(' JOIN contact kc ON kc.clientid = ? AND kc.id = kh.parentid AND kc.deleted = 0', $owner)
+			. " WHERE kh.host LIKE '%_._%' AND (EXISTS (SELECT 1 FROM email ke WHERE ke.parentid = kc.id AND ke.clientid = kc.clientid AND ke.deleted = 0 AND ke.module = 'contacts' AND ke.controller = 'contact' AND " . $at('ke') . ')'
+			. " OR EXISTS (SELECT 1 FROM contactperson kp JOIN email pe ON pe.parentid = kp.id AND pe.clientid = kp.clientid AND pe.deleted = 0 AND pe.module = 'contacts' AND pe.controller = 'contactperson'"
+			. " WHERE kp.parentid = kc.id AND kp.clientid = kc.clientid AND kp.deleted = 0 AND kp.module = 'contacts' AND kp.controller = 'contact' AND " . $at('pe') . '))'
+			. ' AND NOT EXISTS (SELECT 1 FROM client oc WHERE ' . $this->db->quoteInto('oc.id IN (?)', array_values(array_unique([$this->clientId, $owner])))
+			. " AND (LOWER(SUBSTRING_INDEX(oc.email, '@', -1)) = kh.host OR " . self::host('oc.website') . ' = kh.host))))';
+	}
+
+	// The host of a stored website (with or without scheme, user, www., port, path), lower case.
+	private static function host(string $column): string
+	{
+		return "REGEXP_REPLACE(LOWER(TRIM($column)), '^(?:[a-z][a-z0-9+.-]*://|//)?(?:[^@/?#]*@)?(?:www[.])?([^/?#:]*?)[.]?(?:[/?#:].*)?$', '\\\\1')";
+	}
+
+	/**
 	 * A message of the other side that may want an answer and has none (replied()): not from the mailbox's own address, no
 	 * automatic notification, mailing list or suspected spam (information, not a request), and not done. The filter
 	 * "unanswered" and the rank "response" share it.
@@ -519,7 +549,7 @@ class Mail_Model_Inbox
 			. " AND NOT (m.workstate <=> 'done' AND b.type = 'shared' OR m.mark <=> 'done' AND b.type = 'personal')";
 	}
 
-	// A response to check (rank 6): a message of a known contact without a shown AI result and without an answer
+	// A response to check (rank 6): a message of a known contact or of the company of one (companySender()) without a shown AI result and without an answer
 	// (missingReply()) that waited one working day (responseSince()), however old. Its own columns first, then one index
 	// lookup of the sender, then those of an answer. Only for users who may see contacts: the rank would name the sender
 	// a contact, which the list tells no one else.
@@ -528,7 +558,7 @@ class Mail_Model_Inbox
 	{
 		if (!$this->links()->allowed('contact')) return '0';
 		return '(NOT ' . $this->aiResult() . ' AND m.receivedutc <= ' . $this->db->quote(self::responseSince(new DateTimeImmutable('now'), $zone))
-			. ' AND ' . $this->answerable() . ' AND ' . $this->knownSender() . ($answered ? ' AND ' . $this->replied() . " = ''" : '') . ')';
+			. ' AND ' . $this->answerable() . ' AND (' . $this->knownSender() . ' OR ' . $this->companySender() . ')' . ($answered ? ' AND ' . $this->replied() . " = ''" : '') . ')';
 	}
 
 	/**
@@ -723,7 +753,7 @@ class Mail_Model_Inbox
 			. ' WHEN ' . $this->response($zone) . ' THEN 6'
 			. ' WHEN ' . $this->aiExpected() . " AND ait.state IN ('failed', 'manual') AND ait.checked IS NULL THEN 7"
 			. " WHEN $ai AND (ait.category = 'Unklar' OR ait.priority = 'unklar' OR ait.reply = 'unklar') THEN 7"
-			. " WHEN $unread AND NOT (m.bulkkind <=> 'spam' AND $files = 0) AND (" . $this->business() . " IN ('delivery', 'answer', 'correspondence', 'contact')"
+			. " WHEN $unread AND NOT (m.bulkkind <=> 'spam' AND $files = 0) AND (" . $this->business() . " IN ('delivery', 'case', 'answer', 'correspondence', 'contact', 'company')"
 			. " OR NOT $ai AND NOT (COALESCE(m.bulkkind, '') IN ('auto', 'list') AND $files = 0 AND NOT $standing)) THEN 7 ELSE 0 END)";
 	}
 
@@ -811,7 +841,7 @@ class Mail_Model_Inbox
 	{
 		$ai = $this->aiResult();
 		$bound = $this->bound();
-		return ["m.mark <=> 'keep'" => 'keep', "m.mark <=> 'important'" => 'important', "($bound[work])" => 'work', "($bound[link])" => 'link', "($bound[matter])" => 'matter',
+		return ["m.mark <=> 'keep'" => 'keep', "m.mark <=> 'important'" => 'important', "($bound[work])" => 'work', "($bound[link])" => 'link', "($bound[matter])" => 'matter', $this->conversation() => 'case',
 			// A check still on its way is never tidied before its result.
 			"(ait.checked IS NULL AND ait.state IN ('queued', 'waiting', 'running'))" => 'pending',
 			"($ai AND " . $this->db->quoteInto('ait.category IN (?))', array_values(array_diff(self::KEEP_CATEGORIES, ['Unklar']))) => 'business',
@@ -849,9 +879,9 @@ class Mail_Model_Inbox
 	 * outweigh (TIDY_DOUBTS, in order); NULL for none, for other messages and suspected spam (its senders are forged as a
 	 * rule), and when the AI found advertising or more than "nothing to do" (holds() and the other doubts name that), except
 	 * advertising the AI asks nothing for (advert()) of any message but spam that answers an own message: the AI's reading
-	 * alone never makes a reply in a conversation part of "all" (answer). The signs: a reply
-	 * to an own message (answers()), a sender the mailbox answered before (answeredSenders()), a known contact before a
-	 * check (known()), a series of which a message led to something (ledSeries()), an AI result Sonstiges without reply,
+	 * alone never makes a reply in a conversation part of "all" (answer). The signs: a reply in a conversation of which a
+	 * message is assigned or has a matter (conversation(), also a hold), a reply to an own message (answers()), a sender the mailbox answered before (answeredSenders()), a known contact before a
+	 * check (known()) or a sender from the company of one (companySender()), a series of which a message led to something (ledSeries()), an AI result Sonstiges without reply,
 	 * urgency or deadline asked, or no AI result and a series that is not routine for this user (routineSeries()): what only
 	 * its headers name goes with "all" only when the user read such messages before or a person released these very messages
 	 * of the series (mark release, keepGroup()); later ones of the series are to check again. The lists are subqueries of their own,
@@ -865,15 +895,32 @@ class Mail_Model_Inbox
 		$series = 'CONVERT(' . self::series() . ' USING utf8mb4)';
 		return "(CASE WHEN m.bulkkind <=> 'spam' THEN NULL WHEN m.deliveryreport IN ('failed', 'partial', 'delayed') AND " . $this->reportsOwn() . " THEN 'delivery' WHEN " . $this->advert() . ' AND ' . $this->answers() . " THEN 'answer'"
 			. " WHEN COALESCE(m.bulkkind, '') NOT IN ('auto', 'list') OR $ai AND NOT (ait.category = 'Sonstiges' AND ait.priority = 'normal' AND ait.reply = 'nein') THEN NULL"
-			. ' WHEN ' . $this->answers() . " THEN 'answer' WHEN $sender IN ($sent) OR $sender IN ($own) THEN 'correspondence' WHEN NOT $ai AND " . $this->knownSender() . " THEN 'contact'"
+			. ' WHEN ' . $this->conversation() . " THEN 'case' WHEN " . $this->answers() . " THEN 'answer' WHEN $sender IN ($sent) OR $sender IN ($own) THEN 'correspondence'"
+			. " WHEN NOT $ai AND " . $this->knownSender() . " THEN 'contact' WHEN NOT $ai AND " . $this->companySender() . " THEN 'company'"
 			. " WHEN $series IN (" . $this->ledSeries() . ") THEN 'series' WHEN $ai THEN 'notadvert' WHEN $series NOT IN (" . $this->routineSeries() . ") AND NOT (m.mark <=> 'release') THEN 'unchecked' END)";
+	}
+
+	// m replies in a conversation of its mailbox of which a message is assigned to a record or has an active matter of the
+	// team or of this user (bound()): by its In-Reply-To, or the first or last of its References, as answers().
+	private function conversation(): string
+	{
+		return '(COALESCE(m.inreplyto, m.threadreferences) IS NOT NULL AND EXISTS (SELECT 1 FROM mailmessage cm WHERE cm.clientid = m.clientid AND cm.mailboxid = m.mailboxid'
+			. ' AND cm.messageid IN ' . self::referenced('m') . ' AND (EXISTS (SELECT 1 FROM mailmessagelink cl WHERE cl.clientid = cm.clientid AND cl.mailmessageid = cm.id)'
+			. ' OR EXISTS (SELECT 1 FROM mailfollow cf WHERE cf.clientid = cm.clientid AND cf.mailmessageid = cm.id' . $this->db->quoteInto(' AND cf.userid IN (0, ?)', $this->userId)
+			. ' AND (cf.need IS NOT NULL OR cf.deadlineset <=> 1 AND cf.deadline IS NOT NULL OR cf.followup IS NOT NULL)))))';
+	}
+
+	// The message IDs a message $alias refers to: its In-Reply-To, the first (where the conversation began) and last of its References.
+	public static function referenced(string $alias): string
+	{
+		return "($alias.inreplyto, SUBSTRING_INDEX($alias.threadreferences, ' ', 1), SUBSTRING_INDEX($alias.threadreferences, ' ', -1))";
 	}
 
 	// m refers to a message of its mailbox from the mailbox's own address, or to one sent from it through DEWAWI: by its
 	// In-Reply-To, or the first (where the conversation began) or last of its References. Index lookups of these only.
 	private function answers(): string
 	{
-		$ids = "(m.inreplyto, SUBSTRING_INDEX(m.threadreferences, ' ', 1), SUBSTRING_INDEX(m.threadreferences, ' ', -1))";
+		$ids = self::referenced('m');
 		return "(COALESCE(m.inreplyto, m.threadreferences) IS NOT NULL AND (EXISTS (SELECT 1 FROM mailmessage am WHERE am.clientid = m.clientid AND am.mailboxid = m.mailboxid"
 			. " AND am.messageid IN $ids AND am.fromaddress <=> b.address) OR EXISTS (SELECT 1 FROM mailsend sa WHERE sa.clientid = m.clientid AND sa.mailboxid = m.mailboxid"
 			. " AND sa.messageid IN $ids AND sa.state IN ('accepted', 'partial'))))";
@@ -1300,8 +1347,8 @@ class Mail_Model_Inbox
 			$row['recipients'] = $row['recipients'] !== null ? (array)json_decode($row['recipients'], true) : [];
 			// That the sender is a contact is named only to users who may see contacts.
 			if (isset($row['knowncontact'])) $row['knowncontact'] = (int)$row['knowncontact'] ? ($this->links()->allowed('contact') ? 'contact' : 'hidden') : null;
-			// A known contact is named by knowncontact.
-			if (($row['businesssign'] ?? null) === 'contact') $row['businesssign'] = null;
+			// A known contact is named by knowncontact; the company of one only to users who may see contacts.
+			if (($row['businesssign'] ?? null) === 'contact' || ($row['businesssign'] ?? null) === 'company' && !$this->links()->allowed('contact')) $row['businesssign'] = null;
 			if (isset($row['tidydoubt'])) $row['tidydoubt'] = $this->doubtFor($row['tidydoubt']);
 			if (array_key_exists('tidyunclear', $row)) $row['tidyunclear'] = isset($row['tidydoubt']) ? self::unclearFields($row['tidyunclear']) : [];
 		}
@@ -2276,10 +2323,10 @@ class Mail_Model_Inbox
 		return ['kind' => $row['kind'], 'basis' => $row['kind'] !== null ? $row['basis'] : null, 'doubt' => $doubt, 'unclear' => $doubt !== null ? self::unclearFields($row['unclear']) : [], 'hold' => $row['hold'], 'markable' => $markable];
 	}
 
-	// A doubt as this user may read it: a known contact is named only to users who may see contacts.
+	// A doubt as this user may read it: a known contact or its company is named only to users who may see contacts.
 	public function doubtFor(?string $doubt): ?string
 	{
-		return $doubt === 'contact' && !$this->links()->allowed('contact') ? 'unchecked' : $doubt;
+		return in_array($doubt, ['contact', 'company'], true) && !$this->links()->allowed('contact') ? 'unchecked' : $doubt;
 	}
 
 	private static function unclearFields(?string $fields): array
@@ -2294,7 +2341,7 @@ class Mail_Model_Inbox
 	 */
 	public static function doubtKeys(string $doubt, array $unclear): array
 	{
-		$fields = in_array($doubt, ['contact', 'unchecked'], true) ? [] : array_map(static fn(string $field) => 'MAIL_TIDY_DOUBT_' . strtoupper($field), $unclear);
+		$fields = in_array($doubt, ['contact', 'company', 'unchecked'], true) ? [] : array_map(static fn(string $field) => 'MAIL_TIDY_DOUBT_' . strtoupper($field), $unclear);
 		return $doubt === 'unclear' && $fields ? $fields : array_merge(['MAIL_TIDY_DOUBT_' . strtoupper($doubt)], $fields);
 	}
 
