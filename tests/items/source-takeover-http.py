@@ -482,6 +482,10 @@ try:
                               " hidden: document.querySelector('form[method=post] input[name=models]').value, errors: window.dwTestErrors};")
         verify("ohne Beschriftung" in bare["option"] and bare["head"] == "Modellnummern der Zeile ohne Beschriftung" and "Modello · MX-10 · MX-12" in bare["examples"] and bare["choices"] == ["", "sku", "manufacturersku", "model"] and bare["model"] == "Modellnamen/Baugrößen"
                and bare["extra"] == 0 and bare["listed"] == 1 and bare["hidden"] == "0b" and not bare["errors"], f"The model row without label in the editor: {bare}")
+        # Every way the models can stand fits its field at 1280 px, the longest included (VM-181).
+        fit = driver.execute("var s = document.querySelector('#source-rule-models'), st = getComputedStyle(s), c = document.createElement('canvas').getContext('2d'); c.font = st.fontWeight + ' ' + st.fontSize + ' ' + st.fontFamily;"
+                             " var room = s.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight); return {room: Math.round(room), cut: [...s.options].map(o => [o.innerText, Math.round(c.measureText(o.innerText).width)]).filter(o => o[1] > room)};")
+        verify(fit["room"] > 0 and not fit["cut"], f"Ways of the models cut in their field at 1280 px: {fit}")
         # The series of the model names (KO VM-160): all series of the manufacturer unless one is chosen, sent with the rule.
         driver.execute(f"document.querySelector('#source-rule-series').value = '{series}';")
         chosen = driver.execute("var s = document.querySelector('#source-rule-series'); return {label: document.querySelector('label[for=source-rule-series]').innerText, options: [...s.options].map(o => [o.value, o.innerText]),"
@@ -495,7 +499,7 @@ try:
         driver.execute("document.querySelector('.dw-source-rule-heads').scrollIntoView();")
         shot("rule-bare-390")
         driver.emulate_viewport(1280)
-        checks += 3
+        checks += 4
         # Saved without saying what the numbers of the row are: the editor again with the reason and what was entered, not an
         # error page, and nothing saved (KO VM-186).
         driver.execute("var f = document.querySelector('#source-rule-name').form; f.querySelector('#source-rule-name').value = 'Ohne Nummernart'; f.querySelector('select[name^=meaning]').value = '';"
