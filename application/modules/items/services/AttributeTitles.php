@@ -85,21 +85,16 @@ class Items_Service_AttributeTitles
 			throw new DomainException('MESSAGES_INVALID_REQUEST');
 		}
 		$user = (int)(((array)Zend_Registry::get('User'))['id'] ?? 0);
-		$this->db->beginTransaction();
-		try {
-			$where = ['clientid = ?' => $this->clientId, 'kind = ?' => $kind, 'name = ?' => $name, 'language = ?' => $language];
-			$stored = $this->db->fetchRow('SELECT id, title FROM itematrtitletext WHERE clientid = ? AND kind = ? AND name = ? AND language = ? FOR UPDATE', array_values($where));
-			if($value === '') {
-				if($stored) $this->db->delete('itematrtitletext', ['id = ?' => (int)$stored['id'], 'clientid = ?' => $this->clientId]);
-			} elseif(!$stored) {
-				$this->db->insert('itematrtitletext', ['clientid' => $this->clientId, 'kind' => $kind, 'name' => $name, 'language' => $language, 'title' => $value, 'created' => date('Y-m-d H:i:s'), 'createdby' => $user]);
-			} elseif($stored['title'] !== $value) {
-				$this->db->update('itematrtitletext', ['title' => $value, 'modified' => date('Y-m-d H:i:s'), 'modifiedby' => $user], ['id = ?' => (int)$stored['id'], 'clientid = ?' => $this->clientId]);
-			}
-			$this->db->commit();
-		} catch(Throwable $error) {
-			$this->db->rollBack();
-			throw $error;
+		// One statement per save, so that two first saves of the same key or group title and language at the same time
+		// neither fail on the unique key nor deadlock: the later one changes the row the earlier one added (VM-202). An
+		// unchanged title keeps who changed it when; the assignments run in order, so title is compared before it is set.
+		$key = [$this->clientId, $kind, $name, $language];
+		if($value === '') {
+			$this->db->query('DELETE FROM itematrtitletext WHERE clientid = ? AND kind = ? AND name = ? AND language = ?', $key);
+		} else {
+			$this->db->query('INSERT INTO itematrtitletext (clientid, kind, name, language, title, created, createdby) VALUES (?, ?, ?, ?, ?, ?, ?)'
+				. ' ON DUPLICATE KEY UPDATE modified = IF(BINARY title = VALUES(title), modified, VALUES(created)), modifiedby = IF(BINARY title = VALUES(title), modifiedby, VALUES(createdby)), title = VALUES(title)',
+				array_merge($key, [$value, date('Y-m-d H:i:s'), $user]));
 		}
 		return $this->forNames($kind === 'attribute' ? [$name] : [], $kind === 'group' ? [$name] : [])[$kind][$name] ?? [];
 	}

@@ -419,4 +419,25 @@ $adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit
 check($titles->save(1, 'attribute', 1, 'en_US', 'Cooling capacity') === ['en_US' => 'Cooling capacity'] && $named() === $state, 'An unchanged title was written');
 check($titles->save(2, 'attribute', 2, 'en_US', 'Cooling output') === ['en_US' => 'Cooling output'] && (int)$adapter->fetchOne("SELECT modifiedby FROM itematrtitletext WHERE kind = 'attribute'") === 42, 'A changed title');
 check($titles->save(1, 'attribute', 1, 'en_US', ' ') === [] && (int)$adapter->fetchOne("SELECT COUNT(*) FROM itematrtitletext WHERE kind = 'attribute'") === 0, 'An empty title removes the translation');
+// Two first saves at the same time (VM-202): another request locks the free key and adds its title while this save
+// runs; this save waits for it and then changes that row, instead of failing on the unique key or ending in a deadlock.
+$pid = pcntl_fork();
+if($pid === 0) {
+	try {
+		$other = new PDO('mysql:unix_socket=' . $socket . ';dbname=dewawi_attribute_conditions_test;charset=utf8mb4', 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+		$other->beginTransaction();
+		$other->query("SELECT id FROM itematrtitletext WHERE clientid = 7 AND kind = 'attribute' AND name = 'cooling_capacity' AND language = 'en_US' FOR UPDATE")->fetchAll();
+		usleep(800000);
+		$other->exec("INSERT INTO itematrtitletext (clientid, kind, name, language, title, created, createdby) VALUES (7, 'attribute', 'cooling_capacity', 'en_US', 'Cooling power', NOW(), 43)");
+		$other->commit();
+	} finally {
+		// Ends without closing the connection the child shares with this test.
+		posix_kill(posix_getpid(), SIGKILL);
+	}
+}
+usleep(300000);
+$raced = $titles->save(1, 'attribute', 1, 'en_US', 'Cooling capacity');
+pcntl_waitpid($pid, $status);
+$row = $adapter->fetchRow("SELECT COUNT(*) AS n, MAX(title) AS title, MAX(createdby) AS createdby, MAX(modifiedby) AS modifiedby FROM itematrtitletext WHERE kind = 'attribute'");
+check($raced === ['en_US' => 'Cooling capacity'] && $row == ['n' => 1, 'title' => 'Cooling capacity', 'createdby' => 43, 'modifiedby' => 42], 'Two first saves at the same time: ' . json_encode([$raced, $row]));
 echo "PASS attribute-conditions-db ($checks checks)\n";
