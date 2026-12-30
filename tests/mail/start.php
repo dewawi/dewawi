@@ -335,6 +335,19 @@ $secretCost = ['prepared_200' => $timer(static fn() => $preview('', $prepared)),
 echo json_encode(['preview_secret' => $secretCost]) . "\n";
 check(!$preview('', $prepared)['secret'] && Mail_Service_Ai::secret(Mail_Service_Ai::visible($prepared)), 'A text full of code words: its preview shows no value and is shown; the check before the AI keeps it back');
 if ($timed) check($secretCost['prepared_200'] < 1000, 'Previews of 200 rows full of code words in under a second: ' . json_encode($secretCost));
+// The margin stays wider than what it covers (VM-204), measured with one-byte filler: the greeting a preview takes off and
+// every reach of secret() from a value to its word, before or after it. A wider window or greeting fails here first.
+$widest = static function (callable $hit): int { for ($found = -1, $gap = 0; $gap <= 1000; $gap++) if ($hit(str_repeat('x', $gap))) $found = $gap; return $found; };
+$reach = [];
+foreach (['482913', '4829130748291307'] as $value) {
+	$reach["before $value"] = strlen("$value  Code") + $widest(static fn($gap) => Mail_Service_Ai::secret("$value $gap Code"));
+	$reach["after $value"] = strlen("Code  $value") + $widest(static fn($gap) => Mail_Service_Ai::secret("Code $gap $value"));
+	$reach["password $value"] = strlen("Passwort  $value") + $widest(static fn($gap) => Mail_Service_Ai::secret("Passwort $gap $value"));
+}
+foreach (['Hallo', 'Sehr geehrter', 'good afternoon', 'İyi akşamlar'] as $greeting) {
+	$reach["greeting $greeting"] = mb_strlen("$greeting \n") + $widest(static fn($gap) => !str_starts_with($preview("$greeting $gap\nBitte liefern Sie 4711.")['line'], mb_substr($greeting, 0, 3)));
+}
+check(min($reach) > 60 && max($reach) <= Mail_Model_Inbox::PREVIEW_MARGIN, 'The preview margin covers the greeting taken off and every window of secret(): ' . json_encode($reach, JSON_UNESCAPED_UNICODE));
 // HTML source sent as plain text: its visible text, never tags, styles, scripts or images; real plain text unchanged.
 $source = $preview('<!DOCTYPE html><html><head><style>body{color:red}</style></head><body><table><tr><td><p>Guten Tag,</p><p>anbei die <b>Rechnung</b> &amp; der Lieferschein.</p>'
 	. '<img src="https://tracker.test/open.gif"><script>alert(1)</script></td></tr></table></body></html>');
