@@ -39,7 +39,9 @@ class Zend_View_Helper_Breadcrumbs extends Zend_View_Helper_Abstract
 			if (end($crumbs)[0] === $crumb[0]) array_pop($crumbs);
 			$crumbs[] = $crumb;
 		}
-		if ($action !== 'index' && ($actionLabel = $this->known(strtoupper($action))) !== null) $crumbs[] = [$view->translate($actionLabel), null];
+		// A page served by another action names itself (the stocktake by the add route of the ledger).
+		$actionLabel = $view->breadcrumbAction ?? ($action !== 'index' ? $this->known(strtoupper($action)) : null);
+		if ($actionLabel !== null) $crumbs[] = [$view->translate($actionLabel), null];
 
 		return $this->render($crumbs);
 	}

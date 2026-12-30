@@ -303,6 +303,7 @@
 
 ### Fehlerbehebungen
 
+- Lager › Inventur: Die Brotkrumen der Inventurseite enden jetzt mit „Inventur“ statt mit „Neu“.
 - Lager › Lagerbuch: Lässt sich eine Buchung beim Löschen aus der Liste nicht zurücknehmen, weil der Bestand im Lager
   sonst unter null fiele, nennt die Meldung jetzt diesen Grund und die Korrekturbuchung als Weg, statt nur „kann nicht
   gelöscht werden“.

@@ -436,6 +436,7 @@ class Items_LedgerController extends DEEC_Controller_Action
 			'invalid' => $invalid, 'comment' => $comment, 'rows' => [], 'more' => false,
 		]);
 		$this->_helper->viewRenderer->setScriptAction('stocktake');
+		$this->view->breadcrumbAction = 'ITEMS_STOCKTAKE';
 		if(!$warehouse) {
 			$this->view->messages = $warehouseId > 0 ? ['ITEMS_STOCKTAKE_WAREHOUSE_REQUIRED'] : $messages;
 			return;

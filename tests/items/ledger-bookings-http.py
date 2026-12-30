@@ -224,7 +224,7 @@ php_admin_flag log_errors on
 
     # The booking form offers the target warehouse of the tenant (not the foreign one), shown for a transfer only.
     status, _, body = emil.request('GET', '/items/ledger/add/reason/transfer')
-    check(status == 200 and 'name="targetwarehouseid"' in body, f'add page: {status}')
+    check(status == 200 and 'name="targetwarehouseid"' in body and '<span aria-current="page">Neu</span>' in body, f'add page: {status}')
     target_select = re.search(r'<select[^>]*name="targetwarehouseid".*?</select>', body, re.S).group(0)
     check('>Süd<' in target_select and 'Fremdes Lager' not in target_select, 'target warehouses: ' + target_select)
     csrf = re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', body).group(1)
@@ -427,6 +427,8 @@ php_admin_flag log_errors on
     status, _, body = emil.request('GET', page)
     rows_of = lambda body: {int(m.group(1)): text(m.group(2)).strip() for m in re.finditer(r'<tr data-stocktake-item="(\d+)"[^>]*>(.*?)</tr>', body, re.S)}
     check(status == 200 and f'Zählliste Nord zum {german(today)}' in text(body), f'stocktake page: {status} {text(body)[-400:]}')
+    # The breadcrumbs name the stocktake, not the new booking whose route serves it (VM-25).
+    check('<span aria-current="page">Inventur</span>' in body and '<span aria-current="page">Neu</span>' not in body, 'the stocktake breadcrumbs do not end in Inventur')
     listed = rows_of(body)
     check(set(listed) == {item, other} and listed[item].startswith('LB-1 Verdichter LB 0') and 'name="counts[' in body, f'stocktake rows: {listed}')
     status, _, body = emil.request('GET', f'/items/ledger/add/reason/inventory/warehouseid/{north}/keyword/LB-2')
