@@ -1,7 +1,8 @@
 """Run inbox, IMAP and compose checks with a disposable MariaDB, synthetic loopback IMAP and SMTP servers (nothing is relayed), a loopback PHP fixture and headless Chromium only.
 
 With --performance, only the synthetic worker measurement (tests/mail/performance.php) runs on the same fixture. With
---timing, only the start view with its time limits runs (tests/mail/start.php after the base fixture of inbox.php, which
+--scale, only the scale measurement of the inbox (tests/mail/scale.php, 100,400 messages in one mailbox next to 80 small
+ones) runs after the base fixture of inbox.php. With --timing, only the start view with its time limits runs (tests/mail/start.php after the base fixture of inbox.php, which
 creates the tenant), then the browser flow of the inbox views with their load times (tests/mail/triage_flow.py). With DEWAWI_MAIL_TIMING=separate, which only tests/run.py sets, the full run leaves those limits to
 tests/mail/timing.py, which tests/run.py then runs alone."""
 from pathlib import Path
@@ -27,6 +28,7 @@ signal.signal(signal.SIGTERM, signal.default_int_handler)
 root = Path(__file__).resolve().parents[2]
 performance = '--performance' in sys.argv[1:]
 timing = '--timing' in sys.argv[1:]
+scale = '--scale' in sys.argv[1:]
 work = Path(tempfile.mkdtemp(prefix='dewawi-mail-'))
 server = web = imap = smtp = None
 try:
@@ -118,6 +120,9 @@ try:
     env = dict(os.environ, DEWAWI_MAIL_TEST=str(work), DEWAWI_MAIL_REMOTE=address)
     if performance:
         raise SystemExit(subprocess.run(['php', str(root/'tests/mail/performance.php')], env=env).returncode)
+    if scale:
+        subprocess.run(['php', str(root/'tests/mail/inbox.php')], check=True, env=env)
+        raise SystemExit(subprocess.run(['php', str(root/'tests/mail/scale.php')], env=env).returncode)
     if timing:
         env.pop('DEWAWI_MAIL_TIMING', None)
         subprocess.run(['php', str(root/'tests/mail/inbox.php')], check=True, env=env)

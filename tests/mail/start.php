@@ -460,6 +460,9 @@ check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries']
 if ($timed) check($measure['start_view']['ms'] < 5000 && $measure['tidy_view']['ms'] < 5000, 'The start and the tidy view on 20,400 mails are built in time: ' . json_encode($measure));
 else echo "timing: runs in tests/mail/timing.py\n";
 echo json_encode($measure) . "\n";
+// Every join of a message to its AI result and to the decisions on it goes by its unique key (VM-159).
+$plans = mailJoinPlans($db, $start);
+check($plans && array_unique(array_merge(...array_values($plans))) === ['eq_ref'], 'Start view: AI results and decisions joined by their unique keys: ' . json_encode($plans));
 // The state of the list for its automatic update (Mail_Model_Inbox::state()): one aggregate over the place, the same for
 // the same list.
 $state = static fn() => $inbox(4401)->state(null, null, [], $berlin);

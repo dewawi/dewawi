@@ -36,3 +36,20 @@ DEEC_Mail_NetworkPolicy::$resolver = static fn(string $host): array => ['mail.te
 $imapPorts = is_file($work . '/imap-fixture.json') ? json_decode(file_get_contents($work . '/imap-fixture.json'), true)['ports'] : [];
 DEEC_Mail_NetworkPolicy::$srvResolver = static fn(string $name): array => ['_imaps._tcp.provider.test' => [['target' => 'imap.provider.test', 'port' => 993, 'pri' => 10]],
 	'_imaps._tcp.srv.test' => [['target' => 'mail.test', 'port' => $imapPorts['main'] ?? 0, 'pri' => 5]]][$name] ?? [];
+// The access types of each join of a message to its AI result (mailai) and to the decisions on it (mailfollow) in the
+// SELECTs that $run sends, by alias. With one large mailbox next to many small ones only a join by the unique key stays
+// fast, whatever the database estimates (VM-159).
+function mailJoinPlans(Zend_Db_Adapter_Abstract $db, callable $run): array {
+	$profiler = $db->getProfiler();
+	$profiler->setEnabled(true);
+	$profiler->clear();
+	$run();
+	$queries = $profiler->getQueryProfiles(Zend_Db_Profiler::SELECT) ?: [];
+	$profiler->setEnabled(false);
+	$plans = [];
+	foreach ($queries as $query) {
+		if (!preg_match_all('/`(?:mailai|mailfollow)` AS `(\w+)`/', $query->getQuery(), $aliases)) continue;
+		foreach ($db->fetchAll('EXPLAIN ' . $query->getQuery(), $query->getQueryParams()) as $step) if (in_array($step['table'], $aliases[1], true)) $plans[$step['table']][$step['type']] = true;
+	}
+	return array_map('array_keys', $plans);
+}

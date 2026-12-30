@@ -106,6 +106,24 @@ class Mail_Model_Inbox
 		$this->db = $db ?? Mail_Model_Database::adapter();
 	}
 
+	/**
+	 * A select whose joins of a message to its AI result and to the decisions on it go by their unique keys. With one large
+	 * mailbox next to many small ones the database estimates the messages of each from the average and would otherwise
+	 * compare every message with every row of these tables (VM-159).
+	 */
+	private function select(): Zend_Db_Select
+	{
+		return new class($this->db) extends Zend_Db_Select {
+			private const KEYS = ['mailai' => 'client_message', 'mailfollow' => 'message_user'];
+
+			protected function _getQuotedTable($tableName, $correlationName = null)
+			{
+				$key = is_string($tableName) ? self::KEYS[$tableName] ?? null : null;
+				return parent::_getQuotedTable($tableName, $correlationName) . ($key ? " FORCE INDEX ($key)" : '');
+			}
+		};
+	}
+
 	private function mailboxSelect(): Zend_Db_Select
 	{
 		return $this->db->select()->from(['b' => 'mailbox'], ['id', 'name', 'address'])
@@ -334,7 +352,7 @@ class Mail_Model_Inbox
 		if ($folder !== null) $mailboxId = (int)$folder['id'];
 		elseif ($mailboxId !== null && !$this->member($mailboxId)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$filter += self::filter([]);
-		$select = $this->db->select()->from(['m' => 'mailmessage'], [])
+		$select = $this->select()->from(['m' => 'mailmessage'], [])
 			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', [])
 			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
 			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), [])
@@ -607,14 +625,28 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * What may be open at all (scoped()): not done, and a decision, a reminder, a check, an unread message, a mark, a team
-	 * request or a response to check; read mail without any of these never reaches the costly ranking.
+	 * What may be open at all (scoped(), open()): not done, and a decision, a reminder, a check that asks for something
+	 * (aiAsks()), an unread message, a mark, a team request or a response to check; read mail without any of these never
+	 * reaches the costly ranking, also when every message of a large mailbox was checked.
 	 */
 	private function openable(DateTimeZone $zone): string
 	{
 		return "(m.workstate IS NULL OR m.workstate <> 'done' OR b.type <> 'shared') AND (m.mark IS NULL OR m.mark <> 'done' OR b.type <> 'personal')"
-			. " AND (mf.id IS NOT NULL OR mp.id IS NOT NULL OR ait.id IS NOT NULL OR COALESCE(r.seen, m.seenatimport) = 0 OR m.mark = 'important' OR b.type = 'shared' AND m.workstate IN ('open', 'progress')"
+			. " AND (mf.id IS NOT NULL OR mp.id IS NOT NULL OR " . $this->aiAsks() . " OR COALESCE(r.seen, m.seenatimport) = 0 OR m.mark = 'important' OR b.type = 'shared' AND m.workstate IN ('open', 'progress')"
 			. ' OR ' . $this->response($zone, false) . ')';
+	}
+
+	/**
+	 * The fields of message m's stored check (alias ait) by which rank() can open it: urgent, a reply asked for, work by
+	 * its category or the kinds of the response, a deadline with or without a certain day, an unclear field, or a check
+	 * that failed or needs a person. Wider than rank(), which also asks whether the result is shown; a check that asks
+	 * nothing leaves a read message to the other conditions of openable().
+	 */
+	private function aiAsks(): string
+	{
+		return $this->db->quoteInto("(ait.priority IN ('dringend', 'unklar') OR ait.reply IN ('ja', 'unklar') OR ait.category IN (?)", array_merge(self::ACTION_CATEGORIES, ['Unklar']))
+			. " OR FIND_IN_SET('handlung', ait.replykind) > 0 OR FIND_IN_SET('intern', ait.replykind) > 0 OR ait.duedate IS NOT NULL OR ait.deadline <> ''"
+			. " OR FIND_IN_SET('deadline', ait.omitted) > 0 OR ait.state IN ('failed', 'manual'))";
 	}
 
 	/** Whether the message is listed in the open view (openable() and a rank); never null, so its negation is exact. */

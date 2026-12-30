@@ -3928,6 +3928,9 @@ tenant); the old messages stay in the existing mailbox.
   measurements](#shared-processing-measurements-e1c3), [writing
   measurements](#writing-measurements-e3)); takes about 40 minutes and is not
   part of the regular run.
+- `python3 tests/mail/run.py --scale` – scale measurement of the inbox with 100,400 messages in one mailbox next to
+  80 small ones, with the equivalence of the open view to its definition (see [scale
+  measurements](#scale-measurements-vm-159)); takes 20 to 40 minutes and is not part of the regular run.
 - `python3 tests/install/migrations.py` – real catalog upgrade equals the fresh
   schema; preexisting unrecorded objects block before DDL.
 
@@ -4201,6 +4204,36 @@ for a check of existing messages, 5,000 queued reply suggestions.
 
 The open view still reads each message of the place once, but ranks only those not done, so its cost
 grows mainly with the number of open requests.
+
+### Scale measurements (VM-159)
+
+`tests/mail/run.py --scale` (`tests/mail/scale.php`): isolated MariaDB 10.11, synthetic data, no key, no network. One
+tenant with a personal mailbox of 100,400 messages (400 new) next to 80 shared mailboxes of 250 each, an AI result for
+every message of the large mailbox and every fifth of the small ones (104,400), decisions on 2,910. Profile *asking*:
+most results ask for something (72,595 open requests); profile *quiet*: every tenth result asks for something (9,473
+open requests). The run checks that the open view, its counts per rank, first matters and pages equal the definition of
+the view, and that every join of a message to its AI result and its decisions goes by its unique key; its times depend
+heavily on the memory of the database and the load of the machine.
+
+Without and with the change (30.12., profile *quiet*, each column one run, medians of three after `ANALYZE TABLE`):
+
+| Measured | Buffer pool 32 MB | Buffer pool 256 MB |
+|---|---|---|
+| Start view | 35.0 s → 29.9 s | 6.8 s → 5.3 s |
+| *Was ist offen?*, first page | 8.6 s → 7.1 s | 1.75 s → 1.26 s |
+| First matters / counts per rank (triage) | 4.9 / 7.2 s → 3.6 / 6.4 s | 1.67 / 1.39 s → 0.66 / 0.87 s |
+| Messages ranked | 100,650 → 10,053 | 100,650 → 10,053 |
+
+- Cause of VM-159: with one large mailbox next to many small ones the database estimated the messages of each mailbox
+  from the average and joined the AI results and decisions by comparing every message with every row of these tables
+  (7.7 s for the start view in the state of the full test run with 66,000 messages, 1.2 s with the joins by their
+  unique keys). The joins now always use the unique keys; fresh statistics changed nothing.
+- Only a check that asks for something (`Mail_Model_Inbox::aiAsks()`) brings a read message into the ranking; a check
+  that asks nothing no longer does. What the views show is unchanged.
+- Remaining limit: the start view reads every message of the place in six passes (rest of the list, first matters,
+  first messages to tidy up, counts, tidy groups, list state). With a buffer pool that does not hold the large mailbox
+  each pass reads it from disk again (326,000 page reads for the rest of the list at 32 MB, none at 256 MB). At 100,000
+  messages the start view stays above five seconds even with enough memory.
 
 ## Architecture decisions (E1B.4)
 

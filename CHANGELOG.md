@@ -234,6 +234,12 @@
   die Zeilen der Tabelle, bestimmen jetzt die Tabellenzeilen die Spalten. Bisher bekamen Werte zwischen den
   Beschriftungen keine Spalte und wurden als unklar zurückgehalten, etwa jede zweite Modellspalte einer Baureihenseite.
   Bereits gelesene Unterlagen behalten ihr Ergebnis; neu gelesene erhalten die richtigen Spalten. <!-- intern -->
+- E-Mail › Posteingang: Die Startansicht, *Was ist offen?* und *Aufräumen* bleiben schneller, wenn neben einem großen
+  Postfach viele kleine geführt werden oder ein großes Postfach vollständig von der KI geprüft wurde. Die Datenbank
+  schätzte die Nachrichten je Postfach zu niedrig und verglich dann jede Nachricht mit allen KI-Ergebnissen und
+  Festlegungen; außerdem wurde jede geprüfte Nachricht bewertet, auch wenn ihr Ergebnis nichts verlangte. Was angezeigt
+  wird, Zahlen und Reihenfolge bleiben unverändert. Ohne Datenbank-Update.
+  [Details](docs/mail-inbox.md#scale-measurements-vm-159)
 - eBay: Angebote nennen bei einem Merkmalwert an einer freigegebenen Bezugsbedingung deren Wortlaut, in den
   Artikelmerkmalen und in der Merkmaltabelle der Beschreibung, etwa „Schalldruck (In 1 m (EN ISO 3744))“. Werte gleichen
   Titels an verschiedenen Bedingungen erscheinen so getrennt; ein Merkmalname kommt in den Artikelmerkmalen nur einmal
