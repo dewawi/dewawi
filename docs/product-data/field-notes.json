@@ -1043,7 +1043,7 @@
 		"rules": {
 			"de": [
 				"Nur mit den Rechten, Einkaufspreise und Artikel zu bearbeiten.",
-				"Eine Zeile wird über die Artikelnummer gefunden, sonst über die Herstellernummer des gewählten Herstellers; Zeilen ohne Artikel, mit mehreren Artikeln, einem anderen Hersteller, abweichender GTIN oder widersprüchlichen Nummern nennt die Vorschau und übernimmt sie nie.",
+				"Eine Zeile wird über die Artikelnummer gefunden, sonst über die Herstellernummer des gewählten Herstellers; Zeilen ohne Artikel, mit mehreren Artikeln, einem anderen Hersteller, abweichender GTIN oder widersprüchlichen Nummern nennt die Vorschau und übernimmt sie nie. Eine anders geschriebene Nummer (Leerzeichen statt Bindestrich, Kleinbuchstaben, ohne führende Nullen, mit Fußnotensternen oder dem „.0“ einer Tabellenkalkulation) findet ihren Artikel, wenn genau ein Artikel des Herstellers passt; die Vorschau nennt beide Schreibweisen und bei Zeilen ohne Artikel als Hinweis einen Artikel mit ähnlicher Nummer oder einen, dessen Lieferantennummer es ist, ohne ihn zuzuordnen.",
 				"Die Vorschau zeigt neue und geänderte Preise und Entsorgungsbeiträge, Abweichungen über 10 %, Preise 0 und Artikel in anderer Währung.",
 				"Nennt die Liste einen Artikel mehrfach, zählen Zeilen mit gleichen Preisen einmal; bei verschiedenen Preisen wird keine der Zeilen übernommen. Leerzeichen um eine Nummer werden entfernt und in der Vorschau genannt.",
 				"Übernommen werden nur Listenpreise und Entsorgungsbeiträge mit ihrer Liste als Herkunft: nie Einkaufs- oder Verkaufspreis, Status oder neue Artikel; die Datei wird nicht gespeichert.",
@@ -1051,7 +1051,7 @@
 			],
 			"en": [
 				"Only with the rights to edit purchase prices and items.",
-				"A row is matched by the item number, else by the manufacturer part number of the chosen manufacturer; rows without an item, with several items, another manufacturer, a differing GTIN or contradicting numbers are listed in the preview and never taken.",
+				"A row is matched by the item number, else by the manufacturer part number of the chosen manufacturer; rows without an item, with several items, another manufacturer, a differing GTIN or contradicting numbers are listed in the preview and never taken. A number written otherwise (spaces instead of hyphens, lower case, without leading zeros, with footnote stars or the \".0\" of a spreadsheet) finds its item when exactly one item of the manufacturer fits; the preview names both spellings and, for rows without an item, hints at an item with a similar number or one whose supplier number it is, without assigning it.",
 				"The preview shows new and changed prices and recycling fees, deviations above 10 %, zero prices and items in another currency.",
 				"When the list names an item more than once, rows with the same prices count once; with different prices none of the rows is taken. Spaces around a number are removed and named in the preview.",
 				"Only list prices and recycling fees are stored, with their list as source: never purchase or sales prices, status or new items; the file is not stored.",

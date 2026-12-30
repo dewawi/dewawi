@@ -181,21 +181,25 @@ position, the lines above the first data line are the header (kept as levels, e.
 *Kälteleistung* / *kW (A35/W7)*). A data line has a number in another column than the first or a
 digit in its first cell (an article or model number), so a row whose price reads *auf Anfrage* stays
 a row. A table that goes on with the same columns on the next page
-continues, with or without its header repeated. Notes after the data lines of a table end it, so
+continues, with or without its header repeated. A line right below the header with only a text in
+the first column, such as *Heizen* or *Zubehör*, is the title of a section and stays a row like the
+section titles further down; it never becomes part of a head. The second line of a description,
+standing closer to its row than half a line and only below texts of that row (aligned on the left or
+centred), goes on those cells; a text centred over several lines on the row of its number, a note
+such as *\*=nur Ausführung R* and a heading stay rows of their own. Notes after the data lines of a table end it, so
 several tables of one page in different columns are read apart; a table in which no line fills every
 column takes its columns from all of its cells. Nothing is assigned by the order of the text in the
 file; a cell that is not clearly in one column, and one whose words stand above each other (two
 values in one place, such as the value of a variant above the normal one), is marked unclear and
-never used. A name that wraps over two lines is unclear as well. Lines that look like a table without
+never used. A name in the first column that wraps over two lines is unclear as well. Lines that look like a table without
 clear columns make their page *unclear* and the document *partial*, never silently empty. Every cell
 keeps its page and position (points from the top left of the page) and an id (`t1.r2.c0`) as its
 source. Pages without text need OCR, which DEWAWI does not do: they are named and not read. It uses
 the same reader and process limits as the text above (`DEEC_Pdf_Reader`), so
 `[documents] pdftotext = off` in `configs/mail.ini` switches it off as well; it reads at most 200
 pages, five per run of the reader, and stops with *limit* when a document gives too much output, too
-many words or table cells, or takes too long. No screen of DEWAWI reads PDF tables yet; only the
-background reader for large manufacturer documents (below) does, and product data still come from
-the import and the price lists.
+many words or table cells, or takes too long. No request reads PDF tables; the background reader for
+manufacturer documents (below) does, and their take-over turns the tables into product data.
 
 ### Large manufacturer documents
 
@@ -228,6 +232,17 @@ documents of the company, adds it to the case and then reads it as above; it rem
 later. The page lists per file its state and how many pages are read, refreshes itself while files
 wait or are read, and shows a file that the person may not read without its name.
 
+A file read opens its take-over from that list. For each area (*Technische Merkmale aus der
+Unterlage*, *Listenpreise*, *Artikelfelder aus der Unterlage*, *Zubehör und Ersatzteile*) a format
+rule of the manufacturer says what the heads of its tables mean; a manufacturer without a rule is
+offered one, built on the page from the columns read, and a rule keeps every change as a revision.
+The preview shows per area what would be new, changed or held back and why; nothing is stored until
+*Gewählte Bereiche übernehmen*, which takes the chosen areas at once. With the models as columns,
+the rule says where the model numbers stand (*Wo stehen die Werte?*), also in a row without a label,
+and whether they are item or manufacturer numbers. A value that a document names twice, such as in
+the Italian and the English block of a data sheet, is taken once and the second place is named
+(*Gleicher Wert auch*); values that disagree are held back at every place.
+
 Operators can also bring such files in from the shell. Copy the
 PDF files into `files/import/source/<company id>/` of the installation (the folder is refused to the
 web like the rest of `files/import`) and run, as the user of the web server:
@@ -249,6 +264,11 @@ whether it is complete and how many tables it holds, never content. The output i
 codes, ids and checksums only.
 
 ### Finding the items of a document
+
+Rows find their items by the item number, else by the manufacturer number of the rule's
+manufacturer. A number written otherwise, with spaces instead of hyphens, in lower case, without
+leading zeros, with footnote stars or with the *.0* of a spreadsheet, finds its item when exactly
+one item of the manufacturer fits, and is held back as ambiguous when several do.
 
 A column that names a device only by its size or model name (such as *0121*) finds its item through
 the aliases of type *Modellbezeichnung* (item page, *Frühere und weitere Nummern*), or, for many
