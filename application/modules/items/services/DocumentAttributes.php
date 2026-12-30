@@ -4,15 +4,15 @@
 // (Items_Service_AttributeVisibility, channel documents), and a value at a reference condition is printed only while
 // that revision of the condition is released, with its public wording. Issued documents keep their archived original;
 // only what is rendered anew reads this: documents that are not issued, the item data sheet, the shop quote and the
-// marked reconstruction.
+// marked reconstruction. The wording is that of the document's language where the condition is translated (VM-93).
 class Items_Service_DocumentAttributes
 {
 	// The attribute groups of item $itemId read through $setsDb and $attributesDb (the tenant's item models, or the site's
 	// for a shop quote), as [title, description, attributes]; each attribute carries 'condition', the public wording of its
 	// released reference condition or null without one. A group whose attributes are all hidden is left out, and a group
 	// without attributes prints its title and description only at a level documents show (PIM-132 VM-126); values without
-	// group follow under 'Sonstiges'.
-	public static function groups(int $itemId, $setsDb, $attributesDb): array
+	// group follow under 'Sonstiges'. $language: the document's language; null or the main language prints the main wording.
+	public static function groups(int $itemId, $setsDb, $attributesDb, ?string $language = null): array
 	{
 		$groups = [];
 		foreach($setsDb->getPositionSets($itemId) as $set) {
@@ -22,7 +22,7 @@ class Items_Service_DocumentAttributes
 		}
 		$other = Items_Service_AttributeVisibility::filter('documents', $attributesDb->getDocumentPositions($itemId, 0));
 		if($other) $groups[] = ['title' => 'Sonstiges', 'description' => '', 'attributes' => $other];
-		return self::worded($groups);
+		return self::worded($groups, $language);
 	}
 
 	// Per item of $itemIds of the signed-in user's tenant, the printable values (with a text) that customer documents leave
@@ -52,12 +52,12 @@ class Items_Service_DocumentAttributes
 
 	// The groups with the public wording of each value's released condition, read for the tenant of the value; a value
 	// whose condition is no longer released by then is left out, and so is a group left without values.
-	private static function worded(array $groups): array
+	private static function worded(array $groups, ?string $language): array
 	{
 		$ids = [];
 		foreach($groups as $group) foreach($group['attributes'] as $attribute) if($attribute['conditionid'] !== null) $ids[(int)$attribute['clientid']][] = (int)$attribute['conditionid'];
 		$released = [];
-		foreach($ids as $clientId => $conditionIds) $released[$clientId] = Items_Service_AttributeConditions::released($clientId, $conditionIds);
+		foreach($ids as $clientId => $conditionIds) $released[$clientId] = Items_Service_AttributeConditions::released($clientId, $conditionIds, $language);
 		foreach($groups as $index => &$group) {
 			if(!$group['attributes']) continue;
 			foreach($group['attributes'] as $id => &$attribute) {

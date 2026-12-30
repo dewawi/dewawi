@@ -1,6 +1,7 @@
 // Reference conditions (item/condition.phtml): one form creates a condition, changes an unused one or starts a new
 // revision; a used revision moves its values to the newest revision only after a preview of what moves. Every answer
 // of the server is JSON; a saved change reloads the list. Marking a revision public or internal saves at once in its row.
+// With further languages the same form words a revision in them, alone (texts) or with a change or a new revision.
 (function ($) {
 	function showKind($form, kind) {
 		$form.find('[data-condition-parameters]').each(function () {
@@ -20,14 +21,30 @@
 		return $.ajax({url: $root.attr('data-url'), type: 'POST', data: data, dataType: 'json'});
 	}
 
-	// The form in one of its three modes, filled from a row (update, revise) or empty (create).
+	// How many languages the form words the condition in, beside the heading of its translations.
+	function countTexts($form) {
+		var languages = {};
+		$form.find('[data-condition-text]').each(function () { if (this.value.trim() !== '') languages[this.getAttribute('data-condition-text')] = true; });
+		var count = Object.keys(languages).length;
+		$form.find('[data-condition-texts-count]').text(count ? '(' + count + ')' : '');
+	}
+
+	// The form in one of its four modes, filled from a row (update, revise, texts) or empty (create); texts words a revision
+	// in further languages only and leaves everything else as it is.
 	function open($root, op, values) {
-		var $panel = $root.find('[data-condition-panel]'), $form = $root.find('[data-condition-form]'), $heading = $form.find('[data-condition-heading]');
+		var $panel = $root.find('[data-condition-panel]'), $form = $root.find('[data-condition-form]'), $heading = $form.find('[data-condition-heading]'), texts = op === 'texts';
 		$form[0].reset();
 		$form.find('[data-condition-error]').prop('hidden', true).text('');
 		$form.find('[name="op"]').val(op);
 		$form.find('[name="id"]').val(values ? values.id : '');
-		$heading.text($heading.attr('data-' + (op === 'create' ? 'new' : op)));
+		$heading.text($heading.attr('data-' + (op === 'create' ? 'new' : op)).replace('%title%', function () { return values ? values.title : ''; }));
+		$form.find('[data-condition-main]').prop('hidden', texts).find(':input').prop('disabled', texts);
+		$form.find('[data-condition-text]').each(function () {
+			var text = values && values.texts && values.texts[this.getAttribute('data-condition-text')];
+			$(this).val(text && text[this.getAttribute('data-field')] ? text[this.getAttribute('data-field')] : '');
+		});
+		$form.find('[data-condition-texts]').prop('open', texts);
+		countTexts($form);
 		if (values) {
 			$form.find('[name="kind"]').val(values.kind);
 			$form.find('[name="title"]').val(values.title);
@@ -35,11 +52,11 @@
 			$form.find('[name="conditionkey"]').val(op === 'update' ? values.conditionkey : '');
 		}
 		// A new revision keeps kind and key of its condition, and so does a change once the key has further revisions.
-		var fixed = op === 'revise' || (op === 'update' && values.fixed);
+		var fixed = texts || op === 'revise' || (op === 'update' && values.fixed);
 		$form.find('[name="kind"]').prop('disabled', fixed);
 		$form.find('.dw-item-catalog__key').prop('hidden', fixed);
 		var kind = $form.find('[name="kind"]').val();
-		showKind($form, kind);
+		showKind($form, texts ? '' : kind);
 		if (values) {
 			$form.find('[data-condition-parameters="' + kind + '"] [data-parameter]').each(function () {
 				var value = values.parameters[this.getAttribute('data-parameter')];
@@ -47,7 +64,7 @@
 			});
 		}
 		$panel.prop('open', true);
-		$form.find('[name="title"]').trigger('focus');
+		$form.find(texts ? '[data-condition-text]' : '[name="title"]').first().trigger('focus');
 	}
 
 	// The newest revision of a key names the older revision that is still public while it is internal itself.
@@ -67,6 +84,7 @@
 		showKind($form, $form.find('[name="kind"]').val());
 
 		$form.on('change', '[data-condition-kind]', function () { showKind($form, this.value); });
+		$form.on('input', '[data-condition-text]', function () { countTexts($form); });
 		$root.find('[data-condition-new]').on('click', function (event) {
 			// The summary opens an empty form; a form already open for a row starts over as a new condition.
 			if ($root.find('[data-condition-panel]').prop('open') && $form.find('[name="op"]').val() === 'create') return;
@@ -87,13 +105,17 @@
 					if (response && response.ok) { window.location.reload(); return; }
 					fail($error, response);
 				})
-				.fail(function (response) { fail($error, response); })
+				.fail(function (response) {
+					fail($error, response);
+					// A refusal may concern a translation: show them when the form words the condition in further languages.
+					if ($form.find('[data-condition-texts-count]').text() !== '') $form.find('[data-condition-texts]').prop('open', true);
+				})
 				.always(function () { $button.prop('disabled', false); });
 		});
 
 		$root.on('click', '[data-condition-op]', function () {
 			var $button = $(this), $row = $button.closest('[data-condition]'), op = $button.attr('data-condition-op'), values = JSON.parse($row.attr('data-values'));
-			if (op === 'update' || op === 'revise') { open($root, op, values); return; }
+			if (op === 'update' || op === 'revise' || op === 'texts') { open($root, op, values); return; }
 			var $message = $switch.find('[data-condition-switch-text]');
 			if (op === 'remove') {
 				post($root, {op: 'remove', id: values.id})

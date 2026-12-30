@@ -491,6 +491,7 @@
 	'ADMIN_EXPORT_TABLE_ITEMSUPPLIER' => 'Items – suppliers',
 	'ADMIN_EXPORT_TABLE_ITEMTEXT' => 'Items – website text translations',
 	'ADMIN_EXPORT_TABLE_ITEMATRCONDITION' => 'Items – reference conditions of technical attributes',
+	'ADMIN_EXPORT_TABLE_ITEMATRCONDITIONTEXT' => 'Items – reference condition translations',
 	'ADMIN_EXPORT_TABLE_ITEMATRTEMPLATE' => 'Items – attribute templates',
 	'ADMIN_EXPORT_TABLE_ITEMATRTEMPLATELINE' => 'Items – attribute template lines',
 	'ADMIN_EXPORT_TABLE_MENUITEM' => 'Menu items',

@@ -4,6 +4,11 @@
 
 ### Verbesserungen
 
+- Artikel › Bezugsbedingungen: Bezeichnung und Norm einer Bezugsbedingung lassen sich in den weiteren Sprachen von
+  Websites und Belegen übersetzen, auch wenn die Bedingung schon verwendet wird oder öffentlich ist; eine Übersetzung
+  ändert nur den Wortlaut, nie die Messbedingungen. Kundenbelege und Bestellungen drucken sie in der Sprache des Belegs,
+  ohne Übersetzung im Text der Hauptsprache; ausgestellte Belege behalten ihren Text, das Datenblatt bleibt in der
+  Hauptsprache. Eine neue Revision übernimmt die Übersetzungen, und der Datenexport enthält sie.
 - E-Mail: Der Filter des Arbeitsrangs heißt jetzt *Dringende Vorgänge*, der KI-Schnellfilter *Als dringend
   eingestuft*; bisher hießen beide *Dringend*. Der Grund in der Zeile bleibt *Dringend*.
 - Verwaltung › Benutzer › Benutzerrechte: Auf dem Smartphone erscheint jeder Bereich als Block mit seinen Rechten in zwei

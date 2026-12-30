@@ -53,7 +53,7 @@ $adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' =
 	'dbname' => 'dewawi_attribute_conditions_test', 'charset' => 'utf8mb4']);
 $schema = file_get_contents($root . '/install/config/structure.sql');
 $adapter->query('SET FOREIGN_KEY_CHECKS=0');
-foreach(['client', 'item', 'permission', 'itematr', 'itematrset', 'itematrcondition', 'technicaldataset', 'itemtechnicalprofile', 'libraryversion'] as $table) {
+foreach(['client', 'item', 'permission', 'itematr', 'itematrset', 'itematrcondition', 'itematrconditiontext', 'technicaldataset', 'itemtechnicalprofile', 'libraryversion', 'language', 'shop'] as $table) {
 	if(!preg_match('/CREATE TABLE (?:IF NOT EXISTS )?`' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
 	$adapter->query($match[0]);
 }
@@ -264,7 +264,7 @@ check(array_keys(Items_Service_AttributeConditions::published([$a2['id']])) === 
 [$registry['User'], $registry['Client']] = $admin;
 $published = $conditions->published([$a2['id'], $w['id'], 900, 0, -3]);
 $point = static fn(int $id): string => Items_Service_AttributeConditions::point($adapter->fetchRow('SELECT kind, parameters_json FROM itematrcondition WHERE id = ?', [$id]));
-check($published === [$a2['id'] => ['kind' => 'rating_point_air_water', 'title' => 'A35/W7 nach EN 14511:2022', 'basis' => 'EN 14511:2022', 'point' => $point($a2['id'])]], 'Published conditions: ' . json_encode($published));
+check($published === [$a2['id'] => ['kind' => 'rating_point_air_water', 'title' => 'A35/W7 nach EN 14511:2022', 'basis' => 'EN 14511:2022', 'point' => $point($a2['id']), 'facettext' => 'A35/W7 nach EN 14511:2022 (EN 14511:2022)']], 'Published conditions: ' . json_encode($published));
 $points = array_column($conditions->published([$x['id'], $copy['id'], $x2['id'], $a2w35['id']]), 'point', 'title');
 check(count($points) === 3 && preg_match('/^[0-9a-f]{64}$/', $points['A7/W35']) && $points['A7/W35 Normpunkt'] === $points['A2/W35'] && $points['A7/W35'] !== $points['A2/W35'], 'Points of equal and different parameters: ' . json_encode($points));
 check($conditions->published([$x['id']])[$x['id']]['point'] === $conditions->published([$copy['id']])[$copy['id']]['point'] && !str_contains(json_encode($conditions->published([$x['id']])), 'water_out'), 'Point of two keys with the same parameters, or parameters in plain text');
@@ -306,4 +306,70 @@ $before = $state();
 $legacy = array_values(array_filter($settings->forItem(1)['groups'][0]['attributes'] ?? [], static fn(array $row): bool => $row['id'] === 3))[0]['condition'] ?? null;
 $listed = array_column($conditions->all(), null, 'id')[950] ?? null;
 check($legacy !== null && $legacy['id'] === 950 && $legacy['title'] === 'Alter Punkt' && $legacy['label'] === '' && $listed['kindTitle'] === 'ITEMS_CONDITION_KIND_UNKNOWN' && $listed['label'] === '' && $state() === $before, 'Unknown kind on the item or condition page: ' . json_encode([$legacy, $listed]));
+
+// Wording in further languages (VM-93): the languages of the tenant's websites and documents besides the main one. A
+// translation changes only the wording, also of a revision in use or public; a site reads it for its language, field
+// by field, and filter keys keep the main-language wording.
+$translated = static fn(): string => json_encode($adapter->fetchAll('SELECT * FROM itematrconditiontext ORDER BY id'));
+check($conditions->languages() === [] && refused(fn() => $conditions->translate($a2['id'], ['en_US' => ['title' => 'A35/W7 to EN 14511']]), 'ITEMS_CONDITION_INVALID_LANGUAGE'), 'A translation without a further language');
+foreach([[7, 'de_DE', 1], [7, 'fr_FR', 2], [8, 'nl_NL', 1]] as [$client, $code, $order]) $adapter->insert('language', ['clientid' => $client, 'code' => $code, 'name' => $code, 'ordering' => $order]);
+$adapter->insert('language', ['clientid' => 7, 'code' => 'es_ES', 'name' => 'es', 'ordering' => 3, 'deleted' => 1]);
+foreach([[7, 'en-US'], [7, 'de_DE'], [8, 'it_IT']] as [$client, $code]) $adapter->insert('shop', ['clientid' => $client, 'language' => $code, 'title' => 'Site ' . $code]);
+$conditions = new Items_Service_AttributeConditions();
+check(array_keys($conditions->languages()) === ['en_US', 'fr_FR'], 'Further languages of the tenant: ' . json_encode($conditions->languages()));
+$before = json_encode($adapter->fetchRow('SELECT * FROM itematrcondition WHERE id = ?', [$a2['id']]));
+check(refused(fn() => $conditions->update($a2['id'], ['title' => 'A35/W7 geändert'] + $airWater), 'ITEMS_CONDITION_USED'), 'A used revision changed');
+$english = $conditions->translate($a2['id'], ['en-US' => ['title' => ' A35/W7 to EN 14511:2022 ', 'basis' => ''], 'fr_FR' => ['title' => '', 'basis' => '']]);
+check($english['texts'] === ['en_US' => ['title' => 'A35/W7 to EN 14511:2022', 'basis' => null]] && json_encode($adapter->fetchRow('SELECT * FROM itematrcondition WHERE id = ?', [$a2['id']])) === $before
+	&& (int)$adapter->fetchOne('SELECT createdby FROM itematrconditiontext') === 42 && (int)$adapter->fetchOne('SELECT clientid FROM itematrconditiontext') === 7, 'Translation of a used revision: ' . json_encode($english));
+$site = Items_Service_AttributeConditions::published([$a2['id']], 'en-US')[$a2['id']] ?? [];
+$main = Items_Service_AttributeConditions::published([$a2['id']])[$a2['id']] ?? [];
+check($site['title'] === 'A35/W7 to EN 14511:2022' && $site['basis'] === 'EN 14511:2022' && $site['point'] === $main['point'] && $site['facettext'] === 'A35/W7 nach EN 14511:2022 (EN 14511:2022)' && $main['facettext'] === $site['facettext']
+	&& $main['title'] === 'A35/W7 nach EN 14511:2022' && Items_Service_AttributeConditions::published([$a2['id']], 'fr_FR')[$a2['id']]['title'] === $main['title'] && Items_Service_AttributeConditions::published([$a2['id']], "en_US' OR 1=1")[$a2['id']]['title'] === $main['title'], 'Site wording per language: ' . json_encode([$site, $main]));
+check(Items_Service_AttributeConditions::publicText($site) === 'A35/W7 to EN 14511:2022 (EN 14511:2022)', 'Public text of a translated condition');
+$changed = $conditions->translate($a2['id'], ['en_US' => ['title' => 'A35/W7 to EN 14511:2022', 'basis' => 'EN 14511-2:2022']]);
+check($changed['texts']['en_US']['basis'] === 'EN 14511-2:2022' && (int)$adapter->fetchOne('SELECT modifiedby FROM itematrconditiontext') === 42 && $adapter->fetchOne('SELECT modified FROM itematrconditiontext') !== null, 'A changed translation not recorded');
+// Reading, writing and the tenant: edit permission, own conditions and own languages only, checked text.
+$adapter->update('permission', ['items' => json_encode(['item' => ['view']])], 'userid = 42');
+check(refused(fn() => $conditions->translate($a2['id'], ['en_US' => ['title' => 'x']]), 'MESSAGES_ACCESS_DENIED'), 'A translation with the view permission only');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit']])], 'userid = 42');
+$state = $translated();
+check(refused(fn() => $conditions->translate(900, ['en_US' => ['title' => 'x']]), 'ITEMS_CONDITION_NOT_FOUND') && refused(fn() => $conditions->translate($a2['id'], ['it_IT' => ['title' => 'x']]), 'ITEMS_CONDITION_INVALID_LANGUAGE')
+	&& refused(fn() => $conditions->translate($a2['id'], ['es_ES' => ['title' => 'x']]), 'ITEMS_CONDITION_INVALID_LANGUAGE') && refused(fn() => $conditions->translate($a2['id'], ['en_US' => ['title' => ['x']]]), 'MESSAGES_INVALID_REQUEST')
+	&& refused(fn() => $conditions->translate($a2['id'], ['en_US' => ['title' => "A\x07"]]), 'ITEMS_CONDITION_INVALID_TEXT') && refused(fn() => $conditions->translate($a2['id'], 'x'), 'MESSAGES_INVALID_REQUEST')
+	&& refused(fn() => $conditions->translate($a2['id'], ['en_US' => ['title' => str_repeat('x', 256)]]), 'ITEMS_CONDITION_INVALID_TEXT') && $translated() === $state, 'A refused translation was stored');
+$adapter->insert('itematrconditiontext', ['clientid' => 8, 'conditionid' => 900, 'language' => 'en_US', 'title' => 'Foreign wording', 'created' => '2026-12-30 10:00:00']);
+Zend_Registry::set('SiteContext', new class { public function getClientId(): int { return 8; } });
+check(Items_Service_AttributeConditions::published([900, $a2['id']], 'en_US') === [900 => Items_Service_AttributeConditions::published([900], 'en_US')[900]] && Items_Service_AttributeConditions::published([900], 'en_US')[900]['title'] === 'Foreign wording', 'Wording of another tenant');
+Zend_Registry::set('SiteContext', new class { public function getClientId(): int { return 7; } });
+check(!in_array('Foreign wording', array_merge(...array_map(static fn(array $row): array => array_column($row['texts'], 'title'), $conditions->all())), true), 'Translations of another tenant listed');
+// One wording names one point in every language: a translation may not show the wording of a condition of the same kind
+// with another point, nor give a condition with the same point but another main wording the same label.
+$p1 = $conditions->create(['kind' => 'rating_point_water_water', 'title' => 'W10/W35 Normpunkt', 'basis' => 'EN 14511', 'conditionkey' => 'vm93_a', 'parameters' => ['mode' => 'heating', 'source_in' => '10', 'sink_out' => '35']]);
+$p2 = $conditions->create(['kind' => 'rating_point_water_water', 'title' => 'W10/W45', 'basis' => 'EN 14511', 'conditionkey' => 'vm93_b', 'parameters' => ['mode' => 'heating', 'source_in' => '10', 'sink_out' => '45'], 'texts' => ['fr_FR' => ['title' => 'W10/W45 (fr)']]]);
+check($p2['texts'] === ['fr_FR' => ['title' => 'W10/W45 (fr)', 'basis' => null]] && $p1['texts'] === [], 'Translations of a new condition: ' . json_encode([$p1['texts'], $p2['texts']]));
+$state = $translated();
+check(refused(fn() => $conditions->translate($p2['id'], ['en_US' => ['title' => 'w10/w35 normpunkt']]), 'ITEMS_CONDITION_LABEL_TAKEN_TRANSLATION') && $translated() === $state, 'A translation names the wording of another point');
+check($conditions->translate($p1['id'], ['en_US' => ['title' => 'W10/W35']])['texts']['en_US']['title'] === 'W10/W35', 'A translation of the same point with its own wording refused');
+$p3 = $conditions->create(['kind' => 'rating_point_water_water', 'title' => 'W10/W35 Kopie', 'basis' => 'EN 14511', 'conditionkey' => 'vm93_d', 'parameters' => ['mode' => 'heating', 'source_in' => '10', 'sink_out' => '35']]);
+$state = $translated();
+check(refused(fn() => $conditions->translate($p3['id'], ['en_US' => ['title' => 'W10/W35', 'basis' => '']]), 'ITEMS_CONDITION_LABEL_TAKEN_TRANSLATION') && $translated() === $state, 'Two main wordings with one label in a language');
+check(refused(fn() => $conditions->create(['kind' => 'rating_point_water_water', 'title' => 'W10/W35 Neu', 'conditionkey' => 'vm93_c', 'parameters' => ['mode' => 'heating', 'source_in' => '10', 'sink_out' => '55'], 'texts' => ['fr_FR' => ['title' => 'W10/W45 (fr)', 'basis' => 'EN 14511']]]), 'ITEMS_CONDITION_LABEL_TAKEN_TRANSLATION')
+	&& (int)$adapter->fetchOne("SELECT COUNT(*) FROM itematrcondition WHERE conditionkey = 'vm93_c'") === 0, 'A new condition with the translated wording of another point');
+// A change that sends a translation another point shows in that language is refused, and stores nothing.
+check(refused(fn() => $conditions->update($p2['id'], ['title' => 'W10/W45', 'basis' => 'EN 14511', 'parameters' => ['mode' => 'heating', 'source_in' => '10', 'sink_out' => '45'], 'texts' => ['en_US' => ['title' => 'W10/W35']]]), 'ITEMS_CONDITION_LABEL_TAKEN_TRANSLATION') && $translated() === $state && $conditions->get($p2['id'])['title'] === 'W10/W45', 'A translation equal to the wording of another point in its language');
+// A change keeps the translations unless it sends them; sent empty, they are removed.
+$kept = $conditions->update($p2['id'], ['title' => 'W10/W45 Neu', 'basis' => 'EN 14511', 'parameters' => ['mode' => 'heating', 'source_in' => '10', 'sink_out' => '45']]);
+check($kept['texts'] === $p2['texts'], 'A change without translations dropped them');
+check($conditions->update($p2['id'], ['title' => 'W10/W45 Neu', 'basis' => 'EN 14511', 'parameters' => ['mode' => 'heating', 'source_in' => '10', 'sink_out' => '45'], 'texts' => []])['texts'] === [] && (int)$adapter->fetchOne('SELECT COUNT(*) FROM itematrconditiontext WHERE conditionid = ?', [$p2['id']]) === 0, 'Translations sent empty not removed');
+// A new revision takes over the translations of the one it replaces unless it sends its own; it starts internal, so a site reads none of it.
+$p1r = $conditions->revise($p1['id'], ['title' => 'W10/W35 Normpunkt 2', 'basis' => 'EN 14511', 'parameters' => ['mode' => 'heating', 'source_in' => '10', 'sink_out' => '35']]);
+check($p1r['texts'] === ['en_US' => ['title' => 'W10/W35', 'basis' => null]] && $conditions->get($p1['id'])['texts'] === $p1r['texts'] && $p1r['published'] === false && Items_Service_AttributeConditions::published([$p1r['id']], 'en_US') === [], 'Translations of a new revision: ' . json_encode($p1r));
+$own = $conditions->revise($p1r['id'], ['title' => 'W10/W35 Normpunkt 3', 'basis' => 'EN 14511', 'parameters' => ['mode' => 'heating', 'source_in' => '10', 'sink_out' => '35'], 'texts' => ['fr_FR' => ['title' => 'W10/W35 (fr)']]]);
+check(array_keys($own['texts']) === ['fr_FR'] && array_keys($conditions->get($p1r['id'])['texts']) === ['en_US'], 'Own translations of a new revision');
+// A removed condition keeps its translations; a language the tenant no longer uses keeps its rows on the next save.
+$adapter->update('language', ['deleted' => 1], "code = 'fr_FR'");
+$conditions = new Items_Service_AttributeConditions();
+check($conditions->translate($own['id'], ['en_US' => ['title' => 'W10/W35 (en)']])['texts'] === ['en_US' => ['title' => 'W10/W35 (en)', 'basis' => null], 'fr_FR' => ['title' => 'W10/W35 (fr)', 'basis' => null]], 'A language no longer used lost its translation');
+check(array_column($conditions->all(), 'texts', 'id')[$a2['id']] === ['en_US' => ['title' => 'A35/W7 to EN 14511:2022', 'basis' => 'EN 14511-2:2022']], 'Translations in the list');
 echo "PASS attribute-conditions-db ($checks checks)\n";

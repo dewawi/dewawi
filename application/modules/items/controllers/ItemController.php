@@ -842,7 +842,8 @@ class Items_ItemController extends DEEC_Controller_Action
 	}
 
 	// Reference conditions of the tenant (PD-02 P3): GET lists them with their kinds; POST creates, changes, revises, marks
-	// public or internal (E-5) or removes one, previews a switch of values to a later revision or performs it. Parameters come as parameters[name].
+	// public or internal (E-5), words in further languages (VM-93) or removes one, previews a switch of values to a later
+	// revision or performs it. Parameters come as parameters[name], translations as texts[language][title|basis].
 	public function conditionAction()
 	{
 		$request = $this->getRequest();
@@ -852,6 +853,7 @@ class Items_ItemController extends DEEC_Controller_Action
 			try {
 				$this->view->conditions = $conditions->all();
 				$this->view->kinds = $conditions->kinds();
+				$this->view->languages = $conditions->languages();
 			} catch(DomainException $e) {
 				throw new Zend_Controller_Action_Exception('Forbidden', 403);
 			}
@@ -860,7 +862,7 @@ class Items_ItemController extends DEEC_Controller_Action
 		$this->disableView();
 		$post = fn(string $name): string => is_string($value = $request->getPost($name, '')) ? $value : '';
 		$input = fn(): array => ['kind' => $post('kind'), 'title' => $post('title'), 'basis' => $post('basis'), 'conditionkey' => $post('conditionkey'),
-			'parameters' => array_filter((array)$request->getPost('parameters', []), 'is_string')];
+			'parameters' => array_filter((array)$request->getPost('parameters', []), 'is_string')] + ($request->getPost('texts') === null ? [] : ['texts' => $request->getPost('texts')]);
 		try {
 			if(!$request->isPost()) return $this->_helper->json(['ok' => true, 'conditions' => $conditions->all(), 'kinds' => $conditions->kinds()]);
 			$id = (int)$post('id');
@@ -871,6 +873,7 @@ class Items_ItemController extends DEEC_Controller_Action
 				case 'publish':
 					if(!in_array($post('published'), ['0', '1'], true)) throw new DomainException('MESSAGES_INVALID_REQUEST');
 					return $this->_helper->json(['ok' => true, 'condition' => $conditions->publish($id, $post('published') === '1')]);
+				case 'texts': return $this->_helper->json(['ok' => true, 'condition' => $conditions->translate($id, $request->getPost('texts', []))]);
 				case 'remove': $conditions->remove($id); return $this->_helper->json(['ok' => true]);
 				case 'preview': return $this->_helper->json(['ok' => true, 'preview' => $conditions->switchPreview($id, (int)$post('to'))]);
 				case 'switch': return $this->_helper->json(['ok' => true, 'switched' => $conditions->switchValues($id, (int)$post('to'), (int)$post('expected'))]);

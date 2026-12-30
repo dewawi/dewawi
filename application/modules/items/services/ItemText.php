@@ -14,7 +14,7 @@ class Items_Service_ItemText
 	public const LABELS = ['shoptitle' => 'ITEMS_SHOP_TITLE', 'shopdescriptionshort' => 'ITEMS_SHOP_DESCRIPTION_SHORT', 'shopdescription' => 'ITEMS_SHOP_DESCRIPTION',
 		'metatitle' => 'ITEMS_META_TITLE', 'metadescription' => 'ITEMS_META_DESCRIPTION'];
 	private const LENGTH = ['shoptitle' => 255, 'metatitle' => 255, 'metadescription' => 255, 'shopdescriptionshort' => 65535, 'shopdescription' => 65535];
-	private const LANGUAGE = '/^[a-z]{2,3}(_[A-Z]{2})?$/';
+	public const LANGUAGE = '/^[a-z]{2,3}(_[A-Z]{2})?$/';
 	// Items read together by forItems(), one query each.
 	private const CHUNK = 1000;
 

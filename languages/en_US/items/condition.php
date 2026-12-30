@@ -31,4 +31,9 @@ return [
 	'ITEMS_CONDITION_SWITCH_CONFIRM' => 'Switch now',
 	'ITEMS_CONDITION_BACK' => 'Back to the item',
 	'ITEMS_CONDITION_MANAGE' => 'Manage reference conditions',
+	'ITEMS_CONDITION_TEXTS' => 'Translations',
+	'ITEMS_CONDITION_TEXTS_OF' => 'Translations of "%s"',
+	'ITEMS_CONDITION_TEXTS_EDIT' => 'Translate',
+	'ITEMS_CONDITION_TEXTS_IN' => 'Translated: %s',
+	'ITEMS_CONDITION_TEXTS_HINT' => 'An empty field is not translated; websites and documents in that language then show the text of the main language. A translation changes only the wording and is public as soon as its revision is. Issued documents keep their text.',
 ];

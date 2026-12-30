@@ -441,6 +441,37 @@ try:
         verify(sql(f"SELECT deleted FROM itematrcondition WHERE id = {supply}") == "1", "unused condition not removed")
         open_conditions(390)
         shot("conditions-390")
+        # Translations (VM-93): without a further language the page offers none; with an English website each row offers
+        # them, also the revision in use, and the form saves only the wording, never the condition itself.
+        verify(driver.execute("return !document.querySelector('[data-condition-texts]') && !document.querySelector('[data-condition-op=\"texts\"]')"), "translations offered without a further language")
+        sql(f"INSERT INTO shop (clientid, language, title, deleted) VALUES ({client_id}, 'en-US', 'English site', 0)")
+        unchanged = f"SELECT CONCAT_WS('|', title, COALESCE(basis, ''), parameters_json, revision, published, deleted) FROM itematrcondition WHERE id = {revised}"
+        before = sql(unchanged)
+        for width in [390, 1280]:
+            open_conditions(width)
+            driver.execute(f"document.querySelector('[data-condition=\"{revised}\"] [data-condition-op=\"texts\"]').click()")
+            state = driver.execute("""var f = document.querySelector('[data-condition-form]'), t = f.querySelector('[data-condition-texts]');
+                return {op: f.elements.op.value, main: f.querySelector('[data-condition-main]').hidden, open: t.open, heading: f.querySelector('[data-condition-heading]').textContent,
+                    focus: document.activeElement.name, legends: [...t.querySelectorAll('legend')].map(l => l.textContent), parameters: [...f.querySelectorAll('[data-condition-parameters]')].every(p => p.hidden && p.disabled),
+                    inside: [...t.querySelectorAll('input, summary')].every(i => i.getBoundingClientRect().right <= document.documentElement.clientWidth)}""")
+            report.append({"texts": state, "width": width})
+            verify(state == {"op": "texts", "main": True, "open": True, "heading": "Übersetzungen von „Kühlen A35/W7 (2026)“", "focus": "texts[en_US][title]", "legends": ["Englisch"], "parameters": True, "inside": True}, f"translation form at {width}: {state}")
+            shot(f"conditions-texts-{width}")
+        driver.execute("var f = document.querySelector('[data-condition-form]'); f.elements['texts[en_US][title]'].value = 'Cooling A35/W7 (2026)'; f.elements['texts[en_US][title]'].dispatchEvent(new Event('input', {bubbles: true}));")
+        count = driver.execute("return document.querySelector('[data-condition-texts-count]').textContent")
+        driver.execute("document.querySelector('[data-condition-form]').requestSubmit();")
+        driver.wait("return document.readyState === 'complete' && !!document.querySelector('[data-condition-worded]')", 15)
+        worded = driver.execute(f"var w = document.querySelector('[data-condition=\"{revised}\"] [data-condition-worded]'); return w && w.checkVisibility() ? w.textContent.trim() : null")
+        verify(count == "(1)" and worded == "Übersetzt: Englisch" and sql(f"SELECT CONCAT_WS('|', language, title, COALESCE(basis, '-'), createdby) FROM itematrconditiontext WHERE conditionid = {revised}") == "en_US|Cooling A35/W7 (2026)|-|1"
+               and sql(unchanged) == before, f"translation not saved or the condition changed: {count} {worded} {sql(unchanged)}")
+        # A new revision brings the translations along in its form; a language the tenant does not use is refused.
+        driver.execute(f"document.querySelector('[data-condition=\"{revised}\"] [data-condition-op=\"revise\"]').click()")
+        carried = driver.execute("var f = document.querySelector('[data-condition-form]'); return [f.elements.op.value, f.elements['texts[en_US][title]'].value, f.querySelector('[data-condition-main]').hidden]")
+        verify(carried == ["revise", "Cooling A35/W7 (2026)", False], f"a new revision does not bring the translations: {carried}")
+        refused = json.loads(request("/items/item/condition", {"op": "texts", "id": str(revised), "texts[it_IT][title]": "x"}, ajax=True, expected=422))
+        verify(not refused["ok"] and refused["message"] == "Diese Sprache wird für Website und Belege nicht verwendet." and sql(f"SELECT COUNT(*) FROM itematrconditiontext WHERE conditionid = {revised}") == "1", f"a translation in another language accepted: {refused}")
+        sql(f"DELETE FROM itematrconditiontext; DELETE FROM shop WHERE clientid = {client_id} AND title = 'English site'")
+        open_conditions(390)
         # Public mark (E-5): every revision starts internal and is marked in its row, saved at once; the newest revision
         # names an older one that is still public; a refused mark falls back and says why.
         def publish_state():
@@ -928,4 +959,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, same point, public mark, switch off public, internal condition hint, check status, tab link, link targets, template, template points, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")
+print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, same point, public mark, translations, switch off public, internal condition hint, check status, tab link, link targets, template, template points, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")

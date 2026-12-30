@@ -1,7 +1,8 @@
 <?php
 // Reference conditions of the tenant (Items_Service_AttributeConditions, ItemController::conditionAction()): the list
 // with kind, point, revision and use, and one form for a new condition, a change of an unused one and a new revision.
-// A revision in use stays; its values move to a newer revision only after a preview of what moves.
+// A revision in use stays; its values move to a newer revision only after a preview of what moves. With further languages
+// of the tenant, title and basis of each revision can be worded in them (VM-93), also once it is in use.
 $this->title = $this->translate('ITEMS_CONDITIONS');
 $this->headTitle($this->title);
 $asset = fn(string $path): string => $this->baseUrl($path) . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/..' . $path), 0, 12);
@@ -22,6 +23,7 @@ foreach($conditions as $condition) {
 // The conditions of other keys with the same measurement conditions, by title and revision (samePoint: key@revision).
 $named = array_column($conditions, null, 'reference');
 $samePoint = fn(array $condition): string => implode(', ', array_map(fn(string $reference): string => isset($named[$reference]) ? $named[$reference]['title'] . ' (' . $t('ITEMS_CONDITION_REVISION') . ' ' . (int)$named[$reference]['revision'] . ')' : $reference, $condition['samePoint']));
+$languages = $this->languages;
 $points = array_filter($conditions, static fn(array $condition): bool => $condition['latest'] && str_starts_with($condition['kind'], 'rating_point_'));
 ?>
 <div class="dw-item-catalog" data-conditions data-url="<?php echo $e($url); ?>">
@@ -35,10 +37,10 @@ $points = array_filter($conditions, static fn(array $condition): bool => $condit
 	<details class="dw-item-catalog__new" data-condition-panel<?php if(!$conditions) echo ' open'; ?>>
 		<summary class="dw-btn dw-btn--primary" data-condition-new><?php echo $e($t('ITEMS_CONDITION_NEW')); ?></summary>
 		<form class="dw-item-catalog__form" data-condition-form data-autosave="false" novalidate>
-			<h3 data-condition-heading data-new="<?php echo $e($t('ITEMS_CONDITION_NEW')); ?>" data-update="<?php echo $e($t('ITEMS_CONDITION_EDIT')); ?>" data-revise="<?php echo $e($t('ITEMS_CONDITION_REVISE')); ?>"><?php echo $e($t('ITEMS_CONDITION_NEW')); ?></h3>
+			<h3 data-condition-heading data-new="<?php echo $e($t('ITEMS_CONDITION_NEW')); ?>" data-update="<?php echo $e($t('ITEMS_CONDITION_EDIT')); ?>" data-revise="<?php echo $e($t('ITEMS_CONDITION_REVISE')); ?>" data-texts="<?php echo $e($t('ITEMS_CONDITION_TEXTS_OF', ['%title%'])); ?>"><?php echo $e($t('ITEMS_CONDITION_NEW')); ?></h3>
 			<input type="hidden" name="op" value="create">
 			<input type="hidden" name="id" value="">
-			<div class="dw-item-catalog__fields">
+			<div class="dw-item-catalog__fields" data-condition-main>
 				<div class="dw-field">
 					<label class="dw-label" for="condition-kind"><?php echo $e($t('ITEMS_CONDITION_KIND')); ?></label>
 					<select class="dw-select" id="condition-kind" name="kind" data-condition-kind>
@@ -86,6 +88,27 @@ $points = array_filter($conditions, static fn(array $condition): bool => $condit
 					</div>
 				</fieldset>
 			<?php endforeach; ?>
+			<?php if($languages): ?>
+				<details class="dw-item-catalog__texts" data-condition-texts>
+					<summary><?php echo $e($t('ITEMS_CONDITION_TEXTS')); ?> <span class="dw-item-catalog__muted" data-condition-texts-count></span></summary>
+					<p class="dw-field__description"><?php echo $e($t('ITEMS_CONDITION_TEXTS_HINT')); ?></p>
+					<?php foreach($languages as $code => $name): $id = 'condition-text-' . $code; ?>
+						<fieldset class="dw-item-catalog__parameters">
+							<legend><?php echo $e($name); ?></legend>
+							<div class="dw-item-catalog__fields">
+								<div class="dw-field">
+									<label class="dw-label" for="<?php echo $e($id); ?>-title"><?php echo $e($t('ITEMS_CONDITION_TITLE')); ?></label>
+									<input class="dw-input" type="text" id="<?php echo $e($id); ?>-title" name="texts[<?php echo $e($code); ?>][title]" maxlength="255" data-condition-text="<?php echo $e($code); ?>" data-field="title">
+								</div>
+								<div class="dw-field">
+									<label class="dw-label" for="<?php echo $e($id); ?>-basis"><?php echo $e($t('ITEMS_CONDITION_BASIS')); ?></label>
+									<input class="dw-input" type="text" id="<?php echo $e($id); ?>-basis" name="texts[<?php echo $e($code); ?>][basis]" maxlength="255" data-condition-text="<?php echo $e($code); ?>" data-field="basis">
+								</div>
+							</div>
+						</fieldset>
+					<?php endforeach; ?>
+				</details>
+			<?php endif; ?>
 			<details class="dw-item-catalog__key">
 				<summary><?php echo $e($t('ITEMS_CONDITION_KEY')); ?></summary>
 				<div class="dw-field">
@@ -118,11 +141,12 @@ $points = array_filter($conditions, static fn(array $condition): bool => $condit
 				<tbody>
 				<?php foreach($conditions as $condition): $newest = $latest[$condition['conditionkey']]; ?>
 					<tr id="condition-<?php echo (int)$condition['id']; ?>" data-condition="<?php echo (int)$condition['id']; ?>" data-condition-key="<?php echo $e($condition['conditionkey']); ?>" data-revision="<?php echo (int)$condition['revision']; ?>"<?php if(!$condition['latest']) echo ' class="dw-item-catalog__older"'; ?>
-						data-values="<?php echo $e(json_encode(['id' => $condition['id'], 'kind' => $condition['kind'], 'title' => $condition['title'], 'basis' => (string)$condition['basis'], 'conditionkey' => $condition['conditionkey'], 'fixed' => $revisions[$condition['conditionkey']] > 1, 'parameters' => (object)$condition['parameters']], JSON_UNESCAPED_UNICODE)); ?>">
+						data-values="<?php echo $e(json_encode(['id' => $condition['id'], 'kind' => $condition['kind'], 'title' => $condition['title'], 'basis' => (string)$condition['basis'], 'conditionkey' => $condition['conditionkey'], 'fixed' => $revisions[$condition['conditionkey']] > 1, 'parameters' => (object)$condition['parameters'], 'texts' => (object)$condition['texts']], JSON_UNESCAPED_UNICODE)); ?>">
 						<td data-label="<?php echo $e($t('ITEMS_CONDITION_TITLE')); ?>">
 							<strong><?php echo $e($condition['title']); ?></strong>
 							<?php if($condition['label'] !== '' && !str_contains($condition['title'], $condition['label'])): ?><br><?php echo $e($condition['label']); ?><?php endif; ?>
 							<?php if($condition['basis'] !== null && $condition['basis'] !== ''): ?><br><span class="dw-item-catalog__muted"><?php echo $e($condition['basis']); ?></span><?php endif; ?>
+							<?php $worded = array_intersect_key($languages, $condition['texts']); if($worded): ?><div class="dw-item-catalog__muted" data-condition-worded><?php echo $e($t('ITEMS_CONDITION_TEXTS_IN', [implode(', ', $worded)])); ?></div><?php endif; ?>
 							<?php if($condition['samePoint']): ?><div class="dw-field__description" data-condition-same-point><?php echo $e($t('ITEMS_CONDITION_SAME_POINT', [$samePoint($condition)])); ?></div><?php endif; ?>
 						</td>
 						<td data-label="<?php echo $e($t('ITEMS_CONDITION_KIND')); ?>"><?php echo $e($condition['kindTitle']); ?></td>
@@ -137,6 +161,7 @@ $points = array_filter($conditions, static fn(array $condition): bool => $condit
 						</td>
 						<td><div class="dw-item-catalog__row-actions">
 							<?php if(!$condition['uses']): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="update"><?php echo $e($t('TOOLBAR_EDIT')); ?></button><?php endif; ?>
+							<?php if($languages): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="texts"><?php echo $e($t('ITEMS_CONDITION_TEXTS_EDIT')); ?></button><?php endif; ?>
 							<?php if($condition['latest']): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="revise"><?php echo $e($t('ITEMS_CONDITION_REVISE')); ?></button><?php endif; ?>
 							<?php if(!$condition['latest'] && $condition['uses']): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="preview" data-to="<?php echo (int)$newest['id']; ?>"><?php echo $e($t('ITEMS_CONDITION_SWITCH', [$newest['revision']])); ?></button><?php endif; ?>
 							<?php if(!$condition['uses']): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="remove"><?php echo $e($t('ITEMS_CONDITION_REMOVE')); ?></button><?php endif; ?>

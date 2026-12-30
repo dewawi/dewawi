@@ -5,7 +5,8 @@
 // new revision, and the values move to it only by an explicit switch with preview. Unused revisions may be edited, and
 // removed (deleted = 1) while no active value refers to them. Kinds and parameters come from
 // Items_Service_AttributeConditionKinds only. A condition is internal until someone marks it public (PIM-132 E-5); a new
-// condition or revision starts internal.
+// condition or revision starts internal. Title and basis may be worded in the tenant's further languages
+// (`itematrconditiontext`, VM-93): only wording, so also for revisions in use; a translation is public with its revision.
 class Items_Service_AttributeConditions
 {
 	public const LIMIT = 500;
@@ -15,6 +16,7 @@ class Items_Service_AttributeConditions
 	private Items_Model_DbTable_Item $itemDb;
 	private Zend_Db_Adapter_Abstract $db;
 	private ?DEEC_Translate $translate;
+	private ?array $languages = null;
 
 	public function __construct()
 	{
@@ -33,7 +35,26 @@ class Items_Service_AttributeConditions
 		foreach($rows as $row) $latest[$row['conditionkey']] = max($latest[$row['conditionkey']] ?? 0, (int)$row['revision']);
 		$labels = $this->labels($rows);
 		$same = $this->samePoints($rows);
-		return array_map(fn(array $row): array => $this->describe($row, $labels) + ['uses' => (int)($uses[$row['id']] ?? 0), 'latest' => (int)$row['revision'] === $latest[$row['conditionkey']], 'samePoint' => $same[(int)$row['id']]], $rows);
+		$texts = $this->storedTexts(array_map('intval', array_column($rows, 'id')));
+		return array_map(fn(array $row): array => $this->describe($row, $labels) + ['texts' => $texts[(int)$row['id']] ?? [], 'uses' => (int)($uses[$row['id']] ?? 0), 'latest' => (int)$row['revision'] === $latest[$row['conditionkey']], 'samePoint' => $same[(int)$row['id']]], $rows);
+	}
+
+	// The languages a condition can be worded in besides the main language (VM-93): those of the tenant's websites and of
+	// its documents, code => name in the display language; empty when the tenant uses one language only.
+	public function languages(): array
+	{
+		if($this->languages !== null) return $this->languages;
+		$texts = new Items_Service_ItemText($this->clientId(), $this->db);
+		$master = $texts->master();
+		$codes = array_keys($texts->languages());
+		foreach($this->db->fetchCol('SELECT code FROM language WHERE clientid = ? AND deleted = 0', [$this->clientId()]) as $code) $codes[] = Items_Service_ItemText::locale((string)$code);
+		$display = Zend_Registry::isRegistered('Zend_Locale') ? (string)Zend_Registry::get('Zend_Locale') : 'de_DE';
+		$languages = [];
+		foreach($codes as $code) {
+			if($code !== $master && strlen($code) <= 16 && preg_match(Items_Service_ItemText::LANGUAGE, $code)) $languages[$code] = Items_Service_ItemText::languageName($code, $display);
+		}
+		ksort($languages);
+		return $this->languages = $languages;
 	}
 
 	// The kinds with their parameters, as the form offers them.
@@ -67,8 +88,9 @@ class Items_Service_AttributeConditions
 			$kind = (string)($input['kind'] ?? '');
 			$values = $this->values($kind, $input);
 			$key = $this->key($input, $values['title']);
-			$this->labelFree($kind, $values, null);
-			return $this->insert(['conditionkey' => $key, 'revision' => 1, 'supersedesid' => null, 'kind' => $kind] + $values);
+			$texts = array_key_exists('texts', $input) ? $this->textValues($input['texts']) : [];
+			$this->labelFree($kind, $values, null, $key, $texts);
+			return $this->insert(['conditionkey' => $key, 'revision' => 1, 'supersedesid' => null, 'kind' => $kind] + $values, $texts);
 		});
 	}
 
@@ -86,13 +108,16 @@ class Items_Service_AttributeConditions
 			if(($key !== $row['conditionkey'] || $kind !== $row['kind']) && (int)$this->db->fetchOne('SELECT COUNT(*) FROM itematrcondition WHERE clientid = ? AND conditionkey = ?', [$this->clientId(), $row['conditionkey']]) > 1) {
 				throw new DomainException($key !== $row['conditionkey'] ? 'ITEMS_CONDITION_KEY_FIXED' : 'ITEMS_CONDITION_KIND_FIXED');
 			}
-			$this->labelFree($kind, $values, (int)$row['id']);
+			$texts = array_key_exists('texts', $input) ? $this->textValues($input['texts']) : null;
+			$this->labelFree($kind, $values, (int)$row['id'], $key, $texts);
 			$this->write(fn() => $this->db->update('itematrcondition', ['conditionkey' => $key, 'kind' => $kind] + $values, ['id = ?' => $id, 'clientid = ?' => $this->clientId()]));
+			if($texts !== null) $this->saveTexts($id, $texts);
 			return $this->get($id);
 		});
 	}
 
-	// A new revision of the latest revision of a key, of the same kind; the values keep the old one until switched.
+	// A new revision of the latest revision of a key, of the same kind; the values keep the old one until switched. Without
+	// translations of its own it takes over those of the revision it replaces.
 	public function revise(int $id, array $input): array
 	{
 		$this->requirePermission('edit');
@@ -101,8 +126,9 @@ class Items_Service_AttributeConditions
 			$latest = (int)$this->db->fetchOne('SELECT MAX(revision) FROM itematrcondition WHERE clientid = ? AND conditionkey = ? FOR UPDATE', [$this->clientId(), $row['conditionkey']]);
 			if((int)$row['revision'] !== $latest) throw new DomainException('ITEMS_CONDITION_NOT_LATEST');
 			$values = $this->values($row['kind'], $input);
-			$this->labelFree($row['kind'], $values, null);
-			return $this->insert(['conditionkey' => $row['conditionkey'], 'revision' => $latest + 1, 'supersedesid' => (int)$row['id'], 'kind' => $row['kind']] + $values);
+			$texts = array_key_exists('texts', $input) ? $this->textValues($input['texts']) : array_intersect_key($this->storedTexts([(int)$row['id']])[(int)$row['id']] ?? [], $this->languages());
+			$this->labelFree($row['kind'], $values, null, $row['conditionkey'], $texts);
+			return $this->insert(['conditionkey' => $row['conditionkey'], 'revision' => $latest + 1, 'supersedesid' => (int)$row['id'], 'kind' => $row['kind']] + $values, $texts);
 		});
 	}
 
@@ -115,6 +141,21 @@ class Items_Service_AttributeConditions
 		return $this->transaction(function() use ($id, $public) {
 			$this->locked($id);
 			$this->db->update('itematrcondition', ['published' => (int)$public], ['id = ?' => $id, 'clientid = ?' => $this->clientId()]);
+			return $this->get($id);
+		});
+	}
+
+	// Words a revision in the tenant's further languages (VM-93), also one in use or public: only title and basis per
+	// language change, never kind, parameters, point, key or revision, and issued documents keep their archived text.
+	// $texts: code => [title, basis] for languages(); an empty or missing language is not translated.
+	public function translate(int $id, $texts): array
+	{
+		$this->requirePermission('edit');
+		return $this->transaction(function() use ($id, $texts) {
+			$row = $this->locked($id);
+			$texts = $this->textValues($texts);
+			$this->labelFree($row['kind'], ['title' => (string)$row['title'], 'basis' => $row['basis'], 'parameters_json' => $row['parameters_json']], (int)$row['id'], $row['conditionkey'], $texts);
+			$this->saveTexts($id, $texts);
 			return $this->get($id);
 		});
 	}
@@ -189,7 +230,7 @@ class Items_Service_AttributeConditions
 		$row = $this->db->fetchRow('SELECT ' . self::COLUMNS . ' FROM itematrcondition WHERE id = ? AND clientid = ? AND deleted = 0', [$id, $this->clientId()]);
 		if(!$row) throw new DomainException('ITEMS_CONDITION_NOT_FOUND');
 		$kindRows = $this->db->fetchAll('SELECT ' . self::COLUMNS . ' FROM itematrcondition WHERE clientid = ? AND kind = ? AND deleted = 0', [$this->clientId(), $row['kind']]);
-		return $this->describe($row, $this->labels([$row])) + ['samePoint' => $this->samePoints($kindRows)[(int)$row['id']] ?? []];
+		return $this->describe($row, $this->labels([$row])) + ['samePoint' => $this->samePoints($kindRows)[(int)$row['id']] ?? [], 'texts' => $this->storedTexts([$id])[$id] ?? []];
 	}
 
 	// The conditions of the given ids of the tenant, id => description; removed ones too, as old values may name them.
@@ -208,28 +249,39 @@ class Items_Service_AttributeConditions
 	// owner that are marked public and not removed, and the opaque point of the measurement conditions, id => values. The owner comes from
 	// the site context, never from the caller; key, revision and parameters stay internal. A site compares values under
 	// one wording only where all its conditions have the same point. The caller shows only values the visibility check
-	// releases.
+	// releases. $language: the site's language; title and basis come from its translation, field by field, else in the
+	// main language, while 'facettext' keeps the main-language wording, so filter keys stay the same in every language.
 	// Static, as a site page has no signed-in user to build the service with (like AttributeFacets::definitions()).
-	public static function published(array $ids): array
+	public static function published(array $ids, ?string $language = null): array
 	{
 		if(!Zend_Registry::isRegistered('SiteContext')) throw new RuntimeException('Site context missing');
-		return self::released((int)Zend_Registry::get('SiteContext')->getClientId(), $ids);
+		return self::released((int)Zend_Registry::get('SiteContext')->getClientId(), $ids, $language);
 	}
 
 	// published() for the tenant $clientId of attribute rows the caller read through a reader scoped to that tenant, such
 	// as a customer document (Items_Service_DocumentAttributes); the condition has to be of the same tenant as the value.
 	// One query; the release is decided only by Items_Service_AttributeVisibility::conditionPublic(), over the named
 	// conditions as in publicConditions().
-	public static function released(int $clientId, array $ids): array
+	public static function released(int $clientId, array $ids, ?string $language = null): array
 	{
 		$ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
 		if(!$ids || $clientId <= 0) return [];
 		$db = Zend_Db_Table::getDefaultAdapter();
+		$language = Items_Service_ItemText::locale((string)$language);
+		$bind = [$clientId];
 		$named = '(SELECT id AS conditionid, clientid, kind, title, basis, parameters_json FROM itematrcondition WHERE clientid = ? AND ' . $db->quoteInto('id IN (?)', $ids) . ')';
-		$rows = $db->fetchAll('SELECT dw_named.conditionid AS id, dw_named.kind, dw_named.title, dw_named.basis, dw_named.parameters_json FROM ' . $named . ' dw_named WHERE '
-			. Items_Service_AttributeVisibility::conditionPublic('dw_named'), [$clientId]);
+		$text = ' LEFT JOIN itematrconditiontext dw_text ON 1 = 0';
+		if(strlen($language) <= 16 && preg_match(Items_Service_ItemText::LANGUAGE, $language)) {
+			$text = ' LEFT JOIN itematrconditiontext dw_text ON dw_text.clientid = dw_named.clientid AND dw_text.conditionid = dw_named.conditionid AND dw_text.language = ?';
+			$bind[] = $language;
+		}
+		$rows = $db->fetchAll('SELECT dw_named.conditionid AS id, dw_named.kind, dw_named.title, dw_named.basis, dw_named.parameters_json, dw_text.title AS texttitle, dw_text.basis AS textbasis FROM ' . $named . ' dw_named' . $text . ' WHERE '
+			. Items_Service_AttributeVisibility::conditionPublic('dw_named'), $bind);
 		$result = [];
-		foreach($rows as $row) $result[(int)$row['id']] = ['kind' => $row['kind'], 'title' => (string)$row['title'], 'basis' => $row['basis'], 'point' => self::point($row)];
+		foreach($rows as $row) {
+			$worded = self::worded($row, ['title' => $row['texttitle'], 'basis' => $row['textbasis']]);
+			$result[(int)$row['id']] = ['kind' => $row['kind'], 'title' => $worded['title'], 'basis' => $worded['basis'], 'point' => self::point($row), 'facettext' => self::publicText($row)];
+		}
 		return $result;
 	}
 
@@ -257,14 +309,91 @@ class Items_Service_AttributeConditions
 
 	// One wording names one point: a condition of the tenant that is not removed, of the same kind, title and basis but other
 	// parameters, refuses the write, so a site never compares values of different measurement conditions under one label.
-	// The lock on the kind keeps a concurrent write from adding such a wording until the transaction ends.
-	private function labelFree(string $kind, array $values, ?int $ownId): void
+	// In each further language the wording a site shows there (translation, else main language, per field) may match no
+	// other condition of the kind with another point, or with the same point under another key and main wording (VM-93),
+	// so a translation neither merges two points nor gives two filter rows one label; revisions of one key may share it.
+	// $texts: the condition's translations after the write, null to keep the stored ones. The lock on the kind keeps a
+	// concurrent write from adding such a wording until the transaction ends.
+	private function labelFree(string $kind, array $values, ?int $ownId, string $ownKey, ?array $texts = null): void
 	{
 		$point = self::point(['kind' => $kind] + $values);
-		$rows = $this->db->fetchAll('SELECT id, kind, title, basis, parameters_json FROM itematrcondition WHERE clientid = ? AND kind = ? AND deleted = 0 FOR UPDATE', [$this->clientId(), $kind]);
+		$rows = $this->db->fetchAll('SELECT id, conditionkey, kind, title, basis, parameters_json FROM itematrcondition WHERE clientid = ? AND kind = ? AND deleted = 0 FOR UPDATE', [$this->clientId(), $kind]);
 		foreach($rows as $row) {
 			if((int)$row['id'] === $ownId || self::point($row) === $point) continue;
-			if(mb_strtolower((string)$row['title'], 'UTF-8') === mb_strtolower($values['title'], 'UTF-8') && mb_strtolower((string)$row['basis'], 'UTF-8') === mb_strtolower((string)$values['basis'], 'UTF-8')) throw new DomainException('ITEMS_CONDITION_LABEL_TAKEN');
+			if(self::sameWording($row, $values)) throw new DomainException('ITEMS_CONDITION_LABEL_TAKEN');
+		}
+		$stored = $this->storedTexts(array_map('intval', array_column($rows, 'id')));
+		$own = $texts ?? ($ownId === null ? [] : ($stored[$ownId] ?? []));
+		$languages = array_keys($own);
+		foreach($stored as $id => $translated) if($id !== $ownId) $languages = array_merge($languages, array_keys($translated));
+		foreach(array_unique($languages) as $language) {
+			$mine = self::worded($values, $own[$language] ?? []);
+			foreach($rows as $row) {
+				if((int)$row['id'] === $ownId || (self::point($row) === $point && ($row['conditionkey'] === $ownKey || self::sameWording($row, $values)))) continue;
+				if(self::sameWording(self::worded($row, $stored[(int)$row['id']][$language] ?? []), $mine)) throw new DomainException('ITEMS_CONDITION_LABEL_TAKEN_TRANSLATION');
+			}
+		}
+	}
+
+	// Title and basis a reader of one language shows: each field of the translation $text that is not empty, else the
+	// field of the condition $row.
+	private static function worded(array $row, array $text): array
+	{
+		$field = static fn(string $name): ?string => trim((string)($text[$name] ?? '')) !== '' ? (string)$text[$name] : $row[$name];
+		return ['title' => (string)$field('title'), 'basis' => $field('basis')];
+	}
+
+	private static function sameWording(array $one, array $other): bool
+	{
+		return mb_strtolower((string)$one['title'], 'UTF-8') === mb_strtolower((string)$other['title'], 'UTF-8') && mb_strtolower((string)$one['basis'], 'UTF-8') === mb_strtolower((string)$other['basis'], 'UTF-8');
+	}
+
+	// The stored translations of the tenant's conditions $ids: id => [code => [title, basis]].
+	private function storedTexts(array $ids): array
+	{
+		if(!$ids) return [];
+		$texts = [];
+		foreach($this->db->fetchAll('SELECT conditionid, language, title, basis FROM itematrconditiontext WHERE clientid = ? AND ' . $this->db->quoteInto('conditionid IN (?)', $ids) . ' ORDER BY language', [$this->clientId()]) as $row) {
+			$texts[(int)$row['conditionid']][$row['language']] = ['title' => $row['title'], 'basis' => $row['basis']];
+		}
+		return $texts;
+	}
+
+	// Translations from the form, code => [title, basis] for languages() only: a field is checked like title and basis, an
+	// empty one is not translated, and a language without either is left out.
+	private function textValues($input): array
+	{
+		if(!is_array($input)) throw new DomainException('MESSAGES_INVALID_REQUEST');
+		$languages = $this->languages();
+		$texts = [];
+		foreach($input as $code => $fields) {
+			$code = Items_Service_ItemText::locale((string)$code);
+			if(!isset($languages[$code]) || !is_array($fields)) throw new DomainException('ITEMS_CONDITION_INVALID_LANGUAGE');
+			$title = $this->line($fields['title'] ?? '', false);
+			$basis = $this->line($fields['basis'] ?? '', false);
+			if($title !== null || $basis !== null) $texts[$code] = ['title' => $title, 'basis' => $basis];
+			else unset($texts[$code]);
+		}
+		return $texts;
+	}
+
+	// Stores the translations of condition $id for each of languages(): added, changed, or removed when not given. Rows of a
+	// language the tenant no longer uses stay.
+	private function saveTexts(int $id, array $texts): void
+	{
+		$stored = [];
+		foreach($this->db->fetchAll('SELECT id, language, title, basis FROM itematrconditiontext WHERE clientid = ? AND conditionid = ? FOR UPDATE', [$this->clientId(), $id]) as $row) $stored[$row['language']] = $row;
+		$now = date('Y-m-d H:i:s');
+		foreach(array_keys($this->languages()) as $language) {
+			$row = $stored[$language] ?? null;
+			$next = $texts[$language] ?? null;
+			if($next === null) {
+				if($row) $this->db->delete('itematrconditiontext', ['id = ?' => (int)$row['id'], 'clientid = ?' => $this->clientId()]);
+			} elseif(!$row) {
+				$this->db->insert('itematrconditiontext', $next + ['clientid' => $this->clientId(), 'conditionid' => $id, 'language' => $language, 'created' => $now, 'createdby' => $this->userId()]);
+			} elseif($row['title'] !== $next['title'] || $row['basis'] !== $next['basis']) {
+				$this->db->update('itematrconditiontext', $next + ['modified' => $now, 'modifiedby' => $this->userId()], ['id = ?' => (int)$row['id'], 'clientid = ?' => $this->clientId()]);
+			}
 		}
 	}
 
@@ -329,12 +458,13 @@ class Items_Service_AttributeConditions
 		return $value;
 	}
 
-	private function insert(array $data): array
+	private function insert(array $data, array $texts = []): array
 	{
 		$id = $this->write(function() use ($data) {
 			$this->db->insert('itematrcondition', $data + ['clientid' => $this->clientId(), 'created' => date('Y-m-d H:i:s'), 'createdby' => $this->userId(), 'deleted' => 0]);
 			return (int)$this->db->lastInsertId();
 		});
+		if($texts) $this->saveTexts($id, $texts);
 		return $this->get($id);
 	}
 

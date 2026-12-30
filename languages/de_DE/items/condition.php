@@ -31,4 +31,9 @@ return [
 	'ITEMS_CONDITION_SWITCH_CONFIRM' => 'Jetzt umstellen',
 	'ITEMS_CONDITION_BACK' => 'Zurück zum Artikel',
 	'ITEMS_CONDITION_MANAGE' => 'Bezugsbedingungen verwalten',
+	'ITEMS_CONDITION_TEXTS' => 'Übersetzungen',
+	'ITEMS_CONDITION_TEXTS_OF' => 'Übersetzungen von „%s“',
+	'ITEMS_CONDITION_TEXTS_EDIT' => 'Übersetzen',
+	'ITEMS_CONDITION_TEXTS_IN' => 'Übersetzt: %s',
+	'ITEMS_CONDITION_TEXTS_HINT' => 'Ein leeres Feld wird nicht übersetzt; Website und Belege dieser Sprache zeigen dann den Text der Hauptsprache. Eine Übersetzung ändert nur den Wortlaut und ist öffentlich, sobald ihre Revision es ist. Ausgestellte Belege behalten ihren Text.',
 ];

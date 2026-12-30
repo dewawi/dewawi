@@ -2,8 +2,12 @@
 
 class Purchases_Service_DocumentPayloadService
 {
+	// The language of the document being built, for the wording of reference conditions.
+	private ?string $documentLanguage = null;
+
 	public function build(array $document, string $controller, array $options = []): array
 	{
+		$this->documentLanguage = $document['language'] ?? null;
 		$locale = new Zend_Locale(DEEC_Translate::normalizeLocale((string)($document['language'] ?? ''), (string)Zend_Registry::get('Zend_Locale')));
 
 		$contactDb = new Contacts_Model_DbTable_Contact();
@@ -105,7 +109,7 @@ class Purchases_Service_DocumentPayloadService
 
 			// Only attributes that customer documents show, with the wording of released reference conditions
 			// (Items_Service_DocumentAttributes).
-			$attributesByGroup[$position->id] = Items_Service_DocumentAttributes::groups($itemId, $attributeSetsDb, $attributesDb);
+			$attributesByGroup[$position->id] = Items_Service_DocumentAttributes::groups($itemId, $attributeSetsDb, $attributesDb, $this->documentLanguage);
 		}
 
 		return [

@@ -124,6 +124,8 @@
 	'ITEMS_CONDITION_KEY_FIXED' => 'Der Schlüssel hat weitere Revisionen und bleibt unverändert.',
 	'ITEMS_CONDITION_KIND_FIXED' => 'Die Bezugsbedingung hat weitere Revisionen; ihre Art bleibt unverändert.',
 	'ITEMS_CONDITION_LABEL_TAKEN' => 'Eine Bezugsbedingung mit diesem Titel und dieser Grundlage beschreibt andere Messbedingungen. Bitte Titel oder Grundlage anpassen.',
+	'ITEMS_CONDITION_LABEL_TAKEN_TRANSLATION' => 'Eine andere Bezugsbedingung dieser Art hat in einer Sprache schon denselben Wortlaut. Bitte die Übersetzung anpassen.',
+	'ITEMS_CONDITION_INVALID_LANGUAGE' => 'Diese Sprache wird für Website und Belege nicht verwendet.',
 	'ITEMS_CONDITION_SAME_POINT' => 'Dieselben Messbedingungen hat auch %s. Werte unter verschiedenen Schlüsseln werden getrennt verglichen.',
 	'ITEMS_CONDITION_NOT_LATEST' => 'Eine neue Revision geht nur von der neuesten Revision aus.',
 	'ITEMS_CONDITION_SWITCH_CHANGED' => 'Die betroffenen Werte haben sich seit der Vorschau geändert. Bitte die Vorschau erneut öffnen.',
