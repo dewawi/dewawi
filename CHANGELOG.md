@@ -233,6 +233,10 @@
   nach ihrer Frist wird eine so freigegebene Berichtigung nicht mehr versendet; das PDF bleibt nur als Archivkopie
   abrufbar. EDI gibt keine PDF-Berichtigung frei.
   [Details](tests/documents/document-changes.md#transitions-of--27-abs-38-ustg)
+- Artikel › Herstellerunterlagen: Eine Formatregel mit einer Spalte je Modell findet ihre Tabelle jetzt auch, wenn die
+  Einheit oder der Bezugspunkt einer Zeile in einer eigenen Spalte steht („Kühlleistung | kW | Werte“). Bisher galt die
+  Tabelle nach dem Speichern der Regel als nicht gefunden und es wurde kein Wert übernommen, etwa bei Datenblättern und
+  Leistungstabellen. <!-- intern -->
 - Artikel › Herstellerunterlagen: Steht über einer Tabelle eine Maßskizze, deren Beschriftungen in mehr Zellen stehen als
   die Zeilen der Tabelle, bestimmen jetzt die Tabellenzeilen die Spalten. Bisher bekamen Werte zwischen den
   Beschriftungen keine Spalte und wurden als unklar zurückgehalten, etwa jede zweite Modellspalte einer Baureihenseite.

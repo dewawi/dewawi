@@ -404,6 +404,26 @@ check(str_contains($view->render('partials/source-attributes.phtml'), 'Seite 2, 
 $codiceModels = $formats->save(3, 'Prestazioni per modello', ['version' => 1, 'area' => 'attribute', 'columns' => ['manufacturersku' => ['Codice']], 'attributes' => [['headers' => ['Gewicht'], 'attrkey' => 'weight', 'unit' => 'kg']], 'models' => ['row' => 0]]);
 $formats->review($codiceModels);
 check(fails(static fn() => $takeover->preview($sheetFile, $codiceModels)) === 'ITEMS_SOURCE_NO_TABLE', 'A table without an attribute row gives no models');
+// A row label beside its unit in a column of its own ("Potenza W | A7/W35") is the label the rule editor shows: the table
+// gives the models of the rule (VM-167); a price table with a split label of no attribute still gives none (VM-142).
+$split = PdfTableFixtures::pdf([
+	PdfTableFixtures::table([15, 45, 90, 120], 40, [['Modell', null, 'MX-20', 'MX-22'], ['Potenza W', 'A7/W35', '7000', '7500'], ['Peso', 'kg', '60', '61']]),
+	PdfTableFixtures::table([15, 45, 90, 120], 40, [['Codice', null, 'MX-20', 'MX-22'], ['Prezzo', 'EUR', '100', '200']]),
+]);
+$db->query('INSERT INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $split), strlen($split), 'application/pdf']);
+$path = DEEC_Storage::library(7, hash('sha256', $split));
+if (!is_dir(dirname(BASE_PATH . '/' . $path))) mkdir(dirname(BASE_PATH . '/' . $path), 0770, true);
+file_put_contents(BASE_PATH . '/' . $path, $split);
+$db->insert('librarydocument', ['clientid' => 7, 'title' => 'Prestazioni per unità', 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
+$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => 'prestazioni-unita.pdf', 'contenttype' => 'application/pdf', 'size' => strlen($split), 'sha256' => hash('sha256', $split), 'status' => 'ok',
+	'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
+$splitFile = $source->capture($job, (int)$db->lastInsertId());
+check((new Items_Service_SourceWorker($db))->run(60)['done'] === 1, 'The worker read the data sheet with units in their own column');
+$splitPreview = $takeover->preview($splitFile, $modelRule);
+check($splitPreview['tables'] === [['table' => 1, 'pages' => [1], 'state' => 'used'], ['table' => 2, 'pages' => [2], 'state' => 'columns']] && $states($splitPreview) === [
+	[6, [['heating_capacity', null, '7 kW', 'new', null], ['weight', null, '60 kg', 'new', null]]], [7, [['heating_capacity', null, '7.5 kW', 'new', null], ['weight', null, '61 kg', 'new', null]]]],
+	'Models as columns with the unit in a column of its own: ' . json_encode([$splitPreview['tables'], $states($splitPreview)]));
+check(fails(static fn() => $takeover->preview($splitFile, $codiceModels)) === 'ITEMS_SOURCE_NO_TABLE', 'A split label of no attribute gives no models');
 check($takeover->save($sheetFile, $modelRule, $modelPreview['fingerprint'])['new'] === 4, 'The models taken over');
 $after = $attributeRows();
 $byId = array_column($after, null, 'id');
