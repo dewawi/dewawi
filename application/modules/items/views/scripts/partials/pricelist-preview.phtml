@@ -56,8 +56,9 @@ $counts = array_map(fn(string $key): string => $this->translate('ITEMS_PRICELIST
 			<td><?php echo $old ? $e($amount($old['amount']).' '.$old['currency'].($old['priceunit'] > 1 ? ' / '.$old['priceunit'] : '')).$levy($old['levy'], $old['currency']) : '–'; ?></td>
 			<?php if(isset($columns['ITEMS_PRICELIST_CHANGE'])): ?><td><?php echo $e($row['change']); ?></td><?php endif; ?>
 			<?php if(isset($columns['ITEMS_PRICELIST_NOTES'])): ?><td><?php foreach($row['notes'] as $note): ?><span class="dw-badge dw-badge--<?php echo in_array($note, ['currency', 'duplicates', 'trimmed', 'spelled'], true) ? 'info' : 'warning'; ?>"><?php echo $e($this->translate('ITEMS_PRICELIST_NOTE_'.$note, $note === 'duplicates' ? [implode(', ', $price['duplicates'])] : [])); ?></span> <?php endforeach;
-				// The list's writing beside the item's, as small text that wraps (a badge does not) between, never inside, the numbers.
-				if($price['spelled']): ?><br><small><?php echo str_replace(['{list}', '{item}'], array_map(static fn(string $number): string => '<span style="white-space: nowrap">'.$e($number).'</span>', $price['spelled']), $e($this->translate('ITEMS_PRICELIST_SPELLED', ['{list}', '{item}']))); ?></small><?php endif; ?></td><?php endif; ?>
+				// The list's writing beside the item's, as small text that wraps (a badge does not) between, never inside, the numbers;
+				// both placeholders are replaced in one pass, so a number that reads like a placeholder stays as it is.
+				if($price['spelled']): ?><br><small><?php echo strtr($e($this->translate('ITEMS_PRICELIST_SPELLED', ['{list}', '{item}'])), array_combine(['{list}', '{item}'], array_map(static fn(string $number): string => '<span style="white-space: nowrap">'.$e($number).'</span>', $price['spelled']))); ?></small><?php endif; ?></td><?php endif; ?>
 			<td><?php echo (int)$price['line']; ?></td>
 		</tr>
 		<?php endforeach; ?>

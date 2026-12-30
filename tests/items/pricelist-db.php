@@ -440,5 +440,23 @@ check(count($plain['keys']) === 2 && $plain['results'][0] === ['state' => 'uniqu
 $permission(['item' => ['view', 'edit'], 'purchaseprice' => []]);
 check(!isset($identity->resolve([['sku' => '', 'manufacturersku' => 'LS-777', 'gtin' => '']], 3)['results'][0]['supplier']), 'A supplier number was named without the right to see purchase data');
 $permission(['item' => ['view', 'edit'], 'purchaseprice' => ['view', 'edit']]);
+// The preview page names both writings of a number, escaped and each replaced once: a number of the list that reads
+// like a placeholder stays as written.
+$translate = new DEEC_Translate('de_DE');
+$translate->loadModule('items');
+Zend_Registry::set('DEEC_Translate', $translate);
+Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE'));
+Zend_Controller_Front::getInstance()->setRequest(new Zend_Controller_Request_Http());
+Zend_Controller_Front::getInstance()->getRouter()->addDefaultRoutes();
+$view = new Zend_View();
+$view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
+$view->setScriptPath($root . '/application/modules/items/views/scripts');
+$first = array_key_first(array_filter($spelled['shown'], static fn(array $price): bool => $price['spelled'] !== null));
+check($first !== null, 'No price written otherwise shown');
+$spelled['shown'][$first]['spelled'] = ['{item} <b>', 'KV-002.1 & {list}'];
+[$view->priceListPreview, $view->priceListHeader] = [$spelled, $header];
+$html = $view->render('partials/pricelist-preview.phtml');
+$span = static fn(string $text): string => '<span style="white-space: nowrap">' . $text . '</span>';
+check(str_contains($html, 'Liste „' . $span('{item} &lt;b&gt;') . '“, Artikel „' . $span('KV-002.1 &amp; {list}') . '“') && !str_contains($html, '<b>') && !preg_match('/ITEMS_[A-Z_]+/', $html), 'Both writings of a number on the preview page: ' . $html);
 
 echo 'PASS: ' . $checks . " price list checks on isolated MariaDB (rights, header, matching, conflicts, preview, fingerprint, saving, withdrawal, lock, tenants, workbook)\n";
