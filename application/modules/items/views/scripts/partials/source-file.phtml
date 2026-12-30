@@ -124,7 +124,7 @@ if($open): ?>
 
 <?php // New items first: once created, the previews below take their values and prices as for any other item. ?>
 <?php if($new = $t['newItems']): ?>
-<?php if(isset($new['error'])): ?><p role="alert"><?php echo $e($this->translate('ITEMS_SOURCE_NEW').': '.$this->translate($new['error'])); ?></p>
+<?php if(isset($new['error'])): ?><p role="alert" class="dw-alert dw-alert--danger"><?php echo $e($this->translate('ITEMS_SOURCE_NEW').': '.$this->translate($new['error'])); ?></p>
 <?php else: ?>
 <form method="post" action="" class="dw-filter-card dw-filter-card__body">
 	<?php echo $keep(); ?>
@@ -144,7 +144,7 @@ if($open): ?>
 		<p role="note"><?php echo $e($this->translate(...$section['note'])); ?></p>
 		<?php elseif(isset($section['error'])): ?>
 		<h3><?php echo $this->translate($titles[$area]); ?></h3>
-		<p role="alert"><?php echo $e($this->translate($section['error'])); ?></p>
+		<p role="alert" class="dw-alert dw-alert--danger"><?php echo $e($this->translate($section['error'])); ?></p>
 		<?php else: $preview = $section['preview']; ?>
 		<?php if($area === 'attribute'): echo $this->partial('partials/source-attributes.phtml', ['sourceAttributes' => $preview]);
 		elseif($area === 'item'): echo $this->partial('partials/source-items.phtml', ['sourceItems' => $preview]);

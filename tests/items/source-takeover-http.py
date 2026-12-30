@@ -383,7 +383,11 @@ try:
         # Sent without a price date, the header is refused as an alert.
         submit("[data-source-rules] button[type=submit]")
         loaded("[...document.querySelectorAll('[role=alert]')].some(a => a.innerText.indexOf('Preisstand') >= 0)")
-        checks += 1
+        # Like the other refusals of the page it stands out as an alert box (VM-199).
+        refusal = driver.execute("return [...document.querySelectorAll('[role=alert]')].filter(a => a.innerText.indexOf('Preisstand') >= 0).map(a => a.className);")
+        verify(refusal == ["dw-alert dw-alert--danger"], f"The missing price date as an alert box: {refusal}")
+        shot("takeover-pricedate-refused-1280")
+        checks += 2
         driver.execute("document.querySelector('#source-price-date').value = '2028-01-01'; document.querySelector('#source-price-version').value = '2028';")
         submit("[data-source-rules] button[type=submit]")
         loaded("document.querySelector('#source-price-date').value === '2028-01-01' && !!document.querySelector('button[value=confirm]')")
@@ -490,6 +494,15 @@ try:
         verify(narrow["overflow"] <= 1 and not narrow["raw"] and not narrow["errors"] and any("Die Unterlage ändert mit den gewählten Formatregeln nichts." in s for s in narrow["status"]), f"The page at 390 px: {narrow}")
         checks += 2
         shot("takeover-390")
+        # A document that does not exist is refused as an alert box, without the page around it (VM-199).
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&file=999999999")
+        loaded("!!document.querySelector('[role=alert]')")
+        missing = driver.execute("return [[...document.querySelectorAll('[role=alert]')].map(a => [a.className, a.innerText]), document.documentElement.scrollWidth - innerWidth, !!document.querySelector('[data-source-rules]')];")
+        verify(missing[0] == [["dw-alert dw-alert--danger", "Die Unterlage oder der Vorgang wurde nicht gefunden."]] and missing[1] <= 1 and not missing[2], f"The missing document at 390 px: {missing}")
+        shot("takeover-missing-390")
+        checks += 1
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&file={file_id}&price%5Bpricedate%5D=")
+        loaded("!!document.querySelector('[data-source-rules]')")
         # The editor at 390 px starts from the stored rule: its meanings, unit and settings are chosen again.
         submit("[data-source-rules] a[href*='area=attribute']")
         loaded("!!document.querySelector('#source-rule-name')")
