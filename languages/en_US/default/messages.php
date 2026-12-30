@@ -82,6 +82,7 @@
 	'MESSAGES_SITE_URL_INVALID' => 'Enter a complete website address, e.g. https://www.example.com or https://www.example.com/en.',
 	'MESSAGES_REDIRECT_CONFLICT' => 'The previous or new URL conflicts with an existing redirect.',
 	'MESSAGES_REDIRECT_TARGET_INVALID' => 'The redirect target is no longer available as a public URL.',
+	'MESSAGES_SLIDE_TARGET_INVALID' => 'This link target cannot be used. Use an address starting with https://, http://, mailto: or tel:, or a page of the website such as /contact.',
 	'MESSAGES_REDIRECT_PATH_INVALID' => 'The legacy path is invalid or protected.',
 	'MESSAGES_REDIRECT_CURRENT_PATH_CONFLICT' => 'The legacy path is already a current public URL.',
 	'MESSAGES_REDIRECT_NOT_FOUND' => 'The redirect was not found in this shop.',

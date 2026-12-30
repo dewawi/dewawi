@@ -27,6 +27,22 @@ class Admin_SlideController extends DEEC_Controller_AdminAction
 		];
 	}
 
+	// A link target is saved only if the shop can use it as a link (DEEC_HtmlSanitizer::href()), so a refused address is
+	// seen when it is entered rather than as a picture without link in the shop.
+	protected function beforeEditSave(array $values, array $row): array
+	{
+		if (array_key_exists('target', $values) && trim((string)$values['target']) !== '' && DEEC_HtmlSanitizer::href((string)$values['target']) === null) {
+			throw new DomainException('MESSAGES_SLIDE_TARGET_INVALID');
+		}
+
+		return $values;
+	}
+
+	protected function isPublicUrlError(string $message): bool
+	{
+		return $message === 'MESSAGES_SLIDE_TARGET_INVALID' || parent::isPublicUrlError($message);
+	}
+
 	protected function afterCopy(int $oldId, int $newId, array $oldRow, array $newRow): void
 	{
 		$this->copyMedia($oldId, $newId);

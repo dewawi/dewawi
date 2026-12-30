@@ -251,6 +251,9 @@
   Sperre und den zu prüfenden Schritt mit seinem genauen Zustand; die übrigen Schritte heißen „Prüfung erforderlich –
   Historie insgesamt blockiert“ statt „Unbekannt“. Die technischen Details zeigen zu jeder Migration ihren Titel statt
   „Keine geprüfte Beschreibung“. <!-- betrieb -->
+- Verwaltung › Slides: Ein Linkziel, das der Shop nicht als Link ausgeben kann (etwa eine Skript- oder Datenadresse),
+  wird schon beim Speichern abgelehnt; das Feld nennt die erlaubten Formen (https://, http://, mailto:, tel: und Seiten
+  der Website wie /kontakt), und das bisherige Ziel bleibt. Bisher erschien das Bild im Shop dann still ohne Link.
 
 ### Fehlerbehebungen
 

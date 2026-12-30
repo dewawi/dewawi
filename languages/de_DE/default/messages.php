@@ -71,6 +71,7 @@
 	'MESSAGES_SITE_URL_INVALID' => 'Bitte eine vollständige Website-Adresse eintragen, z. B. https://www.example.com oder https://www.example.com/de.',
 	'MESSAGES_REDIRECT_CONFLICT' => 'Die bisherige oder neue URL steht im Konflikt mit einer vorhandenen Weiterleitung.',
 	'MESSAGES_REDIRECT_TARGET_INVALID' => 'Das Ziel der Weiterleitung ist nicht mehr als öffentliche URL verfügbar.',
+	'MESSAGES_SLIDE_TARGET_INVALID' => 'Dieses Linkziel kann nicht verwendet werden. Erlaubt sind Adressen mit https://, http://, mailto: oder tel: und Seiten der Website wie /kontakt.',
 	'MESSAGES_REDIRECT_PATH_INVALID' => 'Der historische Pfad ist ungültig oder geschützt.',
 	'MESSAGES_REDIRECT_CURRENT_PATH_CONFLICT' => 'Der historische Pfad ist bereits eine aktuelle öffentliche URL.',
 	'MESSAGES_REDIRECT_NOT_FOUND' => 'Die Weiterleitung wurde in diesem Shop nicht gefunden.',
