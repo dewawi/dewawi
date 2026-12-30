@@ -194,6 +194,9 @@ group = int(sql("SELECT MAX(id) FROM category"))
 sql(f"INSERT INTO itematrtemplate (clientid, categoryid, title, created, createdby) VALUES ({client_id}, {group}, 'Vorlage', NOW(), 1)")
 sql(f"INSERT INTO itematrtemplateline (clientid, templateid, attrkey, settitle, title, datatype, unitcode, ordering, created, createdby) VALUES ({client_id}, (SELECT MAX(id) FROM itematrtemplate), 'weight', 'Abmessungen', 'Gewicht', 'number', 'kg', 1, NOW(), 1)")
 sql(f"UPDATE item SET techgroupid = {group} WHERE clientid = {client_id} AND sku IN ('A-1', 'A-2')")
+# A series of the tenant: the attribute rule can limit its model names to its items (KO VM-160).
+sql(f"INSERT INTO category (clientid, shopid, title, type, parentid, ordering, activated, deleted) VALUES ({client_id}, 0, 'Serie Nord', 'series', 0, 1, 1, 0)")
+series = int(sql("SELECT MAX(id) FROM category"))
 files = work / "upload"
 files.mkdir()
 subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
@@ -434,14 +437,20 @@ try:
                               " hidden: document.querySelector('form[method=post] input[name=models]').value, errors: window.dwTestErrors};")
         verify("ohne Beschriftung" in bare["option"] and bare["head"] == "Modellnummern der Zeile ohne Beschriftung" and "Modello · MX-10 · MX-12" in bare["examples"] and bare["choices"] == ["", "sku", "manufacturersku"]
                and bare["extra"] == 0 and bare["listed"] == 1 and bare["hidden"] == "0b" and not bare["errors"], f"The model row without label in the editor: {bare}")
+        # The series of the model names (KO VM-160): all series of the manufacturer unless one is chosen, sent with the rule.
+        driver.execute(f"document.querySelector('#source-rule-series').value = '{series}';")
+        chosen = driver.execute("var s = document.querySelector('#source-rule-series'); return {label: document.querySelector('label[for=source-rule-series]').innerText, options: [...s.options].map(o => [o.value, o.innerText]),"
+                                " sent: new FormData(s.form).get('series'), errors: window.dwTestErrors};")
+        verify(chosen["label"] == "Baureihe der Modellnamen" and chosen["options"] == [["", "Alle Baureihen des Herstellers"], [str(series), "Serie Nord"]] and chosen["sent"] == str(series) and not chosen["errors"],
+               f"The series of the model names in the editor: {chosen}")
         shot("rule-bare-1280")
         driver.emulate_viewport(390)
         narrow = driver.execute(editor)
-        verify(narrow["overflow"] <= 1 and not narrow["errors"] and not driver.execute("return [...document.querySelectorAll('.dw-source-rule-heads select, #source-rule-models')].filter(s => s.offsetParent && s.getBoundingClientRect().right > innerWidth + 1).length;"), f"The model row without label at 390 px: {narrow['overflow']}")
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and not driver.execute("return [...document.querySelectorAll('.dw-source-rule-heads select, #source-rule-models, #source-rule-series')].filter(s => s.offsetParent && s.getBoundingClientRect().right > innerWidth + 1).length;"), f"The model row without label at 390 px: {narrow['overflow']}")
         driver.execute("document.querySelector('.dw-source-rule-heads').scrollIntoView();")
         shot("rule-bare-390")
         driver.emulate_viewport(1280)
-        checks += 2
+        checks += 3
         driver.execute("document.querySelector('#source-rule-models').value = '0'; document.querySelector('#source-rule-models').form.querySelector('button[type=submit]').click();")
         loaded("location.search.indexOf('models=0') > 0 && !!document.querySelector('#source-rule-search')")
         fields = "return {listed: document.querySelectorAll('.dw-source-rule-heads > li').length, fields: document.querySelectorAll('form[method=post] [name]').length, notes: [...document.querySelectorAll('[role=note]')].map(n => n.innerText), errors: window.dwTestErrors};"

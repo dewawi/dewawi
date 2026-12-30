@@ -90,7 +90,10 @@ final class Items_Service_SourceAttributeImport
 		}
 		if(!array_filter($tables, static fn(array $table): bool => $table['state'] === 'used')) throw new DomainException('ITEMS_SOURCE_NO_TABLE');
 		$identity = new Items_Service_ItemIdentity($this->db, $this->clientId);
-		['results' => $matches, 'items' => $found, 'keys' => $keys] = $identity->resolve($entries, $format['manufacturerid'], $lock);
+		// Sizes and other model names of the documents name items through their alias of type model, of the rule's series if it
+		// names one (KO VM-160); a name of several items stays held back as ambiguous.
+		$model = ['series' => $rule['series'] ?? null];
+		['results' => $matches, 'items' => $found, 'keys' => $keys] = $identity->resolve($entries, $format['manufacturerid'], $lock, $model);
 		// A model column without its item stays a model column (null): its cells are no row label.
 		// A cell naming several numbers of items found, as "SA-120 / SA-120-E", is held back as such, not as a number without its
 		// item (KO VM-141); nothing is guessed. Its parts are looked up as the field the cell stands for.
@@ -101,7 +104,7 @@ final class Items_Service_SourceAttributeImport
 			foreach(preg_split('/\s*[\/,;]\s*/u', $entry['identifier'], -1, PREG_SPLIT_NO_EMPTY) as $n => $part) $parts[$index.':'.$n] = ['sku' => '', 'manufacturersku' => '', 'gtin' => '', $field => $part];
 		}
 		$several = [];
-		foreach($parts ? $identity->resolve($parts, $format['manufacturerid'], $lock)['results'] : [] as $key => $part) if($part['state'] !== 'new') $several[(int)$key] = ($several[(int)$key] ?? 0) + 1;
+		foreach($parts ? $identity->resolve($parts, $format['manufacturerid'], $lock, $model)['results'] : [] as $key => $part) if($part['state'] !== 'new') $several[(int)$key] = ($several[(int)$key] ?? 0) + 1;
 		// A value held back names its item by the number the document gives it, with the item number of the item found (KO VM-132).
 		$places = []; $missing = []; $named = [];
 		foreach($entries as $index => $entry) {

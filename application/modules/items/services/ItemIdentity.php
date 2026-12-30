@@ -3,7 +3,9 @@
 // The items of a tenant that rows of a manufacturer's file name (Q4): by the own item number, else by the manufacturer part
 // number of the given manufacturer, current or former. A row is unique, new (no item), ambiguous (several items) or a
 // conflict (its numbers name different items, the item belongs to another manufacturer, or its GTIN differs); only a unique
-// row names an item, nothing is ever chosen. Rows without an item may carry the number of another manufacturer's items:
+// row names an item, nothing is ever chosen. Where asked ($model), a row its numbers name no item of may name one by its model
+// name (alias type model) among the manufacturer's items, of one series if given (KO VM-160). Rows without an item may carry
+// the number of another manufacturer's items:
 // elsewhere() names those manufacturers, so the chosen manufacturer can be checked. Reads only; inside an import transaction
 // the caller passes its lock.
 class Items_Service_ItemIdentity
@@ -14,15 +16,38 @@ class Items_Service_ItemIdentity
 
 	// $rows (key => sku, manufacturersku, gtin, all trimmed) to key => ['state' => unique|new|ambiguous|conflict, 'itemid' for
 	// unique and conflict, 'items' (ids) for ambiguous, 'reason' (identity|manufacturer|gtin) for conflict]; 'items' holds the
-	// read items by id, 'keys' the numbers found (for a fingerprint of what was read).
-	public function resolve(array $rows, int $manufacturer, string $lock = ''): array
+	// read items by id, 'keys' the numbers found (for a fingerprint of what was read). $model (['series' => id or null]) also
+	// reads model names, only for rows whose numbers name no item.
+	public function resolve(array $rows, int $manufacturer, string $lock = '', ?array $model = null): array
 	{
 		[$items, $bySku, $byNumber] = $this->candidates($rows, $manufacturer, $lock);
-		$results = [];
-		foreach($rows as $key => $row) {
+		$numbers = static function(array $row) use ($bySku, $byNumber): array {
 			$skuHits = ($row['sku'] ?? '') === '' ? [] : ($bySku[mb_strtolower($row['sku'])] ?? []);
 			$numberHits = ($row['manufacturersku'] ?? '') === '' ? [] : ($byNumber[mb_strtolower($row['manufacturersku'])] ?? []);
-			$hits = $skuHits ?: $numberHits;
+			return [$skuHits, $numberHits];
+		};
+		$byModel = [];
+		if($model !== null) {
+			$names = [];
+			foreach($rows as $row) if($numbers($row) === [[], []] && ($name = (string)(($row['manufacturersku'] ?? '') !== '' ? $row['manufacturersku'] : ($row['sku'] ?? ''))) !== '') $names[] = $name;
+			foreach(array_chunk(array_values(array_unique($names)), self::CHUNK) as $chunk) {
+				foreach($this->db->fetchAll($this->db->quoteInto('SELECT i.id, i.sku, i.title, i.manufacturerid, i.manufacturersku, i.gtin, i.currency, a.value AS hit FROM itemalias a JOIN item i ON i.clientid = a.clientid AND i.id = a.itemid AND i.deleted = 0'
+					.' WHERE a.clientid = '.$this->clientId." AND a.deleted = 0 AND a.type = 'model' AND i.manufacturerid = ".$manufacturer.(($model['series'] ?? null) === null ? '' : ' AND i.seriesid = '.(int)$model['series']).' AND a.value IN (?)', $chunk).$lock) as $row) {
+					$name = mb_strtolower(trim($row['hit']));
+					unset($row['hit']);
+					$items[(int)$row['id']] = $row;
+					$byModel[$name][] = (int)$row['id'];
+				}
+			}
+			foreach($byModel as &$ids) { $ids = array_values(array_unique($ids)); sort($ids); }
+			unset($ids);
+			ksort($byModel);
+		}
+		$results = [];
+		foreach($rows as $key => $row) {
+			[$skuHits, $numberHits] = $numbers($row);
+			$name = mb_strtolower(trim((string)(($row['manufacturersku'] ?? '') !== '' ? $row['manufacturersku'] : ($row['sku'] ?? ''))));
+			$hits = $skuHits ?: $numberHits ?: ($byModel[$name] ?? []);
 			if(!$hits) { $results[$key] = ['state' => 'new']; continue; }
 			if(count($hits) > 1) { $results[$key] = ['state' => 'ambiguous', 'items' => $hits]; continue; }
 			$item = $items[$hits[0]];
@@ -36,7 +61,7 @@ class Items_Service_ItemIdentity
 			$results[$key] = $reason === null ? ['state' => 'unique', 'itemid' => $hits[0]] : ['state' => 'conflict', 'itemid' => $hits[0], 'reason' => $reason];
 		}
 		ksort($items);
-		return ['results' => $results, 'items' => $items, 'keys' => [$bySku, $byNumber]];
+		return ['results' => $results, 'items' => $items, 'keys' => $model === null ? [$bySku, $byNumber] : [$bySku, $byNumber, $byModel]];
 	}
 
 	// The other manufacturers of the tenant whose items carry one of the given manufacturer part numbers, current or former

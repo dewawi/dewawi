@@ -16,7 +16,7 @@ final class Items_Service_SourceFormat
 	private const LENGTH = 255;
 	private const NAME = 128;
 	private const KEYS = ['pricelist' => ['version', 'area', 'basis', 'currency', 'priceunit', 'number', 'columns'], 'item' => ['version', 'area', 'units', 'number', 'columns'],
-		'attribute' => ['version', 'area', 'number', 'columns', 'attributes', 'models']];
+		'attribute' => ['version', 'area', 'number', 'columns', 'attributes', 'models', 'series']];
 	// The attributes an attribute rule names at most, and the fields of each.
 	public const ATTRIBUTES = 200;
 	private const ATTRIBUTE = ['headers', 'attrkey', 'unit', 'condition'];
@@ -104,7 +104,10 @@ final class Items_Service_SourceFormat
 			// A model row without label names the field its numbers are (KO L2).
 			if($models !== null && (!is_array($models) || !in_array(array_keys($models), [['row'], ['row', 'field']], true) || !is_int($models['row']) || $models['row'] < 0
 				|| array_key_exists('field', $models) && !in_array($models['field'], ['sku', 'manufacturersku'], true))) throw new DomainException('ITEMS_SOURCE_RULE');
-			return ['version' => self::VERSION, 'area' => $area, 'number' => $number, 'columns' => $columns, 'attributes' => $attributes, 'models' => $models];
+			// The series whose items the model names of the documents name (KO VM-160); a rule without it keeps its form.
+			$series = $rule['series'] ?? null;
+			if($series !== null && (!is_int($series) || $series <= 0)) throw new DomainException('ITEMS_SOURCE_RULE');
+			return ['version' => self::VERSION, 'area' => $area, 'number' => $number, 'columns' => $columns, 'attributes' => $attributes, 'models' => $models] + ($series === null ? [] : ['series' => $series]);
 		}
 		if($area === 'pricelist') return ['version' => self::VERSION, 'area' => $area, 'basis' => 'net', 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'], 'number' => $number, 'columns' => $columns];
 		// The units the read lengths and weights are given in: exactly those of the kinds read.
@@ -176,6 +179,7 @@ final class Items_Service_SourceFormat
 		$this->db->beginTransaction();
 		try {
 			if(!$this->db->fetchOne('SELECT id FROM manufacturer WHERE clientid = ? AND id = ? AND deleted = 0 FOR UPDATE', [$this->clientId, $manufacturerId])) throw new DomainException('ITEMS_SOURCE_MANUFACTURER');
+			if(isset($rule['series']) && !$this->db->fetchOne("SELECT id FROM category WHERE clientid = ? AND id = ? AND type = 'series' AND deleted = 0", [$this->clientId, $rule['series']])) throw new DomainException('ITEMS_SOURCE_RULE_SERIES_MISSING');
 			$latest = $this->db->fetchRow('SELECT id, revision, mapping_sha256, deleted FROM sourceformat WHERE clientid = ? AND manufacturerid = ? AND name = ? ORDER BY revision DESC LIMIT 1 FOR UPDATE', [$this->clientId, $manufacturerId, $name]);
 			// A removed revision is not given back: the same rule again is its next revision.
 			if($latest && !(int)$latest['deleted'] && hash_equals($latest['mapping_sha256'], hash('sha256', $json))) $id = (int)$latest['id'];

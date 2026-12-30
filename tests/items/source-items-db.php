@@ -494,6 +494,47 @@ check($barePreview['tables'] === [['table' => 1, 'pages' => [1], 'state' => 'use
 check(fails(static fn() => $takeover->preview($sheetFile, $bareFormat)) === 'ITEMS_SOURCE_NO_TABLE' && fails(static fn() => $takeover->preview($bareFile, $modelRule)) === 'ITEMS_SOURCE_NO_TABLE' && $attributeRows() === $after,
 	'A bare rule reads no labelled table, a labelled rule no bare one; a preview writes nothing');
 
+// Sizes as model names (KO VM-160): only where the numbers name no item, an alias of type model names an item of the rule's
+// manufacturer, of the rule's series if it names one; a size of several items, as standard and BT of one series, stays held.
+foreach ([42 => 'Serie A', 43 => 'Serie B'] as $id => $title) $db->insert('category', ['id' => $id, 'parentid' => 0, 'shopid' => 0, 'title' => $title, 'type' => 'series', 'clientid' => 7] + $required('category'));
+$db->insert('category', ['id' => 44, 'parentid' => 0, 'shopid' => 0, 'title' => 'Fremde Serie', 'type' => 'series', 'clientid' => 8] + $required('category'));
+foreach ([4 => 42, 5 => 42, 7 => 42, 9 => 42, 6 => 43] as $id => $series) $db->update('item', ['seriesid' => $series], ['id = ?' => $id]);
+foreach ([[4, '12'], [6, '12'], [5, '15'], [7, '15'], [9, '18'], [4, 'MX-20']] as [$id, $name]) $db->insert('itemalias', ['clientid' => 7, 'itemid' => $id, 'type' => 'model', 'value' => $name, 'created' => '2026-01-01 10:00:00']);
+$sizes = PdfTableFixtures::pdf([PdfTableFixtures::table([15, 60, 90, 120, 150], 40, [[null, '12', '15', '18', 'MX-20'], ['Refrigerante', 'R32', 'R290', 'R744', 'R32']])]);
+$db->query('INSERT INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $sizes), strlen($sizes), 'application/pdf']);
+$path = DEEC_Storage::library(7, hash('sha256', $sizes));
+if (!is_dir(dirname(BASE_PATH . '/' . $path))) mkdir(dirname(BASE_PATH . '/' . $path), 0770, true);
+file_put_contents(BASE_PATH . '/' . $path, $sizes);
+$db->insert('librarydocument', ['clientid' => 7, 'title' => 'Baugrößen', 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
+$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => 'baugroessen.pdf', 'contenttype' => 'application/pdf', 'size' => strlen($sizes), 'sha256' => hash('sha256', $sizes), 'status' => 'ok',
+	'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
+$sizesFile = $source->capture($job, (int)$db->lastInsertId());
+check((new Items_Service_SourceWorker($db))->run(60)['done'] === 1, 'The worker read the sheet of sizes');
+// A first line of plain numbers is no header for the reader: the sizes stand in row 1.
+$sizeRule = static fn(?int $series): array => ['columns' => [], 'models' => ['row' => 1, 'field' => 'manufacturersku']] + ($series === null ? [] : ['series' => $series]) + $attributeRule;
+$inSeries = $formats->save(3, 'Baugrößen Serie A', $sizeRule(42));
+$formats->review($inSeries);
+$anySeries = $formats->save(3, 'Baugrößen', $sizeRule(null));
+$formats->review($anySeries);
+$held = static fn(array $preview): array => array_map(static fn(array $row): array => [$row['identifier'], $row['reason']], $preview['held']);
+$seriesPreview = $takeover->preview($sizesFile, $inSeries);
+check($states($seriesPreview) === [[4, [['refrigerant', null, 'r32', 'new', null]]], [6, [['refrigerant', null, 'r32', 'new', null]]]] && $held($seriesPreview) === [['15', 'ambiguous'], ['18', 'missing']],
+	'Sizes in one series: 12 names item 4, 15 two items (standard and BT) of the series, 18 only an item of another manufacturer; MX-20 its own item, not the alias: ' . json_encode([$states($seriesPreview), $held($seriesPreview)]));
+$anyPreview = $takeover->preview($sizesFile, $anySeries);
+check($states($anyPreview) === [[6, [['refrigerant', null, 'r32', 'new', null]]]] && $held($anyPreview) === [['12', 'ambiguous'], ['15', 'ambiguous'], ['18', 'missing']],
+	'Without a series the same size of two series names neither: ' . json_encode([$states($anyPreview), $held($anyPreview)]));
+check((new Items_Service_ItemIdentity($db, 7))->resolve([['sku' => '', 'manufacturersku' => '12', 'gtin' => '']], 3)['results'] === [['state' => 'new']]
+	&& (new Items_Service_ItemIdentity($db, 7))->resolve([['sku' => '', 'manufacturersku' => '12', 'gtin' => '']], 3, '', ['series' => 43])['results'] === [['state' => 'unique', 'itemid' => 6]]
+	&& (new Items_Service_ItemIdentity($db, 7))->resolve([['sku' => '', 'manufacturersku' => '12', 'gtin' => '']], 4, '', ['series' => null])['results'] === [['state' => 'new']]
+	&& (new Items_Service_ItemIdentity($db, 8))->resolve([['sku' => '', 'manufacturersku' => '12', 'gtin' => '']], 3, '', ['series' => 42])['results'] === [['state' => 'new']],
+	'Model names only where asked (price lists and new items keep their numbers), of the manufacturer and the tenant');
+check(fails(static fn() => $formats->save(3, 'Fremde Serie', $sizeRule(44))) === 'ITEMS_SOURCE_RULE_SERIES_MISSING' && fails(static fn() => $formats->save(3, 'Keine Serie', $sizeRule(40))) === 'ITEMS_SOURCE_RULE_SERIES_MISSING'
+	&& fails(static fn() => Items_Service_SourceFormat::check(['series' => '42'] + $attributeRule)) === 'ITEMS_SOURCE_RULE' && fails(static fn() => Items_Service_SourceFormat::check(['series' => 0] + $attributeRule)) === 'ITEMS_SOURCE_RULE'
+	&& !array_key_exists('series', Items_Service_SourceFormat::check($attributeRule)) && Items_Service_SourceRuleForm::rule('attribute', ['series' => '42'] + $form, $sheetHeads)['series'] === 42
+	&& !isset(Items_Service_SourceRuleForm::rule('attribute', ['series' => 'x'] + $form, $sheetHeads)['series']) && Items_Service_SourceRuleForm::start(Items_Service_SourceFormat::check($sizeRule(42)))['series'] === 42
+	&& Items_Service_SourceRuleForm::catalog($db, 7)['series'] === [42 => 'Serie A', 43 => 'Serie B'] && Items_Service_SourceRuleForm::catalog($db, 8)['series'] === [44 => 'Fremde Serie'] && $attributeRows() === $after,
+	'The series of a rule is one of the tenant, a rule without one keeps its form; a preview writes nothing');
+
 // One point of an item in two tables, as the language blocks of a data sheet on two pages: the same value once, with its other
 // place beside it in the preview, another value in neither (KO VM-162). The second block has its own columns, so the reader
 // does not continue the first table with it.

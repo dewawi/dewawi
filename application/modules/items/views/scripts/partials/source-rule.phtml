@@ -95,6 +95,11 @@ $number = $start['number'];
 			<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-rule-priceunit"><?php echo $this->translate('ITEMS_SOURCE_RULE_PRICEUNIT'); ?></label>
 				<select class="dw-select" id="source-rule-priceunit" name="priceunit"><?php foreach(Items_Service_PriceList::UNITS as $unit) echo $option((string)$unit, (string)$unit, (int)$start['priceunit'] === $unit); ?></select></div>
 			<?php endif; ?>
+			<?php if($area === 'attribute' && $catalog && $catalog['series']): // Model names such as sizes are found within one series (KO VM-160). ?>
+			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-series"><?php echo $this->translate('ITEMS_SOURCE_RULE_SERIES'); ?></label>
+				<select class="dw-select" id="source-rule-series" name="series"><?php echo $option('', $this->translate('ITEMS_SOURCE_RULE_SERIES_ALL'), $start['series'] === null);
+				foreach($catalog['series'] as $id => $title) echo $option((string)$id, $title, $start['series'] === (int)$id); ?></select></div>
+			<?php endif; ?>
 			<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-rule-decimal"><?php echo $this->translate('ITEMS_SOURCE_RULE_DECIMAL'); ?></label>
 				<select class="dw-select" id="source-rule-decimal" name="decimal"><?php echo $option('', $this->translate('ITEMS_SOURCE_RULE_DECIMAL_PLAIN'), $number === null);
 				foreach(Items_Service_SourceFormat::DECIMALS as $sign) echo $option($sign, $this->translate('ITEMS_SOURCE_RULE_SIGN_'.($sign === ',' ? 'comma' : 'point')), ($number['decimal'] ?? null) === $sign); ?></select></div>

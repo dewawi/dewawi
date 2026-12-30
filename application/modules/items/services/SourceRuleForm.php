@@ -99,7 +99,9 @@ final class Items_Service_SourceRuleForm
 		$revisions = $db->fetchPairs('SELECT conditionkey, MAX(revision) FROM itematrcondition WHERE clientid = ? AND deleted = 0 GROUP BY conditionkey', [$clientId]);
 		$conditions = [];
 		foreach((new Items_Service_AttributeConditions())->latest(array_keys($revisions)) as $key => $condition) if($condition['active']) $conditions[$key.'@'.$revisions[$key]] = $condition['title'] ?: $condition['label'];
-		return ['attributes' => $attributes, 'conditions' => $conditions];
+		// The series of the tenant (Z-01), to limit the model names of a rule to the items of one.
+		$series = $db->fetchPairs("SELECT id, title FROM category WHERE clientid = ? AND type = 'series' AND deleted = 0 ORDER BY title, id", [$clientId]);
+		return ['attributes' => $attributes, 'conditions' => $conditions, 'series' => array_map('strval', $series)];
 	}
 
 	/**
@@ -172,7 +174,9 @@ final class Items_Service_SourceRuleForm
 		}
 		$models = self::models($data['models'] ?? null);
 		if($models !== null && $models['bare'] && !in_array($field, ['sku', 'manufacturersku'], true)) throw new DomainException('ITEMS_SOURCE_RULE_MODELS_FIELD');
-		return $rule + ['number' => $number, 'columns' => $columns, 'attributes' => array_values($attributes), 'models' => $models === null ? null : ['row' => $models['row']] + ($models['bare'] ? ['field' => $field] : [])];
+		$series = is_string($data['series'] ?? null) && preg_match('/^[1-9]\d{0,9}$/D', $data['series']) ? (int)$data['series'] : null;
+		return $rule + ['number' => $number, 'columns' => $columns, 'attributes' => array_values($attributes), 'models' => $models === null ? null : ['row' => $models['row']] + ($models['bare'] ? ['field' => $field] : [])]
+			+ ($series === null ? [] : ['series' => $series]);
 	}
 
 	/**
@@ -209,6 +213,6 @@ final class Items_Service_SourceRuleForm
 			if(isset($rule['models']['field'])) $meanings[''] = [$rule['models']['field'], null, null];
 		}
 		return ['meanings' => $meanings, 'number' => $rule['number'] ?? null, 'units' => $rule['units'] ?? [], 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'] ?? 1,
-			'models' => self::stored($rule['models'] ?? null)];
+			'models' => self::stored($rule['models'] ?? null), 'series' => $rule['series'] ?? null];
 	}
 }

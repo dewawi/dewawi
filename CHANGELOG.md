@@ -230,6 +230,10 @@
   oder in zwei Tabellen, etwa im italienischen und im englischen Block eines Datenblatts, wird er einmal übernommen und
   die zweite Fundstelle in der Vorschau genannt. Widersprechen sich die Angaben, wird der Wert an allen Stellen
   zurückgehalten.
+- Artikel › Herstellerunterlagen: Kataloge, die Modelle nur mit ihrer Baugröße oder ihrem Modellnamen nennen, finden
+  ihre Artikel über den Modellnamen, der beim Artikel als Alias hinterlegt ist. Die Formatregel kann die Baureihe nennen;
+  dann zählen nur Artikel dieser Baureihe. Ein Modellname mehrerer Artikel wird als mehrdeutig zurückgehalten. Artikel-
+  und Herstellernummern haben Vorrang; Preislisten und neue Artikel nutzen weiterhin nur die Nummern.
 - E-Mail: Große Postfächer brauchen einen InnoDB-Pufferspeicher der Datenbank, der ihre Tabellen fasst; die Messwerte
   zur Orientierung (100.000 Nachrichten: Startansicht etwa 30 s mit 32 MB, etwa 5 s mit 256 MB) stehen in der
   Beschreibung. DEWAWI ändert keine Servereinstellung. [Details](docs/mail-inbox.md#scale-measurements-vm-159) <!-- betrieb -->
