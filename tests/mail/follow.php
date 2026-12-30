@@ -163,8 +163,50 @@ foreach ($kindCases as [$id]) $db->insert('mailmessage', ['clientid' => 1, 'mail
 	'parsestatus' => 'complete', 'rawpath' => 'files/mail/x', 'rawsize' => 1, 'rawsha256' => str_repeat('c', 64), 'bulkkind' => '', 'created' => $now]);
 check($ranks() === array_map(static fn(array $case) => $case[2], $kindCases), 'After a sent reply: an action stays work, a written reply or a call back waits: ' . json_encode($ranks()));
 check($change(2901, $kindCases['action'][0], 'need', 'waiting', 0, 'customer') === 'follow_need' && $rank(2901, $kindCases['action'][0]) === 5, 'People decided waiting: the AI\'s action does not replace it');
+// The instruction version itself decides nothing: a result of version 5 ranks as one of version 6, by its kinds.
+$kindIds = array_map(static fn(array $case) => (int)$case[0], $kindCases);
+$versioned = static function (int $version) use ($db, $kindIds, $ranks): array { $db->query('UPDATE mailai SET version = ? WHERE mailmessageid IN (' . implode(',', $kindIds) . ')', [$version]); return $ranks(); };
+check($versioned(5) === $versioned(Mail_Service_Ai::VERSION), 'A result of version 5 ranks as one of the current version: ' . json_encode($versioned(5)));
 // Done again (the owner's mark), so the later checks of this suite count as before.
-$db->query("UPDATE mailmessage SET mark = 'done' WHERE clientid = 1 AND id IN (" . implode(',', array_map(static fn(array $case) => (int)$case[0], $kindCases)) . ')');
+$db->query("UPDATE mailmessage SET mark = 'done' WHERE clientid = 1 AND id IN (" . implode(',', $kindIds) . ')');
+// A business category alone is no task (VM-193, user 30.12.): a result since version 5 naming neither a reply nor an action
+// is to check with its reason, never information or a tidy-up suggestion; before version 5 it is work as before; an order
+// the AI read as an action (version 6) is a task. Whatever protects a message keeps its rank: a deadline (a day people
+// confirmed or the AI named), a follow-up, people's decision, a team request taken or assigned, the AI's urgency, a call
+// back or another action, a written reply and the mark important.
+$order = static function (string $subject, ?string $kinds, string $reply = 'nein', string $priority = 'normal', int $mailbox = 0) use ($import, $result, $db, $own): int {
+	$id = $import($mailbox ?: $own, $subject, [], 'Kunde <kunde@kunde.test>', 'Hiermit bestellen wir 10 Ventile.');
+	$result($id, 'Bestellung', $priority, $reply);
+	$db->update('mailai', ['replykind' => $kinds], ['mailmessageid = ?' => $id]);
+	return $id;
+};
+$orders = ['category only' => [$order('Bestellung ohne Art', ''), 7], 'action' => [$order('Bestellung Handlung', 'handlung'), 4], 'earlier result' => [$order('Bestellung früher', null), 4],
+	'confirmed day' => [$order('Bestellung Termin', ''), 4], 'ai day' => [$order('Bestellung KI-Tag', ''), 4], 'follow-up' => [$order('Bestellung Wiedervorlage', ''), 5],
+	'decided internal' => [$order('Bestellung intern entschieden', ''), 4], 'decided reply' => [$order('Bestellung Antwort entschieden', ''), 3],
+	'team taken' => [$order('Bestellung übernommen', '', 'nein', 'normal', $team), 4], 'team assigned' => [$order('Bestellung zugewiesen', '', 'nein', 'normal', $team), 4],
+	'urgent' => [$order('Bestellung dringend', '', 'nein', 'dringend'), 2], 'call back' => [$order('Bestellung Rückruf', 'rueckruf', 'ja'), 3], 'written' => [$order('Bestellung Antwort', 'schriftlich', 'ja'), 3],
+	'important' => [$order('Bestellung wichtig', ''), 4]];
+$change(2901, $orders['confirmed day'][0], 'deadline', $day(5), 0);
+$db->update('mailai', ['deadline' => 'bis Montag', 'duedate' => $day(4)], ['mailmessageid = ?' => $orders['ai day'][0]]);
+$change(2901, $orders['follow-up'][0], 'followup', $day(3), 0);
+$change(2901, $orders['decided internal'][0], 'need', 'internal', 0);
+$change(2901, $orders['decided reply'][0], 'need', 'reply', 0);
+$db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 2901, 'workby' => 2901], ['id = ?' => $orders['team taken'][0]]);
+$db->update('mailmessage', ['workstate' => 'open', 'workuserid' => 2902, 'workby' => 2901], ['id = ?' => $orders['team assigned'][0]]);
+$db->update('mailmessage', ['mark' => 'important'], ['id = ?' => $orders['important'][0]]);
+$orderRows = $open(2901, $own) + $open(2901, $team);
+$orderRanks = array_map(static fn(array $case) => (int)($orderRows[$case[0]]['openrank'] ?? 0), $orders);
+check($orderRanks === array_map(static fn(array $case) => $case[1], $orders), 'A category alone is to check; an action, an earlier result and every protected reason keep a task: ' . json_encode($orderRanks));
+check(!in_array($orders['category only'][0], array_map('intval', array_column($inbox(2901)->messages($own, 1, ['view' => 'tidy'], $berlin)['rows'], 'id')), true) && $db->fetchOne('SELECT mark FROM mailmessage WHERE id = ?', [$orders['category only'][0]]) === null,
+	'To check, not a tidy-up suggestion, nothing marked');
+// The open view and the start view count the actual open tasks (ranks 1 to 4) first, as many as the open view lists.
+$ownRanks = $inbox(2901)->ranks($own, null, [], $berlin);
+$listedTasks = count(array_filter($open(2901, $own), static fn(array $row) => in_array((int)$row['openrank'], Mail_Model_Inbox::TASK_RANKS, true)));
+$startOwn = $inbox(2901)->start($own, null, Mail_Model_Inbox::filter([]), $berlin)['triage'];
+check(Mail_Model_Inbox::tasks($ownRanks) === $listedTasks && $listedTasks > 0 && Mail_Model_Inbox::tasks($startOwn['ranks']) === $listedTasks && array_sum($ownRanks) > $listedTasks
+	&& [$startOwn['information'], $startOwn['done']] === array_values($inbox(2901)->settled($own, null, Mail_Model_Inbox::filter([]), $berlin)) && $startOwn['done'] > 0,
+	'The first number is that of the open tasks, as listed; waiting and those to check apart; done and information counted alike: ' . json_encode([$ownRanks, $listedTasks, $startOwn['information'], $startOwn['done']]));
+$db->query("UPDATE mailmessage SET mark = 'done', workstate = IF(mailboxid = $team, 'done', workstate) WHERE clientid = 1 AND id IN (" . implode(',', array_map(static fn(array $case) => (int)$case[0], $orders)) . ')');
 // Critical cases stand out among read messages as well.
 $inbox(2901)->mark($overdue, true);
 check($rank(2901, $overdue) === 1, 'A read overdue matter stays first');

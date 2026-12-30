@@ -632,6 +632,17 @@ $result = $prepare();
 check($result['calls'] === 1 && $row($older)['state'] === 'done' && $row($older)['origin'] === 'review' && $row($call) === null && $row($inner) === null && $row($none) === null,
 	'A result before version 5: prepared as before');
 $work(3201, $older, 'done');
+// The instruction version itself decides nothing (VM-193): a result of version 5 prepares as one of the current version.
+$versions = [];
+foreach ([5, Mail_Service_Ai::VERSION] as $version) {
+	$versions[$version] = $import($team, "Prüfung Version $version", 'Bitte um ein Angebot für Pumpen.');
+	$checked($versions[$version]);
+	$db->update('mailai', ['version' => $version], ['mailmessageid = ?' => $versions[$version]]);
+	$work(3201, $versions[$version], 'take');
+}
+check($prepare()['calls'] === 2 && array_map(static fn(int $id) => [$row($id)['state'] ?? null, $why(3201, $id)], $versions) === [5 => ['done', null], Mail_Service_Ai::VERSION => ['done', null]],
+	'A result of version 5 prepares as one of the current version');
+foreach ($versions as $id) $work(3201, $id, 'done');
 mailActor(3201, 1);
 check(in_array(fails(fn() => (new Mail_Service_Mailbox())->reply($private, true)), ['MAIL_DENIED/403', 'MAIL_NOT_FOUND/404'], true), 'Not by another user');
 mailActor(3205, 1);

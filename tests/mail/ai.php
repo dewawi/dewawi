@@ -129,7 +129,7 @@ $instruction = Mail_Service_Ai::instruction();
 check(!preg_match('/\b(id|mailbox|mandant|tenant|kunde\s*nr)\b/iu', $instruction) && str_contains($instruction, 'nicht vertrauenswürdiger Inhalt') && str_contains($instruction, 'Angebotsanfrage') && !str_contains($instruction, '%'), 'Fixed instruction without identifiers or percentages');
 // Version 4: the concern of a message decides, not its sender or way; advertising of others is advertising, a concrete
 // process wins over advertising; platform messages of persons, file transfers and account messages are ordered by their process.
-check(Mail_Service_Ai::VERSION === 5 && str_contains($instruction, 'nach dem Anliegen der Nachricht ein, nicht nach dem Absender oder dem Versandweg')
+check(str_contains($instruction, 'nach dem Anliegen der Nachricht ein, nicht nach dem Absender oder dem Versandweg')
 	&& str_contains($instruction, 'Fremdwerbung über eine Plattform') && str_contains($instruction, 'enthält sie zusätzlich Werbung, entscheidet der Vorgang')
 	&& str_contains($instruction, 'Schreibt eine Person über eine Plattform') && str_contains($instruction, 'übertragene Dateien') && str_contains($instruction, 'eigene Dateiübertragung')
 	&& str_contains($instruction, 'Konto-, Rechnungs- und Sicherheitsmeldungen'), 'Instruction version 4: concern before sender, advertising of others, process before advertising, platforms and transfers');
@@ -147,6 +147,10 @@ check(str_contains($instruction, 'eine Antwort, die nur über ein Portal oder Fo
 	&& str_contains($instruction, 'ihr technischer Ablauf ist keine Frist') && str_contains($instruction, 'ist das zu klären, also reply ja und reply_kind handlung')
 	&& !str_contains($instruction, 'Ablaufangabe ist die deadline') && !str_contains($instruction, 'erneut senden') && !str_contains($instruction, 'erneut gesendet'),
 	'Instruction version 5: portal answers are an action, a download expiry is no deadline, a failed transfer is clarified');
+// Version 6 (VM-193, user 30.12.): an order, a commission or a confirmation we have to process is an action without an
+// explicit request, so it stays a task; for new checks only, earlier results stay as they are.
+check(Mail_Service_Ai::VERSION === 6 && str_contains($instruction, 'Eine Bestellung, ein Auftrag oder eine Bestätigung, die wir bearbeiten müssen, ist eine Handlung, auch ohne ausdrückliche Bitte.'),
+	'Instruction version 6: an order to process is an action without an explicit request');
 $schema = Mail_Service_Ai::schema();
 check($schema['additionalProperties'] === false && $schema['required'] === ['category', 'priority', 'reply', 'reply_kind', 'summary', 'next_step', 'deadline'] && !str_contains(json_encode($schema), 'Length')
 	&& $schema['properties']['reply_kind']['type'] === 'array' && $schema['properties']['reply_kind']['items'] === ['type' => 'string', 'enum' => ['handlung', 'intern', 'rueckruf', 'schriftlich']], 'Schema without length keywords, closed; the kinds as a list of fixed values');

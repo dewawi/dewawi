@@ -513,6 +513,71 @@ check($after3['deadline'][0] === 1 && $after3['deadline'][2] === $day(-1) && $af
 	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailfollow WHERE mailmessageid = ? AND deadlineset = 1', [$follow3['deadline']]) === 1
 	&& $db->fetchOne('SELECT workstate FROM mailmessage WHERE id = ?', [$follow3['action']]) === null,
 	'Its own deadline, action and AI hint stay listed and nothing is completed; only the reply state changed: ' . json_encode($after3));
+// One row per conversation (M3 point 2): an earlier message whose only reason is its need of a reply is listed with the
+// later message of the other side that replies to it (In-Reply-To), asks a reply by its AI result and is open, one step;
+// that row names it. Its own reasons keep it listed: work by its category, a deadline, a decision, an unclear result, a
+// team request; also when the later one asks nothing, is advertising, is done or is in another mailbox. Our own reply in
+// the inbox answers it (replied(), 5).
+// Nothing is completed: it stays in the inbox and under "Unbeantwortet".
+$fold4 = [];
+foreach (['fold' => $sales, 'noai' => $sales, 'advert' => $sales, 'done' => $sales, 'action' => $sales, 'unclear' => $sales, 'deadline' => $sales, 'response' => $sales, 'other' => $sales, 'own' => $sales,
+	'shared' => $team] as $name => $mailbox) {
+	$fold4[$name] = $import($mailbox, $customer, 'Unterhaltung Folge ' . $name, $old, [], 'Text', true);
+	$fold4[$name . '-b'] = $import($name === 'other' ? $team : $mailbox, $name === 'own' ? 'Vertrieb <vertrieb@start.test>' : $customer, 'Re: Unterhaltung Folge ' . $name, $old - 60,
+		['In-Reply-To: ' . $messageId($fold4[$name])], 'Noch eine Frage', true);
+	if ($name !== 'response') $result($fold4[$name], $name === 'action' ? 'Reklamation' : 'Sonstiges', $name === 'unclear' ? 'unklar' : 'normal', 'ja');
+	if ($name !== 'noai') $result($fold4[$name . '-b'], $name === 'advert' ? 'Werbung' : 'Sonstiges', 'normal', 'ja');
+}
+$db->update('mailmessage', ['mark' => 'done', 'markby' => 4401, 'marked' => $now], ['id = ?' => $fold4['done-b']]);
+$change(4401, $fold4['deadline'], 'deadline', $day(5));
+$respIds += $fold4;
+$rows4 = static function () use ($inbox, $sales, $team, $berlin): array {
+	$rows = [];
+	foreach ([$sales, $team] as $mailbox) for ($page = 1, $last = 1; $page <= $last; $page++) {
+		$chunk = $inbox(4401)->messages($mailbox, $page, ['view' => 'open'], $berlin);
+		$last = $chunk['pages'];
+		foreach ($chunk['rows'] as $row) $rows[(int)$row['id']] = $row;
+	}
+	return $rows;
+};
+$open4 = $rows4();
+$rank4 = array_map(static fn(int $id) => (int)($open4[$id]['openrank'] ?? 0), $fold4);
+$earlier4 = array_filter(array_map(static fn(int $id) => $open4[$id]['earlier'] ?? null, $fold4));
+check(['fold' => $rank4['fold'], 'fold-b' => $rank4['fold-b'], 'response' => $rank4['response'], 'response-b' => $rank4['response-b']] === ['fold' => 0, 'fold-b' => 3, 'response' => 0, 'response-b' => 3]
+	&& $earlier4 === ['fold-b' => $fold4['fold'], 'response-b' => $fold4['response']],
+	'One row per conversation: the earlier message, asked a reply by the AI or a contact\'s waiting one, is listed with the later one, which names it: ' . json_encode([$rank4, $earlier4]));
+check(['noai' => $rank4['noai'], 'advert' => $rank4['advert'], 'done' => $rank4['done'], 'other' => $rank4['other'], 'own' => $rank4['own'], 'action' => $rank4['action'], 'unclear' => $rank4['unclear'],
+	'deadline' => $rank4['deadline'], 'shared' => $rank4['shared']] === ['noai' => 3, 'advert' => 3, 'done' => 3, 'other' => 3, 'own' => 5, 'action' => 3, 'unclear' => 3, 'deadline' => 3, 'shared' => 3],
+	'Listed on its own: the later one asks nothing, is advertising, done or in another mailbox (our own answers it); its action, an unclear result, its deadline or a team request: ' . json_encode($rank4));
+$inboxIds4 = array_map('intval', array_column($inbox(4401)->messages($sales, 1, Mail_Model_Inbox::filter(['q' => 'Unterhaltung Folge fold']), $berlin)['rows'], 'id'));
+$unanswered4 = array_map('intval', array_column($inbox(4401)->messages($sales, 1, Mail_Model_Inbox::filter(['unanswered' => '1', 'q' => 'Unterhaltung Folge fold']), $berlin)['rows'], 'id'));
+check(in_array($fold4['fold'], $inboxIds4, true) && in_array($fold4['fold'], $unanswered4, true) && $db->fetchOne('SELECT mark FROM mailmessage WHERE id = ?', [$fold4['fold']]) === null
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailfollow WHERE mailmessageid = ?', [$fold4['fold']]) === 0,
+	'Nothing is completed: the earlier message stays in the inbox and under "Unbeantwortet", without a mark or decision');
+// Without hints of the mailbox shown to the user (switched off, or the owner's release no longer the latest), the stored
+// result of the later message folds and names nothing: the contact's waiting message stays a response to check.
+$mode4 = $db->fetchOne('SELECT aimode FROM mailbox WHERE id = ?', [$sales]);
+$db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $sales]);
+$hidden4 = ['off' => $rows4()];
+$db->update('mailbox', ['aimode' => $mode4], ['id = ?' => $sales]);
+$db->insert('mailboxlog', ['clientid' => 1, 'mailboxid' => $sales, 'action' => 'ai_' . $mode4, 'actor' => 4402, 'created' => $now]);
+$log4 = (int)$db->lastInsertId();
+$hidden4['unreleased'] = $rows4();
+$db->delete('mailboxlog', ['id = ?' => $log4]);
+$hidden4 = array_map(static fn(array $rows) => [array_map(static fn(int $id) => (int)($rows[$id]['openrank'] ?? 0), $fold4), array_filter(array_map(static fn(int $id) => $rows[$id]['earlier'] ?? null, $fold4))], $hidden4);
+check(array_map(static fn(array $case) => [$case[0]['response'], $case[0]['fold'] > 0, $case[1]], $hidden4) === ['off' => [6, true, []], 'unreleased' => [6, true, []]] && $rows4()[$fold4['response-b']]['earlier'] === $fold4['response'],
+	'Hints of the mailbox not shown: nothing folded or named by a stored result, the waiting message is a response to check again: ' . json_encode($hidden4));
+// Once the later message is done, the earlier one is listed again on its own.
+$db->update('mailmessage', ['mark' => 'done', 'markby' => 4401, 'marked' => $now], ['id = ?' => $fold4['fold-b']]);
+$back4 = $rows4();
+check((int)($back4[$fold4['fold']]['openrank'] ?? 0) === 3 && !isset($back4[$fold4['fold-b']]) && ($back4[$fold4['response-b']]['earlier'] ?? null) === $fold4['response'],
+	'The later message done: the earlier one is listed again; the other conversation stays named: ' . json_encode([(int)($back4[$fold4['fold']]['openrank'] ?? 0), isset($back4[$fold4['fold-b']])]));
+// Every number of the overview counts the folded conversation once, as listed.
+$chips4 = $inbox(4401)->ranks($sales, null, [], $berlin);
+$listed4 = array_count_values(array_map(static fn(array $row) => (int)$row['openrank'], array_filter($rows4(), static fn(array $row) => (int)$row['mailboxid'] === $sales)));
+ksort($listed4);
+check($chips4 === $listed4, 'The numbers per rank are those listed: ' . json_encode([$chips4, $listed4]));
+foreach (['mailfollowlog', 'mailfollow', 'mailai'] as $table) $db->query("DELETE FROM $table WHERE mailmessageid IN (" . implode(',', $fold4) . ')');
 $db->query("DELETE FROM mailsend WHERE messageid IN ('follow-sent@start.test', 'follow-early@start.test')");
 $db->query('DELETE FROM maildraft WHERE id IN (' . implode(',', $sent3) . ')');
 foreach (['mailfollowlog', 'mailfollow', 'mailai'] as $table) $db->query("DELETE FROM $table WHERE mailmessageid IN (" . implode(',', $follow3) . ')');
@@ -536,7 +601,7 @@ $start = static function (int $size = Mail_Model_Inbox::PAGE_SIZE) use ($inbox, 
 // The start view as the separate queries build it, which start() builds in one pass; the state without its hour.
 $separate = static function (Mail_Model_Inbox $model, ?int $mailbox) use ($berlin): array {
 	return ['list' => $model->messages($mailbox, 1, Mail_Model_Inbox::rest([], null), $berlin), 'first' => $model->first($mailbox, null, [], $berlin), 'tidyFirst' => $model->tidyFirst($mailbox, null, [], $berlin),
-		'triage' => $model->triage($mailbox, null, [], $berlin), 'tidy' => $model->tidy($mailbox, null, [], $berlin, 0), 'state' => substr($model->state($mailbox, null, [], $berlin), 0, -14)];
+		'triage' => $model->triage($mailbox, null, [], $berlin) + $model->settled($mailbox, null, [], $berlin), 'tidy' => $model->tidy($mailbox, null, [], $berlin, 0), 'state' => substr($model->state($mailbox, null, [], $berlin), 0, -14)];
 };
 $onePass = static fn(Mail_Model_Inbox $model, ?int $mailbox): array => ['state' => substr(($view = $model->start($mailbox, null, [], $berlin))['state'], 0, -14)] + $view;
 $start();

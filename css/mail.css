@@ -374,6 +374,8 @@
 .dw-mail-views__item { display: inline-flex; align-items: center; gap: var(--dw-space-1); min-height: 36px; padding: 0 var(--dw-space-2); white-space: nowrap; border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); background: var(--dw-color-surface); color: inherit; text-decoration: none; font-weight: 600; }
 .dw-mail-views__item:hover, .dw-mail-views__item:focus-visible { border-color: var(--dw-color-border-hover); background: var(--dw-color-surface-hover); }
 .dw-mail-views__item.is-active { border-color: var(--dw-color-primary); background: var(--dw-color-primary); color: var(--dw-color-surface); }
+/* Information and Erledigt in the start view are figures only, not links (no frame, no hover). */
+span.dw-mail-views__item, span.dw-mail-views__item:hover { border-color: transparent; background: none; font-weight: 400; }
 .dw-mail-views__count { font-weight: 600; }
 .dw-mail-views__item--due:not(.is-active) .dw-mail-views__count, .dw-mail-views__item--urgent:not(.is-active) .dw-mail-views__count { color: var(--dw-color-danger-text); }
 .dw-mail-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--dw-space-1) var(--dw-space-3); }

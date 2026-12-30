@@ -21,6 +21,16 @@
   auf der ersten Seite; ohne eigene Wahl bleiben es 50. *Mit KI prüfen* prüft weiterhin höchstens 55 Nachrichten auf
   einmal: Sind mehr angehakt, sagt das die Auswahlleiste vor dem Absenden, und es wird nichts geprüft statt einer
   gekürzten Auswahl. Ohne Datenbank-Update.
+- E-Mail › Was ist offen?: Die erste Zahl nennt die tatsächlich offenen Aufgaben (fällig, dringend, Antwort nötig,
+  Bearbeiten); Warten, Rückmeldung prüfen und Zu prüfen zählen getrennt, die Startansicht nennt zusätzlich Aufräumen,
+  Information und Erledigt. Eine Geschäftskategorie allein (etwa Bestellung) erzeugt bei neueren KI-Ergebnissen ohne
+  erkannten Antwort- oder Handlungsbedarf keine Aufgabe mehr, sondern steht unter *Zu prüfen*; Fristen, Wiedervorlagen,
+  Entscheidungen, Zuständigkeiten, Dringendes, Rückruf, Handlung und *Wichtig* bleiben Aufgaben. Ältere Ergebnisse
+  bleiben unverändert, nichts wird neu geprüft. Eine Bestellung oder ein Auftrag, den wir bearbeiten müssen, gilt für
+  neue Prüfungen als Handlung, auch ohne ausdrückliche Bitte.
+- E-Mail › Was ist offen?: Eine Unterhaltung steht in einer Zeile: Eine frühere Nachricht, die nur auf eine Antwort
+  wartet, steht bei der späteren Nachricht der anderen Seite, die darauf antwortet, und wird dort mit Link genannt;
+  ist die spätere erledigt, steht die frühere wieder für sich. Nichts wird erledigt oder verschoben.
 - Website, eBay und Shop-Angebote › Bezugsbedingungen: Produktseite, Kategorielisten, Filter und Produktvergleich,
   Produktfeed und strukturierte Daten zeigen Bezeichnung und Norm einer Bezugsbedingung in der Sprache der Website, die
   eBay-Artikeldatei in der Sprache des eBay-Kontos und ein Angebot aus einer Shop-Anfrage in dessen Sprache; ohne

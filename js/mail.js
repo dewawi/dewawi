@@ -261,6 +261,7 @@ $(function () {
 			var number = name === 'open' ? counts.open : (name === 'tidy' ? counts.tidy : (name !== '' ? counts.ranks[name] || 0 : null));
 			if (number !== null) $(this).find('.dw-mail-views__count').text(number);
 		});
+		$('[data-mail-settled]').each(function () { var number = counts[this.getAttribute('data-mail-settled')]; if (number !== undefined) $(this).find('.dw-mail-views__count').text(number); });
 		$('[data-mail-switch]').each(function () { $(this).children('strong').text(this.getAttribute('data-mail-switch') === 'single' ? counts.single : counts.tidy); });
 		$('[data-mail-tidy-count]').text(counts.tidy);
 		$('[data-mail-total]').text(function () { return this.getAttribute('data-mail-total').replace('%d', counts.total); });

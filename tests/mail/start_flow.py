@@ -81,8 +81,10 @@ $change = function (int $id, string $op, string $value, string $waitingon = '') 
 	(new Mail_Service_Follow($berlin))->change((new Mail_Model_Inbox())->message($id), $op, $value, 0, $waitingon);
 };
 // Older read routine mail, so the list has a second page.
-for ($i = 1; $i <= 60; $i++) $result($import($sales, 'Info <info@routine.test>', "Rundschreiben $i", 3000 + $i, 'Text', [], true), 'Sonstiges');
 $ids = [];
+for ($i = 1; $i <= 60; $i++) $result($ids['routine'][] = $import($sales, 'Info <info@routine.test>', "Rundschreiben $i", 3000 + $i, 'Text', [], true), 'Sonstiges');
+// One of them is marked done (Erledigt in the start view).
+$db->update('mailmessage', ['mark' => 'done'], ['id = ?' => $ids['routine'][0]]);
 $ids['overdue'] = $import($sales, 'Planungsbüro Ost <lena@buero-ost.test>', 'Angebot K40 bis gestern', 600, "Guten Tag,\nbitte senden Sie das Angebot bis gestern.");
 $result($ids['overdue'], 'Angebotsanfrage', 'normal', 'ja', 'bis gestern');
 $change($ids['overdue'], 'deadline', (new DateTimeImmutable('yesterday', $berlin))->format('Y-m-d'));
@@ -175,7 +177,19 @@ tidied = rowids(re.search(r'<section class="dw-mail-groups"[^>]*data-mail-groups
 check(sorted(tidied) == sorted([ids['news'][0], ids['news'][2]]) and len(rowids(body)) == len(set(rowids(body))) and ids['request'] not in tidied,
       f'The earlier newsletters one by one to tidy up, every message once on the page, the request of the same sender among the first: {tidied}')
 check(counts.get('') == (None, True) and counts.get('due') == (1, False) and counts.get('urgent') == (1, False) and counts.get('reply') == (2, False) and counts.get('work') == (1, False)
-      and counts.get('waiting') == (1, False) and counts.get('response') == (2, False) and counts.get('check') == (3, False) and counts.get('open') == (11, False) and counts.get('tidy') == (2, False), f'Numbers per rank and for tidying up, what is open not counted again: {counts}')
+      and counts.get('waiting') == (1, False) and counts.get('response') == (2, False) and counts.get('check') == (3, False) and counts.get('open') == (5, False) and counts.get('tidy') == (2, False), f'Numbers per rank and for tidying up, what is open not counted again: {counts}')
+# Each group apart: the open tasks (ranks due to work), waiting, those to review (response and check), information,
+# done and the tidy-up suggestions. The open view lists the eleven messages of the ranks once each, and with the rest of
+# both mailboxes the groups hold every message of the inbox exactly once.
+settled = dict((name, int(number)) for name, number in re.findall(r'data-mail-settled="([a-z]+)">[^<]*<strong class="dw-mail-views__count">(\d+)</strong>', body))
+ranked = {name: rowids(owner.get(f'/mail/index?view=open&rank={name}')[1]) for name in ['due', 'urgent', 'reply', 'work', 'waiting', 'response', 'check']}
+groups = {'tasks': [i for name in ['due', 'urgent', 'reply', 'work'] for i in ranked[name]], 'waiting': ranked['waiting'], 'review': ranked['response'] + ranked['check']}
+ranks = [ids['overdue'], ids['urgent'], ids['reply'], ids['request'], ids['later'], ids['waiting'], ids['unclear'], ids['news'][1], ids['news'][3], ids['response'], ids['again']]
+inbox = php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid IN ({sales}, {team})'));")
+check(all(len(ranked[name]) == counts[name][0] for name in ranked) and len(groups['tasks']) == counts['open'][0] == 5 and len(groups['waiting']) == 1 and len(groups['review']) == 5
+      and sorted(sum(groups.values(), [])) == sorted(ranks) and not set(ranks) & set(tidied) and settled == {'information': 61, 'done': 1}
+      and len(ranks) + len(tidied) + settled['information'] + settled['done'] == inbox == 75,
+      f'Open tasks 5, waiting 1, to review 5: the eleven ranked messages once each, with information, done and tidying up all {inbox}: {groups} {settled}')
 check('Heute fällig' in section(body, 'first') or 'Überfällig' in section(body, 'first'), 'The first matter says why')
 check('Datum prüfen' not in section(body, 'first'), 'An unclear deadline is no first matter')
 
@@ -231,7 +245,7 @@ check('data-mail-first' not in folder and 'data-mail-views' not in folder, 'Anot
 one = owner.get(f'/mail/index?mailbox={team}')[1]
 check(rowids(section(one, 'first')) == [ids['urgent'], ids['reply']] and chips(one).get('due') is None, 'One mailbox: only its matters and numbers')
 unknown = owner.get('/mail/index?view=open&rank=x')
-check(unknown[0] == 200 and chips(unknown[1]).get('open') == (11, True), 'An unknown rank is ignored: ' + repr(chips(unknown[1])))
+check(unknown[0] == 200 and chips(unknown[1]).get('open') == (5, True), 'An unknown rank is ignored: ' + repr(chips(unknown[1])))
 
 # A preview line from the stored own text under the subject, a longer limited preview, "Inhalt im Anhang" for a scan;
 # showing the list changes no read state. Each row offers its moves, each from the location shown.

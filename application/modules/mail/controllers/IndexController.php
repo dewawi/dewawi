@@ -965,9 +965,13 @@ class Mail_IndexController extends Zend_Controller_Action
 			$counts = ['total' => $this->inbox()->total($mailboxId, $folder, $listFilter, $this->zone()), 'unread' => (object)array_map(static fn(array $folders) => (object)$folders, $this->inbox()->unread())];
 			if ($folder === null || $folder['folder'] === Mail_Service_Folders::INBOX) {
 				$ranks = [];
-				foreach ($this->inbox()->ranks($mailboxId, $folder, $filter, $this->zone()) as $rank => $number) if (isset(Mail_Model_Inbox::OPEN_RANKS[$rank])) $ranks[Mail_Model_Inbox::OPEN_RANKS[$rank]] = $number;
+				$byRank = $this->inbox()->ranks($mailboxId, $folder, $filter, $this->zone());
+				foreach ($byRank as $rank => $number) if (isset(Mail_Model_Inbox::OPEN_RANKS[$rank])) $ranks[Mail_Model_Inbox::OPEN_RANKS[$rank]] = $number;
 				$tidy = $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), 0);
-				$counts += ['open' => array_sum($ranks), 'ranks' => (object)$ranks, 'tidy' => $tidy['total'], 'single' => $tidy['single']];
+				// The first number is that of the actual open tasks; waiting and those to review have their own.
+				$counts += ['open' => Mail_Model_Inbox::tasks($byRank), 'ranks' => (object)$ranks, 'tidy' => $tidy['total'], 'single' => $tidy['single']];
+				// The start view also counts what is done and what is pure information.
+				if (($values['view'] ?? '') === '') $counts += $this->inbox()->settled($mailboxId, $folder, $filter, $this->zone());
 				if ($listFilter['rest']) $counts['total'] += $tidy['total'];
 			}
 			return $counts;

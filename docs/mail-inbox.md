@@ -1687,7 +1687,10 @@ a download is no deadline; the next step says to check whether the files are alr
 · schriftlich antworten*); an earlier result still says *Rückmeldung nötig*. A reply is prepared without a request
 only for *schriftlich* and, as before, for an earlier result (below); written replies a person asks for stay possible for every message, and nothing is
 ever sent automatically. The kinds decide the open rank, its reason and whether *Antworten* is the row's main action
-(*Was ist offen?*, ranks 3 and 4); people's decisions and results without kinds rank as before. Holds and doubts still
+(*Was ist offen?*, ranks 3 and 4); people's decisions and results without kinds rank as before. Since version 6
+(VM-193, user decision of 30.12.2026) an order, a commission or a confirmation we have to process is *handlung* also
+without an explicit request, so it stays a task; this applies to new checks only, earlier results are neither checked
+again nor completed, and everything keyed on the kinds treats a result of version 5 like one of version 6. Holds and doubts still
 go by `reply`. A suggestion (version 7) never states a result still to be found out (a check, a measurement,
 availability or a release) as certain and names it as missing, and asks which value applies when the mail names two
 for the same detail.
@@ -2381,14 +2384,25 @@ filtering and paging request no AI check and change nothing on the mail server.
      conversation on the message page counts it; the list follows this one step only, a longer chain
      of follow-ups only the message page (`Mail_Model_Inbox::replied()`). This changes only the reply
      state (*Antwort nötig*, *Rückmeldung prüfen*, *Unbeantwortet*): the message's own deadline, action,
-     urgency, hint and people's decisions stay listed. A sent answer alone never closes a matter. Where the user may answer, the row's main
+     urgency, hint and people's decisions stay listed. One row per conversation (M3 point 2): a message
+     listed only for its need of a reply (3, or 6 below) is listed with a later message of the other
+     side in the same mailbox and folder that replies to it (`In-Reply-To`, one step), asks a reply by
+     its AI result, is no advertising and is not done; that row names it with a link (*Auch die frühere
+     Nachricht dieser Unterhaltung ist noch unbeantwortet*, `Mail_Model_Inbox::followed()`, `earlier()`:
+     the same rank decides both, so a message is hidden only where a later one names it). Work by the
+     kinds of the response, a deadline, a reminder, an unclear result, the mark *Wichtig*, a request of
+     a shared mailbox and every decision of people keep it listed on its own, and once the later message
+     is done it is listed again. Nothing is completed: it stays in the inbox, in the search and under
+     *Unbeantwortet*. A sent answer alone never closes a matter. Where the user may answer, the row's main
      action is *Antworten* (the existing draft, nothing is sent) – also for a due or urgent matter
      (ranks 1 and 2) that waits for our reply by the hint or by people's decision.
      By the kinds of the response (instruction version 5, below) only a written reply asked for keeps
      this; a call back asked for without a written reply is *Rückruf erbeten* (badge *Rückruf*), and
      *Antworten* is not emphasized.
   4. *Bearbeiten* – people decided so (*Interne Bearbeitung*), a request category (Angebotsanfrage,
-     Bestellung, Service, Reklamation), an open or taken request of a shared mailbox, a message marked
+     Bestellung, Service, Reklamation) of a result before version 5 (a category alone is no task: since
+     version 5 a result naming neither a reply nor an action is under *Zu prüfen* below, *Kein Antwort-
+     oder Handlungsbedarf erkannt*; VM-193), an open or taken request of a shared mailbox, a message marked
      important, or a certain deadline after today; also another action the AI read (*Handlung offen*, such
      as an answer only possible through a portal), still after a reply was sent, and internal work without
      a written reply (*intern zu erledigen*). Read messages stay: reading is not finishing.
@@ -2470,9 +2484,11 @@ filtering and paging request no AI check and change nothing on the mail server.
   counted), with a link to the existing check of existing messages of that INBOX (its scope, daily room and cost note are shown there; nothing starts
   from this view).
 - **Start view.** The unfiltered first page of an INBOX (one mailbox or *Alle Posteingänge*) shows
-  a row of numbers above the list: *Alle*, *Was ist offen?* and, for each rank with messages,
-  *Fällig*, *Dringend*, *Antwort nötig*, *Bearbeiten*, *Wir warten*, *Rückmeldung prüfen*, *Zu prüfen*,
-  then *Aufräumen*.
+  a row of numbers above the list: *Alle*, *Was ist offen?* with the number of the actual open tasks
+  (ranks 1 to 4, `Mail_Model_Inbox::tasks()`; waiting and those to check are counted apart, never in
+  one total) and, for each rank with messages, *Fällig*, *Dringend*, *Antwort nötig*, *Bearbeiten*,
+  *Wir warten*, *Rückmeldung prüfen*, *Zu prüfen*, then *Aufräumen*, *Information* (neither open nor to
+  tidy up nor done) and *Erledigt* (`settled()`, counted in the same read as the ranks).
   Each number is the count of exactly the messages its link shows (`view=open&rank=…` narrows *Was
   ist offen?* to one rank; mailbox and filters stay), and *Alle* returns. Below, *Zuerst bearbeiten*
   lists up to five matters of ranks 1 to 3 with a badge
