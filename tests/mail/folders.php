@@ -78,6 +78,23 @@ for ($i = 0; $i < Mail_Service_Folders::MAX_FOLDERS + 50; $i++) $many[] = $item(
 $many[] = $item('INBOX');
 $cut = Mail_Service_Folders::parse($many, null);
 check(!$cut['complete'] && count($cut['folders']) === Mail_Service_Folders::MAX_FOLDERS && isset($cut['folders']['INBOX']), 'Overlong folder list cut, INBOX kept, counted as incomplete');
+// The folders with a role lie deep in the alphabet behind a thousand others (VM-03): kept with their roles, declared ones
+// before a name candidate as in a short list; the others by name up to the limit; INBOX first.
+$deep = [$item('INBOX')];
+for ($i = 1; $i <= 1200; $i++) $deep[] = $item(sprintf('Archiv/Kunde %04d', $i));
+$deep = array_merge($deep, [$item('Ausgang', ['\\Sent']), $item('Gesendet'), $item('Papierkorb'), $item('Spam', ['\\Junk']), $item('Zuletzt/Entw&APw-rfe'), $item('Entw&APw-rfe'), $item('123')]);
+$kept = Mail_Service_Folders::parse($deep, null);
+$keptRoles = array_filter(array_column($kept['folders'], 'role', 'name'));
+check(!$kept['complete'] && count($kept['folders']) === Mail_Service_Folders::MAX_FOLDERS && array_key_first($kept['folders']) === 'INBOX'
+	&& $keptRoles === ['INBOX' => 'inbox', 'Ausgang' => 'sent', 'Entw&APw-rfe' => 'drafts', 'Papierkorb' => 'trash', 'Spam' => 'junk'] && !isset($kept['folders']['Gesendet'])
+	&& isset($kept['folders']['123']) && isset($kept['folders']['Archiv/Kunde 0994']) && !isset($kept['folders']['Archiv/Kunde 0995']),
+	'A long list keeps INBOX and every role folder (declared before a name candidate), then the others by name: ' . json_encode([count($kept['folders']), $keptRoles]));
+// Up to the limit nothing changes: every folder, the same roles, complete.
+$short = array_slice($deep, 0, Mail_Service_Folders::MAX_FOLDERS - 7);
+array_push($short, ...array_slice($deep, -7));
+$whole = Mail_Service_Folders::parse($short, null);
+check($whole['complete'] && count($whole['folders']) === Mail_Service_Folders::MAX_FOLDERS && array_map('strval', array_keys($whole['folders'])) === array_map(static fn($folder) => $folder['name'] === 'inbox' ? 'INBOX' : $folder['name'], $short)
+	&& array_filter(array_column($whole['folders'], 'role', 'name')) == $keptRoles, 'A list of 1,000 folders: all kept in their order with the same roles');
 check(!Mail_Service_Folders::parse([$item('Archive')], null)['complete'], 'A list without the INBOX is incomplete');
 $tree = Mail_Service_Folders::tree([['name' => 'Zoo', 'role' => null, 'pathdelimiter' => '/'], ['name' => 'Sent', 'role' => 'sent', 'specialuse' => 1, 'pathdelimiter' => '/'], ['name' => 'A/B/C', 'role' => null, 'pathdelimiter' => '/'],
 	['name' => 'INBOX', 'role' => 'inbox', 'pathdelimiter' => '/'], ['name' => 'INBOX/Rechnungen', 'role' => null, 'pathdelimiter' => '/'], ['name' => 'Ärger', 'role' => null, 'pathdelimiter' => '/']], new Collator('de_DE'));

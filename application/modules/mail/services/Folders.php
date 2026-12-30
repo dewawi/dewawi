@@ -49,13 +49,16 @@ final class Mail_Service_Folders
 			$folders[$name] = ['name' => $name, 'pathdelimiter' => $item['delimiter'], 'role' => $role, 'specialuse' => $role !== null && $role !== 'inbox' ? 1 : 0,
 				'selectable' => array_intersect($attributes, ['\\noselect', '\\nonexistent']) ? 0 : 1, 'subscribed' => $name === self::INBOX || $subscriptions === null || isset($subscriptions[$name]) ? 1 : 0];
 		}
+		$folders = self::fallback($folders);
 		$complete = isset($folders[self::INBOX]) && count($folders) <= self::MAX_FOLDERS;
+		// A longer list keeps the INBOX, then every folder with a role (declared or by its name), then the others by name: Sent,
+		// Trash or Drafts are never cut off behind a thousand others (VM-03). Incomplete, so no folder counts as removed.
 		if (count($folders) > self::MAX_FOLDERS) {
-			ksort($folders, SORT_STRING);
-			$folders = [self::INBOX => $folders[self::INBOX] ?? null] + $folders;
-			$folders = array_filter(array_slice($folders, 0, self::MAX_FOLDERS, true));
+			$rank = static fn($name): int => $name === self::INBOX ? 0 : ($folders[$name]['role'] !== null ? 1 : 2);
+			uksort($folders, static fn($a, $b): int => $rank($a) <=> $rank($b) ?: strcmp((string)$a, (string)$b));
+			$folders = array_slice($folders, 0, self::MAX_FOLDERS, true);
 		}
-		return ['folders' => self::fallback($folders), 'complete' => $complete, 'unsupported' => $unsupported];
+		return ['folders' => $folders, 'complete' => $complete, 'unsupported' => $unsupported];
 	}
 
 	// Name-based roles only for top-level folders and direct children of the INBOX, only for roles the server declares

@@ -370,6 +370,9 @@
 
 ### Fehlerbehebungen
 
+- E-Mail › Ordner: Hat ein Postfach mehr als 1.000 Ordner, fehlten Gesendet, Papierkorb, Entwürfe oder Spam, wenn sie
+  alphabetisch hinter den ersten 1.000 lagen. Ordner mit einer solchen Aufgabe werden jetzt immer übernommen, die übrigen
+  wie bisher nach Namen bis zur Grenze. Ohne Datenbank-Update.
 - E-Mail › Was ist offen?: Eine KI-Frist, die nur eine Zeitspanne in Minuten oder Stunden nennt (etwa „Link 10 Minuten
   gültig“), macht eine Nachricht nach Ablauf nicht mehr dringend oder fällig. Sie steht dann unter *Zu prüfen*, bei
   Hinweisen zu Anmeldung oder Sicherheit mit dem Hinweis, den Zugang zu prüfen, und ihr KI-Hinweis ist dort nicht mehr
