@@ -148,6 +148,7 @@ $actor = static function (int $user, int $client = 1): void { mailActor($user, $
 $message = static function (int $user, int $id) use ($actor): array { $actor($user); return (new Mail_Model_Inbox())->message($id); };
 $service = static function (int $user, int $client = 1) use ($actor): Mail_Service_Suggest { $actor($user, $client); return new Mail_Service_Suggest(); };
 $can = static fn(int $user, int $id) => $service($user)->can($message($user, $id));
+$senderless = static fn(int $user, int $id) => $service($user)->blocked($message($user, $id));
 $row = static fn(int $id, int $user = 3201) => $db->fetchRow('SELECT * FROM mailsuggest WHERE mailmessageid = ? AND userid = ?', [$id, $user]) ?: null;
 $calls = static fn() => (int)$db->fetchOne('SELECT COALESCE(SUM(calls), 0) FROM mailaiusage WHERE clientid = 1');
 
@@ -193,6 +194,8 @@ check($save(2, "Wir siezen.\nLieferzeit ab Lager: 5 Arbeitstage.") === 'saved' &
 
 // --- Who may request ---------------------------------------------------------------------------------------------------
 check($can(3201, $ask) && !$can(3202, $ask) && !$can(3203, $ask) && !$can(3201, $archived) && !$can(3205, $own), 'Editor with a sender only: not without sending, not readers, not outside the INBOX, not without a sender');
+check($senderless(3202, $ask) === 'send_denied' && $senderless(3205, $own) === 'missing' && $senderless(3201, $ask) === null && $senderless(3203, $ask) === null && $senderless(3201, $archived) === null,
+	'Why none can be requested only for want of a sender: the problem of the sender; nothing for whoever may request one, readers or outside the INBOX');
 check(fails(fn() => $message(3204, $ask)) === 'MAIL_DENIED/403' && fails(fn() => $message(3206, $ask)) === 'MAIL_NOT_FOUND/404', 'Other tenant and administrator without membership do not see the message');
 check(fails(fn() => $service(3203)->request($message(3203, $ask), 'standard', 0, '', $service(3203)->state($message(3203, $ask))['shown'] ?? '')) === 'MAIL_DENIED/403' && fails(fn() => $service(3201)->request($message(3201, $ask), 'laut', 0, '', $service(3201)->state($message(3201, $ask))['shown'] ?? '')) === 'MAIL_NOT_FOUND/404'
 	&& !$db->fetchOne('SELECT COUNT(*) FROM mailsuggest'), 'Reader and an invalid tone store nothing');
@@ -540,13 +543,16 @@ $work = static function (int $user, int $id, string $action, ?int $target = null
 $company = static function (bool $on) use ($db): void { mailActor(3206, 1, 1); Admin_Service_Ai::current()->saveAutosuggest((int)Mail_Service_Ai::access($db, 1)['revision'], $on); };
 $listed = static fn(int $user, array $ids) => Mail_Service_Suggest::prepared($db, 1, $user, $ids);
 $preparing = static fn(int $user, int $id) => $service($user)->state($message($user, $id))['preparing'] ?? null;
+// Why no reply is prepared without a request (state()['unprepared']); 'none' when the user may not request one.
+$why = static fn(int $user, int $id) => ($state = $service($user)->state($message($user, $id))) === null ? 'none' : $state['unprepared'];
 $sentBefore = (int)$db->fetchOne('SELECT COUNT(*) FROM mailsend');
 $first = $import($team, 'Anfrage Kühlzelle', "Guten Tag,\nbitte senden Sie ein Angebot für eine Kühlzelle.\nGruß, Frau Süd");
 $checked($first);
 $work(3201, $first, 'take');
 $count = count($provider->sent);
 check(Mail_Service_Ai::access($db, 1)['autosuggest'] === false && (int)$db->fetchOne('SELECT autosuggest FROM mailbox WHERE id = ?', [$team]) === 0 && $prepare()['calls'] === 0
-	&& $row($first) === null && $listed(3201, [$first]) === [] && $preparing(3201, $first) === false, 'Both switches off by default: nothing prepared, nothing shown as preparing');
+	&& $row($first) === null && $listed(3201, [$first]) === [] && $preparing(3201, $first) === false && $why(3201, $first) === 'off' && $why(3202, $first) === 'none' && $why(3203, $first) === 'none',
+	'Both switches off by default: nothing prepared, nothing shown as preparing; why only to whoever may request one');
 // Who may switch: the mailbox's AI setters (administrators of a shared one, the owner of a personal one), the company's
 // administrators; on only with an active access and released hints that are not off.
 mailActor(3201, 1);
@@ -570,10 +576,11 @@ check(Mail_Service_Ai::access($db, 1)['autosuggest'] === true && $db->fetchOne("
 // Checked and taken before the switches were on: not prepared; taken anew since: prepared.
 $db->update('mailmessage', ['workchanged' => gmdate('Y-m-d H:i:s', time() - 60)], ['id = ?' => $first]);
 $db->update('mailai', ['checked' => gmdate('Y-m-d H:i:s', time() - 120)], ['mailmessageid = ?' => $first]);
-check($prepare()['calls'] === 0 && $row($first) === null && $listed(3201, [$first]) === [], 'Checked and taken before the switches: nothing prepared');
+check($prepare()['calls'] === 0 && $row($first) === null && $listed(3201, [$first]) === [] && $why(3201, $first) === 'before', 'Checked and taken before the switches: nothing prepared');
 $work(3201, $first, 'release');
 $work(3201, $first, 'take');
-check($listed(3201, [$first]) === [$first => 'preparing'] && $preparing(3201, $first) === true && $listed(3202, [$first]) === [] && $calls() === 0, 'Taken since: shown to its user as being prepared before the worker starts; no call');
+check($listed(3201, [$first]) === [$first => 'preparing'] && $preparing(3201, $first) === true && $why(3201, $first) === null && $listed(3202, [$first]) === [] && $calls() === 0,
+	'Taken since: shown to its user as being prepared before the worker starts, no reason; no call');
 $result = $prepare();
 $done = $row($first);
 check($result['calls'] === 1 && $result['done'] === 1 && $done['state'] === 'done' && $done['origin'] === 'assign' && $done['tone'] === 'standard' && $done['instruction'] === null && $done['text'] === AUTO
@@ -615,6 +622,8 @@ $checked($none, null, 'ja', 'Service', '');
 $work(3201, $none, 'take');
 check($prepare()['calls'] === 0 && $row($open) === null && $row($no) === null && $row($ad) === null && $row($mine, 3205) === null && $row($call) === null && $row($inner) === null && $row($none) === null,
 	'Nobody responsible, no reply needed, advertising, only a call back, an action or internal work, no kind; a personal mailbox not switched on');
+check($why(3201, $open) === 'nobody' && $why(3201, $no) === null && $why(3201, $ad) === 'advert' && $why(3201, $call) === 'kind' && $why(3201, $inner) === 'kind' && $why(3201, $none) === 'kind'
+	&& $why(3205, $mine) === 'mailbox', 'Why: nobody took it, advertising, no written reply, the personal mailbox off; none where no reply is expected');
 // A result of an earlier version (no kinds) prepares as before the kinds.
 $older = $import($team, 'Ältere Prüfung', 'Bitte um ein Angebot für Ventile.');
 $checked($older, null, 'ja', 'Angebotsanfrage', null);
@@ -644,7 +653,7 @@ $work(3201, $again, 'release');
 $work(3201, $again, 'take');
 $count = count($provider->sent);
 check($prepare()['calls'] === 0 && $row($again)['state'] === 'discarded' && $row($again)['error'] === 'basis' && count($provider->sent) === $count, 'Released and taken anew before the call: dropped as changed, no call');
-check($prepare()['calls'] === 0 && $row($again)['state'] === 'discarded', 'A dropped one is not tried again');
+check($prepare()['calls'] === 0 && $row($again)['state'] === 'discarded' && $why(3201, $again) === 'dropped', 'A dropped one is not tried again, and says so');
 $db->update('mailboxuser', ['cansend' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 3202]);
 $moved = $import($team, 'Anfrage Ventile', 'Bitte ein Angebot für Ventile DN 25.');
 $checked($moved, gmdate('Y-m-d H:i:s', time() - 60));
@@ -654,6 +663,7 @@ $work(3201, $moved, 'assign', 3202);
 $result = $prepare();
 check($row($moved)['state'] === 'discarded' && $row($moved)['error'] === 'denied' && $row($moved)['text'] === null && $row($moved, 3202)['state'] === 'done' && $row($moved, 3202)['origin'] === 'assign' && $result['calls'] === 1,
 	'Assigned to a colleague before the call: the earlier user\'s is dropped, the new one gets it');
+check($why(3201, $moved) === 'other', 'The earlier user: prepared only for whoever took it, no name');
 // Written, then assigned to a colleague: it stays the earlier user's; the colleague is only told of it.
 $kept = $import($team, 'Anfrage Kältemittel', 'Bitte ein Angebot für Kältemittel.');
 $checked($kept);
@@ -661,13 +671,15 @@ $work(3201, $kept, 'take');
 $prepare();
 $work(3201, $kept, 'assign', 3202);
 check($prepare()['calls'] === 0 && $row($kept)['state'] === 'done' && $row($kept, 3202) === null && $service(3201)->state($message(3201, $kept))['text']
-	&& $service(3202)->state($message(3202, $kept))['colleagues'] === [['name' => 'Vorschlag 3201', 'done' => true]] && $preparing(3202, $kept) === false, 'Written before: stays with the earlier user, the colleague only gets the hint');
+	&& $service(3202)->state($message(3202, $kept))['colleagues'] === [['name' => 'Vorschlag 3201', 'done' => true]] && $preparing(3202, $kept) === false && $why(3202, $kept) === 'taken' && $why(3201, $kept) === null,
+	'Written before: stays with the earlier user, the colleague only gets the hint and why');
 $db->update('mailboxuser', ['cansend' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 3202]);
 // A colleague without the send right is not responsible for a reply: nothing prepared.
 $noSend = $import($team, 'Anfrage Dichtungen', 'Bitte ein Angebot für Dichtungen.');
 $checked($noSend);
 $work(3201, $noSend, 'assign', 3202);
-check($prepare()['calls'] === 0 && $row($noSend, 3202) === null && $row($noSend) === null, 'Assigned to an editor without the send right: nobody gets one');
+check($prepare()['calls'] === 0 && $row($noSend, 3202) === null && $row($noSend) === null && $why(3201, $noSend) === 'other' && $why(3202, $noSend) === 'none' && $senderless(3202, $noSend) === 'send_denied',
+	'Assigned to an editor without the send right: nobody gets one; the editor sees only that a sender is missing');
 // One the user asked for already: nothing prepared beside it.
 $asked = $import($team, 'Anfrage Filter', 'Bitte ein Angebot für Filter.');
 $work(3201, $asked, 'take');
@@ -701,7 +713,7 @@ $checked($waits);
 $work(3201, $waits, 'take');
 $decide(3201, $waits, 'waiting', 'supplier');
 check($prepare()['calls'] === 0 && $row($inside, 3205) === null && $row($waits) === null && $listed(3205, [$inside]) === [] && $listed(3201, [$waits]) === [] && $preparing(3201, $waits) === false
-	&& count($provider->sent) === $count, 'Internal work or waiting decided: nothing prepared, nothing shown as preparing, no call');
+	&& count($provider->sent) === $count && $why(3205, $inside) === 'decided' && $why(3201, $waits) === 'decided', 'Internal work or waiting decided: nothing prepared, nothing shown as preparing, no call');
 $decide(3205, $inside, 'reply');
 $decide(3201, $waits, 'auto');
 $result = $prepare();
@@ -795,6 +807,77 @@ $result = (new Mail_Service_AiWorker($db))->run($providers);
 $provider->answers = [];
 check($result['done'] === 1 && $result['prepared']['done'] === 1 && $result['calls'] === 2 && $row($limit)['origin'] === 'review' && $row($limit)['state'] === 'done'
 	&& $provider->sent[$count]['schema'] !== Mail_Service_Suggest::schema() && $provider->sent[$count + 1]['schema'] === Mail_Service_Suggest::schema(), 'In the worker run: right after the check of the new message');
+// Why no reply is prepared, in a shared ($a, taken by 3201) and a personal mailbox ($p of 3205): the first condition of the
+// preparation that is not met, in its order; none once all are met (it is being prepared) or where no reply is expected.
+$a = $import($team, 'Anfrage Ventilblock', 'Bitte ein Angebot für einen Ventilblock.');
+$p = $import($private, 'Anfrage Ventilblock', 'Bitte ein Angebot für einen Ventilblock.');
+$work(3201, $a, 'take');
+$checked($a);
+$checked($p);
+$both = static fn(?string $reason) => $why(3201, $a) === $reason && $why(3205, $p) === $reason;
+$back = static function (int $seconds) use ($db, $a, $p): void {
+	$db->update('mailai', ['checked' => gmdate('Y-m-d H:i:s', time() - $seconds)], "mailmessageid IN ($a, $p)");
+	$db->update('mailmessage', ['workchanged' => gmdate('Y-m-d H:i:s', time() - $seconds)], "id = $a");
+};
+$recheck = static function (string $reply = 'ja') use ($checked, $a, $p): void { $checked($a, null, $reply); $checked($p, null, $reply); };
+check($both(null) && $preparing(3201, $a) === true && $preparing(3205, $p) === true && $row($a) === null && $row($p, 3205) === null && $why(3202, $a) === 'none' && $why(3203, $a) === 'none'
+	&& $senderless(3203, $a) === null && in_array(fails(fn() => $message(3201, $p)), ['MAIL_DENIED/403', 'MAIL_NOT_FOUND/404'], true),
+	'All met, nothing written yet: shown as being prepared, no reason; readers, editors without sending and other users of a personal mailbox see none');
+$admin()->reply($team, false);
+mailActor(3205, 1);
+(new Mail_Service_Mailbox())->reply($private, false);
+check($both('mailbox'), 'Why: switched off for the mailbox');
+$back(60);
+$admin()->reply($team, true);
+mailActor(3205, 1);
+(new Mail_Service_Mailbox())->reply($private, true);
+check($both('before'), 'Why: checked and taken before the mailbox was switched on again');
+$back(86400 + 60);
+check($both('old'), 'Why: checked and taken more than a day ago');
+$recheck();
+check($both(null), 'Checked anew: all met again');
+$decide(3201, $a, 'reply');
+$decide(3205, $p, 'reply');
+$db->update('mailai', ['checked' => null], "mailmessageid IN ($a, $p)");
+check($both('unchecked'), 'Why: a reply decided, the AI check not done');
+$recheck('nein');
+check($both('noreply'), 'Why: a reply decided, the AI check finds none needed');
+$decide(3201, $a, 'auto');
+$decide(3205, $p, 'auto');
+check($both(null) && $preparing(3201, $a) === false, 'No reply expected at all: no reason');
+$recheck();
+$original = $db->fetchPairs("SELECT id, fromaddress FROM mailmessage WHERE id IN ($a, $p)");
+$db->update('mailmessage', ['fromaddress' => 'anfragen@suggest.test'], "id = $a");
+$db->update('mailmessage', ['fromaddress' => 'privat3205@suggest.test'], "id = $p");
+check($both('own'), 'Why: from the address of the mailbox');
+foreach ($original as $id => $address) $db->update('mailmessage', ['fromaddress' => $address], 'id = ' . (int)$id);
+$db->update('mailmessage', ['bulkkind' => 'list'], "id IN ($a, $p)");
+check($both('mass'), 'Why: sent through a list');
+$db->update('mailmessage', ['bulkkind' => null], "id IN ($a, $p)");
+$db->update('mailmessage', ['workstate' => 'done'], "id = $a");
+$db->update('mailmessage', ['mark' => 'done'], "id = $p");
+check($both('done'), 'Why: done');
+$db->update('mailmessage', ['workstate' => 'progress'], "id = $a");
+$db->update('mailmessage', ['mark' => null], "id = $p");
+// Our own answer arrived in the mailbox: answered.
+$answers = [];
+foreach ([[$team, $a, 'anfragen@suggest.test'], [$private, $p, 'privat3205@suggest.test']] as [$box, $id, $address]) {
+	$answers[$id] = $import($box, 'AW: Anfrage Ventilblock', 'Danke, das Angebot folgt.');
+	$db->update('mailmessage', ['fromaddress' => $address, 'inreplyto' => $db->fetchOne('SELECT messageid FROM mailmessage WHERE id = ?', [$id])], 'id = ' . $answers[$id]);
+}
+check($both('answered'), 'Why: answered');
+foreach ($answers as $answer) $db->update('mailmessage', ['inreplyto' => null], 'id = ' . $answer);
+check($both(null), 'Not answered any more: all met again');
+// A suggestion the user asked for an earlier version of the message.
+$service(3201)->request($message(3201, $a), 'standard', 0, '', $service(3201)->state($message(3201, $a))['shown'] ?? '');
+$service(3205)->request($message(3205, $p), 'standard', 0, '', $service(3205)->state($message(3205, $p))['shown'] ?? '');
+// The stored suggestion of another version of the message, as after a changed copy of it was retrieved.
+foreach ([$a, $p] as $id) $db->update('mailsuggest', ['rawsha256' => hash('sha256', "earlier-$id")], 'mailmessageid = ' . $id);
+check($both('earlier') && $prepare()['calls'] === 0, 'Why: the user had one of an earlier version; none prepared');
+$db->query("DELETE FROM mailsuggest WHERE mailmessageid IN ($a, $p)");
+$work(3201, $a, 'done');
+$db->update('mailmessage', ['mark' => 'done'], "id = $p");
+
 // Prepared in the responsible user's context: of the company knowledge only what that user may use for answers, of the
 // conversation only that mailbox. A document only managers read and an internal one name the item as well; the customer
 // wrote about it earlier to the personal mailbox of 3205 too.

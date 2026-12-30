@@ -72,14 +72,37 @@ final class Mail_Service_Suggest
 	 */
 	public function can(array $message): bool
 	{
+		return $this->may($message) && $this->sender($message) === null;
+	}
+
+	/**
+	 * Why the user may not request a suggestion of a message for want of a sender only (can() without its sender): the
+	 * problem of the first sender offered for the reply (Mail_Service_Compose::problemKey()); null when a sender may answer
+	 * it, none is offered or another condition of can() is not met.
+	 */
+	public function blocked(array $message): ?string
+	{
+		return $this->may($message) ? ($this->sender($message) ?: null) : null;
+	}
+
+	// The conditions of can() before the sender.
+	private function may(array $message): bool
+	{
 		if (!Mail_Service_Ai::enabled($this->clientId) || Mail_Service_Ai::mode($this->clientId, ['type' => $message['mailboxtype']] + $message) === 'off') return false;
 		if (!($message['folder'] === Mail_Service_Folders::INBOX || $message['folder'] === null && $message['mailboxtype'] === 'shared')) return false;
-		if ($message['mailboxtype'] === 'shared' ? !(int)$message['canwork'] : !$this->db->fetchOne("SELECT 1 FROM mailbox WHERE clientid = ? AND id = ? AND owneruserid = ? AND type = 'personal'",
-			[$this->clientId, (int)$message['mailboxid'], $this->userId])) return false;
+		return $message['mailboxtype'] === 'shared' ? (bool)(int)$message['canwork'] : (bool)$this->db->fetchOne("SELECT 1 FROM mailbox WHERE clientid = ? AND id = ? AND owneruserid = ? AND type = 'personal'",
+			[$this->clientId, (int)$message['mailboxid'], $this->userId]);
+	}
+
+	// Null when the user may answer the message with a usable sender, else the problem of the first one offered ('' for none).
+	private function sender(array $message): ?string
+	{
 		try {
 			$compose = new Mail_Service_Compose($this->db);
-			return (bool)array_filter($compose->allowed('reply', $compose->source((int)$message['id'])), static fn(array $identity) => $identity['problem'] === null);
-		} catch (RuntimeException $exception) { return false; }
+			$identities = $compose->allowed('reply', $compose->source((int)$message['id']));
+		} catch (RuntimeException $exception) { return ''; }
+		foreach ($identities as $identity) if ($identity['problem'] === null) return null;
+		return $identities ? (string)$identities[0]['problem'] : '';
 	}
 
 	/** Whether this user has a reply suggestion of the message that state() would show, without preparing anything. */
@@ -174,7 +197,64 @@ final class Mail_Service_Suggest
 			'shown' => $this->shown($message, $guideline, $conversation, $sources), 'documents' => $this->proposal($chosen),
 			'delay' => $row && $row['state'] === 'queued' || $preparing ? (Mail_Service_Ai::settings()['stop'] !== null ? 'stopped' : Mail_Service_AiWorker::delay($this->db, $this->clientId)) : null,
 			'text' => $text, 'revising' => $revising, 'notes' => $row ? self::applied($row) : [], 'change' => $text && $row['notes'] !== null && $row['state'] !== 'done' ? $row['instruction'] : null,
-			'previous' => $previous['text'] ?? null, 'changed' => $changed, 'replace' => $replace];
+			'previous' => $previous['text'] ?? null, 'changed' => $changed, 'replace' => $replace,
+			'unprepared' => !$preparing && ($row === null || $row['state'] === 'discarded' && $row['origin'] !== null) ? $this->unprepared($message) : null];
+	}
+
+	/**
+	 * Why no reply of the message is prepared for this user without a request while the page shows none (state(): no
+	 * suggestion of this version or one whose preparation was dropped, and none being prepared): the first condition of
+	 * candidates() that is not met, in its order and read from the same stored fields; null when none is certain (all met:
+	 * it is being prepared) and when no reply is expected (neither the AI check asks for one nor people decided that we
+	 * reply): a message that needs none lacks no suggestion. Only for users who may request one (state()); never another
+	 * user's name or text.
+	 * off: switched off for the company; mailbox: for this mailbox; unchecked: no AI check of this version of the message;
+	 * noreply: the check found no reply needed; kind: a call back, another action or internal work, no written reply;
+	 * advert: advertising; decided: people decided internal work or waiting; own: from the mailbox's own address; mass:
+	 * automatic, list or spam mail; done: done; answered: an answer is known (Mail_Model_Inbox::replied()); nobody: nobody
+	 * took the request of the shared mailbox; other: somebody else took it (who took it holds the send right, as can() asks of
+	 * this user); old: checked or taken more than EXPIRE ago; before: before the preparation was switched on; taken: a
+	 * colleague has a suggestion of this version; earlier: the user had one of an earlier version; dropped: an earlier
+	 * preparation was dropped.
+	 */
+	private function unprepared(array $message): ?string
+	{
+		$event = "IF(b.type = 'shared' AND m.workchanged > a.checked, m.workchanged, a.checked)";
+		$facts = $this->db->fetchRow("SELECT a.reply = 'ja' OR EXISTS (SELECT 1 FROM mailfollow f WHERE f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid = 0 AND f.need = 'reply') AS expected, x.autosuggest AS company, b.autosuggest AS box, a.id IS NOT NULL AS checked, a.reply, a.replykind, a.category, " . self::DECIDED . ' AS decided,'
+			. " m.fromaddress <=> b.address AS own, COALESCE(m.bulkkind, '') IN ('auto', 'list', 'spam') AS mass, (m.workstate <=> 'done' AND b.type = 'shared' OR m.mark <=> 'done' AND b.type = 'personal') AS done,"
+			. ' ' . Mail_Model_Inbox::replied() . " <> '' AS answered, b.type, m.workstate, m.workuserid, $event AS event,"
+			. " (SELECT MAX(l.created) FROM mailaiaccesslog l WHERE l.clientid = m.clientid AND l.action = 'autosuggest_on') AS companyon,"
+			. " (SELECT MAX(o.created) FROM mailboxlog o WHERE o.clientid = m.clientid AND o.mailboxid = m.mailboxid AND o.action = 'reply_on') AS boxon,"
+			. " EXISTS (SELECT 1 FROM mailsuggest s WHERE s.clientid = m.clientid AND s.mailmessageid = m.id AND s.userid <> ? AND s.rawsha256 = m.rawsha256 AND s.state <> 'discarded') AS taken,"
+			. ' EXISTS (SELECT 1 FROM mailsuggest s WHERE s.clientid = m.clientid AND s.mailmessageid = m.id AND s.userid = ? AND s.rawsha256 <> m.rawsha256) AS earlier,'
+			. " EXISTS (SELECT 1 FROM mailsuggest s WHERE s.clientid = m.clientid AND s.mailmessageid = m.id AND s.userid = ? AND s.rawsha256 = m.rawsha256 AND s.state = 'discarded' AND s.origin IS NOT NULL) AS dropped"
+			. ' FROM mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid LEFT JOIN mailaiaccess x ON x.clientid = m.clientid'
+			. ' LEFT JOIN mailai a ON a.clientid = m.clientid AND a.mailmessageid = m.id AND a.rawsha256 = m.rawsha256 AND a.checked IS NOT NULL WHERE m.clientid = ? AND m.id = ?',
+			[$this->userId, $this->userId, $this->userId, $this->clientId, (int)$message['id']]);
+		if (!$facts || !(int)$facts['expected']) return null;
+		$shared = $facts['type'] === 'shared';
+		$event = (string)$facts['event'];
+		return match (true) {
+			!(int)$facts['company'] => 'off',
+			!(int)$facts['box'] => 'mailbox',
+			!(int)$facts['checked'] => 'unchecked',
+			$facts['reply'] !== 'ja' => 'noreply',
+			$facts['replykind'] !== null && !in_array('schriftlich', explode(',', (string)$facts['replykind']), true) => 'kind',
+			$facts['category'] === 'Werbung' => 'advert',
+			(bool)(int)$facts['decided'] => 'decided',
+			(bool)(int)$facts['own'] => 'own',
+			(bool)(int)$facts['mass'] => 'mass',
+			(bool)(int)$facts['done'] => 'done',
+			(bool)(int)$facts['answered'] => 'answered',
+			$shared && ($facts['workstate'] !== 'progress' || $facts['workuserid'] === null) => 'nobody',
+			$shared && (int)$facts['workuserid'] !== $this->userId => 'other',
+			$event < gmdate('Y-m-d H:i:s', time() - self::EXPIRE) => 'old',
+			$facts['companyon'] === null || $event < $facts['companyon'] || $facts['boxon'] === null || $event < $facts['boxon'] => 'before',
+			(bool)(int)$facts['taken'] => 'taken',
+			(bool)(int)$facts['earlier'] => 'earlier',
+			(bool)(int)$facts['dropped'] => 'dropped',
+			default => null,
+		};
 	}
 
 	/**

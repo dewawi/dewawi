@@ -103,6 +103,9 @@ $url = $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => '
 		if ($shownText): ?> <?php echo $e($this->translate('MAIL_SUGGEST_REVISE_KEPT')); ?><?php endif; ?></p>
 	<?php elseif ($row && $row['state'] === 'discarded' && $row['origin'] === null): ?>
 	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_SUGGEST_DISCARDED')); ?></p>
+	<?php elseif ($suggest['unprepared'] !== null): ?>
+	<?php // Why no reply was prepared without a request where one is expected (Mail_Service_Suggest::unprepared()). ?>
+	<p class="dw-mail-muted" data-mail-reply-suggest-unprepared="<?php echo $e($suggest['unprepared']); ?>"><?php echo $e($this->translate('MAIL_SUGGEST_UNPREPARED_' . strtoupper($suggest['unprepared']))); ?></p>
 	<?php endif; ?>
 	<?php if ($shownText): ?>
 	<?php if ($row['origin'] !== null): ?><p class="dw-mail-muted" data-mail-reply-suggest-origin="<?php echo $e($row['origin']); ?>"><?php echo $e($this->translate('MAIL_SUGGEST_PREPARED_' . strtoupper($row['origin']))); ?></p><?php endif; ?>

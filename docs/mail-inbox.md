@@ -2992,6 +2992,18 @@ under way stays counted and its text is dropped.
   dropped; one written before stays with
   its user, also after the message is assigned to someone else. Switching the preparation changes no
   right, so other suggestions stay valid.
+- **Why none was prepared (1.3.3).** Where a reply is expected (the AI check asks for one or people
+  decided that we reply) and the message page shows no suggestion and none being prepared, it names in
+  plain words the first condition of the preparation not met, in the order above
+  (`Mail_Service_Suggest::unprepared()`, one query of the page, read from the same stored fields):
+  switched off for the company or the mailbox, not checked yet, no reply or no written reply read,
+  advertising, internal work or waiting decided, our own address, mass mail, done, answered, nobody or
+  somebody else took it, checked or taken more than a day ago or before the switches, a colleague's or
+  an earlier version's suggestion, an earlier preparation dropped. It names nobody and shows nothing
+  of other users' suggestions or rights; only who may request a suggestion sees it. Where every
+  condition is met it shows *Antwort wird vorbereitet …*. Without a sender the user may reply with, the
+  page says that in place of the suggestion (`Mail_Service_Suggest::blocked()`), with the sender's
+  problem.
 - **Documents to send along.** For users who read documents (*Unterlagen*) the take form lists the
   documents of the items the conversation decided (`Mail_Service_Suggest::proposal()`): the item
   numbers of the newest message naming any, else its product names, the same that choose the

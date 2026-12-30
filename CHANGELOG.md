@@ -337,6 +337,11 @@
   vergebene oder doppelte Nummern werden markiert, nie automatisch ergänzt.
   [Details](docs/documents.md#finding-the-items-of-a-document)
 
+- E-Mail › Antwortvorschläge: Wird zu einer Nachricht, die eine Antwort braucht, keine Antwort automatisch
+  vorbereitet, nennt die Nachricht jetzt den Grund in klaren Worten, etwa ausgeschaltet, noch nicht geprüft, von
+  niemandem übernommen oder älter als ein Tag. Fehlt ein Absender, mit dem Sie antworten dürfen, steht das an der Stelle
+  des Vorschlags. Andere Personen und ihre Rechte werden dabei nicht genannt.
+
 ### Fehlerbehebungen
 
 - E-Mail › Was ist offen?: Eine KI-Frist, die nur eine Zeitspanne in Minuten oder Stunden nennt (etwa „Link 10 Minuten

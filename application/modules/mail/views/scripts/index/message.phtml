@@ -71,7 +71,10 @@ $need = $follow['matter']['need'] ?? null;
 $hintNeed = $need ? $this->translate('MAIL_FOLLOW_NEED_' . strtoupper(str_replace('.', '_', $need === 'waiting' ? 'waiting.' . $follow['matter']['waitingon'] : $need))) : '';
 $hintStep = $result ? trim((string)$result['nextstep']) : '';
 // The suggested reply beside the text below the brief on wide screens, after the text on narrow ones.
-$sideHtml = $this->suggest ? $this->render('index/suggest.phtml') : ($this->knowledge ? '<section class="dw-mail-reply-suggest" data-mail-knowledge aria-label="' . $e($this->translate('MAIL_KNOWLEDGE_SEARCH')) . '">'
+// Without a usable sender no suggestion can be requested: why, in its place (Mail_Service_Suggest::blocked()).
+$blockedHtml = !$this->suggest && $this->suggestBlocked ? '<section class="dw-mail-reply-suggest" data-mail-reply-suggest-blocked="' . $e($this->suggestBlocked) . '"><h3>' . $e($this->translate('MAIL_SUGGEST')) . '</h3><p class="dw-mail-muted">'
+	. $e($this->translate('MAIL_SUGGEST_BLOCKED')) . ' ' . $e($this->translate(Mail_Service_Compose::problemKey($this->suggestBlocked))) . '</p></section>' : '';
+$sideHtml = $this->suggest ? $this->render('index/suggest.phtml') : $blockedHtml . ($this->knowledge ? '<section class="dw-mail-reply-suggest" data-mail-knowledge aria-label="' . $e($this->translate('MAIL_KNOWLEDGE_SEARCH')) . '">'
 	. $this->render('index/knowledge-search.phtml') . '</section>' : '');
 // The AI hint folds with its result in the summary; a check that waits, runs, failed or needs the person stays open.
 $aiHtml = $this->ai ? trim($this->render('index/ai.phtml')) : '';

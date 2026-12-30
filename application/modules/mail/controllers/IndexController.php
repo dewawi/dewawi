@@ -1154,11 +1154,14 @@ class Mail_IndexController extends Zend_Controller_Action
 			$checks = $message['attachments'] ? (new Mail_Service_AttachmentText())->suitable($message, $unverified) : [];
 			$knowledge = $this->knowledge();
 			$query = is_string($this->getRequest()->getQuery('knowledge')) ? trim($this->getRequest()->getQuery('knowledge')) : '';
+			// The reply suggestion, or why none can be requested for want of a sender.
+			$suggest = new Mail_Service_Suggest();
+			$suggestion = $suggest->state($message);
 			$this->view->assign(['checks' => array_column($checks, null, 'id'), 'pointer' => $checks && Mail_Service_AttachmentText::pointsToAttachment($message),
 				'knowledge' => $knowledge ? ['query' => $query, 'hits' => $query !== '' ? $knowledge->search($query) : null] : null]);
 			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $unverified,
 				'context' => $context, 'editors' => $this->inbox()->editors($message), 'ai' => $this->inbox()->hint($message), 'moves' => $this->inbox()->moveTargets($message), 'tidy' => $this->inbox()->tidyState($message),
-				'follow' => (new Mail_Service_Follow($this->zone()))->state($message), 'suggest' => (new Mail_Service_Suggest())->state($message),
+				'follow' => (new Mail_Service_Follow($this->zone()))->state($message), 'suggest' => $suggestion, 'suggestBlocked' => $suggestion === null ? $suggest->blocked($message) : null,
 				'delivery' => $this->inbox()->delivery($message), 'deliveryReports' => $this->inbox()->deliveryReports($message),
 				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', 'attachment_checked', ...self::FILE_NOTICES, ...self::FOLLOW_NOTICES, ...self::SUGGEST_NOTICES, ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
