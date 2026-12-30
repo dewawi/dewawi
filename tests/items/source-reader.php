@@ -57,11 +57,14 @@ for ($page = 1; $page <= 12; $page++) $pages[] = $page === 3 ? $table([$head, ['
 // A table on pages 5 and 6 goes on across the border of two parts.
 $pages[4] = $table([$head, ['MX-14', '14,1', '102']]);
 $pages[5] = $table([['MX-16', '16,0', '110'], ['MX-18', '18,3', '121']]);
+// A page in the second part names the validity of the document (B1).
+$pages[6] = array_merge($text(7), [[20, 60, 'Preisliste gültig ab 01.04.2026']]);
 $pdf = PdfTableFixtures::pdf($pages);
 $blocks = $parts($pdf);
 $whole = $read($pdf);
 check(array_column($blocks, 'state') === ['ok', 'ok', 'ok'] && array_column($blocks, 'count') === [5, 5, 2], 'Twelve pages in three parts, the last one shorter: ' . json_encode(array_column($blocks, 'count')));
 check($joined($blocks) === ['pages' => $whole['pages'], 'tables' => $whole['tables']], 'The parts joined are the pages and tables of read()');
+check(($whole['pages'][6]['dates'] ?? null) === ['2026-04-01'] && count(array_filter($whole['pages'], static fn(array $page): bool => isset($page['dates']))) === 1, 'The date of validity on its page, in parts as in read()');
 check(count($whole['tables']) === 2 && $whole['tables'][1]['pages'] === [5, 6] && count($whole['tables'][1]['rows']) === 3, 'A table over the border of two parts is one table: ' . json_encode(array_map(static fn($t) => $t['pages'], $whole['tables'])));
 check(array_sum(array_column($blocks, 'words')) === array_sum(array_column($whole['pages'], 'words')) && $blocks[0]['cells'] === 6 + 3 && $blocks[1]['cells'] === 6, 'Words and cells of each part for the limits of the whole document: ' . json_encode(array_column($blocks, 'cells')));
 $file = $open($pdf);
@@ -93,8 +96,9 @@ check($extract['status'] === 'partial' && count($extract['pages']) === 12 && $ex
 
 // --- Limits that stay ------------------------------------------------------------------------------------------------------------
 $constants = static fn(string $class): array => (new ReflectionClass($class))->getConstants();
-check($constants('DEEC_Pdf_Tables') === ['FORMAT' => 'dewawi-pdf-tables', 'VERSION' => 1, 'SIZE' => 10485760, 'PAGES' => 200, 'BLOCK' => 5, 'OUTPUT' => 4194304, 'SECONDS' => 10, 'MEMORY' => 536870912,
-	'BUDGET' => 120, 'RESULT' => 8388608, 'WORDS' => 20000, 'CELLS' => 5000, 'DOCUMENT_WORDS' => 200000, 'DOCUMENT_CELLS' => 50000, 'TEXT' => 200, 'PAGE_TEXT' => 20, 'WORD_GAP' => 0.6, 'LINE_GAP' => 2.5],
+// The words and months of the dates of validity are vocabulary, not limits (B1).
+check(array_diff_key($constants('DEEC_Pdf_Tables'), ['VALIDITY' => true, 'MONTHS' => true]) === ['FORMAT' => 'dewawi-pdf-tables', 'VERSION' => 1, 'SIZE' => 10485760, 'PAGES' => 200, 'BLOCK' => 5, 'OUTPUT' => 4194304, 'SECONDS' => 10, 'MEMORY' => 536870912,
+	'BUDGET' => 120, 'RESULT' => 8388608, 'WORDS' => 20000, 'CELLS' => 5000, 'DOCUMENT_WORDS' => 200000, 'DOCUMENT_CELLS' => 50000, 'TEXT' => 200, 'PAGE_TEXT' => 20, 'WORD_GAP' => 0.6, 'LINE_GAP' => 2.5, 'DATES' => 5],
 	'The limits of read() and of every part: ' . json_encode($constants('DEEC_Pdf_Tables')));
 $mail = $constants('Mail_Service_Text');
 check([$mail['SIZE'], $mail['PAGES'], $mail['OUTPUT'], $mail['SECONDS'], $mail['MEMORY']] === [10485760, 40, 1048576, 10, 536870912], 'The limits of the mail text: ' . json_encode(array_intersect_key($mail, array_flip(['SIZE', 'PAGES', 'OUTPUT', 'SECONDS', 'MEMORY']))));

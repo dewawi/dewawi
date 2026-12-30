@@ -48,6 +48,27 @@ final class DEEC_Pdf_Tables
 	// Words closer than this share of their height belong to one cell; lines closer than this share follow each other.
 	private const WORD_GAP = 0.6;
 	private const LINE_GAP = 2.5;
+	// Words that state from when a document is valid, directly followed by the date (a price list's date, B1): general
+	// wording in the languages of manufacturer documents, never one manufacturer's. A page that names more different dates
+	// than DATES this way states no validity, and its dates are dropped.
+	private const VALIDITY = [
+		'de' => ['gültig ab', 'gültig vom', 'gültig seit', 'gilt ab', 'preisstand', 'stand'],
+		'en' => ['valid from', 'valid as of', 'effective from', 'effective as of', 'effective', 'as of'],
+		'it' => ['valido dal', 'valida dal', 'validi dal', 'valide dal', 'validità dal', 'in vigore dal', 'a partire dal', 'decorrenza'],
+		'fr' => ['valable à partir du', 'valables à partir du', 'valable dès le', 'en vigueur au', 'en vigueur à partir du', 'à partir du'],
+		'es' => ['válido desde', 'válida desde', 'válidos desde', 'válidas desde', 'vigente desde', 'a partir del'],
+		'nl' => ['geldig vanaf', 'geldig per'],
+	];
+	private const MONTHS = [
+		'januar' => 1, 'jänner' => 1, 'februar' => 2, 'märz' => 3, 'april' => 4, 'mai' => 5, 'juni' => 6, 'juli' => 7, 'august' => 8, 'september' => 9, 'oktober' => 10, 'november' => 11, 'dezember' => 12,
+		'january' => 1, 'february' => 2, 'march' => 3, 'may' => 5, 'june' => 6, 'july' => 7, 'october' => 10, 'december' => 12,
+		'gennaio' => 1, 'febbraio' => 2, 'marzo' => 3, 'aprile' => 4, 'maggio' => 5, 'giugno' => 6, 'luglio' => 7, 'agosto' => 8, 'settembre' => 9, 'ottobre' => 10, 'novembre' => 11, 'dicembre' => 12,
+		'janvier' => 1, 'février' => 2, 'mars' => 3, 'avril' => 4, 'juin' => 6, 'juillet' => 7, 'août' => 8, 'septembre' => 9, 'octobre' => 10, 'décembre' => 12,
+		'enero' => 1, 'febrero' => 2, 'abril' => 4, 'mayo' => 5, 'julio' => 7, 'septiembre' => 9, 'setiembre' => 9, 'octubre' => 10, 'noviembre' => 11, 'diciembre' => 12,
+		'januari' => 1, 'februari' => 2, 'maart' => 3, 'mei' => 5, 'augustus' => 8,
+	];
+	private const DATES = 5;
+	private static ?string $validity = null;
 
 	/**
 	 * The tables of the PDF $bytes, which must have the SHA-256 $sha256 (the one of the stored version).
@@ -150,11 +171,15 @@ final class DEEC_Pdf_Tables
 			$letters = 0;
 			foreach ($page['words'] as $word) $letters += (int)preg_match_all('/[\p{L}\p{N}]/u', $word['text']);
 			$state = $letters < self::PAGE_TEXT ? 'ocr' : 'ok';
-			$read = $state === 'ok' ? self::tables(self::lines($page['words']), $number) : ['tables' => [], 'unclear' => false];
+			$lines = $state === 'ok' ? self::lines($page['words']) : [];
+			$read = $state === 'ok' ? self::tables($lines, $number) : ['tables' => [], 'unclear' => false];
 			if ($read === null) return 'limit';
 			$tables = $read['tables'];
 			if ($read['unclear']) $state = 'unclear';
-			$result['pages'][] = ['page' => $number, 'width' => self::round($page['width']), 'height' => self::round($page['height']), 'state' => $state, 'words' => count($page['words']), 'tables' => count($tables)];
+			// The dates a page names as its validity are kept also when its cells are unclear; only a page that has any has them.
+			$dates = self::dates($lines);
+			$result['pages'][] = ['page' => $number, 'width' => self::round($page['width']), 'height' => self::round($page['height']), 'state' => $state, 'words' => count($page['words']), 'tables' => count($tables)]
+				+ ($dates ? ['dates' => $dates] : []);
 			array_push($result['tables'], ...$tables);
 		}
 		return $result;
@@ -533,6 +558,45 @@ final class DEEC_Pdf_Tables
 			if ($overlap <= 0.5 * min($column['x1'] - $column['x0'], $b[$index]['x1'] - $b[$index]['x0'])) return false;
 		}
 		return true;
+	}
+
+	/**
+	 * The different dates the lines of a page name directly after a word of VALIDITY (Y-m-d), in reading order; none when
+	 * there are more than DATES. A numeric date after an English word whose day and month could be the other way round (US
+	 * m/d) is dropped; a month without day ("Stand 04/2026") is no date.
+	 */
+	private static function dates(array $lines): array
+	{
+		self::$validity ??= self::validity();
+		$english = array_flip(self::VALIDITY['en']);
+		$dates = [];
+		foreach ($lines as $line) {
+			if (!preg_match_all(self::$validity, implode(' ', array_column($line['cells'], 'text')), $found, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL)) continue;
+			foreach ($found as $match) {
+				[$year, $month, $day] = match (true) {
+					$match['y'] !== null => [(int)$match['y'], (int)$match['m'], (int)$match['d']],
+					$match['iy'] !== null => [(int)$match['iy'], (int)$match['im'], (int)$match['id']],
+					$match['ny'] !== null => [(int)$match['ny'], self::MONTHS[mb_strtolower($match['nm'])], (int)$match['nd']],
+					default => [(int)$match['ey'], self::MONTHS[mb_strtolower($match['em'])], (int)$match['ed']],
+				};
+				if ($match['y'] !== null && $match['s'] !== '.' && isset($english[mb_strtolower((string)preg_replace('/\s+/u', ' ', $match['word']))]) && $day <= 12 && $day !== $month) continue;
+				if ($year >= 1990 && $year <= 2099 && checkdate($month, $day, $year)) $dates[sprintf('%04d-%02d-%02d', $year, $month, $day)] = true;
+			}
+		}
+		return count($dates) <= self::DATES ? array_keys($dates) : [];
+	}
+
+	/** The pattern of dates(), built once: a word of VALIDITY, at most a colon or an article, then the date. */
+	private static function validity(): string
+	{
+		$alternatives = static function (array $texts): string {
+			usort($texts, static fn(string $a, string $b): int => mb_strlen($b) <=> mb_strlen($a));
+			return implode('|', array_map(static fn(string $text): string => str_replace(' ', '\s+', preg_quote($text, '/')), $texts));
+		};
+		$months = $alternatives(array_keys(self::MONTHS));
+		return '/(?<![\p{L}\p{N}])(?<word>' . $alternatives(array_merge(...array_values(self::VALIDITY))) . ')\s*[:\x{2013}-]?\s*(?:(?:dem|den|the|il|lo|la|le|el|del|dal|du|de)\s+|l[\x{27}\x{2019}]\s*)?'
+			. '(?:(?<d>\d{1,2})(?<s>[.\/-])(?<m>\d{1,2})\k<s>(?<y>\d{4})|(?<iy>\d{4})-(?<im>\d{2})-(?<id>\d{2})'
+			. '|(?<nd>\d{1,2})(?:\.|\x{B0}|\x{BA}|er)?\s*(?:de\s+)?(?<nm>' . $months . ')\.?\s+(?:de\s+)?(?<ny>\d{4})|(?<em>' . $months . ')\s+(?<ed>\d{1,2})(?:st|nd|rd|th)?,?\s+(?<ey>\d{4}))(?![\p{L}\p{N}])/iu';
 	}
 
 	private static function round(float $value): float { return round($value, 2); }

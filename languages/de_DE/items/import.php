@@ -582,6 +582,7 @@
 	'ITEMS_SOURCE_TAKEOVER_NO_TABLE' => 'Die Formatregel „%s“ findet in dieser Unterlage keine Tabelle und ist hier nicht gewählt.',
 	'ITEMS_SOURCE_TAKEOVER_SEVERAL' => 'Mehrere Formatregeln passen zu dieser Unterlage: %s. Bitte oben die passende wählen.',
 	'ITEMS_SOURCE_TAKEOVER_NEXT' => 'Nächste Unterlage: %s',
+	'ITEMS_SOURCE_TAKEOVER_DATE_NAMED' => 'So nennt die Unterlage ihre Gültigkeit; bitte prüfen.',
 	'ITEMS_PRICELIST_SCOPE' => 'Übernommen werden nur die Listenpreise und Entsorgungsbeiträge der gezeigten Artikel, mit dieser Liste als Herkunft. Einkaufspreis, Verkaufspreis und Status der Artikel bleiben unverändert; die Datei selbst wird nicht gespeichert.',
 	'ITEMS_PRICELIST_CONFIRM' => 'Preisliste übernehmen',
 	'ITEMS_PRICELIST_LISTS' => 'Übernommene Preislisten',

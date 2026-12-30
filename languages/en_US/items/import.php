@@ -581,6 +581,7 @@
 	'ITEMS_SOURCE_TAKEOVER_NO_TABLE' => 'The format rule “%s” finds no table in this document and is not chosen here.',
 	'ITEMS_SOURCE_TAKEOVER_SEVERAL' => 'Several format rules fit this document: %s. Please choose the right one above.',
 	'ITEMS_SOURCE_TAKEOVER_NEXT' => 'Next document: %s',
+	'ITEMS_SOURCE_TAKEOVER_DATE_NAMED' => 'The date from which the document says it is valid; please check.',
 	'ITEMS_PRICELIST_SCOPE' => 'Only the list prices and recycling fees of the items shown are taken over, with this list as their source. Purchase price, sales price and status of the items stay unchanged; the file itself is not stored.',
 	'ITEMS_PRICELIST_CONFIRM' => 'Take over price list',
 	'ITEMS_PRICELIST_LISTS' => 'Price lists taken over',

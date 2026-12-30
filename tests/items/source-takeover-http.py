@@ -205,7 +205,7 @@ series = int(sql("SELECT MAX(id) FROM category"))
 files = work / "upload"
 files.mkdir()
 subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
-                + "file_put_contents($argv[1] . '/Listino 2028.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Listino 2028 Kaelte Nord']], PdfTableFixtures::table([20, 60, 110, 150], 40, [['Codice', 'Descrizione', 'Listino', 'Peso kg'], ['MX-10', 'Kuehler A', '120.50', '96'], ['MX-12', 'Alt 2', '99.00', '98'], ['MX-30', 'Kuehler C', '50.00', '40']]))]));",
+                + "file_put_contents($argv[1] . '/Listino 2028.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Listino 2028 Kaelte Nord'], [20, 120, 'Prezzi validi dal 01/01/2028']], PdfTableFixtures::table([20, 60, 110, 150], 40, [['Codice', 'Descrizione', 'Listino', 'Peso kg'], ['MX-10', 'Kuehler A', '120.50', '96'], ['MX-12', 'Alt 2', '99.00', '98'], ['MX-30', 'Kuehler C', '50.00', '40']]))]));",
                 str(files)], check=True, cwd=repository)
 # A data sheet with the models as columns and 300 rows of values on six pages, the last ending with the head 'Parametro'
 # that names all others in part: 302 heads in the editor (VM-138, VM-139). 'circa' for MX-12 is a value held back (VM-132),
@@ -346,7 +346,24 @@ try:
         verify(not first["alerts"], f"No hint before a price rule: {first['alerts']}")
         # The price rule with the space as thousands sign: saved as chosen (DAT E-7 F1).
         priced = rule("pricelist", {"Codice": "manufacturersku", "Listino": "listprice"}, "document.querySelector('#source-rule-currency').value = 'EUR'; document.querySelector('#source-rule-decimal').value = '.'; document.querySelector('#source-rule-thousands').value = ' ';", clash=True)[1]
-        # The price header is asked for quietly until it is sent (VM-143).
+        # The price date is the one date the list names as its validity, marked as such and editable (B1).
+        dated = driver.execute("var d = document.querySelector('#source-price-date'), h = document.querySelector('#source-price-date-hint'); return [d.value, !d.readOnly && !d.disabled, h && h.innerText, d.getAttribute('aria-describedby')];")
+        verify(dated == ["2028-01-01", True, "So nennt die Unterlage ihre Gültigkeit; bitte prüfen.", "source-price-date-hint"] and not any("Preisstand" in note for note in priced["notes"]), f"The price date of the list: {dated} {priced['notes']}")
+        checks += 1
+        driver.execute("document.querySelector('#source-price-date').scrollIntoView({block: 'center'});")
+        shot("price-date-1280")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(page)
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and driver.execute("var h = document.querySelector('#source-price-date-hint'); return h.getBoundingClientRect().right <= innerWidth + 1;"), f"The price date at 390 px: {narrow['overflow']}")
+        driver.execute("document.querySelector('#source-price-date').scrollIntoView({block: 'center'});")
+        shot("price-date-390")
+        driver.emulate_viewport(1280)
+        checks += 1
+        # A price date sent empty is not proposed again, and the header is asked for quietly until it is sent (VM-143).
+        driver.execute("var f = document.querySelector('[data-source-rules]'), d = new FormData(f); d.set('price[pricedate]', ''); d.delete('preview'); location.href = f.action + '?' + new URLSearchParams(d);")
+        loaded("/pricedate%5D=(&|$)/.test(location.search) && !!document.querySelector('#source-price-date')")
+        priced = driver.execute(page)
+        verify(driver.execute("return document.querySelector('#source-price-date').value;") == "" and not driver.execute("return !!document.querySelector('#source-price-date-hint');"), "The date sent empty stays empty")
         verify(any("Preisstand" in note for note in priced["notes"]) and not priced["alerts"] and json.loads(sql("SELECT mapping_json FROM sourceformat ORDER BY id DESC LIMIT 1"))["number"] == {"decimal": ".", "thousands": " "}, f"The price rule with a space for thousands: {priced['alerts']}")
         # The unit is the one the document names (Peso kg); the template's unit is never assumed for a column.
         opened, valued = rule("attribute", {"Codice": "manufacturersku", "Peso kg": "attr:weight"}, "var unit = [...document.querySelectorAll('.dw-source-rule-heads > li')].find(li => li.querySelector('strong').innerText === 'Peso kg').querySelector('select[name^=unit]'); if (unit.closest('[hidden]')) throw new Error('unit hidden'); unit.value = 'kg';")
@@ -364,6 +381,7 @@ try:
         submit("[data-source-rules] button[type=submit]")
         loaded("document.querySelector('#source-price-date').value === '2028-01-01' && !!document.querySelector('button[value=confirm]')")
         priced = driver.execute(page)
+        verify(driver.execute("return !!document.querySelector('#source-price-date-hint');"), "The date entered as the list names it is marked again")
         verify("3 neue Listenpreise" in priced["text"] or "Neu: 2" in priced["text"] or "Listenpreise" in priced["text"], f"The prices: {priced['text'][:3000]}")
         checks += 1
         # A new item for the row without one: category, tax rate and technical group once; the number of the manufacturer stays
@@ -401,8 +419,14 @@ try:
         driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&file={file_id}")
         loaded("!!document.querySelector('[data-source-rules]')")
         narrow = driver.execute(page)
+        # With the date the list names, its prices taken over are named as such and not chosen again (B1, DES F1).
+        verify(narrow["overflow"] <= 1 and not narrow["raw"] and not narrow["errors"] and any("schon übernommen" in note for note in narrow["notes"]) and not narrow["alerts"]
+               and driver.execute("var box = document.querySelector('input[name=\"take[pricelist]\"]'); return document.querySelector('#source-price-date').value === '2028-01-01' && !!box && !box.checked;"), f"The page with the named date at 390 px: {narrow}")
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&file={file_id}&price%5Bpricedate%5D=")
+        loaded("!!document.querySelector('[data-source-rules]')")
+        narrow = driver.execute(page)
         verify(narrow["overflow"] <= 1 and not narrow["raw"] and not narrow["errors"] and any("Die Unterlage ändert mit den gewählten Formatregeln nichts." in s for s in narrow["status"]), f"The page at 390 px: {narrow}")
-        checks += 1
+        checks += 2
         shot("takeover-390")
         # The editor at 390 px starts from the stored rule: its meanings, unit and settings are chosen again.
         submit("[data-source-rules] a[href*='area=attribute']")

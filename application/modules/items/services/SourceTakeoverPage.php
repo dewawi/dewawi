@@ -28,7 +28,7 @@ final class Items_Service_SourceTakeoverPage
 		$formats = new Items_Service_SourceFormat();
 		$rules = $this->rules($formats, $file);
 		$chosen = $this->chosen((array)$request->getParam('rule', []), $rules, $request->isPost());
-		$price = $this->price((array)$request->getParam('price', []), $file);
+		[$price, $dated] = $this->price((array)$request->getParam('price', []), $file);
 		$tried = $request->isPost() ? [] : $this->fit($request, $file, $rules, $chosen, $price);
 		$useSku = (bool)$request->getParam('usemanufacturersku');
 		$device = $this->device($request->getParam('device'), $file, $chosen, $rules);
@@ -40,7 +40,7 @@ final class Items_Service_SourceTakeoverPage
 			foreach($rules as $area => $list) if(in_array($state['reviewed'], array_column($list, 'id'), true)) $chosen[$area] = $state['reviewed'];
 			$device = $this->device($request->getParam('device'), $file, $chosen, $rules);
 		}
-		$takeover = ['file' => $file, 'rules' => $rules, 'chosen' => $chosen, 'price' => $price, 'device' => $device, 'devices' => self::devices($chosen, $rules), 'currencies' => Items_Service_PriceList::allowed() ? (new Items_Service_PriceList())->currencies() : [],
+		$takeover = ['file' => $file, 'rules' => $rules, 'chosen' => $chosen, 'price' => $price, 'dated' => $dated, 'device' => $device, 'devices' => self::devices($chosen, $rules), 'currencies' => Items_Service_PriceList::allowed() ? (new Items_Service_PriceList())->currencies() : [],
 			'usemanufacturersku' => $useSku, 'editable' => ['attribute' => Items_Service_SourceItems::allowed(), 'pricelist' => Items_Service_PriceList::allowed(), 'item' => Items_Service_SourceItems::allowed(), 'relation' => Items_Service_SourceRelations::allowed()]] + $state;
 		// The rule editor of an area: asked for, listing other heads, or kept open with what was entered when its rule was
 		// refused.
@@ -157,16 +157,25 @@ final class Items_Service_SourceTakeoverPage
 		return $tried;
 	}
 
-	// The header of the price list as entered; the title starts from the latest list of the manufacturer or the file name.
+	// The header of the price list as entered; the title starts from the latest list of the manufacturer or the file name,
+	// the price date from the one date the document names as its validity (B1). With it whether the date is that one.
 	private function price(array $data, array $file): array
 	{
 		$text = static fn(string $key) => isset($data[$key]) && is_string($data[$key]) ? trim($data[$key]) : null;
 		$title = $text('title');
-		if($title === null && Items_Service_PriceList::allowed()) {
-			foreach((new Items_Service_PriceList())->lists() as $list) if((int)$list['manufacturerid'] === $file['manufacturerid'] && $list['state'] === 'active') { $title = $list['title']; break; }
-			$title ??= preg_replace('/\.pdf$/i', '', (string)$file['name']);
+		$date = $text('pricedate');
+		$named = null;
+		if(Items_Service_PriceList::allowed()) {
+			if($title === null) {
+				foreach((new Items_Service_PriceList())->lists() as $list) if((int)$list['manufacturerid'] === $file['manufacturerid'] && $list['state'] === 'active') { $title = $list['title']; break; }
+				$title ??= preg_replace('/\.pdf$/i', '', (string)$file['name']);
+			}
+			// Several dates, or none, propose nothing.
+			$dates = (new Items_Service_Source())->result($file['id'])['dates'];
+			$named = count($dates) === 1 ? $dates[0] : null;
+			$date ??= $named;
 		}
-		return ['title' => (string)$title, 'version' => (string)$text('version'), 'pricedate' => (string)$text('pricedate'), 'currency' => (string)$text('currency')];
+		return [['title' => (string)$title, 'version' => (string)$text('version'), 'pricedate' => (string)$date, 'currency' => (string)$text('currency')], $named !== null && $date === $named];
 	}
 
 	// The device of the spare parts or accessories as entered, else the one the file name names (proposal()); '' for none,

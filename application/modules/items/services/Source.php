@@ -176,8 +176,12 @@ final class Items_Service_Source
 			. ' WHERE clientid = ? AND jobid = ? AND fileid = ? ORDER BY firstpage', [$this->clientId, (int)$file['jobid'], $fileId])], JSON_THROW_ON_ERROR));
 		if (self::$last !== null && hash_equals(self::$last[0], $key)) return self::$last[1];
 		$blocks = self::blocks($this->db, $this->clientId, (int)$file['jobid'], $fileId, true);
-		$tables = [];
-		foreach ($blocks as $block) if ($block['result'] !== null) array_push($tables, ...$block['result']['tables']);
+		$tables = $dates = [];
+		foreach ($blocks as $block) if ($block['result'] !== null) {
+			array_push($tables, ...$block['result']['tables']);
+			// The dates the pages name as the document's validity (DEEC_Pdf_Tables, B1); results read before have none.
+			foreach ($block['result']['pages'] as $page) foreach ((array)($page['dates'] ?? []) as $date) if (is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)) $dates[$date] = true;
+		}
 		$read = $missing = [];
 		$next = 1;
 		foreach ($blocks as $block) {
@@ -189,7 +193,7 @@ final class Items_Service_Source
 		$last = $file['pages'] === null ? null : (int)$file['pages'];
 		if ($last !== null && $next <= $last) $missing[] = [$next, $last];
 		$result = ['state' => $file['state'], 'error' => $file['error'], 'pages' => $last, 'read' => $read, 'missing' => $missing,
-			'complete' => self::complete($file['state'], $blocks), 'tables' => DEEC_Pdf_Tables::merge($tables)];
+			'complete' => self::complete($file['state'], $blocks), 'tables' => DEEC_Pdf_Tables::merge($tables), 'dates' => array_keys($dates)];
 		self::$last = [$key, $result];
 		return $result;
 	}

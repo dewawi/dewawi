@@ -78,7 +78,8 @@ endif; ?>
 	<div class="dw-form-row">
 		<div class="dw-field dw-field--col-4"><label class="dw-label" for="source-price-title"><?php echo $this->translate('ITEMS_PRICELIST_FIELD_TITLE'); ?></label><input class="dw-input" id="source-price-title" name="price[title]" value="<?php echo $e($t['price']['title']); ?>" maxlength="255"></div>
 		<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-price-version"><?php echo $this->translate('ITEMS_PRICELIST_FIELD_VERSION'); ?></label><input class="dw-input" id="source-price-version" name="price[version]" value="<?php echo $e($t['price']['version']); ?>" maxlength="64"></div>
-		<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-price-date"><?php echo $this->translate('ITEMS_PRICELIST_FIELD_DATE'); ?></label><input class="dw-input" type="date" id="source-price-date" name="price[pricedate]" value="<?php echo $e($t['price']['pricedate']); ?>"></div>
+		<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-price-date"><?php echo $this->translate('ITEMS_PRICELIST_FIELD_DATE'); ?></label><input class="dw-input" type="date" id="source-price-date" name="price[pricedate]" value="<?php echo $e($t['price']['pricedate']); ?>"<?php echo $t['dated'] ? ' aria-describedby="source-price-date-hint"' : ''; ?>>
+			<?php if($t['dated']): ?><small id="source-price-date-hint"><?php echo $this->translate('ITEMS_SOURCE_TAKEOVER_DATE_NAMED'); ?></small><?php endif; ?></div>
 		<?php if($rule && $rule['currency'] === null): ?>
 		<div class="dw-field dw-field--col-2"><label class="dw-label" for="source-price-currency"><?php echo $this->translate('ITEMS_PRICELIST_FIELD_CURRENCY'); ?></label>
 			<select class="dw-select" id="source-price-currency" name="price[currency]"><option value=""><?php echo $this->translate('ITEMS_PRICELIST_SELECT'); ?></option>

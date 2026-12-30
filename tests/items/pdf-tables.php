@@ -236,4 +236,28 @@ $controls = '#!' . PHP_BINARY . "\n<?php\n" . '$control = implode("", array_map(
 check($status($fake, sprintf($controls, '')) === 'ok', 'Control characters of every kind in the words of the reader');
 check($status($fake, sprintf($controls, '\\xC3')) === 'defect', 'A byte that is not UTF-8 is still a defect');
 
+// --- Dates of validity (B1) ----------------------------------------------------------------------------------------------------
+// A date directly after a word that states the validity, in the languages of manufacturer documents, kept per page; a page
+// names each date once and more than five not at all. A US-ambiguous day/month after an English word, a month without day,
+// an impossible date and a date without such a word are no dates; the tables stay as they are.
+$dates = static function (string ...$lines) use ($read): array {
+	$texts = PdfTableFixtures::table([20, 70, 120], 120, [['Modell', 'Leistung'], ['MX-10', '10,2'], ['MX-12', '12,4']]);
+	foreach ($lines as $index => $line) $texts[] = [20, 20 + 8 * $index, $line];
+	$result = $read(PdfTableFixtures::pdf([$texts]));
+	return [$result['pages'][0]['dates'] ?? null, count($result['tables']), $result['status']];
+};
+check($dates('Preisliste gültig ab 01.04.2026') === [['2026-04-01'], 1, 'ok'], 'One date of validity: ' . json_encode($dates('Preisliste gültig ab 01.04.2026')));
+check($dates('Listino prezzi valido dal 1° luglio 2026')[0] === ['2026-07-01'] && $dates('Prices valid from July 1, 2026')[0] === ['2026-07-01'] && $dates('Tarif en vigueur au 1er juillet 2026')[0] === ['2026-07-01']
+	&& $dates('Stand: 2026-07-01')[0] === ['2026-07-01'] && $dates('Prijslijst geldig vanaf 1 juli 2026')[0] === ['2026-07-01'] && $dates('Tarifa válida desde el 1 de julio de 2026')[0] === ['2026-07-01'],
+	'The same date in several languages and forms');
+check($dates('Gültig ab 01.04.2026', 'Preisstand 1. Juli 2026', 'gültig ab 01.04.2026')[0] === ['2026-04-01', '2026-07-01'], 'Two dates on a page, each once');
+check($dates('Datum 01.04.2026')[0] === null && $dates('Lagerstand 01.04.2026')[0] === null, 'A date without a word of validity, or after a word that only ends like one');
+check($dates('valid from 04/05/2026')[0] === null && $dates('valid from 13/05/2026')[0] === ['2026-05-13'] && $dates('valid from 05/05/2026')[0] === ['2026-05-05'] && $dates('valido dal 04/05/2026')[0] === ['2026-05-04'],
+	'Day and month after an English word only when they cannot be the other way round');
+check($dates('Stand 04/2026')[0] === null && $dates('gültig ab 31.02.2026')[0] === null, 'A month without day and an impossible date are no dates');
+check($dates(...array_map(static fn(int $day): string => sprintf('gültig ab %02d.04.2026', $day), range(1, 6)))[0] === null && count($dates(...array_map(static fn(int $day): string => sprintf('gültig ab %02d.04.2026', $day), range(1, 5)))[0]) === 5,
+	'More than five dates on a page state no validity');
+$rowDated = $read(PdfTableFixtures::pdf([PdfTableFixtures::table([20, 70, 120], 30, [['Liste', 'Hinweis', 'Datum'], ['Preise', 'gültig ab', '01.04.2026'], ['Rabatte', 'keine', '-']])]));
+check(($rowDated['pages'][0]['dates'] ?? null) === ['2026-04-01'] && count($rowDated['tables']) === 1, 'A word and date in the line of a table row: ' . json_encode($rowDated['pages']));
+
 echo "PASS: {$checks} PDF table checks\n";
