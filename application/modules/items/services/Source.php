@@ -37,6 +37,8 @@ final class Items_Service_Source
 	private Zend_Db_Adapter_Abstract $db;
 	private int $clientId;
 	private int $userId;
+	// The key and result of the last result() of this process, one only, so that memory stays that of one result.
+	private static ?array $last = null;
 
 	// The owner tenant of the items and the user of the request.
 	public function __construct()
@@ -168,6 +170,11 @@ final class Items_Service_Source
 		$file = $this->db->fetchRow('SELECT id, jobid, sourceclientid, versionid, state, error, pages FROM sourcejobfile WHERE clientid = ? AND id = ?', [$this->clientId, $fileId]);
 		$documents = Application_Service_Documents::home();
 		if (!$file || !$documents || $documents->clientId() !== (int)$file['sourceclientid'] || !($documents->rights()[(int)$file['versionid']]['read'] ?? false)) throw new DomainException('ITEMS_SOURCE_NOT_FOUND');
+		// A page view reads the same file for several rules (KO on A1): the last result is used again while the file and the
+		// checksums of its parts, stored and as its result now reads, are the same.
+		$key = hash('sha256', json_encode([$this->clientId, $file, $this->db->fetchAll('SELECT firstpage, lastpage, state, result_sha256, SHA2(result_json, 256) AS actual FROM sourcejobblock'
+			. ' WHERE clientid = ? AND jobid = ? AND fileid = ? ORDER BY firstpage', [$this->clientId, (int)$file['jobid'], $fileId])], JSON_THROW_ON_ERROR));
+		if (self::$last !== null && hash_equals(self::$last[0], $key)) return self::$last[1];
 		$blocks = self::blocks($this->db, $this->clientId, (int)$file['jobid'], $fileId, true);
 		$tables = [];
 		foreach ($blocks as $block) if ($block['result'] !== null) array_push($tables, ...$block['result']['tables']);
@@ -181,8 +188,10 @@ final class Items_Service_Source
 		}
 		$last = $file['pages'] === null ? null : (int)$file['pages'];
 		if ($last !== null && $next <= $last) $missing[] = [$next, $last];
-		return ['state' => $file['state'], 'error' => $file['error'], 'pages' => $last, 'read' => $read, 'missing' => $missing,
+		$result = ['state' => $file['state'], 'error' => $file['error'], 'pages' => $last, 'read' => $read, 'missing' => $missing,
 			'complete' => self::complete($file['state'], $blocks), 'tables' => DEEC_Pdf_Tables::merge($tables)];
+		self::$last = [$key, $result];
+		return $result;
 	}
 
 	/**

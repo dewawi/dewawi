@@ -143,6 +143,13 @@ $as(71);
 $db->query("UPDATE sourcejobblock SET result_json = REPLACE(result_json, 'MX-16', 'MX-99') WHERE fileid = ? AND firstpage = 6", [$id]);
 $result = $source->result($id);
 check(!$result['complete'] && $result['read'] === [[1, 5], [11, 12]] && $result['missing'] === [[6, 10]] && !str_contains(json_encode($result['tables']), 'MX-99'), 'A changed part is missing, never shown');
+// The result is read again whenever a part or its match with the checksum changes, also after an earlier result of the
+// same file in the same process (KO on A1).
+$db->query("UPDATE sourcejobblock SET result_json = REPLACE(result_json, 'MX-99', 'MX-16') WHERE fileid = ? AND firstpage = 6", [$id]);
+check($source->result($id)['complete'] && $source->result($id)['tables'] === $whole['tables'], 'The restored part is read again');
+$as(73);
+check(fails(static fn() => (new Items_Service_Source())->result($id)) === 'ITEMS_SOURCE_NOT_FOUND', 'The last result is not given to a user who does not read the document');
+$as(71);
 
 // --- Rules again before reading -----------------------------------------------------------------------------------------
 $queue = static function (string $bytes, int $job) use ($source, $version): array { $versionId = $version(7, $bytes); return [$versionId, $source->capture($job, $versionId)]; };
