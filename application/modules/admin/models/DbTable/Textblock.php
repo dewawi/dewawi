@@ -5,6 +5,9 @@ class Admin_Model_DbTable_Textblock extends DEEC_Model_DbTable_Entity
 
 	protected $_name = 'textblock';
 
+	// The table has no deleted column (install/config/structure.sql).
+	protected ?string $deletedField = null;
+
 	protected $_date = null;
 
 	protected $_user = null;

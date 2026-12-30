@@ -228,6 +228,9 @@
 
 ### Fehlerbehebungen
 
+- Verwaltung › Mandanten › Neu: Ein neuer Mandant wird wieder angelegt; bisher brach das Anlegen bei den Textbausteinen
+  und beim Lager ab, ohne etwas zu speichern. Er erhält die Standard-Textbausteine der Installation, unabhängig davon,
+  aus welchem Mandanten er angelegt wird, und übernimmt keine Texte eines anderen Mandanten.
 - Artikel › Bearbeiten: Eine geänderte Artikelkategorie ließ sich nicht speichern, die Änderung endete mit einem
   Speicherfehler. Sie wird jetzt übernommen; Kategorien anderer Mandanten, anderer Art oder nicht vorhandene bleiben
   abgelehnt.

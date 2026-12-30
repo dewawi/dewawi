@@ -31,7 +31,7 @@ try:
     else:
         raise RuntimeError('Isolated server not ready\n' + (work/'server.log').read_text())
     print('Isolated server: ' + subprocess.run(client + ['SELECT VERSION()'], capture_output=True, text=True, check=True).stdout.strip(), flush=True)
-    for script in [Path(__file__).with_suffix('.php'), Path(__file__).parent.parent/'admin/uom.php']:
+    for script in [Path(__file__).with_suffix('.php'), Path(__file__).parent.parent/'admin/uom.php', Path(__file__).parent.parent/'admin/client-initializer.php']:
         result = subprocess.run(['php', str(script), socket, str(work)], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         print(result.stdout)
         if result.returncode:
