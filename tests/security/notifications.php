@@ -114,8 +114,8 @@ foreach (['de_DE', 'en_US'] as $locale) {
     foreach ($view->catalog as $key => $text) {
         if (str_starts_with($key, 'MESSAGES_UPLOAD_')) check($text !== '' && $text !== $key, $locale . ': untranslated upload message ' . $key);
     }
-    // 124 since the refused slide link target MESSAGES_SLIDE_TARGET_INVALID (VM-36).
-    check(count($translations) === 124 && !in_array('', $translations, true), $locale . ': incomplete browser translations');
+    // 125 since the stock refusal of a deletion MESSAGES_LEDGER_DELETE_STOCK (VM-24).
+    check(count($translations) === 125 && !in_array('', $translations, true), $locale . ': incomplete browser translations');
     foreach (['MESSAGES_CSRF_FAILED', 'MESSAGES_DELETE_CONFIRM', 'MESSAGES_VARIANT_CREATE_FAILED', 'MESSAGES_RECORD_UNAVAILABLE',
         'MESSAGES_EMAIL_BLOCKED_SUPPRESSED', 'MESSAGES_EMAIL_BLOCKED_CONTEXT', 'MESSAGES_EMAIL_BLOCKED_RECIPIENT',
         'MESSAGES_EMAIL_BLOCKED_SHARED', 'MESSAGES_EMAIL_BLOCKED', 'MESSAGES_EMAIL_SUPPRESSION_FAILED',

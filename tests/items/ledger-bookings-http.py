@@ -353,10 +353,13 @@ php_admin_flag log_errors on
     check(sql(f'SELECT quantity FROM ledger WHERE id = {receipt}') == '1.0000' and stock()[(item, north)] == 0.0, 'a refused edit changed the booking or the stock')
     sql('UPDATE ledger SET locked = 0, lockedtime = NULL')
 
-    # Deleting the receipt does not take the stock below zero.
+    # Deleting the receipt does not take the stock below zero; the list names that reason (VM-24: it showed only that the
+    # booking cannot be deleted, as global.js shows registered keys only).
     status, _, body = emil.request('POST', '/items/ledger/delete', {'ids[]': str(receipt), '_delete_json': '1'}, xhr(csrf))
     answer = json.loads(body)
-    check(answer.get('ok') is False and answer.get('blockedReasons', {}).get(str(receipt)) == short('0', '1'), f'delete a receipt the stock no longer holds: {body[:300]}')
+    check(answer.get('ok') is False and answer.get('blockedReasons', {}).get(str(receipt)) == 'MESSAGES_LEDGER_DELETE_STOCK', f'delete a receipt the stock no longer holds: {body[:300]}')
+    status, _, page = emil.request('GET', '/items/ledger/index')
+    check('MESSAGES_LEDGER_DELETE_STOCK' in page and 'danach unter null' in page, 'the list does not know the text of a stock refusal')
     check(ledger()[-1][10] == '0' and stock()[(item, north)] == 0.0, 'a refused deletion changed the stock')
 
     # A transfer takes no more than the source holds, and is not deleted once its target no longer holds it.
@@ -371,7 +374,7 @@ php_admin_flag log_errors on
     check(json.loads(body).get('ok') is False and 'im Lager Süd, verfügbar 1, es fehlen 2.' in json.loads(body).get('message', ''), f'copy of an outflow beyond the stock: {body[:300]}')
     status, _, body = emil.request('POST', '/items/ledger/delete', {'ids[]': str(out_id), '_delete_json': '1'}, xhr(csrf))
     answer = json.loads(body)
-    check(answer.get('ok') is False and not answer.get('deletedIds') and 'im Lager Süd, verfügbar 1, es fehlen 3.' in ' '.join(answer.get('blockedReasons', {}).values()), f'delete a used transfer: {body[:400]}')
+    check(answer.get('ok') is False and not answer.get('deletedIds') and answer.get('blockedReasons', {}).get(str(out_id)) == 'MESSAGES_LEDGER_DELETE_STOCK', f'delete a used transfer: {body[:400]}')
     rows = {int(row[0]): row for row in ledger()}
     check(rows[out_id][10] == rows[in_id][10] == '0' and stock()[(item, south)] == 1.0, 'a half of a used transfer was deleted')
     sql('UPDATE ledger SET locked = 0, lockedtime = NULL')

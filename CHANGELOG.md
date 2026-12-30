@@ -303,6 +303,9 @@
 
 ### Fehlerbehebungen
 
+- Lager › Lagerbuch: Lässt sich eine Buchung beim Löschen aus der Liste nicht zurücknehmen, weil der Bestand im Lager
+  sonst unter null fiele, nennt die Meldung jetzt diesen Grund und die Korrekturbuchung als Weg, statt nur „kann nicht
+  gelöscht werden“.
 - eBay-Artikeldatei: Jede Zeile hat so viele Spalten wie die Kopfzeile, auch wenn die letzten leer sind; bisher
   endete sie nach der letzten belegten Spalte. Ein Artikel überträgt höchstens die 99 Merkmale, für die die Datei
   Spalten hat, Marke und Herstellernummer zuerst; die übrigen nennt das eBay-Protokoll mit Artikelnummer und Namen,

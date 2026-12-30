@@ -257,6 +257,8 @@ $(function() {
     check(hasPhone(10) && $('#messages .dw-alert--danger li').text() === dwMessages.MESSAGES_CANNOT_BE_DELETED && !$('#messages img').length, locale + ': negative delete leaked server details');
     actionFixture(); $('#delete-one').trigger('click'); finish(calls[0], {ok: false, deletedIds: [], blockedIds: [10], blockedReasons: {'10': 'MESSAGES_CONTACT_DELETE_BLOCKED_COMMUNICATIONS'}});
     check(hasPhone(10) && $('#messages .dw-alert--danger li').text() === dwMessages.MESSAGES_CONTACT_DELETE_BLOCKED_COMMUNICATIONS, locale + ': translated contact delete reason is not visible');
+    actionFixture(); $('#delete-one').trigger('click'); finish(calls[0], {ok: false, deletedIds: [], blockedIds: [10], blockedReasons: {'10': 'MESSAGES_LEDGER_DELETE_STOCK'}});
+    check(hasPhone(10) && dwMessages.MESSAGES_LEDGER_DELETE_STOCK && $('#messages .dw-alert--danger li').text() === dwMessages.MESSAGES_LEDGER_DELETE_STOCK, locale + ': stock reason of a ledger deletion is not visible');
     actionFixture(); module = 'sales'; controller = 'deliveryorder';
     trash([10, 20], deleteConfirm, 'deliveryorder', 'sales', $('#delete-one'));
     finish(calls[0], {ok: false, deletedIds: [], blockedIds: [10, 20], blockedReasons: {'10': 'MESSAGES_DELIVERYORDER_DELETE_BLOCKED', '20': 'MESSAGES_DELIVERYORDER_DELETE_BLOCKED'}});

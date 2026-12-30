@@ -106,6 +106,7 @@
 	'MESSAGES_INQUIRY_DELETE_UNVERIFIED' => 'Die Anfrage kann nicht gelöscht werden, weil Kommunikations- und weitere geschäftliche Folgebezüge nicht zuverlässig ausgeschlossen werden können.',
 	'MESSAGES_DELIVERYORDER_DELETE_BLOCKED' => 'Lieferscheine sind derzeit für das Löschen gesperrt, auch Entwürfe. Mögliche Lagerbewegungen müssen zuerst geklärt werden.',
 	'MESSAGES_LEDGER_UNCOUNTED' => 'Diese Lagerbuchung stammt aus der Zeit vor der Bestandsführung und hat den Bestand nie verändert. Sie lässt sich deshalb weder löschen noch in Artikel, Lager, Art oder Menge ändern. Bitte stattdessen eine Korrekturbuchung mit Kommentar erfassen; dafür ist das Recht zum Bearbeiten des Lagerbuchs nötig.',
+	'MESSAGES_LEDGER_DELETE_STOCK' => 'Die Lagerbuchung kann nicht gelöscht werden, weil der Bestand im Lager danach unter null läge: Die Menge ist schon weitergebucht. Bitte stattdessen eine Korrekturbuchung mit Kommentar erfassen; dafür ist das Recht zum Bearbeiten des Lagerbuchs nötig.',
 	'MESSAGES_CONTACT_DELETE_BLOCKED_DOCUMENTS' => 'Der Kontakt kann nicht gelöscht werden, weil er in Belegen verwendet wird.',
 	'MESSAGES_CONTACT_DELETE_BLOCKED_OPERATIONS' => 'Der Kontakt kann nicht gelöscht werden, weil er mit Vorgängen, Aufgaben oder anderen laufenden Abläufen verknüpft ist.',
 	'MESSAGES_CONTACT_DELETE_BLOCKED_COMMUNICATIONS' => 'Der Kontakt kann nicht gelöscht werden, weil Kommunikations- oder Zugriffshistorie vorhanden ist.',
