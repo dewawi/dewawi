@@ -171,6 +171,8 @@ try:
     subprocess.run(['php', str(root/'tests/mail/knowledge.php')], check=True, env=env)
     # The evaluation of transfers before the stricter credentials check (ZS-11), with its read-only tool.
     subprocess.run(['php', str(root/'tests/mail/secret_candidates.php')], check=True, env=env)
+    # The trial data without a mail server or paid AI (tests/mail/demo.php): guards, account, data, no connection, removal.
+    subprocess.run(['php', str(root/'tests/mail/demo_check.php')], check=True, env=env)
     # The central documents: folder rules, inheritance, confirmed widening, versions and duplicates.
     subprocess.run(['php', str(root/'tests/mail/documents_rights.php')], check=True, env=env)
     # The protected library of the documents: protection check, reading order, move in steps, way back, CLI.

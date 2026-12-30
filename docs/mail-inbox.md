@@ -161,6 +161,42 @@ Only regular `.eml` files (no symlinks, at most 100 per call) are accepted.
 Members must be active users whose home tenant is the mailbox tenant. There is no
 web upload. Use only synthetic or explicitly authorized messages.
 
+### Trial data without a mail server or paid AI
+
+`tests/mail/demo.php` creates a standalone tenant „Demo (künstlich)" in a test installation, so the inbox can be tried
+without paid AI calls and without any real mailbox. The tenant has its own administrator `demo-mail` and a team and a
+personal mailbox, and holds 27 synthetic messages. The tool writes the AI hints of instruction version 5 for 20 of them
+through the normal check of a message, with a scripted local answer. The messages cover sorting, call backs, written
+replies, internal work, deadlines (including one across the year change), tidying up, a delivery report, own replies, a
+message people wait on and an unanswered message of a known contact.
+
+```sh
+APPLICATION_ENV=<section> php tests/mail/demo.php create --test-installation=<database name>
+APPLICATION_ENV=<section> php tests/mail/demo.php status --test-installation=<database name>
+APPLICATION_ENV=<section> php tests/mail/demo.php remove --test-installation=<database name>
+```
+
+- **Refusals:** the tool refuses with `APPLICATION_ENV` unset or `production`, and unless `--test-installation` names the
+  database of that section of `configs/database.ini`. It also refuses when the tenant or a user `demo-mail` already
+  exists.
+- **Password:** `create` asks for the password of `demo-mail` twice at a hidden prompt. It must meet the password rules
+  and is stored only as a hash.
+- **Account limits:** `demo-mail` is an administrator of the demo tenant only. It is no system operator, and the demo
+  tenant has no parent or child tenants, so the account can switch to no other tenant.
+- **AI access:** the demo tenant's AI access holds a marker, not a key. „Jetzt prüfen", the AI worker and the key test
+  therefore end with the hint that the key is unavailable and send nothing.
+- **No mail server:** the mailboxes have no IMAP or SMTP server and retrieval is off. Tidy-up suggestions, groups,
+  doubts and marks can be reviewed in full, but the buttons for moving do not appear. Without a sender the buttons for
+  replying and forwarding do not appear either, so no reply can be drafted in the demo tenant. Enter no SMTP or IMAP
+  access and no own AI key in the demo tenant: with a key, its checks would become paid calls.
+- **Personal mailbox:** its messages show no AI hints, because a personal mailbox gets them only with its own server
+  connection and its owner's release.
+- **Removal:** `remove` deletes every row of the demo tenant and its mail files. It refuses while the tenant has another
+  user, a mailbox with an address outside `demo.invalid`, or a parent or child tenant. Anything else entered in the demo
+  tenant by hand, such as contacts or documents, is deleted with it; files uploaded in other areas stay on disk.
+
+The output names identifiers and counts only. `tests/mail/demo_check.php` checks these rules as part of `tests/mail/run.py`.
+
 ## IMAP mailboxes (E1B)
 
 ### Setup and rights
