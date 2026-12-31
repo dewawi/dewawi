@@ -477,6 +477,59 @@ try:
     returned, errors, after = plain('python3', 'tests/stub.py', 'checks', copy=copy)
     check(returned == 0 and after == before + 1 and 'taken over' not in errors, f'A run older than a week was taken over: {errors[-300:]}')
 
+    # A chain (--steps) runs its steps one after another under one ticket; each step is a run of its own with its own run
+    # log line, in the slot the chain holds. A mutant step counts only as a FAIL whose output has its marker; the chain
+    # stops at the first step that does not turn out as expected and names the rest as not run.
+    def chain_run(lines, options=(), copy_options=('--fresh',)):
+        steps_file = work / 'steps.txt'
+        steps_file.write_text('\n'.join(lines) + '\n')
+        result = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), *copy_options, '--timeout', '5', '--grace', '2', *options, '--steps', str(steps_file)],
+                                capture_output=True, text=True, timeout=180)
+        return result.returncode, result.stderr
+    def logged_since(count):
+        return [json.loads(line) for line in (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()[count:]]
+    count = len((git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines())
+    returned, errors = chain_run(['python3 -B tests/stub.py pass', '# a comment', '', 'python3 -B tests/stub.py checks', 'expect-fail "PASS: part" -- python3 -B tests/stub.py fail'], ['--pilot'])
+    entries = logged_since(count)
+    check(returned == 0 and 'run: chain PASS: 3 of 3 steps as expected' in errors and [entry['status'] for entry in entries] == ['PASS', 'PASS', 'FAIL']
+          and len({entry.get('chain_parent') for entry in entries}) == 1 and None not in {entry.get('chain_parent') for entry in entries}
+          and {entry.get('slot') for entry in entries} == {1} and all(entry['lock_wait_s'] < 1 for entry in entries) and errors.count('got the lock') == 1,
+          f'A chain did not run its steps in one slot with a run log line each: {entries} {errors[-800:]}')
+    check(json.loads((git_dir / 'dewawi-tests-queue.json').read_text()) == [], 'A chain left its ticket in the queue')
+    count = len((git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines())
+    returned, errors = chain_run(['python3 -B tests/stub.py pass', 'python3 -B tests/stub.py fail', 'python3 -B tests/stub.py pass'], ['--pilot'])
+    check(returned == 1 and 'step 2/3 NOT as expected: FAIL' in errors and 'step 3/3 not run' in errors and 'chain FAIL: 1 of 3' in errors and len(logged_since(count)) == 2,
+          f'A chain went on after a failing step or reported it as passed: {errors[-800:]}')
+    for lines, reason in [(['expect-fail "no such check" -- python3 -B tests/stub.py fail'], 'marker not found'),
+                          (['expect-fail "PASS: part" -- python3 -B tests/stub.py pass'], 'PASS, expected FAIL'),
+                          (['expect-fail "slot" -- python3 -B tests/stub.py slot 30'], 'TIMEOUT, expected FAIL')]:
+        returned, errors = chain_run(lines, ['--pilot'])
+        check(returned == 1 and reason in errors and 'chain FAIL' in errors, f'{lines}: a mutant step that did not fail at its check counted: {errors[-800:]}')
+    for lines, reason in [(['python3 -B tests/security/auth-http.py pass'], 'runs only under the ordinary lock'), (['python3 -B tests/mail/run.py'], 'not in a chain'),
+                          (['expect-fail -- python3 -B tests/stub.py fail'], 'expect-fail needs a marker'), (['# nothing'], 'no steps')]:
+        returned, errors = chain_run(lines, ['--pilot'])
+        check(returned == 2 and reason in errors, f'{lines}: the chain was not refused before it queued: {returned} {errors[-500:]}')
+    returned, _, errors = run('python3', 'tests/stub.py', 'pass', options=['--held', '1'])
+    check(returned == 2 and 'does not hold that lock' in errors, f'A step outside a chain ran in a lock it does not hold: {errors[-500:]}')
+    # Between steps the chain lets a run go first that would start before a new ticket of its priority (mail first).
+    (git_dir / 'dewawi-tests-single-slot').touch()
+    steps_file = work / 'steps.txt'
+    steps_file.write_text('python3 -B tests/stub.py slot 3 chain-1\npython3 -B tests/stub.py slot 0 chain-2\n')
+    chained = subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--fresh', '--pilot', '--steps', str(steps_file)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    time.sleep(1.5)
+    focus = queued('focus-between', True, 'focus')
+    results = [(process.wait(timeout=120), *process.communicate()) for process in (chained, focus)]
+    (git_dir / 'dewawi-tests-single-slot').unlink()
+    began = {entry['command'][-1]: entry['began_at'] for entry in map(json.loads, (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()) if entry['command'][-1] in ('chain-1', 'chain-2', 'focus-between')}
+    check(all(code == 0 for code, _, _ in results) and sorted(began, key=began.get) == ['chain-1', 'focus-between', 'chain-2'] and 'gives its lock to a waiting run' in results[0][2],
+          f'A chain kept its slot while a focus run waited: {began} {results[0][2][-600:]}')
+    # Each step is taken over or not by the ordinary rules; --fresh runs every step.
+    chain_run(['python3 -B tests/stub.py checks'], ['--pilot', '--in', str(copy)], copy_options=())
+    returned, errors = chain_run(['python3 -B tests/stub.py checks'], ['--pilot', '--in', str(copy)], copy_options=())
+    check(returned == 0 and 'PASS (taken over)' in errors, f'A passing step was not taken over by its fingerprint: {errors[-500:]}')
+    returned, errors = chain_run(['python3 -B tests/stub.py checks'], ['--pilot', '--in', str(copy)])
+    check(returned == 0 and 'taken over' not in errors, f'A step of a --fresh chain was taken over: {errors[-500:]}')
+
     # The runner of a test copy cloned from the shared checkout waits for the locks of the shared checkout and logs there.
     clone = work / 'clone'
     subprocess.run(['git', 'clone', '-q', str(shared), str(clone)], check=True)
@@ -503,4 +556,4 @@ try:
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, slot count file, queue by priority and arrival, aging of normal runs also beside runners without aging, lock holders without ticket logged, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, the timing suite after a slot run of the mail suite, passing runs taken over by fingerprint, never past a later failure, for acceptance, with changed ignored files or with paths outside the copy, ended descendants collected during the run, cleanup')
+print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, slot count file, queue by priority and arrival, aging of normal runs also beside runners without aging, lock holders without ticket logged, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, the timing suite after a slot run of the mail suite, chains in one slot with mutant steps and yielding, passing runs taken over by fingerprint, never past a later failure, for acceptance, with changed ignored files or with paths outside the copy, ended descendants collected during the run, cleanup')

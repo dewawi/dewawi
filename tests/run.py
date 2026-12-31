@@ -2,6 +2,7 @@
 """Run one test suite in an isolated copy under the shared test lock, clean up what the run started and measure it.
 
     python3 -B tests/run.py [--commit REV | --in COPY] [--timeout SEC] [--pilot] [--priority P] [--report FILE] [--keep] -- python3 -B tests/x/y.py ARGS
+    python3 -B tests/run.py [--commit REV | --in COPY] [--pilot] [--priority P] --steps FILE
     python3 -B tests/run.py --queue | --summary [YYYY-MM-DD]
 
 The runner (see tests/README.md):
@@ -22,7 +23,8 @@ The runner (see tests/README.md):
   complete pass (`OK (N checks)`, unittest's `OK`, a closing JSON object with "status": "passed"), and no SKIP line
   or skipped unittest test. FAIL keeps the suite's exit code;
   SKIP (77), NO-PASS (78), TIMEOUT (124) and INTERRUPTED (130) are never a pass; a command that cannot start is a FAIL
-  (126), found before the lock is taken. --pilot refuses the serial suites of tests/README.md with exit code 2.
+  (126), found before the lock is taken. --pilot refuses the serial suites of tests/README.md with exit code 2;
+- with --steps runs the commands of FILE one after another under one ticket (chain).
 """
 import argparse
 import ctypes
@@ -32,6 +34,7 @@ import json
 import os
 import re
 import resource
+import shlex
 import shutil
 import signal
 import subprocess
@@ -720,6 +723,131 @@ def reusable(git_dir, print_, now):
     return None
 
 
+def serial_word(command):
+    """The word that makes a command one of the serial suites of tests/README.md, or None."""
+    serial = next((word for word in command if (path := os.path.normpath(word)) in SERIAL or path.endswith(tuple('/' + name for name in SERIAL))), None)
+    return serial or next((f'{word} {flag}' for word in command for name, flag in SERIAL_VARIANTS.items()
+                           if ((path := os.path.normpath(word)) == name or path.endswith('/' + name)) and flag in command), None)
+
+
+def read_steps(path):
+    """The steps of a chain file: one command per line, empty lines and # comments skipped. A line
+    `expect-fail MARKER -- COMMAND` is a mutant step: it counts only as a FAIL whose output contains MARKER."""
+    steps = []
+    for number, line in enumerate(Path(path).read_text().splitlines(), 1):
+        words = shlex.split(line, comments=True)
+        if not words:
+            continue
+        marker = None
+        if words[0] == 'expect-fail':
+            if len(words) < 3 or not words[1].strip() or words[1] == '--':
+                raise ValueError(f'line {number}: expect-fail needs a marker and a command')
+            marker, words = words[1], words[2:]
+        words = words[1:] if words[:1] == ['--'] else words
+        if not words:
+            raise ValueError(f'line {number}: no command')
+        steps.append((marker, words))
+    if not steps:
+        raise ValueError('no steps')
+    return steps
+
+
+def chain(args):
+    """Run the steps of args.steps one after another in one copy under one ticket. Each step is an ordinary run of its
+    own (isolation, limits, takeover and run log line) that uses the lock this run holds. Between steps the chain gives
+    its lock back and queues again whenever a waiting run would start before a new ticket of the same priority, so it
+    never holds a slot longer than single runs would. The chain ends at the first step that does not turn out as
+    expected; the steps after it are reported as not run."""
+    try:
+        steps = read_steps(args.steps)
+    except (OSError, ValueError) as error:
+        print(f'run: --steps {args.steps}: {error}', file=sys.stderr)
+        return 2
+    for marker, command in steps:
+        if args.pilot and (serial := serial_word(command)):
+            print(f'run: {serial} measures times or concurrency and runs only under the ordinary lock; start the chain without --pilot', file=sys.stderr)
+            return 2
+        if any(os.path.normpath(word) == MAIL_SUITE or os.path.normpath(word).endswith('/' + MAIL_SUITE) for word in command):
+            print(f'run: {MAIL_SUITE} starts its timing suite as a run of its own; run it alone, not in a chain', file=sys.stderr)
+            return 2
+    shared = args.shared.resolve()
+    git_dir = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir', cwd=shared))
+    work = Path(tempfile.mkdtemp(prefix='dewawi-run-', dir=TMP))
+    if args.copy:
+        copy = args.copy.resolve()
+    else:
+        copy = work / 'dewawi'
+        revision = git('rev-parse', '--verify', (args.commit or 'HEAD') + '^{commit}', cwd=shared)
+        subprocess.run(['git', 'clone', '-q', '--no-checkout', str(shared), str(copy)], check=True)
+        git('checkout', '-q', '--detach', revision, cwd=copy)
+        if (shared / 'vendor').is_dir():
+            (copy / 'vendor').symlink_to(shared / 'vendor')
+    commit = git('rev-parse', 'HEAD', cwd=copy)
+    runner = [sys.executable, '-B', str(Path(__file__).resolve()), '--shared', str(shared), '--in', str(copy), '--timeout', str(args.timeout), '--grace', str(args.grace), '--priority', args.priority]
+    queue, handles, slot, child, outcomes = Queue(git_dir), [], None, None, []
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        for index, (marker, command) in enumerate(steps):
+            if not handles:
+                waited = time.monotonic()
+                queue.enter(args.priority, args.pilot, ['chain', f'{index + 1}/{len(steps)}', *command], commit)
+                handles, slot = take_lock(git_dir, args.pilot, threading.Event(), queue.place, lambda: queue.observe(git_dir))
+                queue.mark(state='running', slot=slot)
+                print(f'run: chain {index + 1}/{len(steps)} got the lock after {time.monotonic() - waited:.1f} s' + (f' (pilot slot {slot})' if slot else ''), file=sys.stderr, flush=True)
+            report, log = work / f'step{index + 1}.json', work / f'step{index + 1}.log'
+            # A mutant step always runs; a failure is never taken over anyway.
+            options = ['--held', str(slot or 0), '--report', str(report), '--log', str(log)] + (['--fresh'] if args.fresh or marker else []) + (['--keep'] if args.keep else [])
+            child = subprocess.Popen(runner + options + ['--'] + command)
+            child.wait()
+            child = None
+            try:
+                result = json.loads(report.read_text().splitlines()[-1])
+            except (OSError, ValueError, IndexError):
+                result = {'status': 'FAIL'}  # no report of the step: never a pass
+            status = result['status']
+            if marker:
+                # Only a FAIL at the expected check kills the mutant; a crash, time limit or setup error does not.
+                found = log.exists() and marker in log.read_text(errors='replace')
+                expected = status == 'FAIL' and result.get('exit') != 126 and found
+                outcomes.append((command, f'{status}, expected FAIL with "{marker}"' + ('' if found else ', marker not found'), expected))
+            else:
+                expected = status == 'PASS'
+                outcomes.append((command, status + (' (taken over)' if result.get('reused_from') else ''), expected))
+            for name, path in (('report', report), ('log', log)):
+                if getattr(args, name) and path.exists():
+                    with getattr(args, name).open('a') as target:
+                        target.write(path.read_text(errors='replace'))
+            if not expected:
+                break
+            if index + 1 < len(steps):
+                now, own = time.time(), PRIORITIES.index(args.priority)
+                waiting = [ticket for ticket in queue.change() if ticket['state'] == 'waiting' and not queue.same(ticket)]
+                if any(PRIORITIES.index(rank(ticket, now)) <= own for ticket in waiting) or (slot and slot > slot_count(git_dir)):
+                    queue.leave()
+                    for handle in handles:
+                        handle.close()
+                    handles = []
+                    print(f'run: chain gives its lock to a waiting run and queues again for step {index + 2}/{len(steps)}', file=sys.stderr, flush=True)
+    except KeyboardInterrupt:
+        if child and child.poll() is None:
+            child.send_signal(signal.SIGINT)
+            child.wait()
+        outcomes.append((steps[len(outcomes)][1], 'INTERRUPTED', False))
+    finally:
+        queue.leave()
+        for handle in handles:
+            handle.close()
+        if not args.keep:
+            shutil.rmtree(work, ignore_errors=True)
+    for number, (command, text, expected) in enumerate(outcomes, 1):
+        print(f'run: step {number}/{len(steps)} {"as expected" if expected else "NOT as expected"}: {text}: {" ".join(command)}', file=sys.stderr)
+    for number, (_, command) in enumerate(steps[len(outcomes):], len(outcomes) + 1):
+        print(f'run: step {number}/{len(steps)} not run: {" ".join(command)}', file=sys.stderr)
+    passed = len(outcomes) == len(steps) and all(expected for _, _, expected in outcomes)
+    print(f'run: chain {"PASS" if passed else "FAIL"}: {sum(expected for _, _, expected in outcomes)} of {len(steps)} steps as expected', file=sys.stderr, flush=True)
+    return 0 if passed else 130 if outcomes and outcomes[-1][1] == 'INTERRUPTED' else 1
+
+
 def coupled(args, command):
     """The slot run of the mail suite without its wall-clock limits, then the timing suite under the ordinary lock in the same copy."""
     shared = args.shared.resolve()
@@ -774,6 +902,8 @@ def main():
     parser.add_argument('--queue', action='store_true', help='show the running and waiting runs and exit')
     parser.add_argument('--fresh', action='store_true', help='run the suite even if a passing run with the same fingerprint can be taken over')
     parser.add_argument('--coupled', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--steps', type=Path, help='run the commands of this file one after another under one ticket (tests/README.md, chains)')
+    parser.add_argument('--held', type=int, help=argparse.SUPPRESS)  # a step of a chain: the parent holds this slot (0: the exclusive lock)
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
     args.shared = args.shared or shared_checkout(Path(__file__).resolve().parents[1])
@@ -782,17 +912,19 @@ def main():
     if args.summary is not None:
         return evaluate(Path(git('rev-parse', '--path-format=absolute', '--git-common-dir', cwd=args.shared.resolve())) / RUN_LOG, args.summary)
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
-    if not command:
-        parser.error('no suite given')
     if args.commit and args.copy:
         parser.error('--commit and --in exclude each other')
-    serial = next((word for word in command if (path := os.path.normpath(word)) in SERIAL or path.endswith(tuple('/' + name for name in SERIAL))), None)
-    serial = serial or next((f'{word} {flag}' for word in command for name, flag in SERIAL_VARIANTS.items()
-                             if ((path := os.path.normpath(word)) == name or path.endswith('/' + name)) and flag in command), None)
-    if args.pilot and serial:
+    if args.steps:
+        if command or args.held is not None:
+            parser.error('--steps takes its commands from the file')
+        return chain(args)
+    if not command:
+        parser.error('no suite given')
+    serial = serial_word(command)
+    if (args.pilot or args.held) and serial:
         print(f'run: {serial} measures times or concurrency and runs only under the ordinary lock; start it without --pilot', file=sys.stderr)
         return 2
-    if args.pilot and not args.coupled and any(os.path.normpath(word) == MAIL_SUITE or os.path.normpath(word).endswith('/' + MAIL_SUITE) for word in command):
+    if args.pilot and not args.coupled and args.held is None and any(os.path.normpath(word) == MAIL_SUITE or os.path.normpath(word).endswith('/' + MAIL_SUITE) for word in command):
         return coupled(args, command)
     keep = args.keep or any('KEEP' in name for name in os.environ if name.startswith('DEWAWI_'))
 
@@ -852,9 +984,19 @@ def main():
             print(f'run: PASS taken over from the run of {time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(earlier["began_at"]))} at {earlier["commit"][:8]} with the same fingerprint {result["fingerprint"][:12]}; --fresh runs it again', file=sys.stderr, flush=True)
             return 0
         waited = time.monotonic()
-        queue.enter(args.priority, args.pilot, command, result['commit'])
-        handles, slot = take_lock(git_dir, args.pilot, interrupted, queue.place, lambda: queue.observe(git_dir))
-        queue.mark(state='running', slot=slot)
+        if args.held is not None:
+            # A step of a chain runs in the lock its parent holds, and only if the parent really holds it.
+            needed = {'dewawi-tests.lock'} | ({f'dewawi-tests-slot{args.held}.lock'} if args.held else set())
+            held = lock_holders(git_dir).get(os.getppid(), set())
+            if not needed <= held or (not args.held and any(name.startswith('dewawi-tests-slot') for name in held)):
+                print(f'run: --held {args.held}: the parent process does not hold that lock', file=sys.stderr, flush=True)
+                return 2
+            slot = args.held or None
+            result['pilot'], result['chain_parent'] = bool(slot), os.getppid()
+        else:
+            queue.enter(args.priority, args.pilot, command, result['commit'])
+            handles, slot = take_lock(git_dir, args.pilot, interrupted, queue.place, lambda: queue.observe(git_dir))
+            queue.mark(state='running', slot=slot)
         result['lock_wait_s'] = round(time.monotonic() - waited, 1)
         if queue.aged:
             result['aged_after_s'] = AGING_S
