@@ -568,7 +568,7 @@ php('$db->update("mailaiaccess", ["tested" => gmdate("Y-m-d H:i:s"), "testresult
 refused_test(1, 'Bitte einen Moment warten')
 check(access()['testresult'] == 'ok', 'An early repeat keeps the last result')
 page = setup.get('/admin/ai/index')[1]
-check(re.search(r'data-ai-test>Modell erreichbar · \d{4}-\d\d-\d\d \d\d:\d\d UTC<', page), 'Last test result shown')
+check(re.search(r'data-ai-test>Modell erreichbar · \d\d\.\d\d\.\d{4}, \d\d:\d\d<', page), 'Last test result shown')
 # Own access on: the mailbox page shows its own setting, no pointer.
 body = setup.get(f'/mail/mailbox/view/id/{box}')[1]
 check('id="mail-ai-setup"' not in body and 'Nur auf Anfrage' in body, 'Own access on: the mailbox offers its own setting')

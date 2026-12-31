@@ -6,6 +6,7 @@ suggestions) both pages show a notice to try again later, no numbers, and the re
 1280/390 px: no horizontal overflow, the tables inside the page, keyboard-reachable summaries; screenshots (also into
 DEWAWI_STATISTICS_SHOTS when it names a directory)."""
 from pathlib import Path
+import atexit
 import html
 import http.cookiejar
 import json
@@ -56,7 +57,10 @@ def get(path, actor, tenant=191, locale='de_DE'):
 
 
 # The data of tests/mail/ai_statistics.php with the access of tenant 191 and its log as it left them aside, switched on
-# for these pages only.
+# for these pages only. Later suites start without an own access of any tenant, as tests/mail/ai_api.py leaves them: it
+# is removed at the end, and also when a check fails on the way.
+REMOVE_ACCESS = "$db->delete('mailaiaccesslog', ['clientid = ?' => 191]); $db->delete('mailaiaccess', ['clientid = ?' => 191]); echo 'null';"
+atexit.register(php, REMOVE_ACCESS)
 php('$saved = json_decode(file_get_contents(' + json.dumps(str(work/'ai-statistics-access.json')) + '), true, 512, JSON_THROW_ON_ERROR);'
     " foreach ($saved['access'] as $row) $db->insert('mailaiaccess', $row); foreach ($saved['log'] as $row) $db->insert('mailaiaccesslog', $row);"
     " $db->update('mailaiaccess', ['enabled' => 1], ['clientid = ?' => 191]); echo 'null';")
@@ -115,7 +119,8 @@ script = r"""
    result.textContent='PASS';return;
   }
   const doc=frame.contentDocument;const width=frame.clientWidth;
-  check(doc.querySelector('[data-ai-statistics-counted]').textContent.includes(T.asof),'The time of counting');
+  const counted=doc.querySelector('[data-ai-statistics-counted]').textContent;
+  check(counted.includes(T.asof)&&new RegExp(T.when).test(counted)&&!counted.includes('UTC'),'The time of counting in the format and time zone of the person: '+counted);
   const inside=element=>element.getBoundingClientRect().right<=width+1;
   if(T.kind==='admin'){
    const rows=[...doc.querySelectorAll('[data-ai-statistics-row]')];
@@ -131,6 +136,24 @@ script = r"""
    check(box.querySelector('[data-ai-statistic="prepared:ready"]').checkVisibility()&&!box.querySelector('[data-ai-statistic^="reason:"]'),'Own suggestions, no reasons');
    check(box.textContent.includes(T.own)&&inside(box.querySelector('.dw-table-wrap')),'Own suggestions named, the table inside the page');
   }
+  // Group heads and subtotals bold, rows in normal weight, sub rows indented (no dashes); the numbers right-aligned in a
+  // narrow column; the table no wider than 40rem; labels hyphenated, not cut anywhere.
+  const table=doc.querySelector(T.kind==='admin'?'[data-ai-statistics-row="total"] .dw-ai-statistics table':'[data-mail-ai-statistics] .dw-ai-statistics table');
+  const style=element=>getComputedStyle(element);const weight=element=>parseInt(style(element).fontWeight,10);
+  const head=table.querySelector('th[scope="rowgroup"]');const item=table.querySelector('[data-ai-statistic="new"] th');const sub=table.querySelector('.dw-ai-statistics__sub th');
+  check(weight(head)>=600&&weight(item)===400&&sub&&weight(sub)===400&&parseFloat(style(sub).paddingInlineStart)>parseFloat(style(item).paddingInlineStart),'Group heads bold, rows normal, sub rows indented');
+  check(T.kind!=='admin'||weight(table.querySelector('.dw-ai-statistics__total th'))>=600,'Subtotals bold');
+  check(!/(^|\s)– /.test(table.textContent)&&style(item).hyphens==='auto','No dashes, labels hyphenated');
+  const cell=table.querySelector('[data-ai-statistic="new"] td');
+  check(['right','end'].includes(style(cell).textAlign)&&style(cell).fontVariantNumeric.includes('tabular-nums')&&cell.getBoundingClientRect().width<table.getBoundingClientRect().width*0.3,'Numbers right-aligned in a narrow column');
+  check(table.getBoundingClientRect().width<=40*parseFloat(style(doc.documentElement).fontSize)+1,'The table at most 40rem wide: '+table.getBoundingClientRect().width);
+  if(T.kind==='admin'){
+   // The whole page in the format and time zone of the person; UTC only for the counting day of the daily limit, there
+   // with the time it changes at for the person.
+   check(doc.querySelector('[data-ai-remaining]').textContent.includes('00:00 UTC')&&new RegExp(T.midnight).test(doc.querySelector('[data-ai-remaining]').textContent),'The day of the daily limit with its local change');
+   check(!/\d{4}-\d\d(?!\d)/.test(doc.body.textContent),'No ISO dates or months on the page');
+   check(!/UTC/.test(doc.body.textContent.replace(/00:00 UTC|, UTC\)|UTC-Tag|UTC day/g,'')),'UTC only for the day of the daily limit');
+  }
   check(doc.documentElement.scrollWidth<=width+1,'No horizontal overflow: '+doc.documentElement.scrollWidth+' > '+width);
   const summaries=[...doc.querySelectorAll('[data-ai-statistics-row] summary,[data-mail-ai-statistics] summary')];
   check(summaries.length&&summaries.every(s=>s.tabIndex>=0&&s.getBoundingClientRect().height>=24),'Summaries reachable by keyboard and large enough');
@@ -139,7 +162,9 @@ script = r"""
  } catch (error) { result.textContent='FAIL: '+error.message; }
 })();
 """
-texts = {'de_DE': {'total': 'Unternehmen gesamt', 'help': 'Tageslimit', 'own': 'Ihre Antwortvorschläge', 'asof': 'Stand:'}, 'en_US': {'total': 'Company total', 'help': 'daily limit', 'own': 'Your reply suggestions', 'asof': 'As of:'}}
+# The fixture's time zone is Europe/Berlin (tests/mail/bootstrap.php): 00:00 UTC is 01:00 there, 02:00 in summer.
+texts = {'de_DE': {'total': 'Unternehmen gesamt', 'help': 'Tageslimit', 'own': 'Ihre Antwortvorschläge', 'asof': 'Stand:', 'when': r'\d\d\.\d\d\.\d{4}, \d\d:\d\d', 'midnight': r'bei Ihnen um 0[12]:00'},
+         'en_US': {'total': 'Company total', 'help': 'daily limit', 'own': 'Your reply suggestions', 'asof': 'As of:', 'when': r'[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d\d\s[AP]M', 'midnight': r'\([12]:00\sAM your time\)'}}
 timeouts = {'de_DE': 'Die Auswertung dauerte zu lange und wurde abgebrochen, es werden keine Zahlen angezeigt. Bitte versuchen Sie es später noch einmal.',
             'en_US': 'Counting took too long and was stopped, so no figures are shown. Please try again later.'}
 
@@ -193,6 +218,5 @@ for kind, actor, path in [('admin', 19106, '/admin/ai/index'), ('mailbox', 19101
         url = f'{path}?actor={actor}&tenant=191&locale={locale}'
         for width in [1280, 390]:
             browse(kind, locale, width, url, text, f'ai-statistics-{kind}-{locale[:2]}-{width}')
-# Later suites start without an own access of any tenant, as tests/mail/ai_api.py leaves them.
-php("$db->delete('mailaiaccesslog', ['clientid = ?' => 191]); $db->delete('mailaiaccess', ['clientid = ?' => 191]); echo 'null';")
+php(REMOVE_ACCESS)
 print(f'PASS: {checks} HTTP and Chromium checks of the AI statistics (admin/ai and the mailbox page, rights, past the time of the request, 1280/390 px, de/en)')

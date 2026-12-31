@@ -4085,6 +4085,13 @@ cursor: default;
 .dw-ai-access__usage :is(thead th:not(:first-child), td) { text-align: right; font-variant-numeric: tabular-nums; }
 .dw-ai-access__more { margin-block: 16px; }
 .dw-ai-access__more summary { cursor: pointer; font-weight: 600; min-height: 36px; }
+/* AI statistics (VM-210): group heads and subtotals bold, rows in normal weight, sub rows indented; the numbers in a
+   narrow right-aligned column, the table no wider than it needs to be. */
+.dw-ai-statistics { max-width: 40rem; }
+.dw-ai-statistics tbody th[scope="row"] { font-weight: 400; }
+.dw-ai-statistics tbody th[scope="rowgroup"], .dw-ai-statistics tbody .dw-ai-statistics__total th[scope="row"] { font-weight: 600; }
+.dw-ai-statistics .dw-ai-statistics__sub th { padding-inline-start: 28px; }
+.dw-ai-statistics tbody td { width: 1%; white-space: nowrap; text-align: end; font-variant-numeric: tabular-nums; }
 .dw-ai-access__log { list-style: none; padding: 0; }
 .dw-knowledge__document { margin-block: 20px; }
 .dw-knowledge__document h4 { margin: 0 0 8px; }

@@ -14,7 +14,18 @@ $stored = $own && $access['stored'];
 $revision = (int)($access['revision'] ?? 0);
 $url = fn(string $action) => $this->url(['module' => 'admin', 'controller' => 'ai', 'action' => $action], null, true);
 $number = fn(int $value) => number_format($value, 0, ',', $t('ADMIN_AI_THOUSANDS'));
-$time = fn(?string $value) => $value ? gmdate('Y-m-d H:i', strtotime($value . ' UTC')) . ' UTC' : '';
+// Times in the format and time zone of the person; only the counting day of the daily limit is a UTC day, named with
+// the time it changes at for them ($midnight).
+$locale = (string)Zend_Registry::get('Zend_Locale');
+$config = Zend_Registry::isRegistered('Config') ? Zend_Registry::get('Config') : [];
+try { $zone = new DateTimeZone((string)($config['timezone'] ?? 'UTC')); } catch (Exception $exception) { $zone = new DateTimeZone('UTC'); }
+$utc = new DateTimeZone('UTC');
+$formatter = new IntlDateFormatter($locale, IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, $zone->getName());
+$time = fn(?string $value) => $value ? $formatter->format(new DateTimeImmutable($value, $utc)) : '';
+$date = fn(string $value) => (new IntlDateFormatter($locale, IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $zone->getName()))->format(new DateTimeImmutable($value, $utc));
+$midnight = (new IntlDateFormatter($locale, IntlDateFormatter::NONE, IntlDateFormatter::SHORT, $zone->getName()))->format(new DateTimeImmutable('tomorrow', $utc));
+$day = fn(string $value) => (new IntlDateFormatter($locale, IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, 'UTC'))->format(new DateTimeImmutable($value, $utc));
+$month = fn(string $value) => (new IntlDateFormatter($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, 'LLLL y'))->format(new DateTimeImmutable($value . '-01', $utc));
 // State and the one next step for the current situation.
 if ($s['stop']) [$state, $tone, $next] = ['ADMIN_AI_STATE_STOPPED', 'warning', $s['stop'] === 'config' ? 'ADMIN_AI_NEXT_CONFIG' : 'ADMIN_AI_NEXT_STOPPED'];
 elseif ($stored && !$s['readable']) [$state, $tone, $next] = [$access['enabled'] ? 'ADMIN_AI_STATE_ON' : 'ADMIN_AI_STATE_OFF', 'danger', 'ADMIN_AI_NEXT_UNREADABLE'];
@@ -31,7 +42,7 @@ $test = $s['test']['testresult'] ?? null;
 	<p class="dw-ai-access__tenant"><?php echo $e($t('ADMIN_AI_TENANT')); ?>: <strong><?php echo $e($s['client']); ?></strong>
 		<span class="dw-badge dw-badge--<?php echo $state === 'ADMIN_AI_STATE_ON' ? 'completed' : ($s['stop'] ? 'warning' : 'default'); ?>" data-ai-state="<?php echo $e(strtolower(substr($state, 15))); ?>"><?php echo $e($t($state)); ?></span></p>
 	<div class="dw-alert dw-alert--<?php echo $tone; ?>" role="status" data-ai-next="<?php echo $e(strtolower(substr($next, 14))); ?>">
-		<p><?php echo $e($t($next)); ?></p>
+		<p><?php echo $e($next === 'ADMIN_AI_NEXT_LIMIT' ? sprintf($t($next), $midnight) : $t($next)); ?></p>
 		<?php if ($next === 'ADMIN_AI_NEXT_MAILBOX'): ?><p><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => 'index'], null, true)); ?>"><?php echo $e($t('ADMIN_AI_MAILBOXES_LINK')); ?></a></p><?php endif; ?>
 		<?php if ($own && $s['waiting'] && !$s['stop']): ?><p><?php echo $e(sprintf($t('ADMIN_AI_WAITING'), $s['waiting'])); ?></p><?php endif; ?>
 	</div>
@@ -98,7 +109,7 @@ $test = $s['test']['testresult'] ?? null;
 				<thead><tr><th scope="col"><?php echo $e($t('ADMIN_AI_PERIOD')); ?></th><th scope="col"><?php echo $e($t('ADMIN_AI_CALLS')); ?></th><th scope="col"><?php echo $e($t('ADMIN_AI_FAILURES')); ?></th>
 					<th scope="col"><?php echo $e($t('ADMIN_AI_INPUT')); ?></th><th scope="col"><?php echo $e($t('ADMIN_AI_OUTPUT')); ?></th></tr></thead>
 				<tbody>
-					<?php foreach (['today' => sprintf($t('ADMIN_AI_TODAY'), $s['day']), 'month' => sprintf($t('ADMIN_AI_MONTH'), substr($s['day'], 0, 7))] as $period => $label): ?>
+					<?php foreach (['today' => sprintf($t('ADMIN_AI_TODAY'), $day($s['day'])), 'month' => sprintf($t('ADMIN_AI_MONTH'), $month(substr($s['day'], 0, 7)))] as $period => $label): ?>
 					<tr data-ai-usage="<?php echo $period; ?>"><th scope="row"><?php echo $e($label); ?></th><td><?php echo $number($s[$period]['calls']); ?></td><td><?php echo $number($s[$period]['failures']); ?></td>
 						<td><?php echo $number($s[$period]['inputtokens']); ?></td><td><?php echo $number($s[$period]['outputtokens']); ?></td></tr>
 					<?php endforeach; ?>
@@ -114,7 +125,7 @@ $test = $s['test']['testresult'] ?? null;
 			<p><strong><?php echo $e($t($heading)); ?></strong></p>
 			<ul class="dw-ai-access__causes">
 				<?php foreach ($rows as $cause): $key = ['failed' => 'ADMIN_AI_REASON_', 'manual' => 'ADMIN_AI_MANUAL_', 'discarded' => 'ADMIN_AI_SKIPPED_'][$kind] . strtoupper(str_replace('.', '_', $cause['reason'])); $label = $t($key); $old = $kind === 'failed' && in_array($cause['reason'], Admin_Service_Ai::EARLIER, true); ?>
-				<li data-ai-cause="<?php echo $e($kind . ':' . $cause['reason']); ?>"<?php echo $old ? ' data-ai-earlier' : ''; ?>><?php echo $e(sprintf($t('ADMIN_AI_CAUSE'), $number((int)$cause['total']), $label === $key ? $cause['reason'] : $label, substr((string)$cause['last'], 0, 10))); ?>
+				<li data-ai-cause="<?php echo $e($kind . ':' . $cause['reason']); ?>"<?php echo $old ? ' data-ai-earlier' : ''; ?>><?php echo $e(sprintf($t('ADMIN_AI_CAUSE'), $number((int)$cause['total']), $label === $key ? $cause['reason'] : $label, $date((string)$cause['last']))); ?>
 					<?php if ($old): ?><span class="dw-field__description"> – <?php echo $e($t($cause['reason'] === 'invalid' ? 'ADMIN_AI_EARLIER_UNRECORDED' : 'ADMIN_AI_EARLIER_LENGTH')); ?></span><?php endif; ?></li>
 				<?php endforeach; ?>
 			</ul>
@@ -123,7 +134,7 @@ $test = $s['test']['testresult'] ?? null;
 			<?php if (array_filter($s['causes'], static fn(array $cause) => $cause['state'] === 'discarded')): ?><p class="dw-field__description" data-ai-skipped-help><?php echo $e($t('ADMIN_AI_CAUSES_SKIPPED_HELP')); ?></p><?php endif; ?>
 		</details>
 		<?php endif; ?>
-		<p data-ai-remaining><?php echo $e(sprintf($t('ADMIN_AI_REMAINING'), $number($s['remaining']), $number($access['daily']))); ?></p>
+		<p data-ai-remaining><?php echo $e(sprintf($t('ADMIN_AI_REMAINING'), $number($s['remaining']), $number($access['daily']), $midnight)); ?></p>
 		<?php // The background check of the installation: whether it runs and the calls per run the operator set (configs/mail.ini). ?>
 		<p data-ai-worker="<?php echo $e($s['worker']['state']); ?>"><?php echo $e($s['worker']['state'] === 'active' ? sprintf($t('ADMIN_AI_WORKER_ACTIVE'), $time($s['worker']['started'])) : ($s['worker']['started'] !== null ? sprintf($t('ADMIN_AI_WORKER_STALE'), $time($s['worker']['started'])) : $t('ADMIN_AI_WORKER_MISSING'))); ?>
 			<?php echo $e(sprintf($t('ADMIN_AI_RUN'), $s['run'])); ?></p>
@@ -133,8 +144,8 @@ $test = $s['test']['testresult'] ?? null;
 			<summary><?php echo $e($t('ADMIN_AI_REASONS')); ?></summary>
 			<div class="dw-table-wrap">
 				<table class="dw-table dw-ai-access__usage">
-					<thead><tr><th scope="col"><?php echo $e($t('ADMIN_AI_REASON')); ?></th><th scope="col"><?php echo $e(sprintf($t('ADMIN_AI_TODAY'), $s['day'])); ?></th>
-						<th scope="col"><?php echo $e(sprintf($t('ADMIN_AI_MONTH'), substr($s['day'], 0, 7))); ?></th></tr></thead>
+					<thead><tr><th scope="col"><?php echo $e($t('ADMIN_AI_REASON')); ?></th><th scope="col"><?php echo $e(sprintf($t('ADMIN_AI_TODAY'), $day($s['day']))); ?></th>
+						<th scope="col"><?php echo $e(sprintf($t('ADMIN_AI_MONTH'), $month(substr($s['day'], 0, 7)))); ?></th></tr></thead>
 					<tbody>
 						<?php foreach ($s['reasons']['month'] as $reason => $count): $key = 'ADMIN_AI_REASON_' . strtoupper(str_replace('.', '_', $reason)); $label = $t($key); ?>
 						<tr data-ai-reason="<?php echo $e($reason); ?>"><th scope="row"><?php echo $e($label === $key ? $reason : $label); ?></th><td><?php echo $number($s['reasons']['today'][$reason] ?? 0); ?></td><td><?php echo $number($count); ?></td></tr>

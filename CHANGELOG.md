@@ -58,6 +58,11 @@
 - Artikel › Herstellerunterlagen: Der Fortschrittstext beim Hochladen in Teilen (*wird gesendet (50 %)*) steht in den
   Sprachdateien als gewöhnliches Format mit `%s` und `%%`, das die Übersetzungsprüfung lesen und jede Formatierung
   ohne Fehler einsetzen kann; die Anzeige bleibt gleich. <!-- intern -->
+- E-Mail › KI-Auswertung: Die Tabellen der Auswertung heben Gruppen und Zwischensummen hervor, rücken Unterzeilen ein und
+  zeigen die Zahlen rechtsbündig in einer schmalen Spalte; auf breiten Bildschirmen bleibt die Tabelle schmal, auf dem
+  Telefon werden lange Begriffe getrennt statt mitten im Wort umbrochen. Die Seite *Künstliche Intelligenz* zeigt alle
+  Zeiten im Datumsformat und in der Zeitzone der Person; beim Tageslimit nennt sie den Tageswechsel um 00:00 UTC mit der
+  Uhrzeit bei der Person.
 
 ### Fehlerbehebungen
 

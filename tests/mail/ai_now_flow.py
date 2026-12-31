@@ -521,8 +521,8 @@ echo json_encode(['box' => $box, 'messages' => $ids, 'access' => $access, 'today
     # Dropped checks are listed apart (tests/mail/ai_skipped.py); here the failed and manual ones.
     causes = {cause: earlier for cause, earlier in re.findall(r'<li data-ai-cause="([^"]+)"( data-ai-earlier)?>', page) if not cause.startswith('discarded:')}
     check(status == 200 and causes == {'failed:invalid': ' data-ai-earlier', 'failed:invalid.length': ' data-ai-earlier', 'failed:invalid.json': '', 'manual:attachment': ''}
-          and '2 × Antwort nicht verwendbar (zuletzt 2026-12-17)' in page and 'Grund wurde vor 1.2.0 noch nicht erfasst' in page and 'werden seit 1.2.0 weggelassen' in page
-          and '1 × Inhalt nur im Anhang (zuletzt 2026-12-20)' in page and 'keine Anfrage verbraucht' in page and 'data-ai-causes open' in page, f'Administration: causes apart, earlier failures named {causes}')
+          and '2 × Antwort nicht verwendbar (zuletzt 17.12.2026)' in page and 'Grund wurde vor 1.2.0 noch nicht erfasst' in page and 'werden seit 1.2.0 weggelassen' in page
+          and '1 × Inhalt nur im Anhang (zuletzt 20.12.2026)' in page and 'keine Anfrage verbraucht' in page and 'data-ai-causes open' in page, f'Administration: causes apart, earlier failures named {causes}')
     check('Termin Wartung' not in page and 'kunde-now.test' not in page, 'Administration: no message content')
     body = editor.get(f'/mail/index?mailbox={BOX}')[1]
     check('data-mail-ai-state="manual" data-mail-ai-reason="attachment">KI · manuell prüfen: Inhalt nur im Anhang<' in row(body, 16) and 'data-mail-ai-state="failed"' in row(body, 15),

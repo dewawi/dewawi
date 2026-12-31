@@ -8,28 +8,29 @@ $reasons = (bool)$this->reasons;
 $e = fn($value) => $this->escape((string)$value);
 $t = fn(string $key) => (string)$this->translate($key);
 $number = fn(int $value) => number_format($value, 0, ',', $t('MAIL_AI_STATISTICS_THOUSANDS'));
-$row = fn(string $label, int $value, string $name, bool $sub = false) => '<tr data-ai-statistic="' . $e($name) . '"><th scope="row">' . ($sub ? '– ' : '') . $e($label) . '</th><td>' . $number($value) . '</td></tr>';
+// A row: an item, a sub row of the one above it (sub, indented) or the subtotal of the sub rows below it (total, bold).
+$row = fn(string $label, int $value, string $name, string $level = '') => '<tr data-ai-statistic="' . $e($name) . '"' . ($level !== '' ? ' class="dw-ai-statistics__' . $level . '"' : '') . '><th scope="row">' . $e($label) . '</th><td>' . $number($value) . '</td></tr>';
 $group = fn(string $label) => '<tr><th scope="rowgroup" colspan="2">' . $e($label) . '</th></tr>';
 $failures = static fn(array $groups) => array_filter($groups);
 $withResult = array_sum($s['prepared']);
 ?>
-<div class="dw-table-wrap">
-	<table class="dw-table">
+<div class="dw-table-wrap dw-ai-statistics">
+	<table class="dw-table dw-table--content">
 		<tbody>
 			<?php echo $group($t('MAIL_AI_STATISTICS_HINTS')); ?>
 			<?php echo $row($t('MAIL_AI_STATISTICS_OLD'), $s['old'], 'old') . $row($t('MAIL_AI_STATISTICS_NEW'), $s['new'], 'new'); ?>
 			<?php if ($s['open']) echo $row($t('MAIL_AI_STATISTICS_OPEN'), $s['open'], 'open'); ?>
 			<?php if ($s['new']): ?>
 			<?php echo $group($t('MAIL_AI_STATISTICS_KINDS')); ?>
-			<?php foreach ($s['kinds'] as $kind => $count) echo $row($t('MAIL_AI_STATISTICS_KIND_' . strtoupper($kind)), $count, 'kind:' . $kind, true); ?>
+			<?php foreach ($s['kinds'] as $kind => $count) echo $row($t('MAIL_AI_STATISTICS_KIND_' . strtoupper($kind)), $count, 'kind:' . $kind, 'sub'); ?>
 			<?php echo $row($t('MAIL_AI_STATISTICS_NEEDING'), $s['needing'], 'needing'); ?>
 			<?php endif; ?>
 			<?php echo $group($t($reasons ? 'MAIL_AI_STATISTICS_SUGGESTIONS' : 'MAIL_AI_STATISTICS_OWN')); ?>
-			<?php if ($reasons) echo $row($t('MAIL_AI_STATISTICS_EXPECTED'), $s['expected'], 'expected') . $row($t('MAIL_AI_STATISTICS_PREPARED'), $withResult, 'prepared'); ?>
-			<?php foreach ($s['prepared'] as $state => $count) if ($count || !$reasons) echo $row($t('MAIL_AI_STATISTICS_PREPARED_' . strtoupper($state)), $count, 'prepared:' . $state, $reasons); ?>
+			<?php if ($reasons) echo $row($t('MAIL_AI_STATISTICS_EXPECTED'), $s['expected'], 'expected') . $row($t('MAIL_AI_STATISTICS_PREPARED'), $withResult, 'prepared', 'total'); ?>
+			<?php foreach ($s['prepared'] as $state => $count) if ($count || !$reasons) echo $row($t('MAIL_AI_STATISTICS_PREPARED_' . strtoupper($state)), $count, 'prepared:' . $state, $reasons ? 'sub' : ''); ?>
 			<?php if ($reasons): ?>
-			<?php echo $row($t('MAIL_AI_STATISTICS_UNPREPARED'), $s['expected'] - $withResult, 'unprepared'); ?>
-			<?php $codes = array_filter($s['reasons']); arsort($codes); foreach ($codes as $code => $count) echo $row($t('MAIL_AI_STATISTICS_REASON_' . strtoupper($code)), $count, 'reason:' . $code, true); ?>
+			<?php echo $row($t('MAIL_AI_STATISTICS_UNPREPARED'), $s['expected'] - $withResult, 'unprepared', 'total'); ?>
+			<?php $codes = array_filter($s['reasons']); arsort($codes); foreach ($codes as $code => $count) echo $row($t('MAIL_AI_STATISTICS_REASON_' . strtoupper($code)), $count, 'reason:' . $code, 'sub'); ?>
 			<?php endif; ?>
 		</tbody>
 	</table>
