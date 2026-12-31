@@ -365,8 +365,10 @@ through the terminal command. It contains:
   and every item keeps no group, so no data changes. The `item` and `category` changes rebuild those
   tables and run in the terminal after a database backup.
 
-The 1.3.1 → 1.3.3 transition is in development (no snapshot or bundle before its release). It
-contains:
+The 1.3.1 → 1.3.3 transition of release 1.3.3: its tag carries the snapshot reference; the
+consolidated update `update-1.3.1-1.3.3.sql` was built and verified with it but not published
+([release notes](../../../docs/release-1.3.3.md)). Because `002`, `003` and `006` rebuild or index
+`itematr` and `mailmessage`, a plan with them runs through the terminal command. It contains:
 
 - `001` creates the empty tables `sourceformat`, `sourcejob`, `sourcejobfile` and `sourcejobblock`
   for processing manufacturer documents of the library. `sourceformat` holds a tenant's format rules

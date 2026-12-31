@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 1.3.3 – 31.12.2026
+
+Release der gemeinsamen Entwicklungslinie (Tag `1.3.3`): Fehlerbehebungen, Sicherheitskorrekturen und
+Verbesserungen seit 1.3.2, vor allem die Verarbeitung von Herstellerunterlagen mit geprüfter Übernahme in Artikel,
+Ersatzteile und Zubehör, öffentliche Bezugsbedingungen erst nach Freigabe, Wortlaut von Bedingungen und Merkmalstiteln
+in weiteren Sprachen sowie der Posteingang als Arbeitsplatz mit Fristen, Art der Rückmeldung, Zustellberichten und
+Antwortvorschlägen. Neun SQL-Migrationen `1.3.1-1.3.3/001`–`009` legen neue Tabellen, leere oder vorbelegte Spalten
+und einen Index an; bestehende Daten ändern sie nicht. Veröffentlicht als Quellcodearchiv des Tags; nach dem Entpacken
+`composer install --no-dev`. Upgrade Schritt für Schritt: [docs/upgrade-1.3.3.md](docs/upgrade-1.3.3.md);
+Release-Notizen: [docs/release-1.3.3.md](docs/release-1.3.3.md).
+
 ### Verbesserungen
 
 - E-Mail › KI-Auswertung: Die Seite *Künstliche Intelligenz* zeigt Administratoren mit *KI-Auswertung anzeigen* je
@@ -611,6 +622,16 @@ Neun Migrationen im Übergang `1.3.1-1.3.3` (Katalog: [install/config/migrations
   Tabellenumbau.
 - Upgrade 009: Der Schritt legt nur eine leere Tabelle an und läuft in der Regel über die Update-Seite, ohne
   Tabellenumbau.
+
+### Upgrade-Hinweise
+
+- Vor dem Upgrade Datenbank und Dateien sichern. Programmdateien aus dem Quellcodearchiv ersetzen, eigene `configs/`,
+  `files/` und `media/` behalten und `composer install --no-dev` ausführen; danach das Datenbank-Update mit den
+  Schritten `1.3.1-1.3.3/001`–`009` über den Terminalbefehl, weil `002`, `003` und `006` Tabellen umbauen oder
+  indizieren ([docs/upgrade-1.3.3.md](docs/upgrade-1.3.3.md)). Von 1.3.2 und 1.3.1 laufen dieselben Schritte; von
+  1.3.0 und älter zuerst die Schritte nach [docs/upgrade-1.3.1.md](docs/upgrade-1.3.1.md).
+- Eine Neuinstallation registriert die Snapshot-Referenz `tools/migrations/snapshots/1.3.3.json` und findet kein
+  ausstehendes Update. <!-- betrieb -->
 
 ### Bekannte Einschränkungen
 

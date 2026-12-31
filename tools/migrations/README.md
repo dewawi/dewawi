@@ -337,7 +337,8 @@ Release 1.1.9 published `update-1.1.8-1.1.9.sql` (migrations 001–007), release
 (migrations 001–004), each with its SHA-256 checksum; all are immutable. From 1.3.1 on a release
 publishes only the source archive of its tag: the bundle of its transition is still built and
 verified in the release task (1.3.1: `update-1.3.0-1.3.1.sql`, migrations 001–016, SHA-256 in the
-[release notes](../../docs/release-1.3.1.md)) and must be reproducible from the tag, but it is not
+[release notes](../../docs/release-1.3.1.md); 1.3.3: `update-1.3.1-1.3.3.sql`, migrations 001–009,
+SHA-256 in the [release notes](../../docs/release-1.3.3.md)) and must be reproducible from the tag, but it is not
 published. Installations update through the catalog of the sources. A bundle for a later transition
 is generated only in that release's approved task.
 
@@ -377,7 +378,7 @@ published 1.1.7 → 1.1.8 path plus 001–007 with a fresh install (excluding th
 table); the snapshot reference equals that fresh schema exactly.
 
 The published `snapshots/1.1.9.json`, `snapshots/1.2.0.json`, `snapshots/1.2.1.json`,
-`snapshots/1.2.2.json`, `snapshots/1.3.0.json`, `snapshots/1.3.1.json` and `snapshots/1.3.2.json` are immutable. The transition `1.2.0` → `1.2.1`
+`snapshots/1.2.2.json`, `snapshots/1.3.0.json`, `snapshots/1.3.1.json`, `snapshots/1.3.2.json` and `snapshots/1.3.3.json` are immutable. The transition `1.2.0` → `1.2.1`
 was released with 1.2.1 (migration 001 only); its snapshot reference was added after the tag,
 generated from the tag's unchanged sources ([release notes](../../docs/release-1.2.1.md)). The
 transition `1.2.1` → `1.2.2` was released with 1.2.2 (migrations 001–004), whose tag carries its
@@ -388,9 +389,12 @@ reference and label, and the consolidated update `update-1.2.2-1.3.0.sql` was pu
 `1.3.1` was released with 1.3.1 (migrations 001–016); its tag carries the snapshot reference and
 label; its consolidated update `update-1.3.0-1.3.1.sql` was built and verified but not published
 ([release notes](../../docs/release-1.3.1.md)). Release 1.3.2 contains no migration (see below). The
-open development transition `1.3.1` → `1.3.3` starts with migration 001 (`001-source-processing.sql`);
-further migrations are appended in the order of the reservation list, never as empty or placeholder
-steps. The release snapshot of a transition is
+transition `1.3.1` → `1.3.3` was released with 1.3.3 (migrations 001–009); its tag carries the
+snapshot reference and label; its consolidated update `update-1.3.1-1.3.3.sql` was built and
+verified but not published ([release notes](../../docs/release-1.3.3.md)). The next transition
+starts from `1.3.3` with its own migration 001 once a migration is needed; further migrations are
+appended in the order of the reservation list, never as empty or placeholder steps. The release
+snapshot of a transition is
 generated in the approved release task; installations of the previous release then plan only the
 new migrations.
 

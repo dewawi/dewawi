@@ -4,8 +4,8 @@ Diese Anleitung führt eine bestehende Installation von **1.3.2** oder **1.3.1**
 Datenbankstand. Installationen mit **1.3.0** oder älter folgen zuerst [upgrade-1.3.1.md](upgrade-1.3.1.md) und
 spielen dabei gleich die Dateien von 1.3.3 ein. Änderungen im Einzelnen: [CHANGELOG](../CHANGELOG.md).
 
-Der Übergang `1.3.1-1.3.3` ist noch in Entwicklung; diese Anleitung wächst mit seinen Schritten. Was jeder Schritt
-anlegt, beschreibt der [Migrationskatalog](../install/config/migrations/README.md):
+Der Übergang `1.3.1-1.3.3` umfasst neun Schritte. Was jeder Schritt anlegt, beschreibt der
+[Migrationskatalog](../install/config/migrations/README.md):
 
 | Schritt | Inhalt |
 | --- | --- |
