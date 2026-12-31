@@ -643,15 +643,16 @@ def plain_script(copy, command):
 
 def plain_environment(copy, environment):
     """Whether no variable brings in inputs beside the copy: no overlay or other test root, no Python path or PHP ini, and
-    no other recorded or DEWAWI_* value naming an existing path outside the copy. The MariaDB installation is in the
-    fingerprint by its version, TMPDIR is a place to work, not an input."""
+    no other recorded or DEWAWI_* value naming an existing path outside the copy, absolute or relative to it. The MariaDB
+    installation is in the fingerprint by its version, TMPDIR is a place to work, not an input."""
     if any(environment.get(name) for name in ('DEWAWI_TEST_OVERLAY', 'DEWAWI_TEST_ROOT', 'PYTHONPATH', 'PHPRC', 'PHP_INI_SCAN_DIR')):
         return False
     for name, value in environment.items():
         if name in ('DEWAWI_MARIADB_TEST_BASEDIR', 'TMPDIR') or not (name in ENVIRONMENT + TOOL_ENVIRONMENT or name.startswith('DEWAWI_')):
             continue
         for candidate in [part for item in value.split(os.pathsep) for part in {item, item.split('=', 1)[-1]}]:
-            if os.path.isabs(candidate) and os.path.lexists(candidate) and Path(candidate).resolve() != copy and copy not in Path(candidate).resolve().parents:
+            path = Path(candidate) if os.path.isabs(candidate) else copy / candidate
+            if candidate and os.path.lexists(path) and path.resolve() != copy and copy not in path.resolve().parents:
                 return False
     return True
 

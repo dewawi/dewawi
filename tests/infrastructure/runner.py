@@ -458,7 +458,7 @@ try:
     (overlay / 'library/x.php').write_text('<?php // 1\n')
     plain('python3', 'tests/stub.py', 'checks', copy=copy, DEWAWI_TEST_OVERLAY=str(overlay))
     (overlay / 'library/x.php').write_text('<?php // 2\n')
-    for variables in ({'DEWAWI_TEST_OVERLAY': str(overlay)}, {'DEWAWI_RUNNER_CHECK_INPUT': f'{work}{os.pathsep}x'}, {'PYTHONPATH': 'tests'}):
+    for variables in ({'DEWAWI_TEST_OVERLAY': str(overlay)}, {'DEWAWI_RUNNER_CHECK_INPUT': f'{work}{os.pathsep}x'}, {'DEWAWI_RUNNER_CHECK_INPUT': '../overlay'}, {'PYTHONPATH': 'tests'}):
         returned, errors, before = plain('python3', 'tests/stub.py', 'checks', copy=copy, **variables)
         returned, errors, after = plain('python3', 'tests/stub.py', 'checks', copy=copy, **variables)
         check(after == before + 1 and 'taken over' not in errors, f'{sorted(variables)}: a run with inputs beside the copy through a variable was taken over: {errors[-300:]}')
