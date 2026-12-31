@@ -152,7 +152,8 @@ shots = work/'screenshots'
 shots.mkdir()
 for width in [1280, 390]:
     (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>' % (width, script.replace('WIDTH', str(width))))
-    browser = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--virtual-time-budget=30000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=90)
+    # Sandboxed srcdoc frames (the message frame) run out of process, where virtual time does not wait for their load (VM-208).
+    browser = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--disable-features=IsolateSandboxedIframes', '--virtual-time-budget=30000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=90)
     match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
     check(match and match.group(1).startswith('PASS:'), f'Browser {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
     print(f'{width}px: {match.group(1)}')
