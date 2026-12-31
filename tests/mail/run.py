@@ -164,8 +164,6 @@ try:
     # The overview of a conversation from stored hints and answers.
     subprocess.run(['php', str(root/'tests/mail/overview.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/suggest.php')], check=True, env=env)
-    # The statistics of hints and suggestions: per message as on the message page, rights, tenants (data for its flow).
-    subprocess.run(['php', str(root/'tests/mail/ai_statistics.php')], check=True, env=env)
     # What a stored result leads to for the counter-cases of the review: rank, decisions, preparation and its calls.
     subprocess.run(['php', str(root/'tests/mail/actions.php')], check=True, env=env)
     # Attachments read locally and the tenant's company knowledge for suggestions (acceptance case K40).
@@ -188,6 +186,9 @@ try:
     subprocess.run([sys.executable, '-B', str(root/'tests/mail/ai_api.py'), str(work)], check=True, env=env)
     # Personal sending over port 465 (implicit TLS, certificate checked) in a network namespace of its own.
     subprocess.run([sys.executable, '-B', str(root/'tests/mail/port465.py'), str(work)], check=True, env=env)
+    # The statistics of hints and suggestions: per message as on the message page, rights, tenants. After ai_api.py, which
+    # clears the AI results of every tenant, so that its data stays for tests/mail/ai_statistics_flow.py.
+    subprocess.run(['php', str(root/'tests/mail/ai_statistics.php')], check=True, env=env)
     with (work/'http.log').open('w') as log:
         web = serve(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/mail/router.php')], port, env=env, stdout=log, stderr=log)
         result = subprocess.run(['python3', str(root/'tests/mail/workflow.py'), str(work), address])

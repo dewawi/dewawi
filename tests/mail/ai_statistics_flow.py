@@ -55,8 +55,11 @@ def get(path, actor, tenant=191, locale='de_DE'):
     return response.status, response.read().decode()
 
 
-# The data of tests/mail/ai_statistics.php with its AI access switched on again for these pages only (off for later suites).
-php("$db->update('mailaiaccess', ['enabled' => 1], ['clientid = ?' => 191]); echo 'null';")
+# The data of tests/mail/ai_statistics.php with the access of tenant 191 and its log as it left them aside, switched on
+# for these pages only.
+php('$saved = json_decode(file_get_contents(' + json.dumps(str(work/'ai-statistics-access.json')) + '), true, 512, JSON_THROW_ON_ERROR);'
+    " foreach ($saved['access'] as $row) $db->insert('mailaiaccess', $row); foreach ($saved['log'] as $row) $db->insert('mailaiaccesslog', $row);"
+    " $db->update('mailaiaccess', ['enabled' => 1], ['clientid = ?' => 191]); echo 'null';")
 sales = php("echo json_encode((int)$db->fetchOne(\"SELECT id FROM mailbox WHERE clientid = 191 AND name = 'Vertrieb'\"));")
 check(sales > 0, 'The data of tests/mail/ai_statistics.php is there')
 view = f'/mail/mailbox/view/id/{sales}'
@@ -190,5 +193,6 @@ for kind, actor, path in [('admin', 19106, '/admin/ai/index'), ('mailbox', 19101
         url = f'{path}?actor={actor}&tenant=191&locale={locale}'
         for width in [1280, 390]:
             browse(kind, locale, width, url, text, f'ai-statistics-{kind}-{locale[:2]}-{width}')
-php("$db->update('mailaiaccess', ['enabled' => 0], ['clientid = ?' => 191]); echo 'null';")
+# Later suites start without an own access of any tenant, as tests/mail/ai_api.py leaves them.
+php("$db->delete('mailaiaccesslog', ['clientid = ?' => 191]); $db->delete('mailaiaccess', ['clientid = ?' => 191]); echo 'null';")
 print(f'PASS: {checks} HTTP and Chromium checks of the AI statistics (admin/ai and the mailbox page, rights, past the time of the request, 1280/390 px, de/en)')

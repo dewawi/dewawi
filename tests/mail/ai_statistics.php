@@ -293,7 +293,11 @@ $holder->closeConnection();
 check(Admin_Service_Ai::current()->state(true)['statistics']['timeout'] === false, 'Counted again once the suggestions are free');
 
 // The data stays for tests/mail/ai_statistics_flow.py, without anything for the background checks of later suites: the
-// access is off (the flow switches it on for its own pages) and the open check is dropped.
-$db->update('mailaiaccess', ['enabled' => 0], ['clientid = ?' => 191]);
+// open check is dropped, and the own access of tenant 191 with its log leaves the fixture (tests/mail/ai_api.py expects
+// none of any tenant); the flow puts both back from ai-statistics-access.json for its own pages and removes them again.
+file_put_contents(getenv('DEWAWI_MAIL_TEST') . '/ai-statistics-access.json', json_encode(['access' => $db->fetchAll('SELECT * FROM mailaiaccess WHERE clientid = 191'),
+	'log' => $db->fetchAll('SELECT clientid, action, actor, created FROM mailaiaccesslog WHERE clientid = 191 ORDER BY id')], JSON_THROW_ON_ERROR));
+$db->delete('mailaiaccesslog', ['clientid = ?' => 191]);
+$db->delete('mailaiaccess', ['clientid = ?' => 191]);
 $db->update('mailai', ['state' => 'discarded', 'error' => 'stopped', 'finished' => $now], ['clientid = ?' => 191, "state IN ('queued', 'waiting')"]);
 echo "PASS: $checks checks of the AI statistics (old and new hints, kinds, suggestions and reasons per message as on the message page, causes, rights, tenants)\n";
