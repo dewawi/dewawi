@@ -40,6 +40,9 @@ class Items_Service_AttributeUnits
 	// Units and signs of measures that free texts write next to a number but that are no unit of an attribute: lengths and
 	// areas besides the catalog's, inch and pipe sizes (DN, NW), nominal pressure (PN) and the diameter sign. With the
 	// symbols and codes of UNITS they decide measures(); the list is the same for every manufacturer.
+	// The signs of TEXT_UNITS written before a number ("DN 25", "PN 16", "Ø 32").
+	public const PREFIXES = ['DN', 'NW', 'PN', 'Ø', 'ø', '⌀'];
+
 	public const TEXT_UNITS = ['cm', 'dm', 'km', 'µm', 'mm²', 'cm²', 'mm2', 'cm2', 'ml', 'cl', 'mbar', 'MPa', 'psi', 'kV', 'mV', 'mA', 'kVA', 'VA', 'Nm', 'kN', 'mm/s', 'm/s', '"', '″', "''", 'Zoll', 'zoll', 'inch',
 		'DN', 'NW', 'PN', 'Ø', 'ø', '⌀'];
 
@@ -68,7 +71,8 @@ class Items_Service_AttributeUnits
 
 	/**
 	 * Which of the words of a free text (split at spaces, as written) belong to a measure, by index: a number with a unit
-	 * before or after it ("25 mm", "DN 25", "Ø 25") or joined to it ("25mm", "DN25", "2,5mm²", "3/4\""), a dimension ("25x2"),
+	 * after or before it ("25 mm", "DN 25", "Ø 25"; a unit before only if it is a sign written before numbers, PREFIXES, or
+	 * follows no number itself: in "230 V 0126" the V is the unit of 230, not of 0126, DAT on P-D3) or joined to it ("25mm", "DN25", "2,5mm²", "3/4\""), a dimension ("25x2"),
 	 * a fraction of an inch ("3/4", "1 1/4\""), a decimal number ("2,5") and a range with a unit ("25–32 mm"). A unit is a
 	 * symbol or code of UNITS (fromText(), so not K) or one of TEXT_UNITS. A measure is never a model name (P-D3); a number
 	 * alone is none.
@@ -83,7 +87,9 @@ class Items_Service_AttributeUnits
 		foreach(array_values($words) as $index => $word) {
 			$joined = preg_match('/^('.$number.'(?:[-–—]'.$number.')?)(\D.*)$/uD', $word, $after) && $unit($after[2]) || preg_match('/^(\D+?)\s*('.$number.')$/uD', $word, $before) && $unit($before[1]);
 			$shaped = preg_match('/^'.$number.'(?:[x×*]'.$number.')+(?:\D.*)?$/uD', $word) || $fraction($word) || preg_match('/^\d+[.,]\d+$/D', $word);
-			$beside = $bare($word) && ($unit((string)($words[$index - 1] ?? '')) || $unit((string)($words[$index + 1] ?? '')) || $fraction((string)($words[$index + 1] ?? '')));
+			$previous = (string)($words[$index - 1] ?? '');
+			$taken = $bare((string)($words[$index - 2] ?? '')) || $fraction((string)($words[$index - 2] ?? ''));
+			$beside = $bare($word) && ($unit($previous) && (in_array($previous, self::PREFIXES, true) || !$taken) || $unit((string)($words[$index + 1] ?? '')) || $fraction((string)($words[$index + 1] ?? '')));
 			if($joined || $shaped || $beside) $measures[$index] = true;
 		}
 		return $measures;

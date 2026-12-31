@@ -345,8 +345,9 @@ What the take-over of a manufacturer document does not do yet, and what to do by
   Geräte in der Beschreibung*). Without a series a model name made of digits only (such as *25*)
   names no device. A measure is never a model
   name, also with a series, and names an item or manufacturer number only exactly as written: a
-  number with a unit before, after or joined to it (*25 mm*, *DN 25*, *Ø25*, *2,5 mm²*, *230 V*), a
-  dimension (*25x2*), a fraction of an inch (*3/4"*, *1 1/4"*), a decimal number (*2,5*) and a range
+  number with a unit after, before or joined to it (*25 mm*, *DN 25*, *Ø25*, *2,5 mm²*, *230 V*), a
+  unit before a number only if it is DN, NW, PN or Ø or follows no number itself (in *230 V 0126*
+  the size *0126* is no measure), a dimension (*25x2*), a fraction of an inch (*3/4"*, *1 1/4"*), a decimal number (*2,5*) and a range
   with a unit (*25–32 mm*). Units are the symbols of the units of technical attributes and a fixed
   list of further signs (cm, mm², ml, mbar, psi, kV, mA, Nm, inch signs and *Zoll*, DN, NW, PN, Ø),
   the same for every manufacturer; *K* alone does not count, as it may also be part of a name. So

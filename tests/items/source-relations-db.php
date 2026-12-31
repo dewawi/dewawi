@@ -374,7 +374,8 @@ $item(54, 'NM-1', 0);
 // The words of a measure, the same for every manufacturer: a number with a unit before, after or joined to it, a dimension, a
 // fraction of an inch, a decimal number, a range with a unit; a number alone, a range without unit and a size are none.
 foreach (['Dichtung 25 mm' => [1], 'O-Ring DN 25' => [2], 'Schlauch 3/4"' => [1], 'Kabel 2,5 mm²' => [1], 'Rohr 1 1/4"' => [1, 2], 'Filter 25x2' => [1], 'Ø25 Rohr' => [0], 'Heizer 25°C' => [1],
-	'Ventil 25–32 mm' => [1], 'Pumpe 230 V' => [1], 'Halter 25mm' => [1], 'Dichtung für 25' => [], 'für 0121–0161' => [], 'für GX-0121' => [], 'Typ 32 K' => []] as $sample => $measure)
+	'Ventil 25–32 mm' => [1], 'Pumpe 230 V' => [1], 'Halter 25mm' => [1], 'Heizer 230 V 0126' => [1], 'Spannung V 230' => [2], 'DN 25 PN 16' => [1, 3], 'Rohr 3/4 Zoll 32' => [1],
+	'Ø 32 mm 0126' => [1], 'Ventil 32 mm 50 bar' => [1, 3], 'Dichtung für 25' => [], 'für 0121–0161' => [], 'für GX-0121' => [], 'Typ 32 K' => []] as $sample => $measure)
 	check(array_keys(Items_Service_AttributeUnits::measures(explode(' ', $sample))) === $measure, 'The measures of ' . $sample . ': ' . json_encode(Items_Service_AttributeUnits::measures(explode(' ', $sample))));
 $before = $money();
 // The rule: one column names the device among other words, optionally with the series of its model names; only one way to
@@ -398,7 +399,7 @@ $formats->review($plain);
 $bySeries = $formats->save(3, 'Text GX', ['series' => 40] + $textRule);
 $formats->review($bySeries);
 $described = PdfTableFixtures::pdf([array_merge([[20, 20, 'Ersatzteile Baureihe GX']], PdfTableFixtures::table([20, 40, 80, 160], 40, [['Pos.', 'Teilenummer', 'Beschreibung', 'Menge'],
-	['1', 'P-100', 'Dichtung für GX-0121', '2'], ['2', 'P-200', 'Ventil 0141', '1'], ['3', 'P-300', 'Filter für 0121–0161', '1'], ['4', 'P-400', 'Motor für GX-0121 und GX-0161', '1'],
+	['1', 'P-100', 'Dichtung für GX-0121', '2'], ['2', 'P-200', 'Ventil 230 V 0141', '1'], ['3', 'P-300', 'Filter für 0121–0161', '1'], ['4', 'P-400', 'Motor für GX-0121 und GX-0161', '1'],
 	['5', 'P-500', 'Dichtung 25 mm', '4'], ['6', 'P-600', 'Lüfter (Kompakt)', '1'], ['7', 'P-100', null, '1'], ['8', 'P-200', 'P-200 für GX-0161', '1'], ['9', 'P-400', 'Halter für DUP-1', '1'],
 	['10', 'P-500', 'für OT-1 und A-54', '1'], ['11', 'P-100', 'Dichtung für 25', '1'], ['12', 'P-200', 'O-Ring DN 25', '1'], ['13', 'P-300', 'Schlauch 3/4"', '1'], ['14', 'P-400', 'Kabel 2,5 mm²', '1'],
 	['15', 'P-600', 'Flansch PN 16', '1']]))]);
@@ -412,7 +413,7 @@ $heldText = static fn(array $preview): array => array_map(static fn(array $row):
 // is not its device. A measure names a number only as written: "PN 16" is the device 52, "DN 25" not 53 (DN-25).
 $text1 = $service->preview($describedFile, $plain, '', $words);
 check($text1['mode'] === 'description' && $text1['device'] === null && $pairs($text1) === [[1, 2, 41, '2', 'new'], [6, 11, 48, '1', 'new'], [8, 3, 43, '1', 'new'], [15, 11, 52, '1', 'new']], 'Devices from the text: ' . json_encode($pairs($text1)));
-check($heldText($text1) === [[2, 'device_none', 'Ventil 0141'], [3, 'device_none', 'Filter für 0121–0161'], [4, 'device_several', 'Motor für GX-0121 und GX-0161'], [5, 'device_none', 'Dichtung 25 mm'],
+check($heldText($text1) === [[2, 'device_none', 'Ventil 230 V 0141'], [3, 'device_none', 'Filter für 0121–0161'], [4, 'device_several', 'Motor für GX-0121 und GX-0161'], [5, 'device_none', 'Dichtung 25 mm'],
 	[7, 'fits_empty', null], [9, 'device_ambiguous', 'Halter für DUP-1'], [10, 'device_none', 'für OT-1 und A-54'], [11, 'device_none', 'Dichtung für 25'], [12, 'device_none', 'O-Ring DN 25'], [13, 'device_none', 'Schlauch 3/4"'],
 	[14, 'device_none', 'Kabel 2,5 mm²']] && $text1['summary'] === ['rows' => 15, 'new' => 4, 'existing' => 0, 'duplicates' => 0, 'held' => 11, 'missing' => 0, 'devices' => 4],
 	'Held without a series: ' . json_encode([$heldText($text1), $text1['summary']]));
