@@ -17,6 +17,10 @@
   geschrieben ist, verfällt, und nichts wird später wiederholt. Beide Schalter der Antwortvorbereitung müssen
   eingeschaltet sein. Nichts wird gesendet oder in einen Entwurf übernommen. Ohne Datenbank-Update.
   [Details](docs/mail-inbox.md#antwort-vorschlagen)
+- Artikel › Import: In der Vorschau stehen die Wahl, wie Listen der Datei übernommen werden (Ergänzen, Ersetzen,
+  Leeren), und das Leeren einzelner Felder als schlichte Abschnitte unter einer Trennlinie statt in grauen Rahmen; die
+  Hinweise sind besser lesbar, die Auswahl ist auf dem Telefon leichter anzutippen, und unter den Knöpfen ist Abstand.
+  Ohne Datenbank-Update.
 
 ## 1.3.3 – 31.12.2026
 

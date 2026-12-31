@@ -14,8 +14,8 @@ if($path === '/fixture' && in_array($_GET['name'] ?? '', ['http-two-areas.xls', 
 	readfile(dirname($socket).'/'.$_GET['name']);
 	return;
 }
-if($path === '/ui.css') {
-	header('Content-Type: text/css'); readfile(dirname(__DIR__, 3).'/css/ui.css'); return;
+if($path === '/ui.css' || $path === '/item-import.css') {
+	header('Content-Type: text/css'); readfile(dirname(__DIR__, 3).'/css'.$path); return;
 }
 if($path === '/browser') {
 	header('Content-Type: text/html; charset=UTF-8');

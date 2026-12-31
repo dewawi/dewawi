@@ -14,7 +14,7 @@
   return (await fetch(api,{method:'POST',body:data})).json();
  }
  async function display(html) {
-  await new Promise(resolve=>{frame.onload=resolve;frame.srcdoc='<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ui.css"></head><body>'+html+'</body></html>'});
+  await new Promise(resolve=>{frame.onload=resolve;frame.srcdoc='<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/item-import.css"></head><body>'+html+'</body></html>'});
   return frame.contentDocument;
  }
  let result=await (await fetch(api)).json();let doc=await display(result.html);
@@ -83,6 +83,10 @@
  result=await post(emptyValues);doc=await display(result.html);
  const modes=emptying(doc)&&emptying(doc).closest('fieldset');
  check(result.modes.attributes==='clear'&&emptying(doc).checked&&modes.getBoundingClientRect().right<=width+1&&Array.from(modes.querySelectorAll('label')).every(l=>l.getBoundingClientRect().right<=width+1)&&!overflow(doc),'chosen emptying previewed without overflow at '+width);
+ // The modes are plain sections below a line, hints as field descriptions, choices of 44px on phones and room below the buttons (VM-07).
+ const look=e=>frame.contentWindow.getComputedStyle(e),actions=doc.querySelector('.dw-import-mode__actions');
+ check(look(modes).borderLeftStyle==='none'&&look(modes).borderTopStyle==='solid'&&Array.from(modes.querySelectorAll('.dw-field__description')).every(p=>look(p).fontSize==='12px')&&!modes.querySelector('small')
+  &&Array.from(modes.querySelectorAll('label.dw-checkbox')).length===3&&Array.from(modes.querySelectorAll('label.dw-checkbox')).every(l=>width>767||l.getBoundingClientRect().height>=44)&&!!actions&&parseFloat(look(actions).marginBottom)>=20,'mode sections, hints and tap targets at '+width);
  // The relations sheet has its own area and list mode, without overflow.
  result=await post({step:'upload',import_csrf:result.token},await fixture('http-relations.xlsx'));doc=await display(result.html);
  const relations=doc.querySelector('input[name="modes[relations]"][value=replace]');

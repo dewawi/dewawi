@@ -4,6 +4,7 @@ $area = $this->importArea;
 $pages = ['' => 'ITEMS_EXCEL_IMPORT', 'item' => 'ITEMS_IMPORT_ITEM', 'attribute' => 'ITEMS_IMPORT_ATTRIBUTE', 'option' => 'ITEMS_IMPORT_OPTION'];
 $this->title = $this->translate($pages[(string)$area]);
 $this->headTitle($this->title);
+$this->headLink()->appendStylesheet($this->baseUrl('/css/item-import.css') . '?v=' . substr(hash_file('sha256', dirname(__DIR__, 6) . '/css/item-import.css'), 0, 12));
 echo $this->Messages();
 ?>
 <p>
@@ -113,19 +114,19 @@ $badges = ($mapping['item'] ?? '') !== '' ? ['newItems' => 'created', 'changedIt
 	<fieldset class="dw-import-mode">
 		<legend><?php echo $this->translate('ITEMS_IMPORT_MODE_'.$list); ?></legend>
 		<?php foreach(array_merge(['add', 'replace'], $empty ? ['clear'] : []) as $value): ?>
-		<label><input type="radio" name="modes[<?php echo $list; ?>]" value="<?php echo $value; ?>"<?php if($mode === $value) echo ' checked'; ?>> <?php echo $this->translate('ITEMS_IMPORT_MODE_'.$value); ?></label>
+		<label class="dw-checkbox"><input type="radio" name="modes[<?php echo $list; ?>]" value="<?php echo $value; ?>"<?php if($mode === $value) echo ' checked'; ?>> <span class="dw-checkbox__label"><?php echo $this->translate('ITEMS_IMPORT_MODE_'.$value); ?></span></label>
 		<?php endforeach; ?>
 		<?php if(($summary[$count] ?? 0) > $cleared[1]): ?>
-		<p><small><?php if($mode === 'add'): echo $this->translate('ITEMS_IMPORT_MODE_ADD_HINT'.($list === 'terms' ? '_TERMS' : ''), [(int)$summary[$kept], (int)$summary[$keptLists]]); if($summary[$kept] && in_array($list, ['attributes', 'options'], true)): ?> <a href="#import-retained"><?php echo $this->translate('ITEMS_IMPORT_RETAINED_SHOW'); ?></a><?php endif; else: echo $this->translate('ITEMS_IMPORT_MODE_REPLACE_HINT'.($list === 'terms' ? '_TERMS' : ''), [(int)$summary[$removed] - $cleared[0], (int)$summary[$removedLists] - $cleared[1]]); endif; ?></small></p>
+		<p class="dw-field__description"><?php if($mode === 'add'): echo $this->translate('ITEMS_IMPORT_MODE_ADD_HINT'.($list === 'terms' ? '_TERMS' : ''), [(int)$summary[$kept], (int)$summary[$keptLists]]); if($summary[$kept] && in_array($list, ['attributes', 'options'], true)): ?> <a href="#import-retained"><?php echo $this->translate('ITEMS_IMPORT_RETAINED_SHOW'); ?></a><?php endif; else: echo $this->translate('ITEMS_IMPORT_MODE_REPLACE_HINT'.($list === 'terms' ? '_TERMS' : ''), [(int)$summary[$removed] - $cleared[0], (int)$summary[$removedLists] - $cleared[1]]); endif; ?></p>
 		<?php endif; ?>
 		<?php if($empty): $skus = implode(', ', (array)$summary[$emptied.'Skus']).($empty > count((array)$summary[$emptied.'Skus']) ? ', …' : ''); ?>
-		<p><small><?php echo $this->escape($this->translate($mode === 'clear' ? 'ITEMS_IMPORT_MODE_CLEAR_HINT' : 'ITEMS_IMPORT_MODE_EMPTY_HINT', [(int)$summary[$emptied], $empty, $skus])); ?></small></p>
+		<p class="dw-field__description"><?php echo $this->escape($this->translate($mode === 'clear' ? 'ITEMS_IMPORT_MODE_CLEAR_HINT' : 'ITEMS_IMPORT_MODE_EMPTY_HINT', [(int)$summary[$emptied], $empty, $skus])); ?></p>
 		<?php endif; ?>
 		<?php if($mode !== 'add' && $list === 'attributes' && $summary[$kept]): // Only internal selection markers the file does not list stay. ?>
-		<p><small><?php echo $this->translate('ITEMS_IMPORT_INTERNAL_KEPT', [(int)$summary[$keptLists]]); ?> <a href="#import-retained"><?php echo $this->translate('ITEMS_IMPORT_RETAINED_SHOW'); ?></a></small></p>
+		<p class="dw-field__description"><?php echo $this->translate('ITEMS_IMPORT_INTERNAL_KEPT', [(int)$summary[$keptLists]]); ?> <a href="#import-retained"><?php echo $this->translate('ITEMS_IMPORT_RETAINED_SHOW'); ?></a></p>
 		<?php endif; ?>
 		<?php if($list === 'attributes' && (($formulas['retained'] ?? []) || ($formulas['removed'] ?? []))): ?>
-		<p><small><?php echo $this->escape($this->translate($formulas['retained'] ? 'ITEMS_IMPORT_FORMULAS_RETAINED' : 'ITEMS_IMPORT_FORMULAS_REMOVED', [implode(', ', $formulas['retained'] ?: $formulas['removed'])])); ?></small></p>
+		<p class="dw-field__description"><?php echo $this->escape($this->translate($formulas['retained'] ? 'ITEMS_IMPORT_FORMULAS_RETAINED' : 'ITEMS_IMPORT_FORMULAS_REMOVED', [implode(', ', $formulas['retained'] ?: $formulas['removed'])])); ?></p>
 		<?php endif; ?>
 	</fieldset>
 	<?php endforeach; ?>
@@ -139,14 +140,16 @@ $badges = ($mapping['item'] ?? '') !== '' ? ['newItems' => 'created', 'changedIt
 		$name = $translated($field);
 		$key = isset(Items_Model_DbTable_Item::IMPORT_REFERENCES[$field]) ? 'ITEMS_EXCEL_CLEAR_ASSIGNMENT' : ($name !== null || in_array($field, Items_Service_WorkbookImport::FINANCIAL, true) ? 'ITEMS_EXCEL_CLEAR_VALUE' : 'ITEMS_EXCEL_CLEAR_COLUMN');
 		$text = $this->translate($key, $key === 'ITEMS_EXCEL_CLEAR_COLUMN' ? [$counts['column'] ?? $field] : [$name ?? $this->translate('ITEMS_EXCEL_FIELD_'.$field), $counts['column'] ?? $field]); ?>
-		<p><label><input type="checkbox" name="clear[]" value="<?php echo $this->escape($field); ?>"<?php if(in_array($field, $chosen, true)) echo ' checked'; ?>> <?php echo $this->escape($text); ?></label>
+		<p><label class="dw-checkbox"><input type="checkbox" name="clear[]" value="<?php echo $this->escape($field); ?>"<?php if(in_array($field, $chosen, true)) echo ' checked'; ?>> <span class="dw-checkbox__label"><?php echo $this->escape($text); ?></span></label>
 		<?php if($kept): ?> <a href="#excel-kept"><?php echo $this->translate($kept === 1 ? 'ITEMS_EXCEL_CLEAR_AFFECTED_ONE' : 'ITEMS_EXCEL_CLEAR_AFFECTED', [$kept]); ?></a><?php endif; ?></p>
 		<?php endforeach; ?>
-		<p><small><?php echo $this->translate('ITEMS_EXCEL_CLEAR_HINT'); ?></small></p>
+		<p class="dw-field__description"><?php echo $this->translate('ITEMS_EXCEL_CLEAR_HINT'); ?></p>
 	</fieldset>
 	<?php endif; ?>
-	<button class="dw-btn" type="submit" name="step" value="preview"><?php echo $this->translate($this->workbookPreview ? 'ITEMS_EXCEL_UPDATE_PREVIEW' : 'ITEMS_EXCEL_PREVIEW'); ?></button>
-	<button class="dw-btn" type="submit" name="step" value="cancel" formnovalidate><?php echo $this->translate('ITEMS_EXCEL_CANCEL'); ?></button>
+	<div class="dw-import-mode__actions">
+		<button class="dw-btn" type="submit" name="step" value="preview"><?php echo $this->translate($this->workbookPreview ? 'ITEMS_EXCEL_UPDATE_PREVIEW' : 'ITEMS_EXCEL_PREVIEW'); ?></button>
+		<button class="dw-btn" type="submit" name="step" value="cancel" formnovalidate><?php echo $this->translate('ITEMS_EXCEL_CANCEL'); ?></button>
+	</div>
 </form>
 <?php if(!$resolved): ?><p role="alert"><?php echo $this->translate('ITEMS_EXCEL_MAPPING'); ?></p><?php endif; ?>
 <?php if($this->workbook['warnings']): $unknown = []; foreach($this->workbook['warnings'] as $warning) if($warning['message'] === 'ITEMS_EXCEL_UNKNOWN_COLUMN') $unknown[$warning['sheet']][] = $warning['column']; ?>
