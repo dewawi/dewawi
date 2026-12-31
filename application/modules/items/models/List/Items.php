@@ -121,7 +121,8 @@ class Items_Model_List_Items extends DEEC_List
 		return $this->renderLinkCell($item, $column) . ($number === '' ? '' : '<span class="dw-item-list__sub">' . $this->escape($number) . '</span>');
 	}
 
-	// The manufacturer, below it muted the brand (only when it differs from the manufacturer) and the series.
+	// The manufacturer, below it muted the brand (only when it differs from the manufacturer) and the series; without a
+	// manufacturer, brand and series are the line itself.
 	public function renderManufacturer($item): string
 	{
 		$name = fn(string $option, string $field): string => trim((string)(((array)$this->getOption($option, []))[(int)$this->getFieldValue($item, $field)] ?? ''));
@@ -130,7 +131,8 @@ class Items_Model_List_Items extends DEEC_List
 		$series = trim((string)(((array)$this->getOption('seriesEntities', []))[(int)$this->getFieldValue($item, 'seriesid')]['title'] ?? ''));
 		if (mb_strtolower($brand) === mb_strtolower($manufacturer)) $brand = '';
 		$details = implode(' · ', array_filter([$brand, $series], 'strlen'));
-		return $this->escape($manufacturer) . ($details === '' ? '' : '<span class="dw-item-list__sub">' . $this->escape($details) . '</span>');
+		if ($manufacturer === '' || $details === '') return $this->escape($manufacturer . $details);
+		return $this->escape($manufacturer) . '<span class="dw-item-list__sub">' . $this->escape($details) . '</span>';
 	}
 
 	public function renderCategory($item): string
