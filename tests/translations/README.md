@@ -60,6 +60,12 @@ Installer explizit geladenen Katalog. Domain-Priorität und Modul-Ladeverhalten
 bleiben erhalten. Strukturelle Defekte: 0. Unabhängige Suite-Abbrüche und Grenzen
 der statischen UI-Erkennung stehen ausdrücklich im T5-Bericht.
 
+`acceptance.py` vergleicht die geladenen Domains und Texthashes jedes Modul-/Sprachkontexts
+mit [acceptance-contexts.json](acceptance-contexts.json), den Laufzeitkontexten aus
+`audit.py`. Die Datei wird nur erneuert, wenn jede Änderung der wirksamen Texte seit dem
+letzten Stand einem Commit mit Grund zugeordnet ist (zuletzt VM-216 gegenüber `88eef4c0`);
+`report.json` bleibt der T2-Stand.
+
 Die folgenden Abschnitte dokumentieren die historischen T2-/T3-/T4-Stände;
 deren damalige Kennzahlen und Artefakte bleiben nachvollziehbar erhalten.
 

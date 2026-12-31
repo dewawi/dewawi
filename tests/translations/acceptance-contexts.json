@@ -1,0 +1,610 @@
+{
+  "purpose": "Expected loaded domains and effective text hashes of every module and language context for acceptance.py; report.json stays the T2 snapshot of 88eef4c0.",
+  "source_commit": "96168a9d3",
+  "generated_with": "python3 -B tests/translations/audit.py, field runtime.observations.request_contexts",
+  "reviewed": "VM-216: every change of the effective texts since 88eef4c0 assigned to its commit (TST, 31.12.2026)",
+  "runtime": {
+    "observations": {
+      "request_contexts": [
+        {
+          "locale": "de_DE",
+          "module": "default",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common"
+          ],
+          "effective_keys": 3784,
+          "effective_sha256": "38b7fa01f9a7e5c91d9f65937e883db189ae249a8d350843cfa9e7937ea48e7f"
+        },
+        {
+          "locale": "de_DE",
+          "module": "admin",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "admin"
+          ],
+          "effective_keys": 5786,
+          "effective_sha256": "a2b991051575527cc325fd48b19cf0cf619d066ada6ee444d173f1600834d4b9"
+        },
+        {
+          "locale": "de_DE",
+          "module": "calendar",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "calendar"
+          ],
+          "effective_keys": 3784,
+          "effective_sha256": "38b7fa01f9a7e5c91d9f65937e883db189ae249a8d350843cfa9e7937ea48e7f"
+        },
+        {
+          "locale": "de_DE",
+          "module": "campaigns",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "campaigns"
+          ],
+          "effective_keys": 3937,
+          "effective_sha256": "9b50eeef753b845e0bb0e7dbd9c80387c8afe4d89eeb46bc492e8d6c27e8e96a"
+        },
+        {
+          "locale": "de_DE",
+          "module": "contacts",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "contacts"
+          ],
+          "effective_keys": 4368,
+          "effective_sha256": "4e2508429db93ed2f130c9ce261926b5fd878be16ffc35d1bade05ecf7863e1d"
+        },
+        {
+          "locale": "de_DE",
+          "module": "ebay",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "ebay"
+          ],
+          "effective_keys": 3982,
+          "effective_sha256": "bd63078b665c1bfbf36094f5ac8aa2657026df34d8a306c5b4ac0fdfc0bc68ba"
+        },
+        {
+          "locale": "de_DE",
+          "module": "items",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "items"
+          ],
+          "effective_keys": 5800,
+          "effective_sha256": "c94009095265a15388d7a4a7351ed1fea35f3acd92e003cf00cdbeb01ff18b05"
+        },
+        {
+          "locale": "de_DE",
+          "module": "mail",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "mail"
+          ],
+          "effective_keys": 3784,
+          "effective_sha256": "38b7fa01f9a7e5c91d9f65937e883db189ae249a8d350843cfa9e7937ea48e7f"
+        },
+        {
+          "locale": "de_DE",
+          "module": "processes",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "processes"
+          ],
+          "effective_keys": 3893,
+          "effective_sha256": "f855a5b856ba454013375674f17d8670fc4c07a8a9dfb70d997623c150670084"
+        },
+        {
+          "locale": "de_DE",
+          "module": "purchases",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "purchases"
+          ],
+          "effective_keys": 3926,
+          "effective_sha256": "2b866b4cdf83e8dc3c75f70dba3e567cd1df3049a93def9681793f5cd451ea5b"
+        },
+        {
+          "locale": "de_DE",
+          "module": "sales",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "sales"
+          ],
+          "effective_keys": 4286,
+          "effective_sha256": "155e7a6924eb0dceb07c97c407e017f5a14a7b6b579bfc5e060c6687c8752b2b"
+        },
+        {
+          "locale": "de_DE",
+          "module": "shops",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "shops"
+          ],
+          "effective_keys": 4403,
+          "effective_sha256": "9e1f7d40a5a3df71337e21ff7c2ad744dbf17afafbc9dc6a818930db199f7128"
+        },
+        {
+          "locale": "de_DE",
+          "module": "statistics",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "statistics"
+          ],
+          "effective_keys": 3831,
+          "effective_sha256": "af1d6f160df3061054944d9fa9d8adc566e8e90410e5d4f13fb0bfe0e99ab5eb"
+        },
+        {
+          "locale": "de_DE",
+          "module": "tasks",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "tasks"
+          ],
+          "effective_keys": 3904,
+          "effective_sha256": "625019d2b195dc8d8c8f3859a5f840d62bc25fcb5f3129a2d5917c857c34ab0c"
+        },
+        {
+          "locale": "de_DE",
+          "module": "users",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "users"
+          ],
+          "effective_keys": 3815,
+          "effective_sha256": "81d8b00b7d63bebbbc4f9f74c956ede61bb3349c765a13ed6e790922dcca8611"
+        },
+        {
+          "locale": "en_US",
+          "module": "default",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common"
+          ],
+          "effective_keys": 3784,
+          "effective_sha256": "473be8b78482d657af0ddaa0ca0a95e3b3e41c55e5504d150495c29c942305e4"
+        },
+        {
+          "locale": "en_US",
+          "module": "admin",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "admin"
+          ],
+          "effective_keys": 5786,
+          "effective_sha256": "26c9812a835025d24e8b2d0c284e20c340439449396946742bcbf1e330ed033e"
+        },
+        {
+          "locale": "en_US",
+          "module": "calendar",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "calendar"
+          ],
+          "effective_keys": 3784,
+          "effective_sha256": "473be8b78482d657af0ddaa0ca0a95e3b3e41c55e5504d150495c29c942305e4"
+        },
+        {
+          "locale": "en_US",
+          "module": "campaigns",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "campaigns"
+          ],
+          "effective_keys": 3937,
+          "effective_sha256": "b8f3a5a711c3389b897fa6635192de7abc857342ee3702c78349acb5d5e10a58"
+        },
+        {
+          "locale": "en_US",
+          "module": "contacts",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "contacts"
+          ],
+          "effective_keys": 4368,
+          "effective_sha256": "3af620b00a7e91bffff3a17d1f9da9b4e0a0b63e0e07b85795bf46c0f8f80052"
+        },
+        {
+          "locale": "en_US",
+          "module": "ebay",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "ebay"
+          ],
+          "effective_keys": 3982,
+          "effective_sha256": "aed3caa3c06ab9b1a78079fd83ca2230563d868178eca307193935d8ee57b764"
+        },
+        {
+          "locale": "en_US",
+          "module": "items",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "items"
+          ],
+          "effective_keys": 5800,
+          "effective_sha256": "9e43978c596fda7f790cd9d4239587a19b2ee977c6d3bbb5ad19f5f15ffdc017"
+        },
+        {
+          "locale": "en_US",
+          "module": "mail",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "mail"
+          ],
+          "effective_keys": 3784,
+          "effective_sha256": "473be8b78482d657af0ddaa0ca0a95e3b3e41c55e5504d150495c29c942305e4"
+        },
+        {
+          "locale": "en_US",
+          "module": "processes",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "processes"
+          ],
+          "effective_keys": 3893,
+          "effective_sha256": "f2a6f4e31031115282fc12206e4c6545a6ac42f7245e22f8014703f9ccfceeb7"
+        },
+        {
+          "locale": "en_US",
+          "module": "purchases",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "purchases"
+          ],
+          "effective_keys": 3926,
+          "effective_sha256": "c1e17418f8241a22fc8e2715745f3e879ab499fd4dbf98d69997e3794d6f9b96"
+        },
+        {
+          "locale": "en_US",
+          "module": "sales",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "sales"
+          ],
+          "effective_keys": 4286,
+          "effective_sha256": "9084a508d2d3ef8b8775c8c04115a96f614c193f22b632a11899df1886403fd7"
+        },
+        {
+          "locale": "en_US",
+          "module": "shops",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "shops"
+          ],
+          "effective_keys": 4403,
+          "effective_sha256": "57b2b061b9f0855ae52f79c926ebe388b7f02b03a897d14a0481330a960cf95e"
+        },
+        {
+          "locale": "en_US",
+          "module": "statistics",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "statistics"
+          ],
+          "effective_keys": 3831,
+          "effective_sha256": "7d1d568ab949d0d9560f424dda995a6ff3e9cd6005725067de68d305bf92e6ac"
+        },
+        {
+          "locale": "en_US",
+          "module": "tasks",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "tasks"
+          ],
+          "effective_keys": 3904,
+          "effective_sha256": "4fe3d6e231ac7ef654024c3e5493408e32cd89be7a140e6fe1fd3257b6725b9c"
+        },
+        {
+          "locale": "en_US",
+          "module": "users",
+          "domains": [
+            "default",
+            "calendar_common",
+            "contacts_common",
+            "items_common",
+            "mail_common",
+            "processes_common",
+            "purchases_common",
+            "sales_common",
+            "statistics_common",
+            "tasks_common",
+            "users_common",
+            "users"
+          ],
+          "effective_keys": 3815,
+          "effective_sha256": "04712011beda3ea7682e83a86c2585e2745537f81448f31f8bdaa5ca92e57cbc"
+        }
+      ]
+    }
+  }
+}

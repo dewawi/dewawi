@@ -29,7 +29,7 @@ ROUTES = {'admin': '/admin/index', 'calendar': '/calendar/index', 'campaigns': '
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--report', type=Path, default=ROOT / 'tests/translations/report.json', help='Audit snapshot for expected module domains and effective texts')
+    parser.add_argument('--report', type=Path, default=ROOT / 'tests/translations/acceptance-contexts.json', help='Reviewed snapshot of the expected module domains and effective texts (audit.py runtime contexts)')
     parser.add_argument('--extended', action='store_true', help='Also check reverse native switching, request count, client CSRF and password presentation')
     args = parser.parse_args()
     spec = importlib.util.spec_from_file_location('t3_browser', ROOT / 'tests/site/accessibility-http.py')
@@ -269,8 +269,11 @@ def main():
     if args.extended:
         output['extended_results'] = extended
         output['extended_counts'] = dict(Counter(r['status'] for r in extended))
+    # The closing status and check count are the runner's JSON closing format (tests/README.md).
+    failed = any(r['status'] != 'passed' for r in results + extended)
+    output.update(status='failed' if failed else 'passed', checks=len(results + extended))
     print(json.dumps(output, ensure_ascii=False, indent=2))
-    return int(any(r['status'] == 'failed' for r in results + extended))
+    return int(failed)
 
 
 if __name__ == '__main__':

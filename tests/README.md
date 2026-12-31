@@ -191,6 +191,8 @@ About 250 scripts are steps of a larger suite and expect arguments such as a soc
 
 A step is recognisable by a guard at its start that demands a disposable socket, work directory or port from its parent (for example `/tmp/dewawi-mail-*`), or by reading `sys.argv[1]`/`$argv[1]` without a default; started alone it stops with that message or an `IndexError`. `grep -rl '<file name>' tests` finds its parent. In an acceptance, run a chain or the suites it repeats, not both: `tests/translations/acceptance-suites.py` and `tests/ui/button-release-audit.py` repeat suites that otherwise run on their own.
 
+`tests/translations/acceptance.py` compares the loaded catalogues and text hashes of every page with `tests/translations/acceptance-contexts.json`. TST refreshes that file before each stage 3 run in its own R2 commit naming the commits whose keys it takes in, sends a change it cannot attribute to its owner as a finding, and reports a red result caused only by commits since the last refresh as drift with those commits, not as a product defect (VM-216).
+
 ## Commit lock
 
 Commits of files of your own module need no write window; shared files (listed in AGENTS.md, Shared Working Copy) need one. Either way, commits in the shared checkout are made under an exclusive lock that is held from the index check to the finished commit, so no other session stages or commits in between. Review your own diff first (`git diff -- <own paths> > /tmp/own.patch`; new files do not appear there, so prepare the patch in your isolated copy with `git diff --cached` when you add or remove files), then run staging, comparison and commit as one locked step:
