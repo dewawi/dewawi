@@ -14,7 +14,10 @@ class Items_Model_List_Items extends DEEC_List
 			[
 				'name' => 'sku',
 				'label' => 'ITEMS_SKU',
-				'type' => 'link',
+				'type' => 'callback',
+				'callback' => [$this, 'renderSku'],
+				'export_callback' => static fn($item, array $column, DEEC_List $list) => $list->getDisplayValue($item, $column),
+				'url' => ['action' => 'edit', 'id_field' => 'id'],
 				'class' => 'dw-col-sku',
 			],
 			[
@@ -26,6 +29,13 @@ class Items_Model_List_Items extends DEEC_List
 				'class' => 'dw-col-title',
 			],
 			[
+				'name' => 'manufacturer',
+				'label' => 'ITEMS_MANUFACTURER',
+				'type' => 'callback',
+				'callback' => [$this, 'renderManufacturer'],
+				'export' => false,
+			],
+			[
 				'name' => 'category',
 				'label' => 'ITEMS_CATEGORY',
 				'type' => 'callback',
@@ -35,12 +45,6 @@ class Items_Model_List_Items extends DEEC_List
 				'name' => 'price',
 				'label' => 'ITEMS_PRICE',
 				'type' => 'currency',
-			],
-			[
-				'name' => 'currency',
-				'label' => 'ITEMS_CURRENCY',
-				'type' => 'text',
-				'class' => 'dw-col-currency',
 			],
 			[
 				'name' => 'tags',
@@ -91,6 +95,42 @@ class Items_Model_List_Items extends DEEC_List
 				],
 			],
 		];
+	}
+
+	// The CSV keeps its columns: the currency follows the bare price there, while on screen the price cell names it.
+	public function writeCsv($stream): void
+	{
+		$columns = $this->getColumns();
+		$export = [];
+		foreach ($columns as $column) {
+			$export[] = $column;
+			if ($column['name'] === 'price') $export[] = ['name' => 'currency', 'label' => 'ITEMS_CURRENCY', 'type' => 'text'];
+		}
+		$this->setColumns($export);
+		try {
+			parent::writeCsv($stream);
+		} finally {
+			$this->setColumns($columns);
+		}
+	}
+
+	// The item number links to the item; the manufacturer's number follows muted below it.
+	public function renderSku($item, array $column): string
+	{
+		$number = trim((string)$this->getFieldValue($item, 'manufacturersku'));
+		return $this->renderLinkCell($item, $column) . ($number === '' ? '' : '<span class="dw-item-list__sub">' . $this->escape($number) . '</span>');
+	}
+
+	// The manufacturer, below it muted the brand (only when it differs from the manufacturer) and the series.
+	public function renderManufacturer($item): string
+	{
+		$name = fn(string $option, string $field): string => trim((string)(((array)$this->getOption($option, []))[(int)$this->getFieldValue($item, $field)] ?? ''));
+		$manufacturer = $name('manufacturerNames', 'manufacturerid');
+		$brand = $name('brandNames', 'brandid');
+		$series = trim((string)(((array)$this->getOption('seriesEntities', []))[(int)$this->getFieldValue($item, 'seriesid')]['title'] ?? ''));
+		if (mb_strtolower($brand) === mb_strtolower($manufacturer)) $brand = '';
+		$details = implode(' · ', array_filter([$brand, $series], 'strlen'));
+		return $this->escape($manufacturer) . ($details === '' ? '' : '<span class="dw-item-list__sub">' . $this->escape($details) . '</span>');
 	}
 
 	public function renderCategory($item): string

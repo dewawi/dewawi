@@ -1,0 +1,7 @@
+/* Item list: muted second line of a cell, such as the manufacturer's number below the item number. */
+
+.dw-item-list__sub {
+	display: block;
+	color: var(--dw-color-text-muted);
+	font-size: 0.875em;
+}

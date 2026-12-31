@@ -14,6 +14,9 @@ class Items_ItemController extends DEEC_Controller_Action
 
 		$options = $list->getOptions();
 		$options['categoryEntities'] = $categoryDb->getCategories('item');
+		$options['manufacturerNames'] = (new Application_Model_DbTable_Manufacturer())->getManufacturers();
+		$options['brandNames'] = (new Application_Model_DbTable_Brand())->getSelectOptions();
+		$options['seriesEntities'] = $categoryDb->getCategories('series');
 		$ids = [];
 		foreach ($list->getItems() as $item) $ids[] = (int)$item->id;
 		$options['tagEntities'] = (new Application_Model_DbTable_Tagentity())->getTagEntitiesForParents('items', 'item', $ids);

@@ -4,6 +4,7 @@ $this->headTitle($this->title);
 
 echo $this->Messages();
 echo $this->Pagination();
+$this->headLink()->appendStylesheet($this->baseUrl('/css/item-list.css') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../css/item-list.css'), 0, 12));
 if (isset($this->checks)) {
 	$this->headLink()->appendStylesheet($this->baseUrl('/css/item-checks.css') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../css/item-checks.css'), 0, 12));
 	$this->headScript()->appendFile($this->baseUrl() . '/js/item-checks.js?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../js/item-checks.js'), 0, 12));

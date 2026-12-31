@@ -391,6 +391,19 @@ try:
     verify(">Archiviert<" in archived_list, "The item list does not mark the archived item next to its title")
     export = request("/items/item/export?lifecycle=all")
     verify("Artikelbezeichnung" in export and "Unrelated" in export and "<" not in export, "The CSV export of the item list lost the plain title")
+    # The list names the maker (PIM-7): the manufacturer with brand and series muted below it, and the manufacturer's number
+    # below the item number; a brand named like its manufacturer is not repeated. The price cell names the currency, so the
+    # list has no currency column, while the CSV keeps its columns: the currency after the bare price, no maker column.
+    sql(f"UPDATE item SET manufacturersku = 'HN-LIST-7' WHERE id = {item}")
+    row = lambda: next((r for r in re.findall(r"<tr\b.*?</tr>", request("/items/item/index?lifecycle=all"), re.S) if f'/items/item/edit/id/{item}"' in r), "")
+    cells = row()
+    verify('Hersteller Nord<span class="dw-item-list__sub">Nordwind · Serie K</span>' in cells and '<span class="dw-item-list__sub">HN-LIST-7</span>' in cells, "The item list does not name the maker: " + cells[:1500])
+    verify("dw-col-currency" not in archived_list and ">Währung<" not in archived_list and ">Hersteller<" in archived_list, "The item list still shows a currency column or lacks the manufacturer")
+    sql(f"UPDATE brand SET name = 'hersteller nord' WHERE id = {brand}")
+    verify('Hersteller Nord<span class="dw-item-list__sub">Serie K</span>' in row(), "The item list repeats a brand named like its manufacturer")
+    sql(f"UPDATE brand SET name = 'Nordwind' WHERE id = {brand}")
+    header = export.lstrip("\ufeff").splitlines()[0].split(";")
+    verify("Verkaufspreis" in header and header[header.index("Verkaufspreis") + 1] == "Währung" and "Hersteller" not in header and "HN-LIST-7" not in export, f"The CSV export of the item list changed its columns: {header}")
     checks += 1
 
     # The read-only stock field shows the item's physical stock over the warehouses of its own tenant; it is never saved.
@@ -1353,6 +1366,16 @@ try:
                         labelled: fields.filter(f => f).every(f => f.labels && f.labels.length > 0 || f.getAttribute('aria-label')),
                         raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText)};""")
                 verify(state["overflow"] <= 1 and not state["raw"] and state["labelled"] and not state["errors"], f"{path} at {width}px: {state}")
+                if path.startswith("/items/item/index"):
+                    # The maker and the manufacturer's number stand muted on their own line below the manufacturer and the item number.
+                    maker_cells = driver.execute("""var row = [...document.querySelectorAll('tr')].find(r => r.querySelector('a[href$="/items/item/edit/id/' + arguments[0] + '"]'));
+                        if (!row) return null; row.scrollIntoView({block: 'center'});
+                        return [...row.querySelectorAll('.dw-item-list__sub')].map(s => { var cell = s.closest('td'), first = cell.firstChild, r = document.createRange(); r.selectNodeContents(first);
+                            return {text: s.textContent, below: s.getBoundingClientRect().top >= r.getBoundingClientRect().bottom - 1, muted: getComputedStyle(s).color !== getComputedStyle(cell).color}; });""", [item])
+                    verify(maker_cells and [c["text"] for c in maker_cells] == ["HN-LIST-7", "Nordwind · Serie K"] and all(c["below"] and c["muted"] for c in maker_cells), f"Maker in the item list at {width}px: {maker_cells}")
+                    if shots:
+                        shots.mkdir(parents=True, exist_ok=True)
+                        (shots / f"item-list-maker-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
                 if path.startswith("/items/item/edit/"):
                     # The code hint for the short GTIN stays above the form, readable and inside the page.
                     hint = driver.execute("""var box = document.querySelector('[data-code-hints]'); if (!box) return null; box.scrollIntoView({block: 'start'});

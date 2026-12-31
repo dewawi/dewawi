@@ -4,6 +4,10 @@
 
 ### Verbesserungen
 
+- Artikel › Artikel: Die Artikelliste nennt in der neuen Spalte *Hersteller* den Hersteller und darunter gedämpft
+  Marke und Baureihe (die Marke nur, wenn sie anders heißt als der Hersteller); unter der Artikelnummer steht die
+  Herstellernummer. Die Währung steht in der Preisspalte, die eigene Spalte *Währung* entfällt in der Liste; der
+  CSV-Export behält seine Spalten. Ohne Datenbank-Update.
 - Artikel › Herstellerunterlagen: Geräte, die eine Tabelle mit Modellen als Spalten nur mit Baugröße oder Modellname
   nennt, werden jetzt auch unter einer Formatregel ohne Serie als neue Artikel vorgeschlagen: mit leerem Feld für die
   Artikelnummer, die Sie eintragen; erst dann lässt sich die Zeile wählen. Bezeichnung und Modellname kommen aus der
