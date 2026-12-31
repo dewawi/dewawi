@@ -3,6 +3,7 @@
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -12,6 +13,15 @@ from unittest.mock import patch
 spec = importlib.util.spec_from_file_location('translation_audit', Path(__file__).with_name('audit.py'))
 audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)
+
+
+# Original catalogue keys removed on purpose, with the component that used them.
+RETIRED = {
+    # The stock taking pages under items, dead since 1.1.3, removed with VM-04 (85d0d0dc).
+    'ITEMS_INVENTORY', 'ITEMS_INVENTORY_COMMENT', 'ITEMS_INVENTORY_DATE', 'ITEMS_INVENTORY_DOCUMENT', 'ITEMS_INVENTORY_ID',
+    'ITEMS_INVENTORY_INFLOW', 'ITEMS_INVENTORY_MODIFIED', 'ITEMS_INVENTORY_OUTFLOW', 'ITEMS_INVENTORY_PRICE',
+    'ITEMS_INVENTORY_QUANTITY', 'ITEMS_INVENTORY_TYPE', 'ITEMS_INVENTORY_UOM', 'ITEMS_NEW_INVENTORY',
+}
 
 
 class AuditTests(unittest.TestCase):
@@ -225,7 +235,15 @@ class AuditTests(unittest.TestCase):
         current = audit.php_inspect('catalogues', sorted((audit.ROOT / 'languages').rglob('*.php')))
         for locale in ['de_DE', 'en_US']:
             keys = {e['key'] for path, c in current.items() if f'/{locale}/' in path for e in c['entries']}
-            self.assertFalse(original - keys, locale + ': removed or untranslated original keys')
+            self.assertFalse(original - keys - RETIRED, locale + ': removed or untranslated original keys')
+
+    def test_retired_keys_are_original_and_unused(self):
+        baseline = json.loads(subprocess.check_output(['git', 'show', 'c6325897:tests/translations/report.json'], cwd=audit.ROOT))
+        original = {e['key'] for c in baseline['catalogues'].values() for e in c['entries']}
+        self.assertFalse(RETIRED - original, 'retired keys that were never original keys')
+        # Bytes, as not every file of the tree is UTF-8.
+        code = b'\n'.join(p.read_bytes() for d in ['application', 'library', 'js'] for p in (audit.ROOT / d).rglob('*') if p.suffix in {'.php', '.phtml', '.js'} and p.is_file())
+        self.assertFalse({k for k in RETIRED if re.search(rb'\b' + k.encode() + rb'\b', code)}, 'retired keys still used in code')
 
 
 if __name__ == '__main__':
