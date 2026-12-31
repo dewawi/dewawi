@@ -139,6 +139,8 @@ def hardcoded_candidates(path, text, base_line=1):
 
 # A controller that loads one more catalogue for its own pages: only this exact form, with a literal domain and catalogue
 # path under the locale's directory, is modelled; any other load() leaves its keys unresolved.
+# The load counts for every view of the controller, although it may run in one action only (SEC note on efa4e03d): a key
+# that only that catalogue defines, used in another view of the same controller, would also count as resolved.
 EXPLICIT_LOAD = re.compile(r"\$translator->load\(\s*'([a-z][a-z0-9_]*)'\s*,\s*dirname\(__DIR__,\s*4\)\s*\.\s*'/languages/'\s*\.\s*\$translator->getLocale\(\)\s*\.\s*'/([a-z0-9_]+(?:/[a-z0-9_-]+)*\.php)'\s*\)")
 
 
@@ -457,17 +459,22 @@ def main():
     args = parser.parse_args()
     report = run_audit(not args.no_runtime)
     output = {'source_sha256': report['source_sha256'], 'summary': report['summary'], 'runtime': report['runtime']} if args.summary else report
+    if report['runtime'].get('status') in ['failed', 'error']:
+        code = 2
+    elif report['issues'].get('catalogue_errors') or report['issues'].get('invalid_utf8') or report['issues'].get('source_scan_errors'):
+        code = 2
+    elif args.fail_on_defects and any(report['defect_counts'].values()):
+        code = 1
+    elif args.fail_on_findings and (report['summary']['missing_unique_keys_en_US'] or report['summary']['missing_unique_keys_de_DE'] or report['unresolved_request_calls'] or any(report['issues'].values())):
+        code = 1
+    else:
+        code = 0
+    # As a gate the report closes with its status, the runner's JSON closing format (tests/README.md).
+    if args.fail_on_defects or args.fail_on_findings:
+        output = {**output, 'status': 'failed' if code else 'passed'}
     json.dump(output, sys.stdout, ensure_ascii=False, indent=2)
     print()
-    if report['runtime'].get('status') in ['failed', 'error']:
-        return 2
-    if report['issues'].get('catalogue_errors') or report['issues'].get('invalid_utf8') or report['issues'].get('source_scan_errors'):
-        return 2
-    if args.fail_on_defects and any(report['defect_counts'].values()):
-        return 1
-    if args.fail_on_findings and (report['summary']['missing_unique_keys_en_US'] or report['summary']['missing_unique_keys_de_DE'] or report['unresolved_request_calls'] or any(report['issues'].values())):
-        return 1
-    return 0
+    return code
 
 
 if __name__ == '__main__':

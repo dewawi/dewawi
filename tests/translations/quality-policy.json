@@ -161,6 +161,14 @@
       "occurrences": 1
     },
     {
+      "file": "application/modules/mail/services/Ai.php",
+      "kind": "form_label",
+      "text": "Arten der nötigen Rückmeldung oder Arbeit, mehrere möglich, oder leer",
+      "classification": "technical_internal",
+      "reason": "Field description in the JSON schema sent to the AI model; never rendered, the page shows reply kinds through MAIL_* catalogue labels (MAIL confirmed, VM-08).",
+      "occurrences": 1
+    },
+    {
       "file": "application/modules/mail/services/Suggest.php",
       "kind": "form_label",
       "text": "Antworttext, Ziel höchstens 1200 Zeichen, nie mehr als 3000",
@@ -267,6 +275,14 @@
     {
       "file": "js/global.js",
       "kind": "html_text",
+      "text": "' + escapeHtml(item.status) + '",
+      "classification": "dynamic_or_translated",
+      "reason": "Item status badge of the autocomplete; the status is translated on the server (ItemController lifecycle labels) and only escaped here (GUI reviewed, VM-08).",
+      "occurrences": 1
+    },
+    {
+      "file": "js/global.js",
+      "kind": "html_text",
       "text": "'+shown+'",
       "classification": "dynamic_or_translated",
       "reason": "Auto-save interpolates response display/option text; inspect upstream translations, not this concatenation.",
@@ -278,6 +294,14 @@
       "text": "= 200 && request.status",
       "classification": "technical_internal",
       "reason": "HTTP status comparison parsed as HTML text; scanner false positive.",
+      "occurrences": 1
+    },
+    {
+      "file": "js/mail.js",
+      "kind": "html_text",
+      "text": "0 && own",
+      "classification": "technical_internal",
+      "reason": "Part of a JavaScript comparison misread as HTML text; no UI wording (MAIL confirmed, VM-08).",
       "occurrences": 1
     },
     {
