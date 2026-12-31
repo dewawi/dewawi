@@ -40,6 +40,8 @@ try:
             if ready.returncode == 0:
                 break
         time.sleep(0.1)
+    else:
+        raise SystemExit('Isolated MariaDB not ready: ' + (work / 'server.log').read_text())
 
     for script in [Path(__file__).with_suffix('.php'), Path(__file__).with_name('shop-cart-db.php'), Path(__file__).with_name('shop-orders-db.php')]:
         result = subprocess.run(

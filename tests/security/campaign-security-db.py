@@ -44,6 +44,8 @@ try:
             if ready.returncode == 0:
                 break
         time.sleep(0.1)
+    else:
+        raise SystemExit('Isolated MariaDB not ready: ' + (work / 'server.log').read_text())
 
     client = ['mariadb', '--no-defaults', '--socket=' + socket, '--user=root']
     subprocess.run(client + ['-e', 'CREATE DATABASE dewawi_campaign_test CHARACTER SET utf8mb4'], check=True)

@@ -98,9 +98,11 @@ def main():
             for _ in range(100):
                 if database.poll() is not None:
                     raise RuntimeError((work/'server.log').read_text())
-                if (work/'mysql.sock').exists():
+                if (work/'mysql.sock').exists() and subprocess.run(['mariadb-admin', '--no-defaults', '--socket=' + str(work/'mysql.sock'), '--user=root', 'ping'], capture_output=True).returncode == 0:
                     break
                 time.sleep(.1)
+            else:
+                raise RuntimeError('Isolated MariaDB not ready: ' + (work/'server.log').read_text())
             ports = {}
             for mode in ('plain', 'starttls', 'smtps', 'untrusted', 'reject-recipient', 'reject-data', 'reject-unicode', 'reject-invalid', 'reject-secret', 'reject-data-invalid', 'plain-auth', 'smtps-wrongname', 'smtps-expired'):
                 server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), Sink)

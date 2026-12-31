@@ -14,8 +14,10 @@ try:
  server=subprocess.Popen(['mariadbd','--no-defaults','--datadir='+str(work/'data'),'--socket='+socket,'--skip-networking','--tmpdir='+str(work),'--pid-file='+str(work/'server.pid'),'--log-error='+str(work/'server.log'),'--innodb-buffer-pool-size=32M','--innodb-log-file-size=8M'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
  for _ in range(100):
   if server.poll() is not None: raise RuntimeError((work/'server.log').read_text())
-  if Path(socket).exists(): break
+  if Path(socket).exists() and subprocess.run(['mariadb-admin','--no-defaults','--socket='+socket,'--user=root','ping'],capture_output=True).returncode==0: break
   time.sleep(.1)
+ else:
+  raise RuntimeError('Isolated MariaDB not ready: '+(work/'server.log').read_text())
  runtime=work/'runtime'
  (runtime/'library/PHPMailer').mkdir(parents=True)
  shutil.copyfile(root/'fixtures/suppression-mailer.php', runtime/'library/PHPMailer/PHPMailer.php')

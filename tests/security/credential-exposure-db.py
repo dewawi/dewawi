@@ -41,6 +41,8 @@ try:
             if ready.returncode == 0:
                 break
         time.sleep(0.1)
+    else:
+        raise SystemExit('Isolated MariaDB not ready: ' + (work / 'server.log').read_text())
 
     result = subprocess.run(['php', str(Path(__file__).with_suffix('.php')), str(work)], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     print(result.stdout)
