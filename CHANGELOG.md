@@ -8,6 +8,10 @@
   Marke und Baureihe (die Marke nur, wenn sie anders heißt als der Hersteller); unter der Artikelnummer steht die
   Herstellernummer. Die Währung steht in der Preisspalte, die eigene Spalte *Währung* entfällt in der Liste; der
   CSV-Export behält seine Spalten. Ohne Datenbank-Update.
+- Artikel › Artikel und Artikelauswahl: Auf dem Telefon (unter 768 px) zeigt die Artikelliste jeden Artikel als Block
+  statt als Tabelle, die seitlich gescrollt werden musste: oben die Bezeichnung, darunter Artikelnummer, ID und Preis,
+  dann Hersteller, Kategorie und Tags, unten Anheften und die Aktionen in fingergerechter Größe. *Alle auswählen*
+  bleibt über der Liste. Ohne Datenbank-Update.
 - Artikel › Herstellerunterlagen: Geräte, die eine Tabelle mit Modellen als Spalten nur mit Baugröße oder Modellname
   nennt, werden jetzt auch unter einer Formatregel ohne Serie als neue Artikel vorgeschlagen: mit leerem Feld für die
   Artikelnummer, die Sie eintragen; erst dann lässt sich die Zeile wählen. Bezeichnung und Modellname kommen aus der

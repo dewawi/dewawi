@@ -5,3 +5,94 @@
 	color: var(--dw-color-text-muted);
 	font-size: 0.875em;
 }
+
+/* On phones each item becomes a block instead of a table that scrolls sideways: the title, the item number, ID and
+   price, then the maker, the category and the tags, at the bottom the pin on the left and the actions on the right.
+   Item number and title keep the full width so that their words stay whole. Of the header only the select-all box
+   stays, above the row boxes; empty values take no line. The cell rules repeat the row path because
+   ui.css follows this file and would win a tie. */
+@media (max-width: 767px) {
+	.dw-table-wrap[data-list-id] > .dw-table--items-item,
+	.dw-table-wrap[data-list-id] > .dw-table--items-item > :is(thead, tbody),
+	.dw-table-wrap[data-list-id] > .dw-table--items-item > thead > tr {
+		display: block;
+		width: auto;
+	}
+
+	.dw-table-wrap[data-list-id] > .dw-table--items-item > tbody > tr:not(.dw-row--empty) {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-areas:
+			"check title title"
+			"check sku sku"
+			"check id price"
+			"check maker maker"
+			"check category category"
+			"check tags tags"
+			"foot foot foot";
+		column-gap: var(--dw-space-2);
+		row-gap: 2px;
+		padding: var(--dw-space-2) 12px;
+		border-top: 1px solid var(--dw-color-border);
+	}
+
+	.dw-table-wrap[data-list-id] > .dw-table--items-item > thead th:not(.dw-col-check) {
+		display: none;
+	}
+
+	.dw-table-wrap[data-list-id] > .dw-table--items-item > :is(thead, tbody) > tr > :is(td, th.dw-col-check) {
+		display: block;
+		width: auto;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		text-align: left;
+	}
+
+	.dw-table-wrap[data-list-id] > .dw-table--items-item > thead > tr > th.dw-col-check,
+	.dw-table-wrap[data-list-id] > .dw-table--items-item > tbody > tr.dw-row--empty > td {
+		padding: var(--dw-space-2) 12px;
+	}
+
+	.dw-table--items-item .dw-col-check { grid-area: check; }
+	.dw-table--items-item .dw-col-title { grid-area: title; }
+	.dw-table--items-item .dw-col-sku { grid-area: sku; }
+	.dw-table--items-item .dw-col-manufacturer { grid-area: maker; }
+	.dw-table--items-item .dw-col-tags { grid-area: tags; }
+
+	.dw-table--items-item :is(.dw-col-id, .dw-col-category) {
+		color: var(--dw-color-text-muted);
+	}
+
+	.dw-table--items-item .dw-col-id { grid-area: id; }
+	.dw-table--items-item .dw-col-category { grid-area: category; }
+
+	.dw-table--items-item .dw-col-id::before {
+		content: attr(data-label) " ";
+	}
+
+	.dw-table-wrap[data-list-id] > .dw-table--items-item > tbody > tr > td.dw-col-price {
+		grid-area: price;
+		text-align: right;
+	}
+
+	.dw-table--items-item .dw-col-title > a {
+		font-weight: 600;
+	}
+
+	.dw-table--items-item :is(.dw-col-pin, .dw-col-actions) {
+		grid-area: foot;
+		justify-self: start;
+		margin-top: var(--dw-space-1);
+	}
+
+	.dw-table--items-item .dw-col-actions {
+		justify-self: end;
+	}
+
+	.dw-table--items-item :is(.dw-col-pin, .dw-col-actions) .dw-btn {
+		min-width: 44px;
+		min-height: 44px;
+	}
+}
