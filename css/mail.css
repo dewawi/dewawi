@@ -353,6 +353,11 @@
 .dw-mail-ai-status__list { padding-left: var(--dw-space-4); }
 .dw-mail-bulk { display: flex; flex-direction: column; gap: var(--dw-space-2); margin-bottom: var(--dw-space-2); }
 .dw-mail-bulk p { margin: 0; overflow-wrap: anywhere; }
+/* Antworten vorbereiten (M4-2): the page that names the selection before anything is requested. */
+.dw-mail-prepare { display: flex; flex-direction: column; gap: var(--dw-space-2); max-width: 48rem; }
+.dw-mail-prepare p, .dw-mail-triage__prepare { margin: 0; overflow-wrap: anywhere; }
+.dw-mail-prepare ul { margin: var(--dw-space-1) 0 0; padding-left: 1.25rem; }
+.dw-mail-prepare__actions { display: flex; flex-wrap: wrap; gap: var(--dw-space-2); }
 .dw-mail-bulk__progress { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--dw-space-2); padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-left: 3px solid var(--dw-color-primary); border-radius: var(--dw-radius-sm); }
 .dw-mail-bulk__progress .dw-mail-muted { display: inline; }
 /* Failures of the check by what happened, each with what helps; the progress line stays first. */
@@ -477,6 +482,9 @@ span.dw-mail-views__item, span.dw-mail-views__item:hover { border-color: transpa
 	/* The list title that repeats the page title is left to screen readers. */
 	.dw-mail-title--page { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 	.dw-mail-row-action .dw-btn { min-height: 44px; }
+	/* Antworten vorbereiten: apart from the review above, a touch target of its own. */
+	.dw-mail-triage__prepare { margin-top: var(--dw-space-2); }
+	.dw-mail-triage__prepare a { display: inline-flex; align-items: center; min-height: 44px; }
 	.dw-mail-list__section th { display: block; }
 	.dw-mail-follow > summary { display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; }
 	.dw-mail-follow .dw-btn, .dw-mail-follow .dw-select, .dw-mail-follow .dw-input { min-height: 44px; }

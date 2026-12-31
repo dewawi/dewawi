@@ -68,7 +68,8 @@ class Mail_IndexController extends Zend_Controller_Action
 			$tidy = $view['tidy'] ?? ($inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS : 0) : null);
 			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'pageSize' => $this->inbox()->pageSize(), 'first' => $first,
 				'listRest' => $listFilter['rest'], 'tidyFirst' => $tidyFirst, 'tidyMove' => $tidyFirst ? $this->inbox()->moveOffer($mailboxId, $folder, ['view' => 'tidy', 'group' => '', 'rank' => ''] + $filter, $this->zone()) : null, 'zone' => $this->zone(),
-				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $hints = $this->inbox()->hints($rows), 'phones' => $this->phones($rows, $hints), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $this->inbox()->aiShown($mailboxes),
+				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $hints = $this->inbox()->hints($rows), 'phones' => $this->phones($rows, $hints), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $ai = $this->inbox()->aiShown($mailboxes),
+				'preparable' => $ai && $inbox && $filter['view'] === 'open' && $this->inbox()->preparable($mailboxId),
 				'triage' => $view['triage'] ?? ($inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null),
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
 				'groupKeeps' => $tidy ? $this->inbox()->groupKeeps($tidy['groups'], $filter, $this->zone()) : [], 'kept' => $this->kept(),
@@ -278,6 +279,38 @@ class Mail_IndexController extends Zend_Controller_Action
 				$this->inbox()->bulkStart($mailboxId, $folder, Mail_Model_Inbox::filter($post), $this->zone(), $upto, $digest);
 				$notice = 'ai_bulk';
 			} catch (DomainException $exception) { $notice = ['MAIL_AI_BULK_NONE' => 'ai_bulk_none', 'MAIL_AI_BULK_SHARE' => 'ai_bulk_share'][$exception->getMessage()] ?? 'ai_bulk_changed'; }
+		} catch (Exception $exception) { return $this->failure($exception); }
+		unset($context['page'], $context['after'], $context['before']);
+		$this->back(['action' => 'index'] + $context + ['notice' => $notice]);
+	}
+
+	/**
+	 * Antworten vorbereiten (M4-2) for the open view of an INBOX list: GET shows which replies would be prepared for this
+	 * user now and why the others are left out (Mail_Model_Inbox::prepareOffer()); it requests nothing. POST starts exactly
+	 * that selection (prepareStart(), bound to the newest message and the digest shown) and goes back to the list. Nothing
+	 * is sent and nothing goes into a draft.
+	 */
+	public function prepareAction()
+	{
+		try {
+			$values = $this->getRequest()->isPost() ? $this->getRequest()->getPost() : $this->getRequest()->getQuery();
+			[$mailboxId, $folder] = $this->place($values);
+			if (Mail_Model_Inbox::invalidFilter($values)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$filter = Mail_Model_Inbox::filter($values);
+			$context = $this->context($values);
+			if (!$this->getRequest()->isPost()) {
+				if (!in_array($this->getRequest()->getMethod(), ['GET', 'HEAD'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 405);
+				$offer = $this->inbox()->prepareOffer($mailboxId, $folder, $filter, $this->zone());
+				if ($offer === null) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+				return $this->view->assign(['offer' => $offer, 'context' => $context, 'mailboxId' => $mailboxId, 'folder' => $folder, 'mailboxes' => $this->inbox()->mailboxes()]);
+			}
+			$number = static fn($value) => filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 2147483647]]);
+			[$upto, $digest] = [$number($values['upto'] ?? null), $values['digest'] ?? null];
+			if ($upto === false || !is_string($digest) || !preg_match('/^[a-f0-9]{64}$/D', $digest)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			try {
+				$result = $this->inbox()->prepareStart($mailboxId, $folder, $filter, $this->zone(), $upto, $digest);
+				$notice = $result['dropped'] ? 'prepare_partial' : 'prepare_started';
+			} catch (DomainException $exception) { $notice = ['MAIL_PREPARE_NONE' => 'prepare_none', 'MAIL_PREPARE_LIMIT' => 'prepare_limit'][$exception->getMessage()] ?? 'prepare_changed'; }
 		} catch (Exception $exception) { return $this->failure($exception); }
 		unset($context['page'], $context['after'], $context['before']);
 		$this->back(['action' => 'index'] + $context + ['notice' => $notice]);
@@ -1156,7 +1189,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'keep_changed', 'keep_back', 'keep_gone', 'release_changed', 'release_back', 'move_none', 'move_back_part', 'move_deleted', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all', 'ai_select_many', 'reply_done', 'reply_wait', 'reply_sent', 'reply_open', 'reply_changed', 'reply_refused'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'keep_changed', 'keep_back', 'keep_gone', 'release_changed', 'release_back', 'move_none', 'move_back_part', 'move_deleted', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all', 'ai_select_many', 'prepare_started', 'prepare_partial', 'prepare_none', 'prepare_limit', 'prepare_changed', 'reply_done', 'reply_wait', 'reply_sent', 'reply_open', 'reply_changed', 'reply_refused'], true) ? $notice : null;
 	}
 
 	public function messageAction()
@@ -1324,7 +1357,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
-		if ($code === 405) $this->getResponse()->setHeader('Allow', $this->getRequest()->getActionName() === 'suggest' ? 'GET, HEAD, POST' : (in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow', 'attachmentcheck', 'file', 'reply'], true) ? 'POST' : 'GET, HEAD'), true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['suggest', 'prepare'], true) ? 'GET, HEAD, POST' : (in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow', 'attachmentcheck', 'file', 'reply'], true) ? 'POST' : 'GET, HEAD'), true);
 		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => $ai ? 'MAIL_AI_REQUEST_FAILED' : 'MAIL_FAILED', 503 => 'ERROR_UPDATE_PENDING'][$code] ?? 'MAIL_NOT_FOUND');
 		$id = $this->getRequest()->getParam('id');
 		$this->view->mailBack = $ai && $code === 500 && is_scalar($id) && preg_match('/^[1-9]\d{0,9}$/D', (string)$id) ? (int)$id : null;

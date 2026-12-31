@@ -25,8 +25,9 @@
 final class Mail_Service_Suggest
 {
 	public const TONES = ['standard', 'short', 'detailed', 'formal', 'personal'];
-	// Why a suggestion was prepared without a request (run() with $prepare): after the AI check, after taking or assigning; NULL: asked for.
-	public const ORIGINS = ['review', 'assign'];
+	// Why a suggestion was prepared without a request (run() with $prepare): after the AI check, after taking or assigning, for a
+	// selection the user asked for (select()); NULL: asked for on the message page.
+	public const ORIGINS = ['review', 'assign', 'select'];
 	// Version of instruction, schema and validation stored with nothing but documented with each change (2: amounts by
 	// value and currency, amounts of the mail are no price; 3: the conversation and the user's instruction; 4: checked
 	// attachments and released company knowledge; 5: amounts of the other side never as our price, delivery times only as
@@ -51,6 +52,8 @@ final class Mail_Service_Suggest
 		'baujahr' => '(?i:Baujahr|Year\\s+of\\s+manufacture|Year\\s+built)'];
 	// A queued suggestion is dropped after a day; a call that did not end within ten minutes counts as interrupted.
 	private const EXPIRE = 86400;
+	// At most this many replies of one selection (select()).
+	public const SELECT_MAX = 50;
 	private const RUNNING = 600;
 
 	private Zend_Db_Adapter_Abstract $db;
@@ -337,11 +340,28 @@ final class Mail_Service_Suggest
 	 */
 	private static function reasonSql(Zend_Db_Adapter_Abstract $db): string
 	{
-		$user = self::RESPONSIBLE;
-		$event = "IF(b.type = 'shared' AND m.workchanged > a.checked, m.workchanged, a.checked)";
 		$suggestion = 'FROM mailsuggest s WHERE s.clientid = m.clientid AND s.mailmessageid = m.id';
 		$prepared = "(SELECT MAX(CASE WHEN s.draftid IS NOT NULL THEN 4 WHEN s.state = 'done' THEN 3 WHEN s.state IN ('queued', 'running') THEN 2 ELSE 1 END) $suggestion AND s.rawsha256 = m.rawsha256 AND s.state <> 'discarded')";
-		$reasons = [
+		return "COALESCE(ELT($prepared, 'p.failed', 'p.preparing', 'p.ready', 'p.draft'), " . self::firstReason(self::conditions($db, self::RESPONSIBLE), 'r.', "'r.pending'") . ')';
+	}
+
+	// CASE of the first condition met ($prefix and its code), else $else.
+	private static function firstReason(array $conditions, string $prefix, string $else): string
+	{
+		return 'CASE ' . implode(' ', array_map(static fn(string $code, string $condition) => "WHEN $condition THEN '$prefix$code'", array_keys($conditions), $conditions)) . " ELSE $else END";
+	}
+
+	/**
+	 * The conditions of candidates() (and unprepared()) in their order as SQL over m, b, x (mailaiaccess) and a (the
+	 * checked AI result of the current version), for the person $user (an SQL expression): each true when that condition
+	 * is not met, named by its STATISTIC_REASONS code.
+	 * @return array<string, string>
+	 */
+	private static function conditions(Zend_Db_Adapter_Abstract $db, string $user): array
+	{
+		$event = "IF(b.type = 'shared' AND m.workchanged > a.checked, m.workchanged, a.checked)";
+		$suggestion = 'FROM mailsuggest s WHERE s.clientid = m.clientid AND s.mailmessageid = m.id';
+		return [
 			'off' => 'NOT (x.enabled <=> 1 AND x.autosuggest <=> 1 AND x.credential IS NOT NULL)',
 			'mailbox' => "NOT (b.autosuggest = 1 AND b.aimode IN ('manual', 'auto') AND " . Mail_Service_Ai::released('b') . ')',
 			'unchecked' => 'a.id IS NULL',
@@ -363,8 +383,39 @@ final class Mail_Service_Suggest
 			'earlier' => "EXISTS (SELECT 1 $suggestion AND s.userid = $user AND s.rawsha256 <> m.rawsha256)",
 			'dropped' => "EXISTS (SELECT 1 $suggestion AND s.userid = $user AND s.rawsha256 = m.rawsha256 AND s.state = 'discarded' AND s.origin IS NOT NULL)",
 		];
-		$case = implode(' ', array_map(static fn(string $code, string $condition) => "WHEN $condition THEN 'r.$code'", array_keys($reasons), $reasons));
-		return "COALESCE(ELT($prepared, 'p.failed', 'p.preparing', 'p.ready', 'p.draft'), CASE $case ELSE 'r.pending' END)";
+	}
+
+	/**
+	 * Why the user $userId cannot have the reply of message m prepared on request of a selection (select()): the first
+	 * condition of candidates() not met for this user, as conditions() names it, except the time of the event (old,
+	 * before: the selection is for older messages), with other (another person is responsible: the owner of a personal
+	 * mailbox, or who took the request of a shared one) and requested (this user has a suggestion of the message, or
+	 * somebody one of its current version, as candidates() excludes); '' when none. SQL over the same aliases.
+	 */
+	public static function selectReason(Zend_Db_Adapter_Abstract $db, int $userId): string
+	{
+		$conditions = self::conditions($db, (string)$userId);
+		$other = ['other' => "(b.type = 'shared' AND NOT (m.workuserid <=> $userId) OR b.type = 'personal' AND NOT (b.owneruserid <=> $userId))"];
+		$requested = ['requested' => "EXISTS (SELECT 1 FROM mailsuggest s WHERE s.clientid = m.clientid AND s.mailmessageid = m.id AND (s.userid = $userId OR s.rawsha256 = m.rawsha256 AND s.state <> 'discarded'))"];
+		$conditions = array_diff_key($conditions, ['old' => 1, 'before' => 1, 'earlier' => 1, 'dropped' => 1]);
+		$at = array_search('rights', array_keys($conditions), true);
+		return self::firstReason(array_slice($conditions, 0, $at) + $other + array_slice($conditions, $at) + $requested, '', "''");
+	}
+
+	/**
+	 * Queues the replies of messages of a selection the user asked for (Mail_Model_Inbox::prepareStart(): all conditions
+	 * of selectReason() met, in the order to write them), as candidates() would for this user, with origin select: the
+	 * preparation worker writes them like prepared ones (both switches, the user still responsible, nothing decided
+	 * otherwise, the daily limit), never into a draft, and drops those still waiting on a later day (run()). One the user
+	 * may not request (can()) or whose text may not go out is stored as dropped with that reason, as automatic() does.
+	 * @param array[] $messages id, mailboxid, rawsha256, workrevision
+	 * @return array{queued: int, dropped: int}
+	 */
+	public function select(array $messages): array
+	{
+		$result = ['queued' => 0, 'dropped' => 0];
+		foreach ($messages as $message) $result[$this->automatic(['origin' => 'select'] + $message) !== null ? 'queued' : 'dropped']++;
+		return $result;
 	}
 
 	/**
@@ -1341,6 +1392,8 @@ TEXT;
 		$result['discarded'] += $db->query("UPDATE mailsuggest SET state = 'discarded', finished = ? WHERE state = 'queued' AND text IS NULL AND requested < ?", [$now, gmdate('Y-m-d H:i:s', time() - self::EXPIRE)])->rowCount();
 		$result['failed'] += $db->query("UPDATE mailsuggest SET state = 'failed', error = 'expired' WHERE state = 'queued' AND text IS NOT NULL AND requested < ?", [gmdate('Y-m-d H:i:s', time() - self::EXPIRE)])->rowCount();
 		$result['failed'] += $db->query("UPDATE mailsuggest SET state = 'failed', error = 'interrupted', finished = IF(text IS NULL, ?, finished) WHERE state = 'running' AND started < ?", [$now, gmdate('Y-m-d H:i:s', time() - self::RUNNING)])->rowCount();
+		// A selection (select()) is written within the daily limit of the day it was asked for: what is left waits for no later day.
+		$result['discarded'] += $db->query("UPDATE mailsuggest SET state = 'discarded', error = 'day', finished = ? WHERE state = 'queued' AND origin = 'select' AND text IS NULL AND requested < ?", [$now, gmdate('Y-m-d 00:00:00')])->rowCount();
 		$skip = [0];
 		$calls = [];
 		// Tenants in turn: the one with the fewest calls of this run first, then the oldest request.

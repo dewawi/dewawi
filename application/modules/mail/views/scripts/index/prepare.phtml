@@ -1,0 +1,44 @@
+<?php
+// Antworten vorbereiten (M4-2): which replies of the open view are prepared for this user now, why the others are not, and the start.
+$e = fn($value) => $this->escape((string)$value);
+$this->headTitle($this->translate('MAIL_PREPARE'));
+$offer = $this->offer;
+$context = $this->context;
+$back = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true) . '?' . http_build_query($context);
+$place = null;
+foreach ($this->mailboxes as $mailbox) if ($this->mailboxId !== null && (int)$mailbox['id'] === $this->mailboxId) $place = $mailbox['name'];
+$take = count($offer['take']);
+?>
+<section class="dw-mail-prepare" aria-labelledby="mail-prepare-title" data-mail-prepare>
+	<h2 id="mail-prepare-title"><?php echo $e($this->translate('MAIL_PREPARE')); ?></h2>
+	<p class="dw-mail-muted"><?php echo $e($place !== null ? sprintf($this->translate('MAIL_PREPARE_PLACE_ONE'), $place) : $this->translate('MAIL_PREPARE_PLACE_ALL')); ?></p>
+	<?php if ($offer['count'] === 0): ?>
+	<p class="dw-alert dw-alert--info" role="status" data-mail-prepare-none><?php echo $e($this->translate('MAIL_PREPARE_NONE_FOUND')); ?></p>
+	<?php else: ?>
+	<p data-mail-prepare-count="<?php echo (int)$offer['count']; ?>"><?php echo $e(sprintf($this->translate('MAIL_PREPARE_INTRO'), $offer['count'])); ?></p>
+	<?php if ($take > 0): ?>
+	<p data-mail-prepare-take="<?php echo $take; ?>"><?php echo $e(sprintf($this->translate('MAIL_PREPARE_TAKE'), $take)); ?></p>
+	<?php if ($take < $offer['count']): ?><p class="dw-mail-muted" data-mail-prepare-rest="<?php echo $offer['count'] - $take; ?>"><?php echo $e(sprintf($this->translate('MAIL_PREPARE_REST'), $offer['count'] - $take, Mail_Service_Suggest::SELECT_MAX)); ?></p><?php endif; ?>
+	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_PREPARE_NOTE')); ?></p>
+	<?php else: ?>
+	<p class="dw-alert dw-alert--warning" role="status" data-mail-prepare-room><?php echo $e($this->translate('MAIL_PREPARE_ROOM_NONE')); ?></p>
+	<?php endif; ?>
+	<?php endif; ?>
+	<?php if ($offer['excluded']): ?>
+	<div data-mail-prepare-excluded>
+		<p><?php echo $e($this->translate('MAIL_PREPARE_EXCLUDED')); ?></p>
+		<ul>
+			<?php foreach ($offer['excluded'] as $reason => $number): ?><li data-mail-prepare-reason="<?php echo $e($reason); ?>"><?php echo $e(sprintf($this->translate('MAIL_PREPARE_REASON_' . strtoupper($reason)), $number)); ?></li><?php endforeach; ?>
+		</ul>
+	</div>
+	<?php endif; ?>
+	<div class="dw-mail-prepare__actions">
+		<?php if ($take > 0): ?>
+		<form method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'prepare'], 'default', true)); ?>">
+			<?php foreach ($context + ['upto' => $offer['upto'], 'digest' => $offer['digest']] as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
+			<button class="dw-btn dw-btn--primary" type="submit" data-mail-prepare-start><?php echo $e(sprintf($this->translate('MAIL_PREPARE_START'), $take)); ?></button>
+		</form>
+		<?php endif; ?>
+		<a class="dw-btn dw-btn--ghost" href="<?php echo $e($back); ?>"><?php echo $e($this->translate('MAIL_PREPARE_BACK')); ?></a>
+	</div>
+</section>

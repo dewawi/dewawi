@@ -1004,6 +1004,118 @@ check(!$remains(array_merge($coded, [$later])), 'No value stored with a request,
 foreach ($coded as $id) $db->query('DELETE FROM mailsuggest WHERE mailmessageid = ?', [$id]);
 $db->query('DELETE FROM mailsuggest WHERE mailmessageid = ?', [$later]);
 
+// --- Replies prepared for a selection (M4-2): older business mail after an absence, on request of whoever is responsible ---
+// The open view of a mailbox: messages checked and taken two weeks ago expect a written reply; nothing was prepared for them
+// (old). The selection prepares them on request for the person responsible only, within today's share of the daily limit,
+// the earliest due first, never into a draft and never sent; why the others are left out is counted by reason.
+if (!Mail_Service_Ai::access($db, 1)['autosuggest']) $company(true);
+$admin()->reply($team, true);
+mailActor(3205, 1);
+(new Mail_Service_Mailbox())->reply($private, true);
+$db->query('DELETE FROM mailaiusage WHERE clientid = 1');
+$zone = new DateTimeZone('Europe/Berlin');
+$away = gmdate('Y-m-d H:i:s', time() - 14 * 86400);
+// Only this section's messages: their sender, as a filter of the view.
+$view = ['view' => 'open', 'sender' => 'urlaub.test'];
+$offer = static function (int $user, ?int $box, array $filter = [], int $client = 1) use ($zone, $view): ?array {
+	mailActor($user, $client);
+	return (new Mail_Model_Inbox())->prepareOffer($box, null, Mail_Model_Inbox::filter($filter + $view), $zone);
+};
+$start = static function (int $user, ?int $box, ?array $shown, array $filter = []) use ($zone, $view): string {
+	mailActor($user, 1);
+	try { return json_encode((new Mail_Model_Inbox())->prepareStart($box, null, Mail_Model_Inbox::filter($filter + $view), $zone, (int)($shown['upto'] ?? 0), (string)($shown['digest'] ?? str_repeat('0', 64)))); }
+	catch (Throwable $exception) { return $exception->getMessage(); }
+};
+$absent = static function (int $box, string $subject, ?int $taker = null, string $reply = 'ja', string $category = 'Angebotsanfrage', ?string $kinds = 'schriftlich') use ($import, $checked, $work, $db, $away): int {
+	$id = $import($box, $subject, "Guten Tag,\nbitte senden Sie uns ein Angebot.\nGruß");
+	$db->update('mailmessage', ['fromaddress' => 'einkauf@urlaub.test', 'receivedutc' => $away], ['id = ?' => $id]);
+	$checked($id, $away, $reply, $category, $kinds);
+	if ($taker !== null) $work($taker, $id, 'take');
+	$db->update('mailmessage', ['workchanged' => $away], ['id = ?' => $id]);
+	return $id;
+};
+$oldest = $absent($team, 'Angebot Verflüssiger', 3201);
+$dated = $absent($team, 'Angebot Kältemittel', 3201);
+$untaken = $absent($team, 'Angebot Regler', null);
+$theirs = $absent($team, 'Angebot Sensor', 3202);
+$call = $absent($team, 'Rückruf Kompressor', 3201, 'ja', 'Angebotsanfrage', 'rueckruf');
+$advert = $absent($team, 'Neue Kataloge', 3201, 'ja', 'Werbung');
+$inside = $absent($team, 'Interne Klärung', 3201);
+$decide(3201, $inside, 'internal');
+$info = $absent($team, 'Zur Info', 3201, 'nein');
+$personal = $absent($private, 'Angebot Verdampfer privat', null);
+// A deadline people set comes first, then the oldest message.
+$db->update('mailmessage', ['receivedutc' => gmdate('Y-m-d H:i:s', time() - 13 * 86400)], ['id = ?' => $dated]);
+mailActor(3201, 1);
+(new Mail_Service_Follow($zone))->change($message(3201, $dated), 'deadline', (new DateTimeImmutable('tomorrow', $zone))->format('Y-m-d'), (int)$db->fetchOne('SELECT revision FROM mailfollow WHERE mailmessageid = ? AND userid = 0', [$dated]));
+check($why(3201, $oldest) === 'old' && $prepare()['calls'] === 0 && $row($oldest) === null, 'Two weeks away: nothing prepared automatically (old)');
+$shown = $offer(3201, $team);
+check($shown['ids'] === [$dated, $oldest] && $shown['take'] === [$dated, $oldest] && $shown['count'] === 2 && $shown['room'] === 40, 'Selection of the responsible user: the deadline first, then the oldest; room is the share of the daily limit: ' . json_encode($shown));
+$excluded = $shown['excluded'];
+ksort($excluded);
+// Advertising stays in the open view but gets no prepared reply (advert); a message that expects no reply is not offered at all.
+check($excluded === ['advert' => 1, 'decided' => 1, 'kind' => 1, 'nobody' => 1, 'other' => 1], 'Left out by reason: ' . json_encode($shown['excluded']));
+check($offer(3201, $team, ['view' => '']) === null && $offer(3201, null)['ids'] === [$dated, $oldest], 'Only in the open view; all inboxes of the user the same');
+check($offer(3203, $team) === null && $offer(3202, $team) === null && $offer(3205, $private)['ids'] === [$personal],
+	'Readers and editors without the send right are offered nothing (not found); the owner of a personal mailbox its own');
+check($offer(3204, $team, [], 2) === null && $offer(3201, $private) === null,
+	'Other tenant and other users of a personal mailbox: refused');
+check($start(3203, $team, $shown) === 'MAIL_NOT_FOUND' && $start(3201, $team, ['digest' => str_repeat('a', 64)] + $shown) === 'MAIL_PREPARE_CHANGED' && $row($oldest) === null && $row($dated) === null,
+	'A reader starts nothing; another digest: nothing queued');
+// The share of today's limit left decides how many: none left, nothing requested; room for one, the first only.
+$db->query('INSERT INTO mailaiusage (clientid, day, calls) VALUES (1, ?, 40)', [gmdate('Y-m-d')]);
+check($offer(3201, $team)['take'] === [] && $start(3201, $team, $offer(3201, $team)) === 'MAIL_PREPARE_LIMIT' && $row($dated) === null, 'No share left today: nothing requested');
+$db->query('UPDATE mailaiusage SET calls = 39 WHERE clientid = 1');
+[$sentBefore, $draftsBefore, $count] = [(int)$db->fetchOne('SELECT COUNT(*) FROM mailsend'), (int)$db->fetchOne('SELECT COUNT(*) FROM maildraft'), count($provider->sent)];
+$shown = $offer(3201, $team);
+check($shown['take'] === [$dated] && $start(3201, $team, $shown) === '{"queued":1,"dropped":0}' && $row($dated)['origin'] === 'select' && $row($dated)['state'] === 'queued' && $row($oldest) === null
+	&& $listed(3201, [$dated, $oldest]) === [$dated => 'preparing'] && $preparing(3201, $dated) === true && count($provider->sent) === $count, 'Room for one: the first queued for its user, shown as being prepared; no call yet');
+check($start(3201, $team, $shown) === 'MAIL_PREPARE_CHANGED' && (int)$db->fetchOne('SELECT COUNT(*) FROM mailsuggest WHERE mailmessageid IN (?, ?)', [$dated, $oldest]) === 1, 'The same start again (a double click): nothing more');
+$result = $prepare();
+check($result['calls'] === 1 && $row($dated)['state'] === 'done' && $row($dated)['text'] === AUTO && $row($dated)['draftid'] === null && $listed(3201, [$dated]) === [$dated => 'ready']
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailsend') === $sentBefore && (int)$db->fetchOne('SELECT COUNT(*) FROM maildraft') === $draftsBefore && $calls() === 40,
+	'Written by the worker within the limit: ready, in no draft, nothing sent');
+// The rest on another request; what waits for a later day lapses unwritten.
+$db->query('UPDATE mailaiusage SET calls = 0 WHERE clientid = 1');
+$shown = $offer(3201, $team);
+check($shown['ids'] === [$oldest] && ($shown['excluded']['requested'] ?? 0) === 1 && $start(3201, $team, $shown) === '{"queued":1,"dropped":0}', 'The rest later; the one written counts as requested');
+$db->update('mailsuggest', ['requested' => gmdate('Y-m-d H:i:s', strtotime('yesterday 23:00 UTC'))], ['mailmessageid = ?' => $oldest]);
+$count = count($provider->sent);
+check($prepare()['calls'] === 0 && $row($oldest)['state'] === 'discarded' && $row($oldest)['error'] === 'day' && count($provider->sent) === $count && $why(3201, $oldest) === 'old'
+	&& $offer(3201, $team)['ids'] === [] && ($offer(3201, $team)['excluded']['requested'] ?? 0) === 2,
+	'Left from an earlier day: dropped unwritten, no call; not offered again, the message page offers a request by hand (old)');
+// Hints of a mailbox off or no longer released by its owner: no preparation is offered there, and in all inboxes its AI
+// results are neither offered nor counted; only what people decided (a reply is needed) is, with its reason (mailbox).
+$db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $team, 'userid' => 3205, 'canwork' => 1, 'cansend' => 1, 'created' => gmdate('Y-m-d H:i:s')]);
+$db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $team]);
+check($offer(3201, $team) === null && $offer(3205, $team) === null && $offer(3205, null)['ids'] === [$personal] && $offer(3205, null)['excluded'] === [], 'Hints off: not offered there, no AI result of it counted');
+$decide(3201, $untaken, 'reply');
+check($offer(3205, null)['excluded'] === ['mailbox' => 1], 'Hints off: what people decided is counted (mailbox)');
+$db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $team]);
+$withRelease = $offer(3205, null);
+$db->insert('mailboxlog', ['clientid' => 1, 'mailboxid' => $private, 'action' => 'ai_auto', 'actor' => 3205, 'created' => gmdate('Y-m-d H:i:s')]);
+$withoutRelease = $offer(3205, null);
+check($offer(3205, $private) === null && in_array($personal, $withRelease['ids'], true) && $withoutRelease['ids'] === array_values(array_diff($withRelease['ids'], [$personal])) && $withoutRelease['excluded'] === $withRelease['excluded'],
+	'A personal mailbox whose release is not the latest: not offered there, its AI results neither offered nor counted');
+$db->query("DELETE FROM mailboxlog WHERE mailboxid = ? AND action = 'ai_auto'", [$private]);
+$db->delete('mailboxuser', ['mailboxid = ?' => $team, 'userid = ?' => 3205]);
+check($offer(3205, $private)['ids'] === [$personal], 'Released again: offered');
+// Queued and then taken from the user, or the preparation switched off: dropped, no call.
+$db->query("DELETE FROM mailsuggest WHERE mailmessageid = $oldest");
+$shown = $offer(3201, $team);
+check($start(3201, $team, $shown) === '{"queued":1,"dropped":0}', 'Asked again');
+$work(3201, $oldest, 'release');
+check($prepare()['calls'] === 0 && $row($oldest)['state'] === 'discarded', 'Released before the call: dropped');
+$shown = $offer(3205, $private);
+check($start(3205, $private, $shown) === '{"queued":1,"dropped":0}' && $row($personal, 3205)['origin'] === 'select', 'Personal mailbox: queued for its owner');
+$company(false);
+check($row($personal, 3205)['state'] === 'discarded' && $prepare()['calls'] === 0 && $offer(3205, $private)['ids'] === [] && ($offer(3205, $private)['excluded']['off'] ?? 0) === 1, 'Company switch off: waiting ones end, none offered (off)');
+foreach ([$oldest, $dated, $untaken, $theirs, $call, $advert, $inside, $info, $personal] as $id) {
+	foreach (['mailattachment', 'mailmessagesource', 'mailmessageuser', 'mailmessagelinklog', 'mailmessagelink'] as $table) $db->query("DELETE FROM $table WHERE mailmessageid = ?", [$id]);
+	$db->query('DELETE FROM mailmessage WHERE id = ?', [$id]);
+}
+$db->query('DELETE FROM mailaiusage WHERE clientid = 1');
+
 $company(false);
 $admin()->reply($team, false);
 mailActor(3205, 1);

@@ -3039,6 +3039,29 @@ under way stays counted and its text is dropped.
   condition is met it shows *Antwort wird vorbereitet …*. Without a sender the user may reply with, the
   page says that in place of the suggestion (`Mail_Service_Suggest::blocked()`), with the sender's
   problem.
+- **Preparing replies for older messages.** The automatic preparation only covers messages checked or
+  taken within the last day; older business mail that still needs a reply (for example after an absence)
+  is prepared on request. *Was ist offen?* of an inbox or of all inboxes with AI hints links editors with
+  the send right and owners of personal mailboxes (readers see neither link nor page) to *Antworten
+  vorbereiten* (`mail/index/prepare`). Its page shows, read only, how many of the open messages of the
+  view's current filters expect a reply (the AI check asks for one where its hints are shown to the user,
+  or people decided that we reply; a hidden result is neither offered nor counted) and would be prepared
+  now, the overdue and due ones first, then the oldest, and for the others the first reason in plain words
+  (`Mail_Service_Suggest::selectReason()`: the same conditions as the automatic preparation, without its
+  one-day window, plus *somebody else is responsible* and *requested or prepared already*). Only messages
+  the requesting user is responsible for count (in a shared mailbox taken by or assigned to them, in a
+  personal mailbox its owner), and both switches and an active access are required. One POST with the CSRF
+  token (`Mail_Model_Inbox::prepareStart()`) reads the selection again under the mailbox locks and queues
+  it only when it is unchanged (a double click or a change in between queues nothing more, *Die Auswahl
+  hat sich geändert*), at most 50 messages (`Mail_Service_Suggest::SELECT_MAX`) and at most what is left
+  of today's share of the daily limit for checks of existing messages (`Mail_Service_Ai::bulkDaily()`,
+  less today's calls and the suggestions still waiting). The rest is not queued; what the worker has not
+  written by the end of the day lapses unwritten (*day*), and nothing is tried again on a later day: each
+  message is requested once (`mailsuggest.origin` *select*). The worker writes them like the automatic
+  ones (default tone, no note, checked the same way, ended when the user is no longer responsible or
+  internal work or waiting is decided) and the message page names how it was requested (*Mit „Antworten
+  vorbereiten“ angefordert*); nothing is sent or put into a draft, and nothing is checked again. Each
+  message can still be requested by hand on its page.
 - **Documents to send along.** For users who read documents (*Unterlagen*) the take form lists the
   documents of the items the conversation decided (`Mail_Service_Suggest::proposal()`): the item
   numbers of the newest message naming any, else its product names, the same that choose the

@@ -2328,6 +2328,88 @@ class Mail_Model_Inbox
 			'finished' => $active ? null : $bulks[0]['finished'], 'delay' => $active && $remaining ? Mail_Service_AiWorker::delay($this->db, $this->clientId, true) : null];
 	}
 
+	/**
+	 * Replies to prepare on request for the open view of an INBOX list (one mailbox or all inboxes, with its rank and
+	 * filters, over all pages): of its messages that expect a reply (the AI check of the current version asks for one, or
+	 * people decided that we reply), those whose reply may be prepared for this user (ids: Mail_Service_Suggest::selectReason(),
+	 * every condition of the automatic preparation but the time of its event), the earliest due first (due()), then the
+	 * oldest; why the others are left out (excluded: reason => number); and the first ones that fit today (take: at most
+	 * Mail_Service_Suggest::SELECT_MAX, within the share of the daily limit for such requests, Mail_Service_Ai::bulkDaily(),
+	 * less the calls made today and the suggestions still waiting). The digest binds a start to exactly this selection up
+	 * to the newest message $upto (null: as it is now). null outside the open view of an INBOX list. Reads only.
+	 * @return ?array{count: int, ids: int[], take: int[], upto: int, digest: string, excluded: array<string, int>, room: int}
+	 * @throws RuntimeException 404 when the user is no member of the mailbox named
+	 */
+	public function prepareOffer(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, ?int $upto = null): ?array
+	{
+		$filter += self::filter([]);
+		if ($filter['view'] !== 'open' || $folder !== null && $folder['folder'] !== Mail_Service_Folders::INBOX || !$this->preparable($mailboxId)) return null;
+		$select = $this->scoped($mailboxId, $folder, $filter, $zone)
+			->joinLeft(['x' => 'mailaiaccess'], 'x.clientid = m.clientid', [])
+			// The AI result only where its hints are shown to the user (aiExpected()): elsewhere only what people decided counts, and
+			// nothing of a hidden result is named or counted.
+			->joinLeft(['a' => 'mailai'], 'a.clientid = m.clientid AND a.mailmessageid = m.id AND a.rawsha256 = m.rawsha256 AND a.checked IS NOT NULL AND ' . $this->aiExpected(), [])
+			->where("a.reply <=> 'ja' OR EXISTS (SELECT 1 FROM mailfollow f WHERE f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid = 0 AND f.need = 'reply')")
+			->columns(['id' => 'm.id', 'reason' => new Zend_Db_Expr(Mail_Service_Suggest::selectReason($this->db, $this->userId)), 'due' => new Zend_Db_Expr($this->due($zone))])
+			->order(new Zend_Db_Expr('due IS NULL, due, m.receivedutc, m.id'));
+		if ($upto !== null) $select->where('m.id <= ' . $upto);
+		[$ids, $excluded] = [[], []];
+		foreach ($this->db->fetchAll($select) as $row) {
+			if ($row['reason'] === '') $ids[] = (int)$row['id'];
+			else $excluded[$row['reason']] = ($excluded[$row['reason']] ?? 0) + 1;
+		}
+		$upto ??= $ids ? max($ids) : 0;
+		$place = $folder !== null ? (int)$folder['id'] : ($mailboxId ?? 'all');
+		ksort($filter);
+		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, $place, $filter, $zone->getName(), $upto, $ids], JSON_THROW_ON_ERROR));
+		$calls = (int)$this->db->fetchOne('SELECT calls FROM mailaiusage WHERE clientid = ? AND day = ?', [$this->clientId, gmdate('Y-m-d')]);
+		$waiting = (int)$this->db->fetchOne("SELECT COUNT(*) FROM mailsuggest WHERE clientid = ? AND state = 'queued' AND text IS NULL", [$this->clientId]);
+		$room = max(0, Mail_Service_Ai::bulkDaily((int)Mail_Service_Ai::access($this->db, $this->clientId)['daily']) - $calls - $waiting);
+		return ['count' => count($ids), 'ids' => $ids, 'take' => array_slice($ids, 0, min($room, Mail_Service_Suggest::SELECT_MAX)), 'upto' => $upto, 'digest' => $digest, 'excluded' => $excluded, 'room' => $room];
+	}
+
+	// Whether replies can be prepared for this user in mailbox $mailboxId (null: any of the user's): its AI hints are shown
+	// (aiExpected()) and the user edits it with the send right (shared) or owns it (personal). Readers and mailboxes without
+	// hints are offered no preparation (prepareOffer()).
+	public function preparable(?int $mailboxId): bool
+	{
+		$select = $this->mailboxSelect()->reset(Zend_Db_Select::COLUMNS)->columns('b.id')->limit(1)->where($this->aiExpected())
+			->where("b.type = 'shared' AND mu.canwork = 1 AND mu.cansend = 1 OR b.type = 'personal' AND b.owneruserid = " . $this->userId);
+		if ($mailboxId !== null) $select->where('b.id = ' . $mailboxId);
+		return (bool)$this->db->fetchOne($select);
+	}
+
+	/**
+	 * Starts the preparation of the replies prepareOffer() showed: under the locks of the mailboxes of the place (in a fixed
+	 * order) the selection up to the newest message shown ($upto) is read again; only when its digest still matches are the
+	 * first ones that fit today queued for this user (Mail_Service_Suggest::select()), so a double click or a change in
+	 * between never queues more or other replies than shown. Nothing is sent and nothing goes into a draft.
+	 * @return array{queued: int, dropped: int}
+	 * @throws DomainException MAIL_PREPARE_NONE (none left), MAIL_PREPARE_CHANGED (the selection changed), MAIL_PREPARE_LIMIT (no room today)
+	 * @throws RuntimeException 404 (no member, not the open view of an INBOX list), 403 (no active account)
+	 */
+	public function prepareStart(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, int $upto, string $digest): array
+	{
+		$id = $folder !== null ? (int)$folder['id'] : $mailboxId;
+		$this->db->beginTransaction();
+		try {
+			$members = $id !== null ? [$id] : array_map('intval', $this->db->fetchCol($this->mailboxSelect()->reset(Zend_Db_Select::COLUMNS)->columns('b.id')));
+			if ($members) $this->db->fetchCol('SELECT id FROM mailbox WHERE clientid = ? AND id IN (' . implode(',', $members) . ') ORDER BY id FOR UPDATE', [$this->clientId]);
+			if (!$this->db->fetchOne('SELECT 1 FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$this->userId, $this->clientId])) throw new RuntimeException('MAIL_DENIED', 403);
+			$offer = $this->prepareOffer($mailboxId, $folder, $filter, $zone, $upto);
+			if ($offer === null) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			if (!$offer['ids']) throw new DomainException('MAIL_PREPARE_NONE');
+			if (!hash_equals($offer['digest'], $digest)) throw new DomainException('MAIL_PREPARE_CHANGED');
+			if (!$offer['take']) throw new DomainException('MAIL_PREPARE_LIMIT');
+			$messages = $this->db->fetchAssoc('SELECT id, mailboxid, rawsha256, workrevision FROM mailmessage WHERE clientid = ? AND id IN (' . implode(',', $offer['take']) . ')', [$this->clientId]);
+			$result = (new Mail_Service_Suggest($this->db))->select(array_values(array_filter(array_map(static fn(int $message) => $messages[$message] ?? null, $offer['take']))));
+			$this->db->commit();
+			return $result;
+		} catch (Throwable $exception) {
+			$this->db->rollBack();
+			throw $exception;
+		}
+	}
 
 	// Waiting checks older than this are close to their expiry (Mail_Service_AiWorker::EXPIRE, 24 hours).
 	public const AI_EXPIRING = 72000;

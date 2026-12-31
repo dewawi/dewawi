@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Verbesserungen
+
+- E-Mail › Antworten vorbereiten: Ältere Nachrichten, die noch eine schriftliche Antwort brauchen (etwa nach einer
+  Abwesenheit), lassen sich jetzt gesammelt vorbereiten. *Was ist offen?* führt zu *Antworten für diese Ansicht
+  vorbereiten*: Die Seite nennt, für welche offenen Nachrichten der gewählten Filter, für die Sie zuständig sind, eine
+  Antwort vorbereitet würde (früheste Fristen zuerst, dann die ältesten), und warum die übrigen nicht. Erst ein Klick
+  fordert sie an, höchstens 50 auf einmal und nur im heutigen Anteil des Tageslimits; was bis Tagesende nicht
+  geschrieben ist, verfällt, und nichts wird später wiederholt. Beide Schalter der Antwortvorbereitung müssen
+  eingeschaltet sein. Nichts wird gesendet oder in einen Entwurf übernommen. Ohne Datenbank-Update.
+  [Details](docs/mail-inbox.md#antwort-vorschlagen)
+
 ## 1.3.3 – 31.12.2026
 
 Release der gemeinsamen Entwicklungslinie (Tag `1.3.3`): Fehlerbehebungen, Sicherheitskorrekturen und
