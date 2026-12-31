@@ -220,6 +220,23 @@ class AuditTests(unittest.TestCase):
         self.assertNotIn('languages/de_DE/items/item.php', [p for d, files in domains for p in files])
         self.assertEqual([d for d, files in audit.request_domains(catalogues, 'de_DE', 'default')].count('default'), 1)
 
+    def test_explicit_catalogue_load_counts_for_its_controller_only(self):
+        exact = "$translator->load('shipping', dirname(__DIR__, 4) . '/languages/' . $translator->getLocale() . '/admin/shipping.php');"
+        [load] = audit.explicit_loads('application/modules/items/controllers/StockItemController.php', 'x\n' + exact)
+        self.assertEqual((load['line'], load['domain'], load['catalogue'], load['views']), (2, 'shipping', 'admin/shipping.php', 'application/modules/items/views/scripts/stock-item/'))
+        # Only the exact form in a module controller is modelled; any other load leaves its keys unresolved.
+        for path, text in [('application/modules/items/services/Item.php', exact), ('application/modules/items/controllers/ItemController.php', exact.replace("'shipping'", '$domain')),
+                           ('application/modules/items/controllers/ItemController.php', exact.replace("'/admin/shipping.php'", '$file')),
+                           ('application/modules/items/controllers/ItemController.php', exact.replace('dirname(__DIR__, 4)', 'dirname(__DIR__, 3)'))]:
+            self.assertEqual(audit.explicit_loads(path, text), [], path + ': ' + text)
+        catalogues = {'languages/de_DE/admin/shipping.php': {'entries': [{'key': 'SHIPPING_SAVE', 'value': 'Speichern', 'line': 3}]}}
+        view = {'file': 'application/modules/items/views/scripts/stock-item/edit.phtml', 'key': 'SHIPPING_SAVE'}
+        self.assertIs(audit.loaded_by(view, [load], catalogues, 'de_DE'), load)
+        self.assertIs(audit.loaded_by({**view, 'file': load['file']}, [load], catalogues, 'de_DE'), load)
+        self.assertIsNone(audit.loaded_by({**view, 'file': 'application/modules/items/views/scripts/item/edit.phtml'}, [load], catalogues, 'de_DE'))
+        self.assertIsNone(audit.loaded_by({**view, 'key': 'SHIPPING_OTHER'}, [load], catalogues, 'de_DE'))
+        self.assertIsNone(audit.loaded_by(view, [load], catalogues, 'en_US'))
+
     def test_hardcoded_candidates_are_not_proven(self):
         candidates = audit.hardcoded_candidates('view.phtml', '<button>Speichern</button><input placeholder="Was suchen Sie?">')
         self.assertEqual(len(candidates), 2)

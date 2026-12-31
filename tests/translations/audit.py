@@ -137,6 +137,29 @@ def hardcoded_candidates(path, text, base_line=1):
     return result
 
 
+# A controller that loads one more catalogue for its own pages: only this exact form, with a literal domain and catalogue
+# path under the locale's directory, is modelled; any other load() leaves its keys unresolved.
+EXPLICIT_LOAD = re.compile(r"\$translator->load\(\s*'([a-z][a-z0-9_]*)'\s*,\s*dirname\(__DIR__,\s*4\)\s*\.\s*'/languages/'\s*\.\s*\$translator->getLocale\(\)\s*\.\s*'/([a-z0-9_]+(?:/[a-z0-9_-]+)*\.php)'\s*\)")
+
+
+def explicit_loads(path, text):
+    """The catalogues a module controller loads with $translator->load(); they count for that controller and its views."""
+    match = re.fullmatch(r'application/modules/([a-z0-9]+)/controllers/([A-Z]\w*)Controller\.php', path)
+    if not match:
+        return []
+    views = f"application/modules/{match[1]}/views/scripts/{re.sub(r'(?<!^)([A-Z])', r'-\1', match[2]).lower()}/"
+    return [location(path, text.count('\n', 0, load.start()) + 1, domain=load[1], catalogue=load[2], views=views) for load in EXPLICIT_LOAD.finditer(text)]
+
+
+def loaded_by(call, loads, catalogues, locale):
+    """The explicit load that defines the key of a call in the controller's own code or views, if any."""
+    for load in loads:
+        if call['file'] == load['file'] or call['file'].startswith(load['views']):
+            if any(e['key'] == call['key'] for e in catalogues.get(f"languages/{locale}/{load['catalogue']}", {}).get('entries', [])):
+                return load
+    return None
+
+
 def request_domains(catalogues, locale, module):
     base = f'languages/{locale}/'
     domains = []
@@ -259,11 +282,12 @@ def run_audit(runtime=True):
 
     paths = source_paths(); php_paths = [p for p in paths if p.suffix in ['.php', '.phtml']]
     tokenized = php_inspect('source', php_paths)
-    calls = []; indirect = defaultdict(list); hardcoded = []; dynamic = []; source_hashes = {}; non_php_files = []; missing_metadata = []
+    calls = []; indirect = defaultdict(list); hardcoded = []; dynamic = []; source_hashes = {}; non_php_files = []; missing_metadata = []; loads = []
     for path in paths:
         relative = path.relative_to(ROOT).as_posix(); raw = path.read_bytes()
         source_hashes[relative] = hashlib.sha256(raw).hexdigest()
         text = raw.decode('utf-8', errors='replace')
+        loads.extend(explicit_loads(relative, text))
         for match in re.finditer(r"['\"](?:label|description|heading)['\"]\s*=>\s*['\"]([A-Z][A-Z0-9_]+)['\"]|->setLabel\(\s*['\"]([A-Z][A-Z0-9_]+)['\"]", text):
             key = match[1] or match[2]
             if key not in all_keys and not re.match(r'\s*\.', text[match.end():]):
@@ -302,13 +326,21 @@ def run_audit(runtime=True):
     # Deduplicate overlapping HTML/attribute scans.
     hardcoded = list({(c['file'], c['line'], c['kind'], c['text']): c for c in hardcoded}.values())
     literal_keys = {c['key'] for c in calls if c['key'] in all_keys or KEY.fullmatch(c['key'])}
-    route_reports = []; reachable_missing = []
+    route_reports = []; reachable_missing = []; explicitly_loaded = []
     for locale in locales:
         for module in ['default'] + modules:
             domains = request_domains(catalogues, locale, module)
             effective, within, collisions = effective_catalogue(catalogues, domains)
             module_calls = [c for c in calls if module_of(c['file']) == module and KEY.fullmatch(c['key'])]
-            absent = [c for c in module_calls if c['key'] not in effective]
+            absent = []
+            for c in module_calls:
+                if c['key'] in effective:
+                    continue
+                load = loaded_by(c, loads, catalogues, locale)
+                if load:
+                    explicitly_loaded.append({**c, 'locale': locale, 'loaded_by': {k: load[k] for k in ['file', 'line', 'domain', 'catalogue']}})
+                else:
+                    absent.append(c)
             reachable_missing.extend({**c, 'locale': locale, 'module': module, 'exists_elsewhere': c['key'] in unique_locale[locale], 'certainty': 'static_request_model'} for c in absent)
             files = [p for _, fs in domains for p in fs]
             route_reports.append({'locale': locale, 'module': module, 'domains': [d for d, _ in domains], 'files_in_load_order': files,
@@ -371,7 +403,7 @@ def run_audit(runtime=True):
                     'hardcoded_candidates': len(hardcoded), 'issue_counts': {k: len(v) for k, v in sorted(issues.items())}},
         'module_language_matrix': matrix, 'catalogues': catalogues, 'file_pairs': file_pairs,
         'missing_unique_keys': {'en_US': sorted(de - en), 'de_DE': sorted(en - de)},
-        'issues': dict(issues), 'request_loading': route_reports, 'unresolved_request_calls': reachable_missing,
+        'issues': dict(issues), 'request_loading': route_reports, 'explicit_catalogue_loads': loads, 'calls_resolved_by_explicit_load': explicitly_loaded, 'unresolved_request_calls': reachable_missing,
         'literal_calls_absent_from_all_catalogues': [c for c in calls if KEY.fullmatch(c['key']) and c['key'] not in all_keys],
         'non_key_literal_calls': [c for c in calls if not KEY.fullmatch(c['key'])],
         'indirect_translation_candidates_absent_from_catalogues': missing_metadata,
