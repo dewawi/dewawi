@@ -1069,6 +1069,48 @@ try:
         verify(made == "SN-1|Serie Nord 25|1|1|25;SN-2|Serie Nord 32|1|1|32" and sql(f"SELECT COUNT(*) FROM item WHERE clientid = {client_id} AND sku = 'Serie Nord-40'") == "1" and not done["alerts"] and not done["raw"] and not done["errors"],
                f"The new devices of the series: {made} {done['status']} {done['alerts']}")
         checks += 6
+        # Under a rule without series (P-C c) a size is proposed with an empty item number to enter: 25 and 32, now items with
+        # that model name, are found and not proposed; 40 gets an empty field, its box usable only once a number is entered;
+        # a taken number refuses with the choices kept; the item is created titled and aliased by the model name.
+        sql("INSERT INTO sourceformat (clientid, manufacturerid, name, kind, revision, mapping_json, mapping_sha256, created, createdby, modified, modifiedby, reviewed, reviewedby)"
+            " SELECT clientid, manufacturerid, 'Kaelte Nord – Größen ohne Serie', kind, 1, JSON_REMOVE(mapping_json, '$.series'), REPEAT('0', 64), NOW(), createdby, NOW(), modifiedby, NOW(), createdby FROM sourceformat WHERE id = " + sizes_rule)
+        sql("UPDATE sourceformat SET mapping_sha256 = SHA2(mapping_json, 256) WHERE name = 'Kaelte Nord – Größen ohne Serie'")
+        plain_rule = sql("SELECT id FROM sourceformat WHERE name = 'Kaelte Nord – Größen ohne Serie'")
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&manufacturerid={manufacturer}")
+        loaded("[...document.querySelectorAll('[data-source-state=done] a')].some(a => a.innerText.indexOf('Dati Serie') >= 0)")
+        driver.execute("[...document.querySelectorAll('[data-source-state=done] a')].find(a => a.innerText.indexOf('Dati Serie') >= 0).click();")
+        loaded(f"!!document.querySelector('#source-rule-attribute option[value=\\x22{plain_rule}\\x22]')")
+        driver.execute(f"document.querySelector('#source-rule-attribute').value = '{plain_rule}'; document.querySelector('[data-source-rules] button[name=preview]').click();")
+        loaded(f"!!document.querySelector('input[name=\\x22new[modelrule]\\x22][value=\\x22{plain_rule}\\x22]')")
+        entry = "input[data-source-new-enter]"
+        open_rows = driver.execute(page) | driver.execute(models) | {"fields": driver.execute(f"return [...document.querySelectorAll('{entry}')].map(i => {{ var b = document.getElementById(i.dataset.sourceNewEnter); return [i.name, i.value, b.disabled, b.checked, document.getElementById(i.getAttribute('aria-describedby')).innerText]; }});")}
+        verify(open_rows["fields"] == [["new[sku][m1]", "", True, False, "Die Unterlage nennt nur den Modellnamen: Artikelnummer eintragen, um den Artikel anzulegen."]] and not open_rows["held"] and not driver.execute(f"return !!document.querySelector('{build}');")
+               and "1 neue Artikel vorgeschlagen" in open_rows["text"] and not open_rows["alerts"] and not open_rows["raw"] and not open_rows["errors"], f"A size without series to enter: {open_rows}")
+        # Typing a number makes the row selectable and ticks it; emptied it is not taken.
+        typed = driver.execute(f"var i = document.querySelector('{entry}'), b = document.getElementById(i.dataset.sourceNewEnter), states = [];"
+                               " for (var v of ['SN-1', '', 'SN-1']) { i.value = v; i.dispatchEvent(new Event('input', {bubbles: true})); states.push([b.disabled, b.checked]); } return states;")
+        verify(typed == [[False, True], [True, False], [False, True]], f"The box follows the number entered: {typed}")
+        driver.execute(f"document.querySelector('#source-new-catid').value = '{category}'; document.querySelector('#source-new-taxid').value = '{tax}';")
+        submit("button[value=new]")
+        loaded("[...document.querySelectorAll('[role=alert]')].some(a => a.innerText.indexOf('Nichts angelegt') >= 0)")
+        taken = driver.execute(f"var i = document.querySelector('{entry}'), b = document.getElementById(i.dataset.sourceNewEnter); return [i.value, i.getAttribute('aria-invalid'), document.getElementById('source-new-take-m1-error').innerText, b.disabled, b.checked,"
+                               " document.querySelector('#source-new-catid').value, document.querySelector('#source-new-taxid').value];")
+        verify(taken == ["SN-1", "true", "Artikelnummer schon vergeben", False, True, str(category), str(tax)] and sql(f"SELECT COUNT(*) FROM item WHERE clientid = {client_id} AND title = '40'") == "0", f"A taken number for the size: {taken}")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(page)
+        narrow["scroll"] = driver.execute("var r = document.querySelector('.dw-source-new').closest('[role=region]'); return r.scrollWidth - r.clientWidth;")
+        verify(narrow["overflow"] <= 1 and narrow["scroll"] <= 1 and not narrow["errors"] and driver.execute(f"return document.querySelector('{entry}').getBoundingClientRect().width;") >= 100, f"The size to enter at 390 px: {narrow['overflow']} {narrow['scroll']}")
+        driver.execute(f"document.querySelector('{entry}').scrollIntoView({{block: 'center'}});")
+        shot("takeover-new-enter-390")
+        driver.emulate_viewport(1280)
+        driver.execute(f"var i = document.querySelector('{entry}'); i.value = 'KN-40'; i.dispatchEvent(new Event('input', {{bubbles: true}}));")
+        submit("button[value=new]")
+        loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('Neue Artikel angelegt: 1') >= 0)")
+        made = sql(f"SELECT CONCAT(i.sku, '|', i.title, '|', IFNULL(i.seriesid, '-'), '|', i.manufacturerid = {manufacturer}, '|', a.value) FROM item i JOIN itemalias a ON a.clientid = i.clientid AND a.itemid = i.id AND a.type = 'model' AND a.deleted = 0"
+                   f" WHERE i.clientid = {client_id} AND i.sku = 'KN-40' AND i.deleted = 0")
+        verify(made == "KN-40|40|-|1|40" and sql(f"SELECT COUNT(*) FROM item WHERE clientid = {client_id} AND sku = 'Serie Nord-40'") == "1", f"The size created with the number entered: {made}")
+        shot("takeover-new-enter-1280")
+        checks += 5
     finally:
         driver.close()
 finally:

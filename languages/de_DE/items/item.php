@@ -505,4 +505,6 @@
 	'ITEMS_SOURCE_NEW_SKU_CONFLICT' => 'Nichts angelegt: Einige Artikelnummern sind nicht verwendbar. Bitte die markierten Zeilen ändern oder abwählen.',
 	'ITEMS_SOURCE_NEW_REASON_sku_invalid' => 'Bitte eine Artikelnummer ohne Steuerzeichen und mit höchstens 255 Zeichen eingeben',
 	'ITEMS_SOURCE_NEW_REASON_sku_twice' => 'Diese Artikelnummer kommt hier mehrfach vor',
+	'ITEMS_SOURCE_NEW_REASON_sku_missing' => 'Bitte eine Artikelnummer eintragen',
+	'ITEMS_SOURCE_NEW_ENTER_HINT' => 'Die Unterlage nennt nur den Modellnamen: Artikelnummer eintragen, um den Artikel anzulegen.',
 );

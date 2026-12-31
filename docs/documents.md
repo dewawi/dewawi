@@ -304,8 +304,13 @@ a hyphen and the model name, such as *Nord-25* for the series *Nord* and the mod
 name stays the model name of the new item, so the next document finds the item by it. A number
 another item or a former number already carries is held back, never made unique.
 
+Under a rule without series such a device is proposed with an empty item number field and the hint
+that the document names only the model name. Its box can be ticked once a number is entered; the
+new item is titled with the model name and keeps it as its model name, like a device of a series.
+No number is made up for it.
+
 Every proposed item number can be changed in its row before *Gewählte Artikel anlegen*. When a number
-entered is already in use, appears twice or is not usable, nothing is created: the rows concerned
+entered is already in use, appears twice, is missing or is not usable, nothing is created: the rows concerned
 are marked with their reason and keep what was entered. Existing items and their numbers never
 change here.
 
@@ -317,11 +322,8 @@ model name), never from a price list.
 
 What the take-over of a manufacturer document does not do yet, and what to do by hand instead:
 
-- **Devices named only by size, without series.** A model that a table with models as columns
-  names only by its size or model name gets an item number only from the series of the rule. Under
-  a rule without series it is listed under *Zeilen ohne Vorschlag* with the reason
-  *Ohne Artikelnummer*; create it by hand, or enter the series in the rule. Its values and list
-  prices are then taken over like those of any other item.
+- **Title of devices named only by size, without series.** A device proposed for a number to enter
+  is titled with its model name alone, such as *25*; change the title on the item page afterwards.
 - **Spare parts and accessories of several devices.** A format rule of the area *Zubehör und
   Ersatzteile* reads parts as spare parts or as accessories, for devices named in one of three ways
   (*Geräte der Teile*): one device per file, entered once on the page and proposed only when the

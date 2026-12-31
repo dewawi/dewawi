@@ -507,4 +507,6 @@
 	'ITEMS_SOURCE_NEW_SKU_CONFLICT' => 'Nothing created: some item numbers cannot be used. Please change or clear the marked rows.',
 	'ITEMS_SOURCE_NEW_REASON_sku_invalid' => 'Please enter an item number without control characters and with at most 255 characters',
 	'ITEMS_SOURCE_NEW_REASON_sku_twice' => 'This item number appears more than once here',
+	'ITEMS_SOURCE_NEW_REASON_sku_missing' => 'Please enter an item number',
+	'ITEMS_SOURCE_NEW_ENTER_HINT' => 'The document names only the model name: enter an item number to create the item.',
 );

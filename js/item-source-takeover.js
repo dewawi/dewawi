@@ -7,6 +7,16 @@ $(document).on('change', '[data-source-new-refresh]', function() {
 	form.submit();
 });
 
+// A model proposed without item number (partials/source-new-items.phtml): its box can be ticked once a number is entered,
+// and is ticked with it; emptied, the row is not taken.
+$(document).on('input', '[data-source-new-enter]', function() {
+	var box = document.getElementById(this.dataset.sourceNewEnter);
+	if(!box) return;
+	var empty = this.value.trim() === '';
+	if(box.disabled !== empty) box.checked = !empty;
+	box.disabled = empty;
+});
+
 // The rule editor (partials/source-rule.phtml): unit and condition only for a column head that names an attribute.
 $(document).on('change', '[data-source-rule-meaning]', function() {
 	var named = this.value.indexOf('attr:') === 0;

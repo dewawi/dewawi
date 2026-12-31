@@ -4,6 +4,11 @@
 
 ### Verbesserungen
 
+- Artikel › Herstellerunterlagen: Geräte, die eine Tabelle mit Modellen als Spalten nur mit Baugröße oder Modellname
+  nennt, werden jetzt auch unter einer Formatregel ohne Serie als neue Artikel vorgeschlagen: mit leerem Feld für die
+  Artikelnummer, die Sie eintragen; erst dann lässt sich die Zeile wählen. Bezeichnung und Modellname kommen aus der
+  Unterlage, eine Nummer wird nie erfunden; eine vergebene, doppelte oder fehlende Nummer legt nichts an und markiert
+  die Zeile. Ohne Datenbank-Update. [Details](docs/documents.md#finding-the-items-of-a-document)
 - E-Mail › Vorbereitete Antworten abarbeiten: Der Filter *Antwort vorbereitet* (Schnellfilter neben den übrigen
   KI-Filtern und unter *Weitere Filter*) zeigt die Nachrichten, für die eine Antwort für Sie vorbereitet und noch nicht
   übernommen ist. Nach dem Übernehmen einer solchen Antwort führen der Editor und nach dem Senden die Seite der

@@ -16,11 +16,12 @@
 //   proposed the same way: by their item number, or their manufacturer number by the same choice, titled with the series
 //   of the rule and the number and assigned to that series. A model named only by its size or model name gets an item
 //   number only when the user chooses so for this takeover and the rule names a series: series, '-' and the name; the name
-//   stays the model name and becomes the item's alias of type model, by which the next reading finds it. Otherwise it is
-//   held back like a row without number. A model whose number a row of the item rule also names is proposed by that row
+//   stays the model name and becomes the item's alias of type model, by which the next reading finds it. Otherwise, under a
+//   rule with a series, it is held back like a row without number; under a rule without a series it is proposed with an
+//   empty item number (enter), taken only once the user enters one, and keeps its name as alias the same way. A model whose number a row of the item rule also names is proposed by that row
 //   only. Models the manufacturer's items, their series and aliases already name never get here (ItemIdentity).
 // - Each proposed item number can be changed before the confirmation. A number entered that is not usable, that another
-//   item or a former number carries or that the confirmation uses twice refuses the whole confirmation with those rows
+//   item or a former number carries, that is missing for a model to enter or that the confirmation uses twice refuses the whole confirmation with those rows
 //   named, nothing created; an entered number is not recorded as read from the document.
 final class Items_Service_SourceNewItems
 {
@@ -74,7 +75,7 @@ final class Items_Service_SourceNewItems
 	 * optionally techgroupid (an active technical group), usemanufacturersku, buildsku, take (the lines of the proposals to
 	 * create), models (the numbers of the model proposals to create) and sku (key => item number entered). The same plan,
 	 * read again under the import lock, must give $fingerprint: only proposals of that reading are created. Numbers entered
-	 * that cannot be used give conflicts (key => sku_invalid, sku_taken or sku_twice) and entered (key => number) instead,
+	 * that cannot be used give conflicts (key => sku_invalid, sku_missing, sku_taken or sku_twice) and entered (key => number) instead,
 	 * with nothing created.
 	 */
 	public function create(int $fileId, ?int $formatId, array $choice, string $fingerprint, ?int $modelFormatId = null): array
@@ -143,9 +144,11 @@ final class Items_Service_SourceNewItems
 			$value = $entered[$proposal['key']] ?? null;
 			$sku = is_string($value) ? trim($value) : $proposal['sku'];
 			$skus[$index] = $sku;
+			// A model proposed without a number is taken only with a number entered.
+			if($sku === '') { $conflicts[$proposal['key']] = $proposal['sku'] === '' ? 'sku_missing' : 'sku_invalid'; continue; }
 			if($sku === $proposal['sku']) continue;
 			$changed[$index] = $sku;
-			if($sku === '' || mb_strlen($sku) > 255 || preg_match('/[\x00-\x1F\x7F]/u', $sku) !== 0) $conflicts[$proposal['key']] = 'sku_invalid';
+			if(mb_strlen($sku) > 255 || preg_match('/[\x00-\x1F\x7F]/u', $sku) !== 0) $conflicts[$proposal['key']] = 'sku_invalid';
 		}
 		$taken = $changed ? $this->taken(array_values($changed), [], true)['sku'] : [];
 		$count = array_count_values(array_map(static fn(string $sku) => mb_strtolower($sku), $skus));
@@ -190,16 +193,17 @@ final class Items_Service_SourceNewItems
 			foreach(array_values($models['new']) as $index => $model) {
 				$number = trim((string)$model['identifier']);
 				if(isset($named[mb_strtolower($number)])) continue;
-				// A model name is unique only within the series of the rule; without a series it stays without item number.
+				// A model name is unique only within the series of the rule; without a series its item number is entered in the
+				// preview (enter), never made up (P-C, user decision 30.12.).
 				$built = $model['field'] === 'model' && $series !== null ? $series.'-'.$number : null;
 				if($built !== null && !$buildable) [$buildable, $example] = [true, $built];
 				$sku = $model['field'] === 'sku' ? $number : ($buildSku && $built !== null ? $built : '');
 				$rows[] = ['line' => 0, 'model' => $index + 1, 'cell' => (string)$model['cell'], 'page' => (int)$model['page'], 'sku' => $sku, 'manufacturersku' => $model['field'] === 'manufacturersku' ? $number : '',
 					'identifier' => $number, 'values' => ['title' => trim($series.' '.$number)], 'manufacturerid' => (int)$models['manufacturerid']] + ($models['series'] === null ? [] : ['seriesid' => (int)$models['series']])
-					+ ($model['field'] === 'model' && $sku !== '' ? ['alias' => $number] : []);
+					+ ($model['field'] === 'model' && ($sku !== '' || $series === null) ? ['alias' => $number] : []) + ($model['field'] === 'model' && $series === null ? ['enter' => true] : []);
 			}
 		}
-		$held = []; $groups = []; $choice = false;
+		$held = []; $groups = []; $enter = []; $choice = false;
 		foreach($rows as $row) {
 			$number = trim((string)$row['manufacturersku']);
 			$sku = trim((string)$row['sku']);
@@ -207,12 +211,15 @@ final class Items_Service_SourceNewItems
 			if($sku === '' && $useManufacturerSku) $sku = $number;
 			$entry = ['line' => (int)$row['line'], 'page' => (int)$row['page'], 'identifier' => $sku !== '' ? $sku : ($number !== '' ? $number : (string)($row['identifier'] ?? ''))]
 				+ (isset($row['model']) ? ['model' => $row['model'], 'cell' => $row['cell']] : []);
-			if($sku === '') { $held[] = $entry + ['reason' => 'nosku']; continue; }
+			if($sku === '' && empty($row['enter'])) { $held[] = $entry + ['reason' => 'nosku']; continue; }
 			if(trim((string)($row['values']['title'] ?? '')) === '') { $held[] = $entry + ['reason' => 'title']; continue; }
 			// Only the fields read; the manufacturer number of the row stays the manufacturer number.
 			$fields = array_filter(array_map('strval', $row['values']), static fn(string $value) => $value !== '') + array_filter(['manufacturersku' => $number], 'strlen');
 			ksort($fields);
-			$groups[mb_strtolower($sku)][] = $entry + ['sku' => $sku, 'fields' => $fields] + array_intersect_key($row, ['manufacturerid' => true, 'seriesid' => true, 'alias' => true]);
+			$entry += ['sku' => $sku, 'fields' => $fields] + array_intersect_key($row, ['manufacturerid' => true, 'seriesid' => true, 'alias' => true]);
+			// A model without a number to propose: proposed with an empty item number for the user to enter.
+			if($sku === '') $enter[] = $entry + ['enter' => true];
+			else $groups[mb_strtolower($sku)][] = $entry;
 		}
 		$taken = $this->taken(array_column(array_column($groups, 0), 'sku'), array_filter(array_map(static fn(array $group) => $group[0]['fields']['gtin'] ?? '', $groups), 'strlen'), $lock);
 		$proposals = [];
@@ -231,6 +238,7 @@ final class Items_Service_SourceNewItems
 			$proposals[] = ['key' => isset($first['model']) ? 'm'.$first['model'] : 'l'.$first['line']] + array_intersect_key($first, array_flip(['line', 'page', 'model', 'cell', 'sku', 'fields', 'manufacturerid', 'seriesid', 'alias']))
 				+ ['duplicates' => array_column(array_slice($group, 1), 'line')];
 		}
+		foreach($enter as $row) $proposals[] = ['key' => 'm'.$row['model']] + array_intersect_key($row, array_flip(['line', 'page', 'model', 'cell', 'sku', 'fields', 'manufacturerid', 'alias', 'enter'])) + ['duplicates' => []];
 		// Rows by their line, then the models in the order of the document.
 		$order = static fn(array $a, array $b) => [isset($a['model']), $a['line'], $a['model'] ?? 0] <=> [isset($b['model']), $b['line'], $b['model'] ?? 0];
 		usort($held, $order);

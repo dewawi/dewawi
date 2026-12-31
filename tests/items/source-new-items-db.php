@@ -272,7 +272,10 @@ check(array_map(static fn(array $row) => [$row['key'], $row['sku'], $row['alias'
 	&& array_map(static fn(array $row) => [$row['identifier'], $row['reason']], $built['held']) === [['Kategorie 32-40', 'sku_taken']] && $built['fingerprint'] !== $sizes['fingerprint'], 'Item numbers from series and model, a taken one held ' . json_encode($built));
 $series = null;
 $plain = $service->preview($file, null, true, 6, true);
-check(!$plain['proposals'] && $plain['buildable'] === false && array_column($plain['held'], 'reason') === ['nosku', 'nosku', 'nosku'], 'Without a series a size gets no item number ' . json_encode($plain));
+// Without a series a size is proposed for a number to enter: none made up, titled and aliased by its model name (P-C c).
+check(array_map(static fn(array $row) => [$row['key'], $row['sku'], $row['alias'], $row['fields'], $row['enter'] ?? false, isset($row['seriesid'])], $plain['proposals'])
+	=== [['m1', '', '25', ['title' => '25'], true, false], ['m2', '', '32', ['title' => '32'], true, false], ['m3', '', '40', ['title' => '40'], true, false]]
+	&& !$plain['held'] && $plain['buildable'] === false && $plain['fingerprint'] !== $built['fingerprint'], 'Without a series a size gets a number to enter ' . json_encode($plain));
 $series = 32;
 check($rows() === $itemsBefore && count($records()) === $recordsBefore, 'The previews wrote data');
 $take = ['catid' => 30, 'taxid' => 5, 'models' => [1, 2], 'usemanufacturersku' => '1', 'buildsku' => '1'];
@@ -298,6 +301,37 @@ check(count($records()) === $recordsBefore && $db->fetchOne("SELECT sku FROM ite
 $found = (new Items_Service_ItemIdentity($db, 7))->resolve([['sku' => '', 'manufacturersku' => '', 'model' => '25', 'gtin' => ''], ['sku' => '', 'manufacturersku' => '', 'model' => '32', 'gtin' => '']], 3, '', ['series' => 32])['results'];
 check(array_map(static fn(array $row) => [$row['state'], (int)($row['itemid'] ?? 0)], $found) === [['unique', (int)$made[0]['id']], ['unique', (int)$made[1]['id']]], 'The new items found by their model name ' . json_encode($found));
 check($db->fetchPairs("SELECT id, sku FROM item WHERE clientid = 7 AND id IN (" . (int)$made[0]['id'] . ', ' . (int)$made[1]['id'] . ')') === [$made[0]['id'] => 'K-25', $made[1]['id'] => 'T8-ONLY'], 'A number changed');
+
+// --- Sizes under a rule without series (P-C c): the item number is entered; a ticked row without one refuses the whole ---
+$series = null;
+$models = [
+	['page' => 8, 'cell' => 't5.h.c1', 'identifier' => '63', 'table' => 5, 'field' => 'model'],
+	['page' => 8, 'cell' => 't5.h.c2', 'identifier' => '80', 'table' => 5, 'field' => 'model'],
+	['page' => 8, 'cell' => 't5.h.c3', 'identifier' => '100', 'table' => 5, 'field' => 'model'],
+];
+$itemsBefore = $rows();
+$recordsBefore = count($records());
+$open = $service->preview($file, null, false, 6);
+check(array_column($open['proposals'], 'key') === ['m1', 'm2', 'm3'] && array_column($open['proposals'], 'sku') === ['', '', ''] && !$open['held'] && $open['choice'] === false && $open['summary']['proposals'] === 3,
+	'Sizes without series proposed for a number ' . json_encode($open));
+$take = ['catid' => 30, 'taxid' => 5, 'models' => [1, 2]];
+foreach ([[['m1' => 'N-63'], ['m2' => 'sku_missing'], ['m1' => 'N-63', 'm2' => '']], [[], ['m1' => 'sku_missing', 'm2' => 'sku_missing'], ['m1' => '', 'm2' => '']],
+	[['m1' => 'N-63', 'm2' => 'n-63'], ['m1' => 'sku_twice', 'm2' => 'sku_twice'], ['m1' => 'N-63', 'm2' => 'n-63']], [['m1' => 'K-25', 'm2' => 'N-80'], ['m1' => 'sku_taken'], ['m1' => 'K-25', 'm2' => 'N-80']],
+	[['m1' => "N\t63", 'm2' => 'N-80'], ['m1' => 'sku_invalid'], ['m1' => "N\t63", 'm2' => 'N-80']]] as [$entered, $expected, $kept]) {
+	$refused = $service->create($file, null, $take + ['sku' => $entered], $open['fingerprint'], 6);
+	check($refused['created'] === 0 && $refused['conflicts'] === $expected && $refused['entered'] === $kept, 'Numbers for sizes refused ' . json_encode([$entered, $refused]));
+}
+check($rows() === $itemsBefore && count($records()) === $recordsBefore, 'A refused confirmation of sizes wrote data');
+$result = $service->create($file, null, $take + ['sku' => ['m1' => ' N-63 ', 'm2' => 'N-80', 'm3' => 'N-100']], $open['fingerprint'], 6);
+check(array_diff_key($result, ['log' => true]) === ['created' => 2, 'skipped' => 1, 'held' => 0], 'The creation of sizes with numbers entered ' . json_encode($result));
+$made = $db->fetchAll("SELECT i.id, i.sku, i.title, i.seriesid, i.manufacturerid, i.manufacturersku, i.lifecycle, i.shopenabled, a.value AS alias, a.source FROM item i LEFT JOIN itemalias a ON a.clientid = i.clientid AND a.itemid = i.id AND a.type = 'model' AND a.deleted = 0 WHERE i.clientid = 7 AND i.sku IN ('N-63', 'N-80', 'N-100') ORDER BY i.sku DESC");
+check(array_map(static fn(array $row) => array_slice($row, 1), $made) === [['sku' => 'N-80', 'title' => '80', 'seriesid' => null, 'manufacturerid' => '3', 'manufacturersku' => null, 'lifecycle' => 'in_development', 'shopenabled' => '0', 'alias' => '80', 'source' => 'ricambi.pdf'],
+	['sku' => 'N-63', 'title' => '63', 'seriesid' => null, 'manufacturerid' => '3', 'manufacturersku' => null, 'lifecycle' => 'in_development', 'shopenabled' => '0', 'alias' => '63', 'source' => 'ricambi.pdf']], 'The new items of sizes without series ' . json_encode($made));
+check(count($records()) === $recordsBefore, 'An entered number or a made-up title recorded as read');
+// The next reading finds them by their model name among the manufacturer's items, and no number changes.
+$found = (new Items_Service_ItemIdentity($db, 7))->resolve([['sku' => '', 'manufacturersku' => '', 'model' => '63', 'gtin' => ''], ['sku' => '', 'manufacturersku' => '', 'model' => '80', 'gtin' => '']], 3, '', ['series' => null])['results'];
+check(array_map(static fn(array $row) => [$row['state'], (int)($row['itemid'] ?? 0)], $found) === [['unique', (int)$made[1]['id']], ['unique', (int)$made[0]['id']]], 'The new items of sizes found by their model name ' . json_encode($found));
+$series = 32;
 
 // --- Another tenant: its own categories and tax rates, never tenant 7's numbers ---------------------------------------
 $as(81);

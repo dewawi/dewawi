@@ -61,12 +61,16 @@ $select = function(string $name, string $label, array $options, string $empty = 
 		<thead><tr><th scope="col"><?php echo $e($this->translate('ITEMS_SOURCE_NEW_TAKE')); ?></th><?php foreach(['ITEMS_SKU', 'ITEMS_SOURCE_NEW_FIELDS'] as $key): ?><th scope="col"><?php echo $e($this->translate($key)); ?></th><?php endforeach; ?></tr></thead>
 		<tbody>
 		<?php foreach($preview['proposals'] as $proposal): $model = isset($proposal['model']); $id = 'source-new-take-'.($model ? 'm'.(int)$proposal['model'] : (int)$proposal['line']);
-			$key = $proposal['key']; $conflict = $conflicts[$key] ?? null; ?>
+			$key = $proposal['key']; $conflict = $conflicts[$key] ?? null; $sku = $entered[$key] ?? $proposal['sku'];
+			// A model without a number to propose (rule without series): the box can be ticked once a number is entered.
+			$enter = !empty($proposal['enter']); $empty = $enter && trim((string)$sku) === '';
+			$described = implode(' ', array_filter([$conflict ? $id.'-error' : '', $enter ? $id.'-enter' : ''])); ?>
 		<tr>
-			<td><input type="checkbox" id="<?php echo $id; ?>" name="new[<?php echo $model ? 'models' : 'take'; ?>][]" value="<?php echo (int)($model ? $proposal['model'] : $proposal['line']); ?>" aria-label="<?php echo $e($this->translate('ITEMS_SOURCE_NEW_TAKE_FOR', [$proposal['fields']['title']])); ?>"<?php echo !$conflicts || isset($entered[$key]) ? ' checked' : ''; ?>></td>
-			<th scope="row"><input class="dw-input<?php echo $conflict ? ' is-invalid' : ''; ?>" type="text" name="new[sku][<?php echo $e($key); ?>]" value="<?php echo $e($entered[$key] ?? $proposal['sku']); ?>" maxlength="255"
-				aria-label="<?php echo $e($this->translate('ITEMS_SOURCE_NEW_SKU_FOR', [$proposal['fields']['title']])); ?>"<?php if($conflict) echo ' aria-invalid="true" aria-describedby="'.$id.'-error"'; ?>>
+			<td><input type="checkbox" id="<?php echo $id; ?>" name="new[<?php echo $model ? 'models' : 'take'; ?>][]" value="<?php echo (int)($model ? $proposal['model'] : $proposal['line']); ?>" aria-label="<?php echo $e($this->translate('ITEMS_SOURCE_NEW_TAKE_FOR', [$proposal['fields']['title']])); ?>"<?php echo $empty ? ' disabled' : ((!$conflicts && !$enter) || isset($entered[$key]) ? ' checked' : ''); ?>></td>
+			<th scope="row"><input class="dw-input<?php echo $conflict ? ' is-invalid' : ''; ?>" type="text" name="new[sku][<?php echo $e($key); ?>]" value="<?php echo $e($sku); ?>" maxlength="255"<?php if($enter) echo ' data-source-new-enter="'.$id.'"'; ?>
+				aria-label="<?php echo $e($this->translate('ITEMS_SOURCE_NEW_SKU_FOR', [$proposal['fields']['title']])); ?>"<?php if($conflict) echo ' aria-invalid="true"'; if($described !== '') echo ' aria-describedby="'.$described.'"'; ?>>
 				<?php if($conflict): ?><p class="dw-field__error" id="<?php echo $id; ?>-error"><?php echo $e($this->translate('ITEMS_SOURCE_NEW_REASON_'.$conflict)); ?></p><?php endif; ?>
+				<?php if($enter): ?><small id="<?php echo $id; ?>-enter"><?php echo $e($this->translate('ITEMS_SOURCE_NEW_ENTER_HINT')); ?></small><br><?php endif; ?>
 				<small><?php echo $e($proposal['fields']['title']); ?></small>
 				<br><small><?php echo $e($place($proposal)); ?></small>
 				<?php if($proposal['duplicates']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_DUPLICATES', [implode(', ', $proposal['duplicates'])])); ?></small><?php endif; ?></th>
