@@ -47,7 +47,14 @@ class TranslationAcceptanceAdapter extends ContactpersonTestAdapter
             if (in_array($table, ['user', 'client', 'config', 'language', 'permission'], true)) return parent::query($sql, $bind);
         }
         if (!preg_match('/^\s*SELECT\b/i', (string)$sql)) throw new RuntimeException('Unexpected non-fixture SQL');
-        $rows = preg_match('/\b(?:COUNT|SUM)\s*\(/i', (string)$sql) ? [['value' => 0]] : [];
+        // An empty table yields one row only for an aggregate in the outer select list, not for one inside a subquery.
+        $outer = ''; $depth = 0;
+        foreach (str_split((string)$sql) as $char) {
+            if ($char === ')') $depth--;
+            if ($depth === 0) $outer .= $char;
+            if ($char === '(') $depth++;
+        }
+        $rows = preg_match('/^\s*SELECT\b(?:(?!\bFROM\b).)*\b(?:COUNT|SUM)\s*\(/is', $outer) ? [['value' => 0]] : [];
         return new class($rows) {
             public function __construct(private array $rows) {}
             public function fetchAll($mode = null) { return $this->rows; }
