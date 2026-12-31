@@ -569,6 +569,8 @@ script = r'''
  let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),20000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,500)};action()});
  const wait=async(test,name)=>{step=name;for(let i=0;i<150;i++){if(test())return;await new Promise(r=>setTimeout(r,100))}throw new Error('Timeout at '+name+': '+doc().body.textContent.replace(/\s+/g,' ').slice(0,300))};
  const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;
+ // Phones: the buttons of the page head and of the outcome are 44 px high like the other controls of mail (VM-211).
+ const tappable=()=>{const buttons=[...doc().querySelectorAll('.dw-mail-header .dw-mail-actions .dw-btn, .dw-mail-send-result .dw-mail-actions .dw-btn')];return buttons.length>0&&(frame.clientWidth>767||buttons.every(b=>b.getBoundingClientRect().height>=44))};
  try {
   await load(()=>frame.src='/mail/index/message/id/MESSAGE?actor=2701&tenant=1&locale=LOCALE','message');
   const answer=[...doc().querySelectorAll('.dw-mail-answer a')].find(a=>a.textContent.trim()===T.reply);
@@ -576,6 +578,7 @@ script = r'''
   await load(()=>answer.click(),'editor');
   await wait(()=>frame.contentWindow.tinymce&&frame.contentWindow.tinymce.get('mail-body'),'editor ready');
   const d=doc();check(d.querySelector('#mail-to').value==='einkauf@flow-kaelte.test'&&d.querySelector('#mail-identity').textContent.includes('vertrieb-flow@firma.test')&&!overflow(),'Prefilled with the sender shown');
+  check(tappable(),'Buttons of the editor head easy to tap');
   check(d.querySelector('input[name=id]').value==='0','Nothing stored before a change');
   const subject=d.querySelector('#mail-subject');subject.value=subject.value+' LABEL';subject.dispatchEvent(new Event('input',{bubbles:true}));
   check(d.querySelector('[data-mail-save-state]').textContent!==T.saved,'Unsaved state shown');
@@ -590,6 +593,7 @@ script = r'''
   await load(()=>{send.click();send.click();},'send');
   await wait(()=>doc().body.textContent.includes(T.accepted),'outcome');
   check(/^\/mail\/compose\/view\/id\/[0-9]+$/.test(frame.contentWindow.location.pathname)&&!overflow(),'Outcome page without overflow');
+  check(tappable(),'Buttons of the outcome easy to tap');
   await load(()=>frame.src='/mail/compose/edit?actor=2701&tenant=1&locale=LOCALE','new message');
   await wait(()=>frame.contentWindow.tinymce&&frame.contentWindow.tinymce.get('mail-body'),'new editor');
   const select=doc().querySelector('[data-mail-identity]'),editor=frame.contentWindow.tinymce.get('mail-body');
@@ -620,7 +624,7 @@ script = r'''
   check(frame.contentWindow.location.pathname+frame.contentWindow.location.search===path&&doc().querySelector('input[name=id]').value==='0','Not sent and not stored without a sender');
   choose.value='user';choose.dispatchEvent(new Event('change',{bubbles:true}));
   check(choose.checkValidity()&&frame.contentWindow.tinymce.get('mail-body').getBody().textContent.includes('Lena persönlich'),'Chosen: its signature inserted');
-  result.textContent='PASS: answered from the message, saved automatically, resumed after reload, sent once by double click, signature replaced on a change of sender, hint shown and replaced, sender chosen deliberately';
+  result.textContent='PASS: answered from the message, saved automatically, resumed after reload, sent once by double click, signature replaced on a change of sender, hint shown and replaced, sender chosen deliberately, head and outcome buttons easy to tap';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''

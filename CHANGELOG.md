@@ -4,6 +4,8 @@
 
 ### Verbesserungen
 
+- E-Mail auf dem Smartphone: Die Schaltflächen oben auf den Mail-Seiten (etwa *Meine Entwürfe* im Editor) und unter dem
+  Ergebnis eines Versands sind so hoch wie die übrigen Bedienelemente des Posteingangs und lassen sich leichter tippen.
 - E-Mail › Posteingang auf dem Smartphone: Der Bearbeitungsstand einer Nachricht eines Teampostfachs (*Offen*, *In
   Arbeit*) steht rechts neben *Erledigt* statt in einer eigenen Zeile; jede solche Nachricht braucht so eine Zeile weniger.
 - E-Mail › Posteingang am Desktop: Absender, Bearbeitung und Eingangsdatum sind schmaler; Betreff und Handlungsbedarf

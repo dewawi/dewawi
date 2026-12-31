@@ -83,6 +83,8 @@
 	.dw-mail-header .dw-mail-actions { width: 100%; }
 	/* The list's own buttons stay beside a short name of the place where they fit (VM-21). */
 	.dw-mail-header--list .dw-mail-actions { width: auto; }
+	/* The actions of a page head and of a sending's outcome are as easy to tap as the other controls of mail (VM-211). */
+	.dw-mail-header .dw-mail-actions .dw-btn, .dw-mail-send-result .dw-mail-actions .dw-btn { min-height: 44px; }
 }
 .dw-mail-alert { flex: 1; min-width: 0; }
 .dw-mail-alert p { margin: 0 0 var(--dw-space-1); }
