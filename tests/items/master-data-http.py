@@ -128,6 +128,18 @@ def verify(condition, message):
         raise RuntimeError(message)
 
 
+CSRF_TOKEN = re.compile(r'((?:name="dewawi-csrf-token" content|name="_csrf" value)=")[0-9a-f]{64}"')
+
+
+def shown(page):
+    # The random session token may contain any number; checks for an absent number read the page without it.
+    return CSRF_TOKEN.sub(r'\1"', page)
+
+
+verify("4711" not in shown('<meta name="dewawi-csrf-token" content="' + "4711" * 16 + '"><input type="hidden" name="_csrf" value="' + "4711" * 16 + '">')
+    and "4711" in shown('<input type="hidden" name="_csrf" value="' + "0" * 64 + '"><td>4711</td>'), "The token filter hides a shown number or keeps the token")
+
+
 session = subprocess.run(
     [*php, "-r", session_script.removeprefix("<?php\n")],
     cwd=root,
@@ -312,7 +324,7 @@ try:
         sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.contacts = b.contacts")
         sql("DROP TABLE permission_backup")
     verify(not blind_new and blind_new_value == "-" and not blind_clear and blind_keep and producer() == str(plant), f"Without the contacts right the partner changed: {blind_new}, {blind_new_value}, {blind_clear}, {blind_keep}, {producer()}")
-    verify("Werk Nord" not in blind_page and "9201" not in blind_page and 'name="producername"' not in blind_page, "Without the contacts right the item page names or offers the partner")
+    verify("Werk Nord" not in blind_page and "9201" not in shown(blind_page) and 'name="producername"' not in blind_page, "Without the contacts right the item page names or offers the partner")
     sql(f"UPDATE item SET producerid = NULL, generation = NULL WHERE id = {item}")
     # A child tenant edits an item of its owner with the owner's contacts; a contact kept under the child's own number is refused.
     maker = client_id + 400
@@ -494,7 +506,7 @@ try:
         ('reservation', {item}, {warehouse}, 1, 0, '{NEXT}-01-17', 'planned', 'sales', 'salesorder', {deleted_order}, '', {client_id}),
         ('reservation', {item}, {warehouse}, 1, 0, '{NEXT}-01-18', 'planned', 'contacts', 'contact', {contact}, '', {client_id})""")
     edit = request(f"/items/item/edit/id/{item}")
-    verify("4712" not in edit and f"/sales/salesorder/view/id/{deleted_order}" not in edit and f"/contacts/contact/view/id/{contact}" not in edit, "A deleted order or another kind of reference is shown")
+    verify("4712" not in shown(edit) and f"/sales/salesorder/view/id/{deleted_order}" not in edit and f"/contacts/contact/view/id/{contact}" not in edit, "A deleted order or another kind of reference is shown")
     # A user who may not view sales orders sees the kind of document, but neither its number nor a link.
     sql("CREATE TABLE permission_backup AS SELECT id, sales FROM permission")
     sql("UPDATE permission SET sales = '{}'")
@@ -503,7 +515,7 @@ try:
     finally:
         sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.sales = b.sales")
         sql("DROP TABLE permission_backup")
-    verify("Kundenauftrag" in edit and "4711" not in edit and f"/sales/salesorder/view/id/{own_order}" not in edit, "An order is shown to a user who may not view orders")
+    verify("Kundenauftrag" in edit and "4711" not in shown(edit) and f"/sales/salesorder/view/id/{own_order}" not in edit, "An order is shown to a user who may not view orders")
     checks += 1
 
     # An assigned but deactivated series or category stays visible in the item form instead of "none".
