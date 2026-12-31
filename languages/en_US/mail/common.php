@@ -184,7 +184,7 @@ return [
 	'MAIL_INBOX_IMPORTING' => '%s: initial retrieval in progress – %d of %d messages imported.',
 	'MAIL_INBOX_REFUSED' => '%s: the mail server did not accept the read state (messages: %d). It applies in DEWAWI only; marking again tries once more.',
 	'MAIL_SEARCH' => 'Search',
-	'MAIL_SEARCH_PLACEHOLDER' => 'Subject, sender, recipient or text',
+	'MAIL_SEARCH_PLACEHOLDER' => 'Subject, sender or text',
 	'MAIL_FILTER_UNREAD' => 'Unread only',
 	'MAIL_FILTER_RESET' => 'Reset filters',
 	'MAIL_FILTER_MORE' => 'More filters',

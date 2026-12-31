@@ -308,6 +308,23 @@ check(fingerprint() == before, 'No AI work item or usage changed by any page, fi
 english = Session(2201, locale='en_US').get('/mail/index?view=open')[1]
 check('What is open?' in english and 'Tidy up' in english and 'Since my last review' in english and 'Finish review' in english, 'English')
 
+# The time of a message in the list (VM-78): the time only for today, day and month for this year, otherwise the date;
+# the full date and time stay in its title.
+def list_times(page):
+    return re.findall(r'<td class="dw-mail-list__date"[^>]*><time datetime="[^"]+" title="([^"]+)">([^<]+)</time>', page)
+def list_time_fits(title, shown, locale):
+    date, clock = title.rsplit(', ', 1)
+    if re.fullmatch(r'\d{1,2}:\d{2}( [AP]M)?', shown.replace('\u202f', ' ')):
+        return clock == shown
+    if locale == 'de' and re.fullmatch(r'(\d{1,2})\. \w+\.?', shown):
+        return int(shown.split('.')[0]) == int(date.split('.')[0]) and date.endswith('.' + str(time.localtime().tm_year))
+    if locale == 'en' and re.fullmatch(r'[A-Z][a-z]{2} \d{1,2}', shown):
+        return date.startswith(shown + ',') and date.endswith(str(time.localtime().tm_year))
+    return shown == date
+german, english_times = list_times(body), list_times(english)
+check(german and english_times and all(list_time_fits(title, shown, 'de') for title, shown in german) and all(list_time_fits(title, shown, 'en') for title, shown in english_times)
+      and any(not re.search(r'\d{4}', shown) for title, shown in german), f'List times: short form with the full date in the title: {german[:4]} {english_times[:4]}')
+
 # --- Headless Chromium -----------------------------------------------------------------------------------------------
 script = r'''
 (async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;

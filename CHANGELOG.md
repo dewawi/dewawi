@@ -4,6 +4,9 @@
 
 ### Verbesserungen
 
+- E-Mail › Posteingang: In den Listen steht bei Nachrichten von heute nur die Uhrzeit, bei solchen aus diesem Jahr Tag
+  und Monat, sonst das Datum; Datum und Uhrzeit stehen vollständig im Tooltip. So bleibt auf dem Smartphone mehr Platz
+  für den Absender. Der Platzhalter der Suche ist kürzer und wird auf dem Smartphone nicht mehr abgeschnitten.
 - E-Mail › Posteingang › Aufräumen: Bietet ein Postfach nur *Behalten* und kein Verschieben an, nennt die Übersicht
   den Grund: Das Postfach ist mit keinem Mailserver verbunden, das Recht zum Verschieben fehlt (die Administration
   vergibt es unter *Postfächer verwalten*), oder es gibt keinen Archiv-, Spam- oder Papierkorbordner.

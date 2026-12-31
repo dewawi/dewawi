@@ -184,7 +184,7 @@ return [
 	'MAIL_INBOX_IMPORTING' => '%s: Erstabruf läuft – %d von %d Nachrichten übernommen.',
 	'MAIL_INBOX_REFUSED' => '%s: Der Mailserver hat den Lesestatus nicht übernommen (Nachrichten: %d). Er gilt nur in DEWAWI; erneutes Markieren versucht es noch einmal.',
 	'MAIL_SEARCH' => 'Suchen',
-	'MAIL_SEARCH_PLACEHOLDER' => 'Betreff, Absender, Empfänger oder Text',
+	'MAIL_SEARCH_PLACEHOLDER' => 'Betreff, Absender oder Text',
 	'MAIL_FILTER_UNREAD' => 'Nur ungelesene',
 	'MAIL_FILTER_RESET' => 'Filter zurücksetzen',
 	'MAIL_FILTER_MORE' => 'Weitere Filter',

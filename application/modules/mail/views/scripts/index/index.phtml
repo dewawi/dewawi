@@ -2,6 +2,19 @@
 $e = fn($value) => $this->escape((string)$value);
 $this->headTitle($this->translate('MAIL_INBOX'));
 $formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, $this->zone->getName());
+// The time of a message in the list: the time only for today, day and month for this year, otherwise the date; the full
+// date and time in its title (VM-78).
+$listTime = (function (): callable {
+	$locale = (string)Zend_Registry::get('Zend_Locale');
+	$now = new DateTimeImmutable('now', $this->zone);
+	$time = new IntlDateFormatter($locale, IntlDateFormatter::NONE, IntlDateFormatter::SHORT, $this->zone->getName());
+	$dayMonth = new IntlDateFormatter($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $this->zone->getName(), null, (new IntlDatePatternGenerator($locale))->getBestPattern('dMMM'));
+	$date = new IntlDateFormatter($locale, IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $this->zone->getName());
+	return static function (DateTimeImmutable $at) use ($now, $time, $dayMonth, $date): string {
+		$local = $at->setTimezone($now->getTimezone());
+		return ($local->format('Y-m-d') === $now->format('Y-m-d') ? $time : ($local->format('Y') === $now->format('Y') ? $dayMonth : $date))->format($at);
+	};
+})();
 $base = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true);
 $filter = $this->filter;
 // List state lives in the URL: mailbox, search, filters and page.
@@ -731,7 +744,7 @@ $acts = function (array $row) use ($e, $placeParam, $state, $pageState, $outgoin
 // One row of a list: sender (recipients in sent and draft folders), subject with its marks and a preview line, the reason
 // and next step of a ranked row, the team's state, the time and the direct actions.
 // A row of the start view's messages to tidy up ticks into the form of that section ($tidyPick: form and ids it may move).
-$line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list, $url, $placeParam, $state, $pageState, $base, $outgoing, $picking, $pickable, $why, $shown, $checkable, $multiple, $hint, $reason, $actions, $badge, $shared, $work, $formatter, $filter, $firstIds, $preview, $acts, $about): void {
+$line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list, $url, $placeParam, $state, $pageState, $base, $outgoing, $picking, $pickable, $why, $shown, $checkable, $multiple, $hint, $reason, $actions, $badge, $shared, $work, $formatter, $listTime, $filter, $firstIds, $preview, $acts, $about): void {
 	if ($tidyPick !== null) {
 		$picking = $tidyPick['ids'] !== [];
 		$shown = $tidyPick['ids'];
@@ -792,7 +805,7 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 					</td>
 					<?php if ($ranked): ?><td class="dw-mail-list__need" data-label="<?php echo $e($this->translate('MAIL_NEED')); ?>"><?php echo $reason($row) . $actions($row); ?></td><?php endif; ?>
 					<?php if ($shared): ?><td class="dw-mail-list__work" data-label="<?php echo $e($this->translate('MAIL_WORK')); ?>"><?php echo $work($row); ?></td><?php endif; ?>
-					<td class="dw-mail-list__date" data-label="<?php echo $e($this->translate('MAIL_RECEIVED')); ?>"><time datetime="<?php echo $e($received->format(DATE_ATOM)); ?>"><?php echo $e($formatter->format($received)); ?></time><?php echo $acts($row); ?></td>
+					<td class="dw-mail-list__date" data-label="<?php echo $e($this->translate('MAIL_RECEIVED')); ?>"><time datetime="<?php echo $e($received->format(DATE_ATOM)); ?>" title="<?php echo $e($formatter->format($received)); ?>"><?php echo $e($listTime($received)); ?></time><?php echo $acts($row); ?></td>
 				</tr>
 <?php };
 ?>
