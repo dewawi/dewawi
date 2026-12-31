@@ -30,6 +30,8 @@
 - Artikel › Import und Produktdaten exportieren: Der Export „Für externe KI“ nennt den Hersteller auch in Attributen
   und Optionen mit Namen statt Nummer; Attribut- und Options-Importe nehmen den Namen in der Spalte `manufacturer` an.
   Ist er nicht eindeutig, steht die ID daneben, wie auf dem Artikelblatt.
+- Artikel › Import › Produktdaten exportieren: Der Hinweis über dem Export nennt nur noch, welcher Inhalt zur
+  Weitergabe gedacht ist; die Erklärungen zu Formaten und Varianten stehen zugeklappt unter „Mehr zu den Formaten“.
 
 ## 1.3.3 – 31.12.2026
 

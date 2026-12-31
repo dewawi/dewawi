@@ -260,6 +260,7 @@ jQuery(function($) {
 	<h2 class="dw-filter-card__title" id="product-export"><?php echo $this->translate('ITEMS_EXPORT_TITLE'); ?></h2>
 	<p id="product-export-hint"><?php echo $this->translate('ITEMS_EXPORT_HINT'); ?></p>
 	<form class="dw-filter-card__body" method="post" action="<?php echo $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'productexport'], null, true); ?>" aria-describedby="product-export-hint">
+		<details id="product-export-formats"><summary><?php echo $this->translate('ITEMS_EXPORT_FORMATS_MORE'); ?></summary><p><?php echo $this->translate('ITEMS_EXPORT_FORMATS_NOTE'); ?></p></details>
 		<div class="dw-form-row">
 			<div class="dw-field dw-field--col-<?php echo $columns; ?>"><label class="dw-label" for="export-profile"><?php echo $this->translate('ITEMS_EXPORT_PROFILE'); ?></label>
 				<select class="dw-select" id="export-profile" name="profile"><?php foreach(Items_Service_ProductProfiles::PROFILES as $profile): ?>

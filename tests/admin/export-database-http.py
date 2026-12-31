@@ -714,10 +714,14 @@ php_admin_value max_execution_time 3
                 if (!form) return null;
                 document.querySelector('#product-export').scrollIntoView({block: 'start'});
                 const box = form.getBoundingClientRect();
-                return {hint: document.querySelector('#product-export-hint').innerText, first: document.querySelector('#export-profile').getBoundingClientRect().bottom <= innerHeight, csrf: !!form.querySelector('input[name=_csrf]'), profiles: form.querySelectorAll('select[name=profile] option').length, formats: [...form.querySelectorAll('select[name=format] option')].map(o => o.value), labels: [...form.querySelectorAll('label')].map(l => l.innerText.trim()),
+                const more = document.querySelector('#product-export-formats');
+                return {hint: document.querySelector('#product-export-hint').innerText, more: more && {open: more.open, summary: more.querySelector('summary').innerText.trim(), text: more.querySelector('p').textContent}, first: document.querySelector('#export-profile').getBoundingClientRect().bottom <= innerHeight, csrf: !!form.querySelector('input[name=_csrf]'), profiles: form.querySelectorAll('select[name=profile] option').length, formats: [...form.querySelectorAll('select[name=format] option')].map(o => o.value), labels: [...form.querySelectorAll('label')].map(l => l.innerText.trim()),
                     fits: document.documentElement.scrollWidth <= innerWidth && box.right <= innerWidth, untranslated: /ITEMS_EXPORT/.test(document.body.innerText)}""")
             # VM-120: the hint says which content is meant for outside the company; the first field stays on the first screen.
             check(form and 'Zur Weitergabe außerhalb des Unternehmens ist nur der Inhalt „Für externe KI“ gedacht.' in form['hint'] and form['first'], f'Product export hint wrong at {width}px: {form}')
+            # VM-172: the explanations of formats and variants wait closed under their summary; the hint keeps only the rule.
+            check(form and form['more'] and not form['more']['open'] and form['more']['summary'] == 'Mehr zu den Formaten' and 'JSON Lines' in form['more']['text'] and 'Varianten' in form['more']['text']
+                  and 'JSON Lines' not in form['hint'], f'Product export formats wrong at {width}px: {form}')
             check(form and form['csrf'] and form['profiles'] == 7 and form['formats'] == ['xlsx', 'csv', 'jsonl'] and form['labels'] == ['Inhalt', 'Artikel', 'Format'] and form['fits'] and not form['untranslated'], f'Product export form wrong at {width}px: {form}')
             shot(f'product-export-{width}')
         # The export dialog of the item list: the selection or all filter matches, profile and format, posted as a form

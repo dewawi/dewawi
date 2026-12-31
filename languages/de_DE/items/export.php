@@ -1,6 +1,8 @@
 <?php return array(
 	'ITEMS_EXPORT_TITLE' => 'Produktdaten exportieren',
-	'ITEMS_EXPORT_HINT' => 'Excel- und CSV-Dateien haben das Format dieses Imports und lassen sich hier wieder einlesen; JSON Lines ist nur zum Weitergeben, etwa an andere Programme. Varianten stehen als eigene Zeile nach ihrem Artikel; ihre Zuordnung bleibt beim Einlesen erhalten. Zur Weitergabe außerhalb des Unternehmens ist nur der Inhalt „Für externe KI“ gedacht. Die anderen Inhalte können interne Angaben enthalten, etwa Werte an internen Betriebspunkten; interne Merkmale stehen nur im vollständigen Export.',
+	'ITEMS_EXPORT_HINT' => 'Zur Weitergabe außerhalb des Unternehmens ist nur der Inhalt „Für externe KI“ gedacht. Die anderen Inhalte können interne Angaben enthalten, etwa Werte an internen Betriebspunkten; interne Merkmale stehen nur im vollständigen Export.',
+	'ITEMS_EXPORT_FORMATS_MORE' => 'Mehr zu den Formaten',
+	'ITEMS_EXPORT_FORMATS_NOTE' => 'Excel- und CSV-Dateien haben das Format dieses Imports und lassen sich hier wieder einlesen; JSON Lines ist nur zum Weitergeben, etwa an andere Programme. Varianten stehen als eigene Zeile nach ihrem Artikel; ihre Zuordnung bleibt beim Einlesen erhalten.',
 	'ITEMS_EXPORT_PROFILE' => 'Inhalt',
 	'ITEMS_EXPORT_PROFILE_full' => 'Vollständig, mit Einkaufspreisen, Notizen und internen Merkmalen',
 	'ITEMS_EXPORT_PROFILE_ai' => 'Für externe KI, ohne Einkaufspreise, Margen, Notizen und Preisregeln',
