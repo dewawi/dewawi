@@ -21,6 +21,12 @@
   Leeren), und das Leeren einzelner Felder als schlichte Abschnitte unter einer Trennlinie statt in grauen Rahmen; die
   Hinweise sind besser lesbar, die Auswahl ist auf dem Telefon leichter anzutippen, und unter den Knöpfen ist Abstand.
   Ohne Datenbank-Update.
+- Artikel › Import › Herstellerpreisliste: Die Vorschau gibt die Zeilen, die eine Liste offen lässt (ohne passenden
+  Artikel, mehrere passende Artikel oder ein Widerspruch), als CSV-Datei in den Spalten des Artikelimports aus, mit Zeile
+  und Grund. Für Zeilen ohne Artikel die eigene Artikelnummer eintragen und die Datei im Artikelimport (CSV) einlesen;
+  beim erneuten Lesen der Liste erhalten die neuen Artikel ihren Listenpreis. Das Herunterladen ändert nichts, eine
+  überholte Vorschau wird abgelehnt. Ohne Datenbank-Update.
+  [Details](docs/product-data/README.md#empfehlung-für-die-externe-katalogarbeit)
 
 ## 1.3.3 – 31.12.2026
 

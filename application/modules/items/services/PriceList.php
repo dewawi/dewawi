@@ -27,6 +27,9 @@ class Items_Service_PriceList
 		'title' => ['Bezeichnung', 'Artikelbezeichnung', 'Produktbezeichnung', 'Description', 'Product name', 'Descrizione', 'Descrizione articolo', 'DesArt', 'DesArt1'],
 	];
 	public const VERSIONED = ['listprice'];
+	// Columns of the file of open rows (PriceListPage) beside those of the product import, read there without effect: the line
+	// of the list and why the row stayed open.
+	public const OPEN_COLUMNS = ['pricelistline', 'pricelistreason'];
 	public const UNITS = [1, 10, 100];
 	// A list price that changes by more than this share is marked in the preview, never refused.
 	public const DEVIATION = 0.1;
@@ -170,11 +173,13 @@ class Items_Service_PriceList
 		$validation = new Items_Service_ImportValidation();
 		$validation->setRows($rows);
 		foreach($errors as $error) $validation->add(['_line' => $error['line']], (string)$error['field'], $error['reason'], array_intersect_key($error, ['cell' => true, 'function' => true]));
-		$entries = []; $empty = 0;
+		$entries = []; $titles = []; $empty = 0;
 		foreach($rows as $row) {
 			$validation->resources();
 			if(!empty($row['_invalid'])) continue;
 			$entry = ['line' => (int)$row['_line']];
+			// The title only names an open row in its file; it is never matched or stored.
+			$titles[$entry['line']] = trim((string)($row['title'] ?? ''));
 			foreach(['sku', 'manufacturersku', 'gtin', 'listprice', 'levy', 'currency'] as $field) {
 				$entry[$field] = trim((string)($row[$field] ?? ''));
 				if(mb_strlen($entry[$field]) > self::LENGTH) $validation->add($row, $field, 'text');
@@ -202,7 +207,7 @@ class Items_Service_PriceList
 		['results' => $matches, 'items' => $items, 'hinted' => $hinted, 'keys' => $keys] = $identity->resolve($entries, (int)$header['manufacturerid'], $lock);
 		$previous = $this->current(array_keys($items), $lock !== '');
 		$versions = $this->versions(array_keys($items), $header, $sha256, $lock);
-		$prices = []; $groups = []; $conflicts = []; $ambiguous = []; $missing = [];
+		$prices = []; $groups = []; $conflicts = []; $ambiguous = []; $missing = []; $open = [];
 		$summary = ['rows' => count($entries) + $empty, 'new' => 0, 'changed' => 0, 'unchanged' => 0, 'missing' => 0, 'ambiguous' => 0, 'conflicts' => 0, 'empty' => $empty, 'deviations' => 0, 'zero' => 0, 'currency' => 0,
 			'levies' => 0, 'levychanges' => 0, 'duplicates' => 0, 'trimmed' => 0, 'spelled' => 0];
 		$numbers = [];
@@ -211,17 +216,24 @@ class Items_Service_PriceList
 			$match = $matches[$index];
 			// A row in another currency than the list is never taken in the list's currency.
 			$reason = $entry['currency'] !== '' && mb_strtoupper($entry['currency']) !== $header['currency'] ? 'listcurrency' : ($match['reason'] ?? null);
-			if($reason !== null) { $summary['conflicts']++; if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $entry['line'], 'identifier' => $identifier, 'reason' => $reason]; continue; }
+			if($reason !== null) { $summary['conflicts']++; $open[] = $entry + ['reason' => $reason]; if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $entry['line'], 'identifier' => $identifier, 'reason' => $reason]; continue; }
 			if($match['state'] === 'new') {
 				$summary['missing']++;
 				// A number that differs only by its last part, or another item's supplier number, is named as a hint, never taken.
 				$hint = isset($match['similar']) ? ['similar' => $hinted[$match['similar']]] : (isset($match['supplier']) ? ['supplier' => $hinted[$match['supplier']]] : []);
+				$open[] = $entry + ['reason' => 'missing'] + array_map(static fn(array $item): string => (string)$item['sku'], $hint);
 				if(count($missing) < self::SHOWN) $missing[] = ['line' => $entry['line'], 'identifier' => $identifier] + $hint;
 				if($entry['manufacturersku'] !== '') $numbers[] = $entry['manufacturersku'];
 				continue;
 			}
 			// Several items of the tenant fit: none is chosen; their item numbers help to clear the row.
-			if($match['state'] === 'ambiguous') { $summary['ambiguous']++; if(count($ambiguous) < self::SHOWN) $ambiguous[] = ['line' => $entry['line'], 'identifier' => $identifier, 'items' => array_map(static fn($id) => ['id' => $id, 'sku' => (string)$items[$id]['sku']], $match['items'])]; continue; }
+			if($match['state'] === 'ambiguous') {
+				$summary['ambiguous']++;
+				$candidates = array_map(static fn($id) => ['id' => $id, 'sku' => (string)$items[$id]['sku']], $match['items']);
+				$open[] = $entry + ['reason' => 'ambiguous', 'items' => array_column($candidates, 'sku')];
+				if(count($ambiguous) < self::SHOWN) $ambiguous[] = ['line' => $entry['line'], 'identifier' => $identifier, 'items' => $candidates];
+				continue;
+			}
 			// The number written otherwise than the item's (P-E): named beside the price, as the file and the item write it.
 			$groups[$match['itemid']][] = $entry + ['identifier' => $identifier, 'spelled' => isset($match['via']) ? [$entry['manufacturersku'], $match['from']] : null];
 		}
@@ -234,7 +246,9 @@ class Items_Service_PriceList
 			if(count(array_unique(array_map(static fn($row) => $row['amount'].'|'.$row['levy'], $group))) > 1) {
 				foreach($group as $row) {
 					$summary['conflicts']++;
-					if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $row['line'], 'identifier' => $row['identifier'], 'reason' => 'duplicate_identity', 'lines' => array_values(array_diff(array_column($group, 'line'), [$row['line']]))];
+					$lines = array_values(array_diff(array_column($group, 'line'), [$row['line']]));
+					$open[] = $row + ['reason' => 'duplicate_identity', 'lines' => $lines];
+					if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $row['line'], 'identifier' => $row['identifier'], 'reason' => 'duplicate_identity', 'lines' => $lines];
 				}
 				continue;
 			}
@@ -243,9 +257,11 @@ class Items_Service_PriceList
 			$other = array_values(array_filter($versions[$id] ?? [], static fn($price) => $price['currency'] !== $header['currency'] || $price['levy'] !== $entry['levy']
 				|| round($price['amount'] / $price['priceunit'], 8) !== round($entry['amount'] / $header['priceunit'], 8)));
 			if($other) {
+				$lists = array_values(array_unique(array_column($other, 'list')));
 				foreach($group as $row) {
 					$summary['conflicts']++;
-					if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $row['line'], 'identifier' => $row['identifier'], 'reason' => 'version_price', 'lists' => array_values(array_unique(array_column($other, 'list')))];
+					$open[] = $row + ['reason' => 'version_price', 'lists' => $lists];
+					if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $row['line'], 'identifier' => $row['identifier'], 'reason' => 'version_price', 'lists' => $lists];
 				}
 				continue;
 			}
@@ -267,6 +283,11 @@ class Items_Service_PriceList
 			$prices[] = $price;
 		}
 		usort($conflicts, static fn($a, $b) => $a['line'] <=> $b['line']);
+		// Every row the list leaves open, unbounded and in the order of the list, with its price as written and its title; not
+		// part of the fingerprint, which the counts and the matched items already bind.
+		usort($open, static fn($a, $b) => $a['line'] <=> $b['line']);
+		$open = array_map(static fn(array $row): array => array_intersect_key($row, array_flip(['line', 'sku', 'manufacturersku', 'gtin', 'listprice', 'currency', 'reason', 'items', 'lines', 'lists', 'similar', 'supplier']))
+			+ ['title' => $titles[$row['line']]], $open);
 		$validation->finish();
 		// Items of the manufacturer the list does not name are only counted: their status stays as it is.
 		$named = count(array_filter($prices, static fn($price) => (int)$items[$price['itemid']]['manufacturerid'] === (int)$header['manufacturerid']));
@@ -278,7 +299,7 @@ class Items_Service_PriceList
 		ksort($versions);
 		$fingerprint = hash('sha256', json_encode([$sha256, $header, $prices, $conflicts, $ambiguous, $summary, $items, $previous, $versions, ...$keys, ...($context ? [$context] : [])], JSON_THROW_ON_ERROR));
 		$shown = array_slice(array_values(array_filter($prices, static fn($price) => $price['state'] !== 'unchanged' || $price['zero'] || $price['currency'] || $price['levychange'] || $price['duplicates'] || $price['trimmed'] || $price['spelled'])), 0, self::SHOWN);
-		return ['summary' => $summary, 'prices' => $prices, 'shown' => $shown, 'conflicts' => $conflicts, 'ambiguous' => $ambiguous, 'missing' => $missing, 'elsewhere' => $elsewhere, 'fingerprint' => $fingerprint];
+		return ['summary' => $summary, 'prices' => $prices, 'shown' => $shown, 'conflicts' => $conflicts, 'ambiguous' => $ambiguous, 'missing' => $missing, 'open' => $open, 'elsewhere' => $elsewhere, 'fingerprint' => $fingerprint];
 	}
 
 	// The list prices of the given items in other active lists of the same version as $header (same manufacturer, version

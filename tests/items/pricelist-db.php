@@ -162,6 +162,7 @@ foreach([
 $twice = $prices->preview($rows, $header, str_repeat('a', 64), $errors);
 check($twice['conflicts'] === [['line' => 2, 'identifier' => 'M-1', 'reason' => 'duplicate_identity', 'lines' => [3]], ['line' => 3, 'identifier' => 'a-1', 'reason' => 'duplicate_identity', 'lines' => [2]]]
 	&& array_column($twice['prices'], 'itemid') === [2] && $twice['summary']['conflicts'] === 2, 'One item with two prices ' . json_encode([$twice['conflicts'], $twice['prices']]));
+check(array_map(static fn($row) => [$row['line'], $row['reason'], $row['lines']], $twice['open']) === [[2, 'duplicate_identity', [3]], [3, 'duplicate_identity', [2]]], 'Open rows of one item with two prices ' . json_encode($twice['open']));
 [$rows, $errors] = $read($csv(['manufacturersku;sku;listprice;title', 'M-1;;5;Kühler', ';a-1;5,00;Kühler, andere Schreibweise']));
 $twice = $prices->preview($rows, $header, str_repeat('a', 64), $errors);
 check(array_map(static fn($p) => [$p['line'], $p['itemid'], $p['duplicates']], $twice['prices']) === [[2, 1, [3]]] && $twice['conflicts'] === [] && $twice['summary']['duplicates'] === 1, 'One item with the same price twice ' . json_encode($twice['prices']));
@@ -182,7 +183,19 @@ check($preview['ambiguous'] === [['line' => 5, 'identifier' => 'DUP', 'items' =>
 check($preview['conflicts'] === [['line' => 8, 'identifier' => 'A-3', 'reason' => 'manufacturer'], ['line' => 9, 'identifier' => 'A-1', 'reason' => 'identity'], ['line' => 10, 'identifier' => 'M-10', 'reason' => 'gtin']], 'Conflicts ' . json_encode($preview['conflicts']));
 check(array_column($preview['missing'], 'identifier') === ['M-7', 'M-8', 'GONE-9', 'A-12'], 'Missing ' . json_encode($preview['missing']));
 check(count($preview['shown']) === 4 && preg_match('/^[0-9a-f]{64}$/D', $preview['fingerprint']), 'Shown rows and fingerprint');
+// The open rows for their file: every unclear row and every row without item in the order of the list, with the numbers,
+// the price as written, the title and the reason; the items a row could mean are named by their numbers.
+check(array_map(static fn($row) => [$row['line'], $row['sku'], $row['manufacturersku'], $row['listprice'], $row['title'], $row['reason'], $row['items'] ?? null], $preview['open']) === [
+	[5, '', 'DUP', '10', '', 'ambiguous', ['A-5', 'A-6']], [6, '', 'M-7', '10', '', 'missing', null], [7, '', 'M-8', '10', '', 'missing', null], [8, 'A-3', '', '30', '', 'manufacturer', null],
+	[9, 'A-1', 'M-2', '40', '', 'identity', null], [10, '', 'M-10', '12', '', 'gtin', null], [13, '', 'GONE-9', '5', '', 'missing', null], [14, 'A-12', '', '5', '', 'missing', null]], 'Open rows ' . json_encode($preview['open']));
 check($adapter->fetchOne('SELECT COUNT(*) FROM pricelist') . $adapter->fetchOne('SELECT COUNT(*) FROM itemprice') === '00', 'The preview wrote');
+
+// The page shows at most SHOWN rows of a kind; the file of open rows has them all, each with its own title.
+$many = Items_Service_PriceList::SHOWN + 3;
+[$manyRows, $manyErrors] = $read($csv(array_merge(['manufacturersku;listprice;title'], array_map(static fn($n) => 'NEU-' . $n . ';' . $n . ';Gerät ' . $n, range(1, $many)))));
+$bounded = $prices->preview($manyRows, $header, str_repeat('b', 64), $manyErrors);
+check(count($bounded['missing']) === Items_Service_PriceList::SHOWN && $bounded['summary']['missing'] === $many && count($bounded['open']) === $many && end($bounded['open'])['title'] === 'Gerät ' . $many
+	&& end($bounded['open'])['manufacturersku'] === 'NEU-' . $many, 'Open rows beyond the shown ones ' . json_encode([count($bounded['missing']), count($bounded['open'])]));
 
 // A change of a matched item, its alias or its stored prices between preview and confirmation refuses the list unwritten.
 foreach([

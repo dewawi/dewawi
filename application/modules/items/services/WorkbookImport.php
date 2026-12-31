@@ -541,8 +541,9 @@ class Items_Service_WorkbookImport
 		}
 		if($type === 'item') {
 			self::$columns['item'] ??= array_keys(array_diff_key(Items_Service_CsvImport::columns(Zend_Db_Table::getDefaultAdapter(), 'item'), array_flip(Items_Model_DbTable_Item::IMPORT_EXCLUDED)));
-			// The list prices of the full and prices exports are read without effect; they change only through a price list.
-			if(in_array($column, array_merge(self::$columns['item'], Items_Model_DbTable_Item::IMPORT_ALIASES, Items_Service_ProductProfiles::LIST_PRICES, [Items_Service_AliasImport::COLUMN]), true) || Items_Model_DbTable_Item::mediaColumn($column)) return true;
+			// The list prices of the full and prices exports are read without effect; they change only through a price list. So are
+			// line and reason of the file of a price list's open rows.
+			if(in_array($column, array_merge(self::$columns['item'], Items_Model_DbTable_Item::IMPORT_ALIASES, Items_Service_ProductProfiles::LIST_PRICES, Items_Service_PriceList::OPEN_COLUMNS, [Items_Service_AliasImport::COLUMN]), true) || Items_Model_DbTable_Item::mediaColumn($column)) return true;
 			// A translated text of a language of the current tenant's websites (Items_Service_TextImport).
 			$translation = Items_Service_ProductProfiles::translation($column);
 			return $translation !== null && isset((new Items_Service_ItemText())->languages()[$translation['language']]);

@@ -12,6 +12,7 @@ class Items_Service_PriceListPage
 	{
 		$view = $this->controller->view;
 		$view->priceListPage = true;
+		$view->sourceLink = Items_Service_Source::allowed();
 		if(!Items_Service_PriceList::allowed()) { $view->importError = 'MESSAGES_ACCESS_DENIED'; return; }
 		$service = new Items_Service_PriceList();
 		$view->form = $form = new Items_Form_PriceList();
@@ -60,15 +61,23 @@ class Items_Service_PriceListPage
 			$view->priceListWithdrawn = true;
 			return;
 		}
-		if(!in_array($step, ['upload', 'confirm'], true)) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
+		if(!in_array($step, ['upload', 'confirm', 'open'], true)) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
 		if($step === 'upload') {
 			$header = $service->header($data);
 			$upload->store($form->upload() + ['area' => 'pricelist', 'separator' => $data['separator'] === 'semicolon' ? ';' : ',', 'enclosure' => $data['delimiter'] === 'single' ? "'" : '"', 'header' => $header]);
 		}
-		$confirmed = $step === 'confirm' ? $upload->confirmation(is_string($data['confirmation'] ?? null) ? $data['confirmation'] : '') : null;
+		$confirmed = $step !== 'upload' ? $upload->confirmation(is_string($data['confirmation'] ?? null) ? $data['confirmation'] : '') : null;
 		[$rows, $errors, $source, $view->priceListWarnings, $view->priceListColumns] = $this->rows($upload);
 		$header = $source['header'];
 		$view->priceListHeader = $header + ['manufacturer' => $service->manufacturers()[$header['manufacturerid']] ?? '', 'filename' => $source['name']];
+		if($step === 'open') {
+			// The open rows of the preview the page shows, read again without a lock; a changed state refuses them like the
+			// confirmation does. Nothing is written, and the preview stays for its confirmation.
+			$preview = $service->preview($rows, $header, $source['sha256'], $errors);
+			if(!hash_equals($confirmed['fingerprint'], $preview['fingerprint'])) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
+			$this->download($preview['open'], $view->priceListHeader);
+			return;
+		}
 		if($confirmed) {
 			$view->priceListResult = $service->save($rows, $header, $source['sha256'], $source['name'], $confirmed['fingerprint']);
 			$upload->clear();
@@ -79,6 +88,32 @@ class Items_Service_PriceListPage
 		$upload->preview([], ['fingerprint' => $preview['fingerprint']]);
 		$view->priceListPreview = $preview;
 		$view->confirmation = $upload->nonce();
+	}
+
+	// The open rows as a CSV file in the columns of the product import: the own item number is left to fill in, unless the
+	// list named one no item has; never for an unclear row, whose import would change the item it names. The list prices are
+	// read there without effect, and line and reason say why each row stayed open.
+	private function download(array $open, array $header): void
+	{
+		$view = $this->controller->view;
+		$reason = static function(array $row) use ($view): string {
+			if($row['reason'] === 'missing') return implode(' ', [$view->translate('ITEMS_PRICELIST_OPEN_missing'), ...array_map(fn(string $hint) => $view->translate('ITEMS_PRICELIST_HINT_'.$hint, [$row[$hint]]), array_keys(array_intersect_key(['similar' => true, 'supplier' => true], $row)))]);
+			if($row['reason'] === 'ambiguous') return $view->translate('ITEMS_PRICELIST_OPEN_ambiguous', [implode(', ', $row['items'])]);
+			return $view->translate('ITEMS_PRICELIST_CONFLICT_'.$row['reason'], [implode(', ', $row['lines'] ?? $row['lists'] ?? [])]);
+		};
+		$rows = array_map(static fn(array $row): array => [$row['reason'] === 'missing' ? $row['sku'] : '', $row['title'], $header['manufacturer'], $row['manufacturersku'], $row['gtin'], $row['listprice'], $row['currency'] !== '' ? mb_strtoupper($row['currency']) : $header['currency'],
+			(string)$header['priceunit'], $header['pricedate'], (string)$row['line'], $reason($row)], $open);
+		$csv = fopen('php://temp', 'w+');
+		if($csv === false) throw new RuntimeException('Could not create the open rows file');
+		try {
+			DEEC_List::writeCsvRows($csv, ['sku', 'title', 'manufacturer', 'manufacturersku', 'gtin', ...Items_Service_ProductProfiles::LIST_PRICES, ...Items_Service_PriceList::OPEN_COLUMNS], $rows);
+			rewind($csv);
+			$bytes = stream_get_contents($csv);
+		} finally { fclose($csv); }
+		$this->controller->getHelper('viewRenderer')->setNoRender();
+		$this->controller->getHelper('layout')->disableLayout();
+		$this->controller->getResponse()->setHeader('Content-Type', 'text/csv; charset=UTF-8', true)->setHeader('Content-Disposition', 'attachment; filename="pricelist-open-rows.csv"', true)
+			->setHeader('Cache-Control', 'private, no-store', true)->setHeader('X-Content-Type-Options', 'nosniff', true)->setBody($bytes);
 	}
 
 	// The price sheet of the stored upload with the errors of unreadable cells and the columns read under a usual name; the

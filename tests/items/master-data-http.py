@@ -5,8 +5,10 @@ from datetime import date
 from pathlib import Path
 import atexit
 import base64
+import csv
 import importlib.util
 import http.client
+import io
 import json
 import os
 import re
@@ -1248,14 +1250,49 @@ try:
     preview = pricelist_post(header, pricelist_csv)
     nonce = re.search(r'name="confirmation" value="([a-f0-9]{64})"', preview)
     verify(nonce and "2 erster Listenpreis" in preview and "1 ohne Artikel" in preview and "ungeklärt" not in preview and "Zeilen ohne passenden Artikel" in preview and "PL-1" in preview and "105,50 EUR" in preview and list_state() == "|", "Price list preview: " + re.sub(r"<[^>]+>", " ", preview)[-1500:])
+    # The rows the list leaves open come as a file in the columns of the product import, with line and reason; reading it
+    # writes nothing and the preview stays for its confirmation.
+    verify('name="step" value="open"' in preview and 'Artikelimport (CSV)</a>' in preview, "The preview offers no file of its open rows: " + re.sub(r"<[^>]+>", " ", preview)[-800:])
+    opened = request(pricelist_url, {"step": "open", "import_csrf": token, "confirmation": nonce.group(1)})
+    open_columns = ["sku", "title", "manufacturer", "manufacturersku", "gtin", "listprice", "listpricecurrency", "listpriceunit", "listpricedate", "pricelistline", "pricelistreason"]
+    verify(opened.startswith("\ufeff") and list(csv.reader(io.StringIO(opened[1:]), delimiter=";")) == [open_columns, ["", "Fehlt", "Preis Hersteller", "HN-9", "", "5", "EUR", "1", "2027-01-01", "4", "Kein passender Artikel."]]
+           and list_state() == "|" and item_state() == before, "Open rows file: " + opened[:800])
     # A change between preview and confirmation refuses the list; the confirmed list stores the prices only.
     sql("UPDATE item SET manufacturersku = 'HN-1X' WHERE sku = 'PL-1'")
     verify("Die geprüften Daten haben sich geändert" in request(pricelist_url, {"step": "confirm", "import_csrf": token, "confirmation": nonce.group(1)}) and list_state() == "|", "A changed price list state was taken over")
+    sql("UPDATE item SET manufacturersku = 'HN-1' WHERE sku = 'PL-1'")
+    # So does it refuse the open rows of a preview that no longer matches, and without the preview's confirmation token.
+    pricelist_post(header, pricelist_csv)
+    refused_open = request(pricelist_url, {"step": "open", "import_csrf": token, "confirmation": "0" * 64})
+    verify("Die Vorschau fehlt" in refused_open and "pricelistline" not in refused_open, "Open rows were given without the preview's confirmation token")
+    nonce = re.search(r'name="confirmation" value="([a-f0-9]{64})"', pricelist_post(header, pricelist_csv)).group(1)
+    sql("UPDATE item SET manufacturersku = 'HN-1X' WHERE sku = 'PL-1'")
+    stale = request(pricelist_url, {"step": "open", "import_csrf": token, "confirmation": nonce})
+    verify("Die geprüften Daten haben sich geändert" in stale and "pricelistline" not in stale, "The open rows of a changed state were given: " + stale[:500])
     sql("UPDATE item SET manufacturersku = 'HN-1' WHERE sku = 'PL-1'")
     nonce = re.search(r'name="confirmation" value="([a-f0-9]{64})"', pricelist_post(header, pricelist_csv)).group(1)
     verify("2 Listenpreise gespeichert" in request(pricelist_url, {"step": "confirm", "import_csrf": token, "confirmation": nonce}), "The price list was not taken over")
     verify(list_state() == f"Liste 2027,{maker},2027-01-01,EUR,1,liste.csv,active|PL-1,105.5000,EUR,2027-01-01,PL-2,200.0000,EUR,2027-01-01" and item_state() == before, "Stored price list: " + list_state() + " " + item_state())
     verify("Die Vorschau fehlt" in request(pricelist_url, {"step": "confirm", "import_csrf": token, "confirmation": nonce}) and sql("SELECT COUNT(*) FROM pricelist") == "1", "A confirmation was used twice")
+    # The file of open rows, with the own item number filled in, creates the missing item through the item import (CSV),
+    # which reads line, reason and list price without effect; the list then names no open row.
+    filled = io.StringIO()
+    csv.writer(filled, delimiter=";", lineterminator="\r\n").writerows([open_columns, ["PL-9", "Fehlt", "Preis Hersteller", "HN-9", "", "5", "EUR", "1", "2027-01-01", "4", "Kein passender Artikel."]])
+    import_url = "/items/item/import"
+    import_token = re.search(r'name="import_csrf" value="([a-f0-9]{64})"', request(import_url)).group(1)
+    boundary = "dewawi" + os.urandom(8).hex()
+    body = b"".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode() for key, value in {"step": "upload", "import_csrf": import_token, "separator": "semicolon", "delimiter": "double"}.items())
+    body += f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="pricelist-open-rows.csv"\r\nContent-Type: text/csv\r\n\r\n'.encode() + ("\ufeff" + filled.getvalue()).encode() + f"\r\n--{boundary}--\r\n".encode()
+    status, imported, _ = fetch(import_url, "POST", body, headers={"Content-Type": "multipart/form-data; boundary=" + boundary, "X-DEWAWI-CSRF": csrf_token})
+    imported = imported.decode("utf-8", "replace")
+    confirmation = re.search(r'name="confirmation" value="([a-f0-9]{64})"', imported)
+    verify(status == 200 and confirmation and "Unbekannte Spalte" not in imported, "Item import of the open rows file: " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", imported))[-1500:])
+    done = request(import_url, {"step": "confirm", "import_csrf": import_token, "confirmation": confirmation.group(1)})
+    verify(sql("SELECT CONCAT_WS(',', title, manufacturerid, manufacturersku) FROM item WHERE sku = 'PL-9' AND deleted = 0") == f"Fehlt,{maker},HN-9" and sql("SELECT COUNT(*) FROM itemprice") == "2",
+           "The open row did not become an item: " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", done))[-1200:])
+    again = pricelist_post(header, pricelist_csv)
+    verify("1 erster Listenpreis" in again and "ohne Artikel" not in again and 'value="open"' not in again, "The list read again still leaves the created item open: " + re.sub(r"<[^>]+>", " ", again)[-1200:])
+    request(pricelist_url, {"step": "cancel", "import_csrf": token})
     # The prices tab of the item shows the current list price with its list, also on the read-only page.
     priced = sql("SELECT id FROM item WHERE sku = 'PL-1'")
     listprices = lambda path: (re.search(r'<section class="dw-section dw-item-listprices".*?</section>', request(path), re.S) or [""])[0]
@@ -1430,7 +1467,10 @@ try:
                     labelled: fields.every(f => f.labels && f.labels.length > 0), rows: table ? table.tBodies[0].rows.length : 0, button: button.left >= 0 && button.right <= innerWidth + 1,
                     columns: table ? [...table.tHead.rows[0].cells].map(c => c.innerText.trim()).join('|') : '',
                     candidates: [...document.querySelectorAll('details td a')].map(a => a.innerText + '=' + a.getAttribute('href').split('/id/')[1]).join(','),
-                    badges: [...document.querySelectorAll('.dw-badge')].map(b => b.innerText.trim()).join('|'), text: document.body.innerText};""")
+                    badges: [...document.querySelectorAll('.dw-badge')].map(b => b.innerText.trim()).join('|'), text: document.body.innerText,
+                    open: (o => !!o && o.left >= 0 && o.right <= innerWidth + 1 && o.height >= 32)(document.querySelector('button[value=open]')?.getBoundingClientRect()),
+                    imports: [...document.querySelectorAll('form a[href]')].map(a => a.innerText + '=' + a.getAttribute('href')).join(',')};""")
+            verify(shown["open"] and "Artikelimport (CSV)=/items/item/import" in shown["imports"] and "Die offenen Zeilen gibt es als Datei" in shown["text"], f"Open rows at {width}px: {shown['open']} {shown['imports']}")
             verify(shown["overflow"] <= 1 and not shown["errors"] and not shown["raw"] and shown["labelled"] and shown["rows"] == 2 and shown["button"] and all(text in shown["text"] for text in ["2 erster Listenpreis", "1 ungeklärt", "1 ohne Artikel",
                    "Zeilen, zu denen mehrere Artikel passen (werden nicht übernommen): 1", "PL-D1, PL-D2", "Zeilen ohne passenden Artikel (werden nicht übernommen): 1", "Abhilfe: In der Liste die eigene Artikelnummer",
                    "Gelesene Spalten: „Bestellnummer“ = Herstellernummer, „Listenpreis“ = Listenpreis",

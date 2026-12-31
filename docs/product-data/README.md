@@ -291,7 +291,12 @@ unveränderte Importe hinterlassen keinen. Der Eintrag entsteht in derselben Tra
   *Unterlagen* ordnet nur vorhandene Unterlagen zu).
 - **Herstellerpreislisten:** nicht in `price` oder `cost` importieren. `price` ist der eigene Verkaufspreis und `cost`
   der eigene Einkaufspreis. Listenpreise mit Preisstand übernimmt die Seite *Herstellerpreisliste* (Artikel › Import);
-  der Artikelimport liest die Spalten `listprice…` nie. Eigene Preise pflegt
+  der Artikelimport liest die Spalten `listprice…` nie. Zeilen, die eine Liste offen lässt (ohne passenden Artikel,
+  mehrere passende Artikel oder ein Widerspruch), gibt die Vorschau mit *Offene Zeilen herunterladen (CSV)* in den
+  Spalten des Artikelimports aus, mit `pricelistline` (Zeile der Liste) und `pricelistreason` (Grund). Für Zeilen ohne
+  Artikel die eigene Artikelnummer in `sku` eintragen und die Datei im Artikelimport (CSV) einlesen, dann die Liste
+  erneut lesen; mehrdeutige und widersprüchliche Zeilen an den genannten Artikeln klären, nicht neu anlegen. Der
+  Artikelimport liest `listprice…`, `pricelistline` und `pricelistreason` ohne Wirkung. Eigene Preise pflegt
   das Profil „Preise“; die Vorschau zeigt jede Preisänderung in einer eigenen Gruppe, auffällige (über 10 % oder 0)
   zuerst.
 - **Beispiele:** [templates/examples/](templates/examples/) zeigt synthetische Werte. Echte Herstellerdaten,
