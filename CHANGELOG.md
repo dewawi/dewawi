@@ -70,6 +70,8 @@
   [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - Artikel › Artikellisten › PDF: Die Spalte der Artikelnummer heißt im deutschen PDF jetzt *Art.-Nr.* wie in den
   Belegen, statt fest *SKU*; im englischen bleibt *SKU*. Ohne Datenbank-Update.
+- Artikel › Artikellisten › PDF: Der Hinweis auf dem Deckblatt, der Verweis auf die AGB und „Auf Anfrage“ bei Artikeln
+  ohne Preis stehen im englischen PDF jetzt auf Englisch statt fest auf Deutsch. Ohne Datenbank-Update.
 
 ## 1.3.3 – 31.12.2026
 

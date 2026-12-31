@@ -73,8 +73,8 @@ class DEEC_Pdf_ItemRenderer extends DEEC_Pdf_Renderer
 		foreach ($pages as $id => $page) {
 			$this->setCurrentPage($id);
 			if ($id === 0) {
-				$this->text('* Alle Angaben sind ohne Gewähr, Änderungen bleiben '.$view->client['company'].' vorbehalten.',15,278,185,8,'','C');
-				$this->text('Unsere AGB´s finden Sie auf '.$view->client['website'],15,282,185,8,'','C');
+				$this->text(sprintf($this->label('ITEMS_CATALOG_DISCLAIMER'),$view->client['company']),15,278,185,8,'','C');
+				$this->text(sprintf($this->label('ITEMS_CATALOG_TERMS'),$view->client['website']),15,282,185,8,'','C');
 				continue;
 			}
 			if (is_file($logo)) $this->image($logo,155,10,40,0,15,$website);
@@ -132,7 +132,7 @@ class DEEC_Pdf_ItemRenderer extends DEEC_Pdf_Renderer
 				$value = '';
 				if ($column['type'] === 'row') {
 					$value = (string)$item[$column['name']];
-					if ($column['name'] === 'price' && str_starts_with($value,'0')) $value = 'Auf Anfrage';
+					if ($column['name'] === 'price' && str_starts_with($value,'0')) $value = $this->label('ITEMS_CATALOG_ON_REQUEST');
 				} elseif ($recursive) {
 					foreach ($view->itemAttributes[$item['id']] ?? [] as $attribute) if ($attribute['title'] === $column['name']) $value = $attribute['description'];
 				} else $value = $view->itemAttributes[$item['id']][0]['description'] ?? '';
