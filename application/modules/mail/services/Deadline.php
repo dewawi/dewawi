@@ -7,13 +7,15 @@
  * one unambiguous day counts: no day, several different days, vague periods ("Ende der Woche", "KW 52", "zeitnah"),
  * "nächsten Freitag", the weekday of the message itself, and words that name a start rather than a deadline ("nicht vor",
  * "ab", "frühestens") give none; the hint then shows the words with the date of the message and a person confirms the day.
- * A date without year before the day of the message counts in the next year when that lies at most NEXT_YEAR days after
- * the message ("bis 5. Januar" on 29 December), otherwise it gives none too. Nothing else is guessed.
+ * A day before the message is a deadline that had passed when it arrived (a reminder, a promised date) when it lies at most
+ * NEAR days before it, otherwise none. A date without year names the nearer of its past and its coming day: the past one
+ * within NEAR days ("bis 5.12." on 10 December), else this year's later one or the next year's within NEAR days ("bis
+ * 5. Januar" on 29 December), otherwise none. Nothing else is guessed.
  */
 class Mail_Service_Deadline
 {
-	/** Days after the message within which a date without year before the message day counts in the next year. */
-	private const NEXT_YEAR = 92;
+	/** Days before the message within which a passed day still counts, and after it within which a date without year before the message day counts in the next year. */
+	private const NEAR = 92;
 
 	/** The time zone of the tenant, in which a deadline counts. */
 	public static function zone(Zend_Db_Adapter_Abstract $db, int $client): DateTimeZone
@@ -54,19 +56,30 @@ class Mail_Service_Deadline
 		if (preg_match_all('/\b(' . $months . ')\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4}))?/u', $text, $matches, PREG_SET_ORDER)) {
 			foreach ($matches as $match) $explicit[] = [(int)$match[2], $month($match[1]), isset($match[3]) && $match[3] !== '' ? (int)$match[3] : null];
 		}
+		$near = static fn(DateTimeImmutable $from, DateTimeImmutable $to): bool => (int)$from->diff($to)->days <= self::NEAR;
 		foreach ($explicit as [$day, $month, $year]) {
-			// Without a year a day before the day of the message names the next year, if that is close enough.
-			$next = $year === null && sprintf('%02d-%02d', $month, $day) < $received->format('m-d');
-			$year ??= (int)$received->format('Y') + ($next ? 1 : 0);
-			if (!checkdate($month, $day, $year)) return null;
-			$date = $received->setDate($year, $month, $day);
-			if ($next && $date > $received->modify('+' . self::NEXT_YEAR . ' days')) return null;
+			if ($year === null) {
+				// Without a year: the past day within NEAR days when it is nearer than the coming one, else this year's later
+				// day or the next year's within NEAR days.
+				$before = sprintf('%02d-%02d', $month, $day) < $received->format('m-d');
+				$past = (int)$received->format('Y') - ($before ? 0 : 1);
+				$coming = $past + 1;
+				$pastDate = checkdate($month, $day, $past) ? $received->setDate($past, $month, $day) : null;
+				$comingDate = checkdate($month, $day, $coming) ? $received->setDate($coming, $month, $day) : null;
+				if ($pastDate && $pastDate < $received && $near($pastDate, $received) && (!$comingDate || $pastDate->diff($received)->days < $received->diff($comingDate)->days)) $date = $pastDate;
+				elseif (!$before && checkdate($month, $day, (int)$received->format('Y'))) $date = $received->setDate((int)$received->format('Y'), $month, $day);
+				elseif ($before && $comingDate && $near($received, $comingDate)) $date = $comingDate;
+				else return null;
+			} else {
+				if (!checkdate($month, $day, $year)) return null;
+				$date = $received->setDate($year, $month, $day);
+			}
 			$days[] = $date;
 		}
 		$distinct = array_unique(array_map(static fn(DateTimeImmutable $day) => $day->format('Y-m-d'), $days));
 		if (count($distinct) !== 1) return null;
 		$day = reset($distinct);
-		// A deadline before the message or more than a year after it is no deadline of this message.
-		return $day >= $received->format('Y-m-d') && $day <= $received->modify('+1 year')->format('Y-m-d') ? $day : null;
+		// A deadline more than NEAR days before the message or more than a year after it is no deadline of this message.
+		return $day >= $received->modify('-' . self::NEAR . ' days')->format('Y-m-d') && $day <= $received->modify('+1 year')->format('Y-m-d') ? $day : null;
 	}
 }

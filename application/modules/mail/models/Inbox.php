@@ -675,20 +675,32 @@ class Mail_Model_Inbox
 	}
 
 	// The day of message m's deadline: the one people confirmed (or none when they removed it), else the day its AI deadline
-	// names, unless that was only a period that ended (expired()).
-	private function deadline(): string
+	// names, unless it ended and asks for nothing (expired()); a period of minutes or hours that ended on a result that asks
+	// for something (asks()) names the day it ended, the day of the message plus the period in the tenant time zone.
+	private function deadline(DateTimeZone $zone): string
 	{
-		return "IF(mf.deadlineset <=> 1, mf.deadline, IF(" . $this->aiResult() . ' AND NOT ' . $this->expired() . ', ait.duedate, NULL))';
+		[$ended, $minutes] = $this->period();
+		$offset = $zone->getOffset(new DateTimeImmutable('now', new DateTimeZone('UTC')));
+		return "IF(mf.deadlineset <=> 1, mf.deadline, IF(" . $this->aiResult() . ' AND NOT ' . $this->expired($zone) . ", IF($ended, DATE(m.receivedutc + INTERVAL $minutes MINUTE + INTERVAL $offset SECOND), ait.duedate), NULL))";
 	}
 
 	/**
-	 * The AI's deadline of message m names only a period of minutes or hours after its number and no other day or number
-	 * ("innerhalb von 10 Minuten", "24h"; Mail_Service_Language::MINUTES, HOURS), that period ended since the message
-	 * arrived, and nobody confirmed or removed the deadline: as a rule the validity of a link or code, no deadline of ours.
-	 * It raises neither urgency nor rank and names no day (deadline()); the message is to be checked (rank()), as another
-	 * person may have asked for the link or code. Never null.
+	 * The stored AI result of message m asks something of us: a reply, by the kinds of the response (since instruction
+	 * version 5) a written reply, a call back, another action or internal work, and before version 5, without kinds, any
+	 * category but Sonstiges, Werbung and Unklar. The one rule by which an AI deadline that ended keeps a message due
+	 * (deadline(), rank(), start()) or only leaves it to check (expired()).
 	 */
-	private function expired(): string
+	private function asks(): string
+	{
+		return '(' . $this->aiResult() . " AND (ait.reply = 'ja' OR COALESCE(ait.replykind, '') <> '' OR ait.replykind IS NULL AND ait.category NOT IN ('Sonstiges', 'Werbung', 'Unklar')))";
+	}
+
+	/**
+	 * Whether the AI's deadline of message m names only a period of minutes or hours after its number and no other day or
+	 * number ("innerhalb von 10 Minuten", "24h"; Mail_Service_Language::MINUTES, HOURS) that ended since the message arrived,
+	 * nobody having confirmed or removed the deadline, and the length of that period in minutes. @return array{string, string}
+	 */
+	private function period(): array
 	{
 		$language = Mail_Service_Language::class;
 		$text = 'LOWER(ait.deadline)';
@@ -697,8 +709,25 @@ class Mail_Model_Inbox
 		$days = $this->db->quote('(*UCP)(?<!\p{L})(?:' . implode('|', array_map([$language, 'any'], [$language::TOMORROW, $language::AFTER_TOMORROW, $language::WEEKDAYS, $language::MONTHS])) . ')(?!\p{L})');
 		$hours = $this->db->quote('(*UCP)(?<!\p{L})(?:' . $language::any($language::HOURS) . ')\.?(?!\p{L})');
 		$minutes = "CAST(COALESCE(NULLIF(REGEXP_SUBSTR($text, '[0-9]+'), ''), '1') AS UNSIGNED) * IF($text REGEXP $hours, 60, 1)";
-		return "COALESCE(NOT (mf.deadlineset <=> 1) AND " . $this->aiResult() . " AND ait.deadline <> '' AND $text REGEXP $period AND NOT $text REGEXP $days"
-			. " AND m.receivedutc + INTERVAL $minutes MINUTE < " . $this->db->quote(gmdate('Y-m-d H:i:s')) . ', 0)';
+		return ["COALESCE(NOT (mf.deadlineset <=> 1) AND " . $this->aiResult() . " AND ait.deadline <> '' AND $text REGEXP $period AND NOT $text REGEXP $days"
+			. " AND m.receivedutc + INTERVAL $minutes MINUTE < " . $this->db->quote(gmdate('Y-m-d H:i:s')) . ', 0)', $minutes];
+	}
+
+	/**
+	 * The AI's deadline of message m ended and is no obligation of ours: a period of minutes or hours that ended (period())
+	 * on a result that asks nothing (asks()), on automatic or mass mail by its headers or on a notice about an account or its
+	 * security (account()), as a rule the validity of a code, link or session; or a day it named that has passed on a result
+	 * that asks nothing, such as the end of an offer or of a link's validity. Nobody confirmed or removed the deadline. It
+	 * raises neither urgency nor rank and names no day (deadline()); the message is to be checked (rank()), as another
+	 * person may have asked for the link or code. A real deadline of a result that asks something stays due. Never null.
+	 */
+	private function expired(DateTimeZone $zone): string
+	{
+		[$ended] = $this->period();
+		$today = $this->db->quote((new DateTimeImmutable('now', $zone))->format('Y-m-d'));
+		$asks = $this->asks();
+		return "COALESCE($ended AND NOT ($asks AND NOT COALESCE(m.bulkkind, '') IN ('auto', 'list', 'spam') AND NOT " . $this->account() . ')'
+			. " OR NOT (mf.deadlineset <=> 1) AND " . $this->aiResult() . " AND NOT $ended AND ait.duedate < $today AND NOT $asks, 0)";
 	}
 
 	// Message m is due by what people set: a deadline they confirmed or a follow-up today (tenant time zone) or past.
@@ -778,8 +807,9 @@ class Mail_Model_Inbox
 	 * "Aufräumen" only, never a second item here. 1 due: a deadline people confirmed or a follow-up is today (tenant time
 	 * zone) or past, or the deadline only the AI named while people decided nothing about the matter (a decision such as
 	 * "Wir warten" comes before an unconfirmed AI deadline, which stays a hint; peopleDue()). What people decided comes next and is never replaced by an AI result: waiting (3 once an answer arrived, else 5), a reply (3) or
-	 * internal work (4). A deadline of the AI that was only a period that ended (expired()) is to check (7), never urgent,
-	 * unless a person marked the message as important, took it up or follows it up. Otherwise 2 urgent, 7 to check: a deadline the AI named without a certain day (vague, two days,
+	 * internal work (4). An AI deadline that ended on a result that asks nothing, or a period of a code, link or session
+	 * (expired()), is to check (7), never urgent, unless a person marked the message as important, took it up or follows it
+	 * up; one of a result that asks something (asks()) is due (1), a period by the day it ended. Otherwise 2 urgent, 7 to check: a deadline the AI named without a certain day (vague, two days,
 	 * impossible) or had to leave out (unclarified(): until a person confirms or removes it), 3 a reply asked for and not
 	 * known to be sent (a written one or a call back by its kinds), 4 work by the kinds of the response (another
 	 * action, also after a reply was sent, or internal work without a written reply), by the AI category alone only for a
@@ -818,12 +848,12 @@ class Mail_Model_Inbox
 		$kind = static fn(string $kind) => "FIND_IN_SET('$kind', ait.replykind) > 0";
 		$work = '(' . $kind('handlung') . ' OR ' . $kind('intern') . ' AND NOT ' . $kind('schriftlich') . ')';
 		$asked = "(COALESCE(ait.replykind, '') = '' OR " . $kind('schriftlich') . ' OR ' . $kind('rueckruf') . ')';
-		$expired = $this->expired();
+		$expired = $this->expired($zone);
 		// Work by the kinds, by the AI category alone before version 5, a team request, the mark important or a deadline (4).
-		$worked = "($ai AND ($action AND ait.replykind IS NULL OR $work) OR b.type = 'shared' AND m.workstate IN ('open', 'progress') AND NOT ($mass AND m.workby IS NULL) OR m.mark = 'important' OR " . $this->deadline() . ' IS NOT NULL)';
+		$worked = "($ai AND ($action AND ait.replykind IS NULL OR $work) OR b.type = 'shared' AND m.workstate IN ('open', 'progress') AND NOT ($mass AND m.workby IS NULL) OR m.mark = 'important' OR " . $this->deadline($zone) . ' IS NOT NULL)';
 		return '(CASE WHEN ' . $this->done() . ' OR ' . $this->tidied() . ' THEN 0'
 			. " WHEN $advert AND NOT ($people) THEN 0"
-			. ' WHEN ' . $this->peopleDue($zone) . ' OR mf.need IS NULL AND ' . $this->deadline() . " <= $today THEN 1"
+			. ' WHEN ' . $this->peopleDue($zone) . ' OR mf.need IS NULL AND ' . $this->deadline($zone) . " <= $today THEN 1"
 			. " WHEN mf.need = 'waiting' THEN IF(" . $this->answered() . ', 3, 5)'
 			. " WHEN mf.need = 'reply' THEN 3 WHEN mf.need = 'internal' THEN 4"
 			// A period that ended (expired()): to check, unless a person marked, took up or follows up the message.
@@ -1140,19 +1170,19 @@ class Mail_Model_Inbox
 		$size = $this->pageSize;
 		$pages = max(1, (int)ceil($total / $size));
 		$page = min(max(1, $page), $pages);
-		$open = ($filter['view'] ?? '') === 'open' ? $zone : null;
-		$rows = $anchor !== null && $page > 1 ? $this->rows(clone $select, $open, $filter, $size + 1, 0, $anchor) : [];
+		$open = ($filter['view'] ?? '') === 'open';
+		$rows = $anchor !== null && $page > 1 ? $this->rows(clone $select, $zone, $open, $filter, $size + 1, 0, $anchor) : [];
 		if ($rows) {
 			$more = count($rows) > $size;
 			$rows = array_slice($rows, 0, $size);
 			if ($anchor[0] === 'before') $rows = array_reverse($rows);
 			[$hasNext, $hasPrevious] = $anchor[0] === 'after' ? [$more, true] : [true, $more];
 		} else {
-			$rows = $this->rows($select, $open, $filter, $size, ($page - 1) * $size);
+			$rows = $this->rows($select, $zone, $open, $filter, $size, ($page - 1) * $size);
 			[$hasNext, $hasPrevious] = [$page < $pages, $page > 1];
 		}
-		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages, 'next' => $hasNext ? $this->pageKey(end($rows) ?: null, $open !== null, $filter) : null,
-			'previous' => $hasPrevious && $page > 2 ? $this->pageKey($rows[0] ?? null, $open !== null, $filter) : null];
+		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages, 'next' => $hasNext ? $this->pageKey(end($rows) ?: null, $open, $filter) : null,
+			'previous' => $hasPrevious && $page > 2 ? $this->pageKey($rows[0] ?? null, $open, $filter) : null];
 	}
 
 	// The anchor of a row for the neighbouring page (anchor()): digits per sort column, '-' for an empty day.
@@ -1287,7 +1317,7 @@ class Mail_Model_Inbox
 	{
 		$filter = ['view' => 'open', 'rank' => '', 'group' => '', 'first' => true] + $filter + self::filter([]);
 		// The rank as computed for the row: due, urgent and a reply come first.
-		return $this->rows($this->scoped($mailboxId, $folder, $filter, $zone, false)->having('openrank BETWEEN 1 AND 3'), $zone, $filter, self::FIRST, 0);
+		return $this->rows($this->scoped($mailboxId, $folder, $filter, $zone, false)->having('openrank BETWEEN 1 AND 3'), $zone, true, $filter, self::FIRST, 0);
 	}
 
 	/**
@@ -1297,7 +1327,7 @@ class Mail_Model_Inbox
 	public function tidyFirst(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): array
 	{
 		$filter = ['view' => 'tidy', 'rank' => '', 'group' => ''] + $filter + self::filter([]);
-		return $this->rows($this->scoped($mailboxId, $folder, $filter, $zone), null, $filter, self::TIDY_FIRST, 0);
+		return $this->rows($this->scoped($mailboxId, $folder, $filter, $zone), $zone, false, $filter, self::TIDY_FIRST, 0);
 	}
 
 	/**
@@ -1314,7 +1344,7 @@ class Mail_Model_Inbox
 		$filter = ['view' => '', 'rank' => '', 'group' => ''] + $filter + self::filter([]);
 		$own = '(m.fromaddress <=> b.address)';
 		$possible = $this->tidyPossible();
-		$deadline = $this->deadline();
+		$deadline = $this->deadline($zone);
 		$followup = self::followup();
 		$unchecked = Mail_Service_Ai::enabled($this->clientId) ? $this->aiExpected() . " AND (ait.id IS NULL OR ait.state = 'discarded' AND ait.checked IS NULL)" : '0';
 		// Each message once: own, the rank of an open one (computed only for what can be open, openable()), the kind of one
@@ -1351,10 +1381,10 @@ class Mail_Model_Inbox
 		ksort($ranks);
 		ksort($unread);
 		// The rows shown, read by their IDs as the lists order them (rows()).
-		$read = function (array $view, array $ids, ?DateTimeZone $open, int $limit, bool $ranked = true) use ($mailboxId, $folder, $zone): array {
+		$read = function (array $view, array $ids, bool $open, int $limit, bool $ranked = true) use ($mailboxId, $folder, $zone): array {
 			if (!$ids) return [];
 			$select = $this->scoped($mailboxId, $folder, $view, $zone, $ranked, $ids);
-			return $this->rows($open ? $select->having('openrank BETWEEN 1 AND 3') : $select, $open, $view, $limit, 0);
+			return $this->rows($open ? $select->having('openrank BETWEEN 1 AND 3') : $select, $zone, $open, $view, $limit, 0);
 		};
 		$listFilter = self::rest($filter, $folder);
 		// The newest messages of the place among which the latest ones of both parts are looked for.
@@ -1364,15 +1394,15 @@ class Mail_Model_Inbox
 		// first few hundred; when the newest belong mostly to the other part, the separate queries list them.
 		$newest = array_map('intval', $this->db->fetchCol($this->scoped($mailboxId, $folder, ['rest' => false] + $filter, $zone)->columns('m.id')
 			->order(['m.receivedutc DESC', 'm.id DESC'])->limit($newestLimit)));
-		$rows = $read($listFilter, $newest, null, $this->pageSize);
-		$tidyRows = $read($tidyFilter, $newest, null, self::TIDY_FIRST);
+		$rows = $read($listFilter, $newest, false, $this->pageSize);
+		$tidyRows = $read($tidyFilter, $newest, false, self::TIDY_FIRST);
 		if (count($newest) === $newestLimit && count($rows) < min($this->pageSize, $rest)) $rows = $this->messages($mailboxId, 1, $listFilter, $zone, $folder)['rows'];
 		if (count($newest) === $newestLimit && count($tidyRows) < min(self::TIDY_FIRST, $tidy)) $tidyRows = $this->tidyFirst($mailboxId, $folder, $filter, $zone);
 		$pages = max(1, (int)ceil($rest / $this->pageSize));
 		// Since the last review: the open ones of before and the newest ID over all, as triage() counts them.
 		$since = $filter['since'] ? $this->triage($mailboxId, $folder, $filter, $zone) : null;
 		return ['list' => ['rows' => $rows, 'total' => $rest, 'page' => 1, 'pages' => $pages, 'next' => $pages > 1 ? $this->pageKey(end($rows) ?: null, false, $listFilter) : null, 'previous' => null],
-			'first' => $read(['view' => 'open', 'first' => true] + $filter, $first, $zone, self::FIRST, false), 'tidyFirst' => $tidyRows,
+			'first' => $read(['view' => 'open', 'first' => true] + $filter, $first, true, self::FIRST, false), 'tidyFirst' => $tidyRows,
 			'triage' => ['ranks' => $ranks, 'upto' => $since['upto'] ?? $upto, 'older' => $since['older'] ?? 0, 'reviewed' => $this->reviewed($mailboxId, $folder), 'unchecked' => $unread, 'information' => $information, 'done' => $done],
 			'tidy' => ['groups' => [], 'count' => $groups, 'total' => $tidy, 'more' => $groups, 'single' => $single], 'state' => $this->stateOf($total, $digest, $zone)];
 	}
@@ -1388,7 +1418,7 @@ class Mail_Model_Inbox
 		$filter = ['view' => 'open'] + self::filter([]);
 		$select = $this->scoped(null, null, $filter, $zone)->where($assigned);
 		$total = (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
-		return ['total' => $total, 'rows' => $total ? $this->rows($select, $zone, $filter, $limit, 0) : []];
+		return ['total' => $total, 'rows' => $total ? $this->rows($select, $zone, true, $filter, $limit, 0) : []];
 	}
 
 	/**
@@ -1416,24 +1446,23 @@ class Mail_Model_Inbox
 	}
 
 	// Rows of a list (messages(), first()); $zone set: with the rank, reason and order of the open view.
-	private function rows(Zend_Db_Select $select, ?DateTimeZone $zone, array $filter, int $limit, int $offset, ?array $anchor = null): array
+	private function rows(Zend_Db_Select $select, DateTimeZone $zone, bool $open, array $filter, int $limit, int $offset, ?array $anchor = null): array
 	{
-		$open = $zone !== null;
 		// Why a message of the tidy view is suggested (tidyKind()), and why one of the rest of the start view is not.
 		if (in_array($filter['view'] ?? '', ['tidy', 'single'], true)) $select->columns(['tidykind' => new Zend_Db_Expr($this->tidyKind()), 'tidybasis' => new Zend_Db_Expr($this->tidyBasis()),
 			'tidydoubt' => new Zend_Db_Expr($this->tidyDoubt()), 'tidyunclear' => new Zend_Db_Expr($this->tidyUnclear())]);
 		if (!empty($filter['rest'])) $select->columns(['tidyhold' => new Zend_Db_Expr($this->tidyHold())]);
 		if ($open) $select->columns(['openrank' => new Zend_Db_Expr($this->rank($zone)), 'replied' => new Zend_Db_Expr($this->replied()), 'aistate' => 'ait.state',
-			'aiexpected' => new Zend_Db_Expr($this->aiExpected()), 'aiexpired' => new Zend_Db_Expr('IF(' . $this->expired() . ', IF(' . $this->account() . ', 2, 1), 0)'), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon', 'duedate' => new Zend_Db_Expr($this->deadline()),
+			'aiexpected' => new Zend_Db_Expr($this->aiExpected()), 'aiexpired' => new Zend_Db_Expr('IF(' . $this->expired($zone) . ', IF(' . $this->account() . ', 2, 1), 0)'), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon', 'duedate' => new Zend_Db_Expr($this->deadline($zone)),
 			'deadlineset' => 'mf.deadlineset', 'followup' => new Zend_Db_Expr(self::followup()), 'teamfollowup' => 'mf.followup', 'privatefollowup' => 'mp.followup',
 			'answered' => new Zend_Db_Expr("IF(mf.need = 'waiting', " . $this->answered() . ', 0)'), 'knowncontact' => new Zend_Db_Expr($this->known()),
 			'businesssign' => new Zend_Db_Expr($this->business()),
 			'answerid' => new Zend_Db_Expr("IF(mf.need = 'waiting' AND m.messageid IS NOT NULL AND m.messageid <> '', " . $this->answer(true) . ', NULL)'),
 			// The tidy group of an automatic notification or list, where the rest of its series is (tidy()).
 			'seriesgroup' => new Zend_Db_Expr("IF(m.bulkkind IN ('auto', 'list') AND " . self::files() . " = 0 AND NOT " . $this->known() . ", CONCAT(m.mailboxid, '.', IF(m.bulkkind = 'auto', 'auto', 'news'), '.', " . $this->tidyKey() . '), NULL)'),
-			'opendue' => new Zend_Db_Expr('LEAST(COALESCE(' . $this->deadline() . ', ' . self::followup() . '), COALESCE(' . self::followup() . ', ' . $this->deadline() . '))'),
+			'opendue' => new Zend_Db_Expr('LEAST(COALESCE(' . $this->deadline($zone) . ', ' . self::followup() . '), COALESCE(' . self::followup() . ', ' . $this->deadline($zone) . '))'),
 			'openai' => new Zend_Db_Expr('NOT ' . $this->peopleDue($zone)),
-			'opennone' => new Zend_Db_Expr('LEAST(COALESCE(' . $this->deadline() . ', ' . self::followup() . '), COALESCE(' . self::followup() . ', ' . $this->deadline() . ')) IS NULL'), 'sortreceived' => 'm.receivedutc',
+			'opennone' => new Zend_Db_Expr('LEAST(COALESCE(' . $this->deadline($zone) . ', ' . self::followup() . '), COALESCE(' . self::followup() . ', ' . $this->deadline($zone) . ')) IS NULL'), 'sortreceived' => 'm.receivedutc',
 			'inreplyto' => 'm.inreplyto']);
 		// The page after (before) an anchor: the open view compares its computed order, other lists their stored columns.
 		if (!$open) $select->columns(['sortreceived' => 'm.receivedutc']);
@@ -1444,7 +1473,7 @@ class Mail_Model_Inbox
 			'aireleased' => $this->aiReleased(), 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')]))
 			// Messages without a state: the latest stored in DEWAWI first, so one retrieved late with an old server date is found.
 			->order($this->ordered($open, $filter, $reversed))->limit($limit, $offset);
-		$rows = $this->db->fetchAll($open ? $this->earlier($select, $zone, $filter, $reversed) : $this->stated($select, $filter, $reversed));
+		$rows = $this->db->fetchAll($open ? $this->earlier($select, $zone, $filter, $reversed) : $this->stated($select, $zone, $filter, $reversed));
 		foreach ($rows as &$row) {
 			if (isset($row['earlier'])) $row['earlier'] = (int)$row['earlier'];
 			unset($row['inreplyto']);
@@ -1477,13 +1506,13 @@ class Mail_Model_Inbox
 	 * decided, whether it was answered and an AI period that ran out. Read in an outer query over the page already limited
 	 * ($select), so only the rows shown are looked up, in their order (sortKey(), $reversed).
 	 */
-	private function stated(Zend_Db_Select $select, array $filter, bool $reversed): string
+	private function stated(Zend_Db_Select $select, DateTimeZone $zone, array $filter, bool $reversed): string
 	{
 		$state = $this->viewJoins($this->db->select()->from(['pg' => $select], ['*'])
 			->join(['m' => 'mailmessage'], 'm.clientid = ' . $this->clientId . ' AND m.id = pg.id', [])->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', []))
 			// Whether it was answered is named only for a reply the AI read as asked for while people decided nothing else.
-			->columns(['replied' => new Zend_Db_Expr('IF(' . $this->aiResult() . " AND ait.reply = 'ja' AND (mf.need IS NULL OR mf.need = 'reply'), " . $this->replied() . ", '')"), 'aiexpired' => new Zend_Db_Expr('IF(' . $this->expired() . ', IF(' . $this->account() . ', 2, 1), 0)'), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon',
-				'duedate' => new Zend_Db_Expr($this->deadline()), 'deadlineset' => 'mf.deadlineset', 'teamfollowup' => 'mf.followup', 'privatefollowup' => 'mp.followup',
+			->columns(['replied' => new Zend_Db_Expr('IF(' . $this->aiResult() . " AND ait.reply = 'ja' AND (mf.need IS NULL OR mf.need = 'reply'), " . $this->replied() . ", '')"), 'aiexpired' => new Zend_Db_Expr('IF(' . $this->expired($zone) . ', IF(' . $this->account() . ', 2, 1), 0)'), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon',
+				'duedate' => new Zend_Db_Expr($this->deadline($zone)), 'deadlineset' => 'mf.deadlineset', 'teamfollowup' => 'mf.followup', 'privatefollowup' => 'mp.followup',
 				'answerid' => new Zend_Db_Expr("IF(mf.need = 'waiting' AND m.messageid IS NOT NULL AND m.messageid <> '', " . $this->answer(true) . ', NULL)')]);
 		foreach ($this->sortKey(false, $filter) as $alias => $kind) $state->order(new Zend_Db_Expr("pg.$alias" . (str_starts_with($kind, '-') !== $reversed ? ' DESC' : ' ASC')));
 		return $state->assemble();

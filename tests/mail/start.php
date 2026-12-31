@@ -688,7 +688,7 @@ $defined = static function (Mail_Model_Inbox $model) use ($berlin): array { retu
 		->where('NOT (m.fromaddress <=> b.address)')->where($this->rank($berlin) . ' > 0');
 	$ranks = array_map('intval', $this->db->fetchPairs((clone $select)->columns(['openrank' => new Zend_Db_Expr($this->rank($berlin)), 'total' => new Zend_Db_Expr('COUNT(*)')])->group('openrank')));
 	ksort($ranks);
-	$rows = fn(Zend_Db_Select $query, int $limit, int $offset): array => array_map(static fn(array $row) => [(int)$row['id'], (int)$row['openrank']], $this->rows($query, $berlin, $filter, $limit, $offset));
+	$rows = fn(Zend_Db_Select $query, int $limit, int $offset): array => array_map(static fn(array $row) => [(int)$row['id'], (int)$row['openrank']], $this->rows($query, $berlin, true, $filter, $limit, $offset));
 	$last = min(200, max(1, (int)ceil(array_sum($ranks) / self::PAGE_SIZE)));
 	return ['ranks' => $ranks, 'total' => array_sum($ranks), 'first' => $rows((clone $select)->having('openrank <= 3'), self::FIRST, 0),
 		'page_1' => $rows(clone $select, self::PAGE_SIZE, 0), 'page_200' => $rows(clone $select, self::PAGE_SIZE, ($last - 1) * self::PAGE_SIZE)];

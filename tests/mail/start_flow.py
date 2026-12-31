@@ -110,10 +110,16 @@ $result($ids['long'], 'Sonstiges');
 $raw = "From: Scanner <scan@kunde-west.test>\r\nTo: <x@startflow.test>\r\nSubject: Scan 0815\r\nMessage-ID: <startflow-scan@example.test>\r\nDate: " . gmdate('D, d M Y H:i:s +0000', time() - 2100 * 60)
 	. "\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"scan\"\r\n\r\n--scan\r\nContent-Type: application/pdf; name=\"scan.pdf\"\r\nContent-Disposition: attachment; filename=\"scan.pdf\"\r\n"
 	. "Content-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode("%PDF-1.4\n% scan\n")) . "--scan--\r\n";
-// In a mailbox of its own: a short period the AI named that has run out (Mail_Model_Inbox::expired()).
-$ids['expired'] = $import($box('Kurz', 'personal', 4504, [4504 => [0, 0]]), 'Kunde Ost <einkauf@kunde-ost.test>', 'Rückruf erbeten', 180);
-$db->update('mailmessage', ['receivedutc' => gmdate('Y-m-d H:i:s', time() - 3 * 3600)], ['id = ?' => $ids['expired']]);
-$result($ids['expired'], 'Service', 'dringend', 'ja', 'innerhalb von 2 Stunden');
+// In a mailbox of its own: a short period the AI named that has run out on an automatic notice, as a rule the validity of
+// a link or code (Mail_Model_Inbox::expired()), and a customer's call back asked for within the same period, which stays
+// an obligation: due on the day the period ended.
+$short = $box('Kurz', 'personal', 4504, [4504 => [0, 0]]);
+$ids['expired'] = $import($short, 'Serviceportal Ost <noreply@portal-ost.test>', 'Rückruf erbeten', 180, 'Text', ['Auto-Submitted: auto-generated']);
+$ids['callback'] = $import($short, 'Kunde Ost <einkauf@kunde-ost.test>', 'Bitte um Anruf', 180);
+foreach (['expired', 'callback'] as $case) {
+	$db->update('mailmessage', ['receivedutc' => gmdate('Y-m-d H:i:s', time() - 3 * 3600)], ['id = ?' => $ids[$case]]);
+	$result($ids[$case], 'Service', 'dringend', 'ja', 'innerhalb von 2 Stunden');
+}
 $ids['scan'] = (new Mail_Service_Import($db))->import(1, $sales, $raw, ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 1, 'uid' => 69999, 'arrival' => true, 'seen' => true])['id'];
 $result($ids['scan'], 'Sonstiges');
 // A known contact waited two weeks without an answer and wrote again (Rückmeldung prüfen, a conversation of two).
@@ -233,6 +239,9 @@ expired = short.get('/mail/index?view=open&rank=check')[1]
 rated = short.get('/mail/index?aiurgent=1')[1]
 check(rowids(expired) == [ids['expired']] and 'Frist „innerhalb von 2 Stunden“ abgelaufen' in html.unescape(expired) and tag(expired) == ('', 'KI · Service · Rückmeldung nötig')
       and ids['expired'] in rowids(rated) and tag(rated)[0] == ' is-urgent' and 'Dringend' in tag(rated)[1], f'Expired: to check, not marked urgent; urgent where the AI rating is asked for: {tag(expired)} {tag(rated)}')
+due = short.get('/mail/index?view=open&rank=due')[1]
+called = (re.search(r'<tr [^>]*data-mail-row="%d">(.*?)</tr>' % ids['callback'], due, re.S) or [None, ''])[1]
+check(rowids(due) == [ids['callback']] and 'dw-mail-reason__deadline' in called, f'A call back asked for within two hours that ended: due on that day, with its deadline: {rowids(due)} {called[:600]}')
 # In a list without ranks the row names its state too (VM-194), but no deadline of the period that ran out; its tag keeps the AI's rating.
 plain = short.get('/mail/index?q=' + urllib.parse.quote('Rückruf'))[1]
 row = (re.search(r'<tr [^>]*data-mail-row="%d">(.*?)</tr>' % ids['expired'], plain, re.S) or [None, ''])[1]

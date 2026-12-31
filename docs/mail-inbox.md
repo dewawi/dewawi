@@ -2368,9 +2368,16 @@ filtering and paging request no AI check and change nothing on the mail server.
      tomorrow, and no date is invented.
      A deadline of the AI that names only a period of minutes or hours after its number and no other
      day or number (*innerhalb von 10 Minuten*, *24h*, *eine Stunde*, in German, English or Turkish,
-     `Mail_Service_Language::MINUTES`, `HOURS`) is, as a rule, the validity of a link or code. Once that
-     period has passed since the message arrived, it is neither urgent nor due and names no day: the
-     message is listed under *Zu prüfen* (*Frist „…“ abgelaufen (Mail vom …) – prüfen, ob noch etwas zu
+     `Mail_Service_Language::MINUTES`, `HOURS`) is, as a rule, the validity of a link or code. Whether a
+     deadline that ended still binds us follows one rule (`Mail_Model_Inbox::asks()`): the AI result asks
+     something of us – a reply, a kind of response (written reply, call back, another action, internal
+     work) or, for results before instruction version 5 without kinds, any category but *Sonstiges*,
+     *Werbung* and *Unklar*. Then the deadline stays due also after it ended: a customer's day, an invoice
+     or a promised day that has passed, and a period such as *innerhalb von 24 Stunden* on the day it
+     ended (the day of the message plus the period in the tenant time zone). Otherwise – and for a period
+     in automatic or mass mail or in a notice about an account or its security, also with a reply asked
+     for – a period that passed since the message arrived, or a day that passed (the end of an offer or of
+     a link's validity), is neither urgent nor due and names no day: the message is listed under *Zu prüfen* (*Frist „…“ abgelaufen (Mail vom …) – prüfen, ob noch etwas zu
      tun ist*; for a notice about an account or its security, as below, *Gültigkeit „…“ abgelaufen (Mail
      vom …) – kam die Anfrage nicht von Ihnen, den Zugang prüfen*), its AI tag there no longer marked
      urgent (the list and the quick filter *Als dringend eingestuft* keep the AI's rating), stays held back
@@ -2753,10 +2760,12 @@ change. Nothing here sends, moves or closes a message, and no reminder leaves DE
   Turkish attaches and nothing else, so *pazarlama* names no Sunday and *test sonucu* no period;
   `Mail_Service_Language` holds the words of each language, so a language is added there). Ranges and
   vague words (*nicht vor*, *ab*, *nach*, *bis Ende*, *nächste Woche*, *KW*, *zeitnah*, *asap*, *haftaya*,
-  *ay sonu*, *-den önce*, *-den itibaren*), more than one day, a day before the message or more than a
-  year later give no day; a date without year before the day of the message counts in the next year
-  when that is at most 92 days after the message (*bis 5. Januar* on 29 December), otherwise it gives
-  none either. Hints stored before migration 027 have no day until they are checked again;
+  *ay sonu*, *-den önce*, *-den itibaren*), more than one day, a day more than 92 days before the
+  message or more than a year later give no day. A day at most 92 days before the message had passed
+  when it arrived (a reminder, *fällig seit 15.12.2026*, a promised day) and counts. A date without year
+  names the nearer of its past and its coming day: the past one when it lies at most 92 days before
+  the message (*bis 5.12.* on 10 December), else this year's later day, or the next year's when that is
+  at most 92 days after the message (*bis 5. Januar* on 29 December); otherwise it gives none. Hints stored before migration 027 have no day until they are checked again;
   their words stay. The same words of each language end the sender's own text (reply and forward
   lines, *Kimden:*/*Gönderildi:* blocks, closing formulas such as *Saygılarımla*) and leave greetings
   out of the preview.

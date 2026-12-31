@@ -21,9 +21,12 @@ foreach ([
 	'heute bis 14 Uhr' => '2026-12-16', 'Heute Morgen' => '2026-12-16', 'morgen früh' => '2026-12-17', 'übermorgen' => '2026-12-18', 'bis Freitag' => '2026-12-18',
 	'Freitag, 18.12.' => '2026-12-18', 'bis 18.12.2026' => '2026-12-18', '18.12.26' => '2026-12-18', '2027-01-08' => '2027-01-08', 'January 8th, 2027' => '2027-01-08', '8. Januar' => '2027-01-08', 'by tomorrow' => '2026-12-17',
 	'Lieferung 1.240,00 EUR bis 20.12.' => '2026-12-20', '18. Dezember' => '2026-12-18',
-	// Nothing guessed: a weekday that contradicts the date, the weekday of the message, "nächsten", a day without year before
-	// the message and more than 92 days into the next year, vague periods, a start instead of a deadline, two days, an impossible date, no day at all.
-	'Freitag, 19.12.' => null, 'bis Mittwoch' => null, 'nächsten Freitag' => null, 'bis 15.12.' => null, 'Ende der Woche' => null, 'KW 52' => null,
+	// A day that had passed when the message came (a reminder, a promised day) within 92 days before it, also without year.
+	'bis 15.12.' => '2026-12-15', 'fällig seit 15.12.2026' => '2026-12-15', 'bis 15.9.' => '2026-09-15', '15.09.2026' => '2026-09-15',
+	// Nothing guessed: a weekday that contradicts the date, the weekday of the message, "nächsten", a day more than 92 days
+	// before the message, vague periods, a start instead of a deadline, two days, an impossible date, no day at all.
+	'Freitag, 19.12.' => null, 'bis Mittwoch' => null, 'nächsten Freitag' => null, 'bis 14.9.' => null, '14.09.2026' => null, 'vor dem 15.12.' => null, 'ab 15.12.' => null,
+	'nicht vor dem 15.12.2026' => null, 'Ende der Woche' => null, 'KW 52' => null,
 	'zeitnah' => null, 'nicht vor dem 3. März 2027' => null, 'ab Montag' => null, 'bis 20.12. oder 21.12.' => null, '31.02.2027' => null, '12,5 kg' => null, 'Dezember 2026' => null, '' => null,
 	// English "the day after tomorrow" is a day, not a start ("after") with tomorrow.
 	'the day after tomorrow' => '2026-12-18',
@@ -48,11 +51,13 @@ foreach ([
 // Relative to the message in the tenant time zone: 23:30 UTC is already the next day in Berlin.
 check(Mail_Service_Deadline::resolve('morgen', '2026-12-16 23:30:00', $berlin) === '2026-12-18' && Mail_Service_Deadline::resolve('morgen', '2026-12-16 23:30:00', new DateTimeZone('UTC')) === '2026-12-17',
 	'"morgen" counts from the day of the message in the tenant time zone');
-// Across the year end: a date without year before the day of the message counts in the next year within 92 days of it.
+// Across the year end: a date without year before the day of the message counts in the next year within 92 days of it,
+// unless it lies at most 92 days before the message: the nearer reading wins.
 $december = '2026-12-29 09:00:00';
 foreach ([['bis 5. Januar', $december, '2027-01-05'], ['bis zum 5.1.', $december, '2027-01-05'], ['by January 5', $december, '2027-01-05'], ['bis Freitag', $december, '2027-01-01'],
 	['bis Montag', $december, '2027-01-04'], ['bis 29.12.', $december, '2026-12-29'], ['bis 5. Januar oder Freitag', $december, null], ['nächste Woche', $december, null],
-	['bis 28.12.', $december, null], ['bis 10.3.', '2027-03-15 09:00:00', null], ['bis 10.12.', '2027-03-15 09:00:00', '2027-12-10'], ['bis 15.1.', '2026-11-30 09:00:00', '2027-01-15'],
+	['bis 28.12.', $december, '2026-12-28'], ['bis 10.3.', '2027-03-15 09:00:00', '2027-03-10'], ['bis 20.12.', '2027-02-01 09:00:00', '2026-12-20'],
+	['bis 2.11.', '2027-02-02 09:00:00', '2026-11-02'], ['bis 1.11.', '2027-02-02 09:00:00', '2027-11-01'], ['bis 10.12.', '2027-03-15 09:00:00', '2027-12-10'], ['bis 15.1.', '2026-11-30 09:00:00', '2027-01-15'],
 	['bis 3.3.', '2026-12-01 09:00:00', '2027-03-03'], ['bis 4.3.', '2026-12-01 09:00:00', null], ['bis 29.2.', '2027-12-10 09:00:00', '2028-02-29'], ['bis 29.2.', '2026-12-10 09:00:00', null],
 	['morgen', '2026-12-31 10:00:00', '2027-01-01'], ['heute', '2026-12-31 23:30:00', '2027-01-01'], ['bis 2.1.', '2026-12-31 23:30:00', '2027-01-02']] as [$words, $received, $day]) {
 	check(Mail_Service_Deadline::resolve($words, $received, $berlin) === $day, "Deadline \"$words\" on $received: " . var_export(Mail_Service_Deadline::resolve($words, $received, $berlin), true));
@@ -508,10 +513,12 @@ check($cli(['--task=deadlines', '--client=1', '--apply'])[1]['changes'] === 0, '
 $zoneBefore ? $db->update('config', ['timezone' => $zoneBefore['timezone']], ['clientid = ?' => 1]) : $db->delete('config', ['clientid = ?' => 1]);
 // --- A period of the AI's deadline that ended (VM-191) -------------------------------------------------------------------
 // A sign-in link valid for ten minutes that the AI read as urgent with a reply asked for, two hours later: to check with
-// the hint that another person may have asked for it, neither due nor urgent, and held back when tidying up; a call back
-// asked for within two hours, three hours later: to check; within 24 hours: still urgent. A person's mark or confirmed
-// day decides as before. Nothing is removed or done.
+// the hint that another person may have asked for it, neither due nor urgent, and held back when tidying up (automatic
+// mail: a validity even with a reply asked for); a call back asked for within two hours, three hours later: due on the day
+// the two hours ended (the day of the message plus the period); within 24 hours: still urgent. A person's mark or
+// confirmed day decides as before. Nothing is removed or done.
 $received = static fn(int $id) => (string)$db->fetchOne('SELECT receivedutc FROM mailmessage WHERE id = ?', [$id]);
+$ended = static fn(int $id, int $minutes) => (new DateTimeImmutable($received($id), $utc))->modify("+$minutes minutes")->setTimezone($berlin)->format('Y-m-d');
 $link = $import($own, 'Ihr Anmeldelink', ['Auto-Submitted: auto-generated'], 'Dienst <noreply@dienst.test>', 'Ihr Anmeldelink ist heute nur 10 Minuten gültig.');
 $result($link, 'Sonstiges', 'dringend', 'ja', 'heute nur 10 Minuten', Mail_Service_Deadline::resolve('heute nur 10 Minuten', $received($link), $berlin));
 $callback = $import($own, 'Rückruf', [], 'Kunde <kunde@kunde.test>', 'Bitte innerhalb von 2 Stunden zurückrufen.', 3);
@@ -521,10 +528,45 @@ $result($running, 'Sonstiges', 'dringend', 'ja', 'innerhalb von 24 Stunden');
 $marked = $import($own, 'Code', [], 'Kunde <kunde@kunde.test>', 'Der Code gilt 15 Min.', 3);
 $result($marked, 'Sonstiges', 'dringend', 'nein', '15 Min.');
 $db->update('mailmessage', ['mark' => 'important'], ['id = ?' => $marked]);
+// --- A deadline that ended: an obligation when the result asks something, else to check -------------------------------
+// One rule (asks()): a reply, a kind of response, or before instruction version 5 an action category. A real deadline a
+// customer, an invoice or a promise named stays due when it has passed, also when it had passed before the message came
+// (a reminder, "fällig seit"); the end of a code, a link or an offer on a result that asks nothing is to check, never due
+// or urgent; an advert stays out. The day the words name, read as the AI worker reads it (Mail_Service_Deadline).
+$date = static fn(int $days, string $format = 'd.m.Y') => $today->modify(($days >= 0 ? '+' : '') . $days . ' days')->format($format);
+$ai = static function (int $id, string $category, string $reply, string $words, ?string $kinds = null) use ($result, $received, $berlin, $db): int {
+	$result($id, $category, 'normal', $reply, $words, Mail_Service_Deadline::resolve($words, $received($id), $berlin));
+	if ($kinds !== null) $db->update('mailai', ['replykind' => $kinds], ['mailmessageid = ?' => $id]);
+	return $id;
+};
+$codeEnd = $ai($import($own, 'Ihr Code', [], 'Dienst <service@dienst.test>', 'Der Code gilt 10 Minuten.', 3), 'Sonstiges', 'nein', 'innerhalb von 10 Minuten');
+$validUntil = $ai($import($own, 'Ihr Zugang', ['Auto-Submitted: auto-generated'], 'Dienst <noreply@dienst.test>', 'Der Link ist gültig bis gestern.'), 'Sonstiges', 'nein', 'gültig bis ' . $date(-1));
+$offerEnd = $ai($import($own, 'Nur bis gestern', [], 'Shop <news@shop.test>', 'Angebot gültig bis gestern.'), 'Werbung', 'nein', 'Angebot gültig bis ' . $date(-1));
+$customerDay = $ai($import($own, 'Angebot', [], 'Kunde <kunde@kunde.test>', 'Bitte Angebot bis gestern.'), 'Angebotsanfrage', 'ja', 'bis ' . $date(-1, 'j.n.'));
+$customerHours = $ai($import($own, 'Rückruf Service', [], 'Kunde <kunde@kunde.test>', 'Bitte innerhalb von 24 Stunden zurückrufen.', 30), 'Service', 'ja', 'innerhalb von 24 Stunden', 'rueckruf');
+$promised = $ai($import($own, 'Lieferung', [], 'Kunde <kunde@kunde.test>', 'Die Lieferung war zugesagt.'), 'Lieferung', 'ja', 'Lieferung zugesagt bis ' . $date(-3));
+$invoice = $ai($import($own, 'Rechnung', [], 'Lieferant <buchhaltung@lieferant.test>', 'Zahlbar bis gestern.'), 'Buchhaltung', 'nein', 'zahlbar bis ' . $date(-1), 'handlung');
+$dueSince = $ai($import($own, 'Mahnung', [], 'Lieferant <buchhaltung@lieferant.test>', 'Der Betrag ist fällig seit Tagen.'), 'Buchhaltung', 'nein', 'fällig seit ' . $date(-5), 'handlung');
+// Since version 5 the kinds decide: no kind and no reply asks nothing, also in an action category.
+$noKinds = $ai($import($own, 'Bestellbestätigung', [], 'Shop <bestellung@shop.test>', 'Rückgabe bis gestern.'), 'Bestellung', 'nein', 'Rückgabe bis ' . $date(-1), '');
+$older = $ai($import($own, 'Anfrage alt', [], 'Kunde <kunde@kunde.test>', 'Bitte bis gestern.'), 'Angebotsanfrage', 'nein', 'bis ' . $date(-1));
+// The rank, the access hint and the day of a message as the open list shows them now (read again after each decision).
+$states = static fn(array $rows) => static fn(int $id) => [(int)($rows[$id]['openrank'] ?? 0), (int)($rows[$id]['aiexpired'] ?? 0), $rows[$id]['duedate'] ?? null];
+$state = $states($rows = $open(2901, $own));
+check($db->fetchOne('SELECT duedate FROM mailai WHERE mailmessageid = ?', [$link]) !== null && $state($link) === [7, 2, null] && $state($callback) === [1, 0, $ended($callback, 120)] && $state($running) === [2, 0, null]
+	&& $state($marked) === [4, 1, null], 'A period that ended is to check, with the access hint for a sign-in link, unless the result asks something: then due on the day it ended; one still running stays urgent; a mark decides: ' . json_encode(array_map($state, [$link, $callback, $running, $marked])));
+check($state($codeEnd)[0] === 7 && $state($codeEnd)[1] > 0 && $state($codeEnd)[2] === null && $state($validUntil)[0] === 7 && $state($validUntil)[1] > 0 && $state($validUntil)[2] === null && $state($offerEnd) === [0, 0, null] && $state($noKinds)[0] === 7 && $state($noKinds)[2] === null,
+	'The end of a code, a link or a return period on a result that asks nothing is to check without a day; an advert stays out: ' . json_encode(array_map($state, [$codeEnd, $validUntil, $offerEnd, $noKinds])));
+check($state($customerDay) === [1, 0, $date(-1, 'Y-m-d')] && $state($customerHours) === [1, 0, $ended($customerHours, 1440)] && $state($promised) === [1, 0, $date(-3, 'Y-m-d')]
+	&& $state($invoice) === [1, 0, $date(-1, 'Y-m-d')] && $state($dueSince) === [1, 0, $date(-5, 'Y-m-d')] && $state($older) === [1, 0, $date(-1, 'Y-m-d')],
+	'A customer deadline, a call back period, a promised day, an invoice and a day overdue before the message stay due on their day: ' . json_encode(array_map($state, [$customerDay, $customerHours, $promised, $invoice, $dueSince, $older])));
+// What people decided wins as before: a confirmed day over an ended validity, a removed deadline over a customer's, waiting over an invoice.
+check($change(2901, $validUntil, 'deadline', $day(2), 0) === 'follow_deadline' && $change(2901, $customerDay, 'deadline', 'none', 0) === 'follow_deadline'
+	&& $change(2901, $invoice, 'need', 'waiting', 0, 'supplier') === 'follow_need', 'People decide');
+$state = $states($open(2901, $own));
+check($state($validUntil) === [4, 0, $day(2)] && $state($customerDay) === [3, 0, null] && $state($invoice) === [5, 0, $date(-1, 'Y-m-d')],
+	'A confirmed day, a removed deadline and waiting decide over the AI deadline that ended: ' . json_encode(array_map($state, [$validUntil, $customerDay, $invoice])));
 $rows = $open(2901, $own);
-$state = static fn(int $id) => [(int)$rows[$id]['openrank'], (int)$rows[$id]['aiexpired'], $rows[$id]['duedate']];
-check($db->fetchOne('SELECT duedate FROM mailai WHERE mailmessageid = ?', [$link]) !== null && $state($link) === [7, 2, null] && $state($callback) === [7, 1, null] && $state($running) === [2, 0, null]
-	&& $state($marked) === [4, 1, null], 'A period that ended is to check, with the access hint for a sign-in link; one still running stays urgent; a mark decides: ' . json_encode(array_map($state, [$link, $callback, $running, $marked])));
 // Each rank of the overview lists exactly the messages of that rank and as many as its number, also those whose rank a
 // pattern decides (expired()): a ? in a pattern of rank() must never be taken for a placeholder.
 $ranked = array_map(static fn(array $row) => (int)$row['openrank'], $rows);

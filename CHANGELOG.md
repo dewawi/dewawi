@@ -397,6 +397,14 @@
 - E-Mail › Entwürfe: Bei einem gespeicherten Entwurf ohne nutzbaren Absender standen die Gründe nebeneinander in einer
   Zeile und ohne das betroffene Postfach. Die Meldung nennt jetzt wie beim direkten Öffnen zuerst die Ursache und darunter
   je Absender das Postfach mit seinem Grund. Ohne Datenbank-Update.
+- E-Mail › Was ist offen?: Echte Fristen bleiben dringend, auch wenn sie abgelaufen sind. Eine überschrittene Frist
+  eines Kunden, eine Zahlungsfrist oder ein zugesagter Termin bleibt fällig, ebenso ein Rückruf „innerhalb von
+  24 Stunden“ (fällig ab dem Tag, an dem die Zeit ablief). Ein Tag, der beim Eingang schon vorbei war („fällig seit
+  15.12.“, eine Erinnerung), zählt jetzt als Frist, wenn er höchstens 92 Tage zurückliegt. Abgelaufene Codes, Links und
+  Angebote, die nichts von Ihnen verlangen, stehen nur unter *Zu prüfen*; Werbung wird nie fällig. Von Personen
+  bestätigte Fristen und Entscheidungen wie *Wir warten* gelten unverändert. Bestehende KI-Hinweise erfasst die
+  Neuberechnung der Fristen (`mail-maintenance.php --task=deadlines`, zuerst ohne `--apply` zählen). Ohne
+  Datenbank-Update. [Details](docs/mail-inbox.md#vorgang-und-wiedervorlage)
 - E-Mail › Ordner: Hat ein Postfach mehr als 1.000 Ordner, fehlten Gesendet, Papierkorb, Entwürfe oder Spam, wenn sie
   alphabetisch hinter den ersten 1.000 lagen. Ordner mit einer solchen Aufgabe werden jetzt immer übernommen, die übrigen
   wie bisher nach Namen bis zur Grenze. Ohne Datenbank-Update.
