@@ -1088,9 +1088,10 @@ try:
         driver.execute(f"document.querySelector('#source-rule-attribute').value = '{plain_rule}'; document.querySelector('[data-source-rules] button[name=preview]').click();")
         loaded(f"!!document.querySelector('input[name=\\x22new[modelrule]\\x22][value=\\x22{plain_rule}\\x22]')")
         entry = "input[data-source-new-enter]"
-        open_rows = driver.execute(page) | driver.execute(models) | {"fields": driver.execute(f"return [...document.querySelectorAll('{entry}')].map(i => {{ var b = document.getElementById(i.dataset.sourceNewEnter); return [i.name, i.value, b.disabled, b.checked, document.getElementById(i.getAttribute('aria-describedby')).innerText]; }});")}
-        verify(open_rows["fields"] == [["new[sku][m1]", "", True, False, "Die Unterlage nennt nur den Modellnamen: Artikelnummer eintragen, um den Artikel anzulegen."]] and not open_rows["held"] and not driver.execute(f"return !!document.querySelector('{build}');")
-               and "1 neue Artikel vorgeschlagen" in open_rows["text"] and not open_rows["alerts"] and not open_rows["raw"] and not open_rows["errors"], f"A size without series to enter: {open_rows}")
+        open_rows = driver.execute(page) | driver.execute(models) | {"fields": driver.execute(f"return [...document.querySelectorAll('{entry}')].map(i => {{ var b = document.getElementById(i.dataset.sourceNewEnter); return [i.name, i.value, b.disabled, b.checked, document.getElementById(i.getAttribute('aria-describedby')).innerText, i.closest('th').innerText.trim().split('\\n')[0]]; }});")}
+        verify(open_rows["fields"] == [["new[sku][m1]", "", True, False, "Die Unterlage nennt nur den Modellnamen: Artikelnummer eintragen, um den Artikel anzulegen.", "40"]] and not open_rows["held"] and not driver.execute(f"return !!document.querySelector('{build}');")
+               and "1 neue Artikel vorgeschlagen" in open_rows["text"] and "(ohne Serie mit dem Modellnamen)" in open_rows["text"] and not open_rows["alerts"] and not open_rows["raw"] and not open_rows["errors"], f"A size without series to enter: {open_rows}")
+        # The model name stands first below the field, so model-only rows are told apart before the hint (DAT, P-C c).
         # Typing a number makes the row selectable and ticks it; emptied it is not taken.
         typed = driver.execute(f"var i = document.querySelector('{entry}'), b = document.getElementById(i.dataset.sourceNewEnter), states = [];"
                                " for (var v of ['SN-1', '', 'SN-1']) { i.value = v; i.dispatchEvent(new Event('input', {bubbles: true})); states.push([b.disabled, b.checked]); } return states;")

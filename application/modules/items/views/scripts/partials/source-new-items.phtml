@@ -70,8 +70,8 @@ $select = function(string $name, string $label, array $options, string $empty = 
 			<th scope="row"><input class="dw-input<?php echo $conflict ? ' is-invalid' : ''; ?>" type="text" name="new[sku][<?php echo $e($key); ?>]" value="<?php echo $e($sku); ?>" maxlength="255"<?php if($enter) echo ' data-source-new-enter="'.$id.'"'; ?>
 				aria-label="<?php echo $e($this->translate('ITEMS_SOURCE_NEW_SKU_FOR', [$proposal['fields']['title']])); ?>"<?php if($conflict) echo ' aria-invalid="true"'; if($described !== '') echo ' aria-describedby="'.$described.'"'; ?>>
 				<?php if($conflict): ?><p class="dw-field__error" id="<?php echo $id; ?>-error"><?php echo $e($this->translate('ITEMS_SOURCE_NEW_REASON_'.$conflict)); ?></p><?php endif; ?>
-				<?php if($enter): ?><small id="<?php echo $id; ?>-enter"><?php echo $e($this->translate('ITEMS_SOURCE_NEW_ENTER_HINT')); ?></small><br><?php endif; ?>
 				<small><?php echo $e($proposal['fields']['title']); ?></small>
+				<?php if($enter): ?><br><small id="<?php echo $id; ?>-enter"><?php echo $e($this->translate('ITEMS_SOURCE_NEW_ENTER_HINT')); ?></small><?php endif; ?>
 				<br><small><?php echo $e($place($proposal)); ?></small>
 				<?php if($proposal['duplicates']): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_DUPLICATES', [implode(', ', $proposal['duplicates'])])); ?></small><?php endif; ?></th>
 			<td><?php echo implode('<br>', array_map(fn(string $field): string => $e($this->translate($field === 'manufacturersku' ? 'ITEMS_MANUFACTURER_SKU' : 'ITEMS_SOURCE_FIELD_'.$field)).': '.(in_array($field, $codes, true) ? '<span class="dw-source-code">'.$e($show($proposal['fields'][$field], $field)).'</span>' : $e($show($proposal['fields'][$field], $field))), array_keys(array_diff_key($proposal['fields'], ['title' => true])))); ?></td>
