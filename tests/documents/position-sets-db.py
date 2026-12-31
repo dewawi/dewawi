@@ -17,8 +17,10 @@ try:
         if server.poll() is not None:
             print((work/'server.log').read_text())
             raise SystemExit('Isolated MariaDB failed to start')
-        if Path(socket).exists(): break
+        if Path(socket).exists() and subprocess.run(['mariadb-admin', '--no-defaults', '--socket='+socket, '--user=root', 'ping'], capture_output=True).returncode == 0: break
         time.sleep(0.1)
+    else:
+        raise SystemExit('Isolated MariaDB not ready: ' + (work/'server.log').read_text())
     result = subprocess.run(['php', str(Path(__file__).with_suffix('.php')), socket], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     print(result.stdout)
     raise SystemExit(result.returncode)

@@ -49,9 +49,11 @@ try:
     for _ in range(100):
         if server.poll() is not None:
             raise RuntimeError((work / 'server.log').read_text())
-        if Path(socket).exists():
+        if Path(socket).exists() and subprocess.run(['mariadb-admin', '--no-defaults', '--socket=' + socket, '--user=root', 'ping'], capture_output=True).returncode == 0:
             break
         time.sleep(0.1)
+    else:
+        raise RuntimeError('Isolated MariaDB not ready: ' + (work / 'server.log').read_text())
     environment = {**os.environ, 'APPLICATION_ENV': 'production', 'DEWAWI_CORRECTION_TEST_SMTP_PORT': str(smtp.server_address[1])}
     environment.pop('DEWAWI_GOBD_REPORT_DIR', None)
     result = subprocess.run(['php', '-d', 'error_reporting=8191', str(Path(__file__).with_suffix('.php')), socket], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)

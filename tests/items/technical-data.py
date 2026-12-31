@@ -30,9 +30,11 @@ try:
     for _ in range(100):
         if server.poll() is not None:
             raise RuntimeError((work / 'server.log').read_text())
-        if Path(socket).exists():
+        if Path(socket).exists() and subprocess.run(['mariadb-admin', '--no-defaults', '--socket='+socket, '--user=root', 'ping'], capture_output=True).returncode == 0:
             break
         time.sleep(0.1)
+    else:
+        raise RuntimeError('Isolated MariaDB not ready: ' + (work / 'server.log').read_text())
     result = subprocess.run(['php', str(Path(__file__).with_suffix('.php')), socket, str(work), *sys.argv[1:]], cwd=root, capture_output=True, text=True)
     print(result.stdout, end='')
     if result.stderr:
