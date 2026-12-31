@@ -130,8 +130,9 @@ check(ftell($handle) === 0 && DEEC_Pdf_Tables::block($reader, $handle, 1, 5)['co
 fclose($handle);
 check(fails(static fn() => DEEC_Storage::open($relative, strlen($pdf) + 1, hash('sha256', $pdf))) === 'STORAGE_UNREADABLE' && fails(static fn() => DEEC_Storage::open($relative, strlen($pdf), str_repeat('0', 64))) === 'STORAGE_UNREADABLE',
 	'Another size or other bytes are not opened');
-$link = DEEC_Storage::library(7, str_repeat('a', 64));
-mkdir(dirname($base . '/' . $link), 0700, true);
+// The link lies in the folder of the stored file. A folder of its own was that folder in one run of 256 (the hash of the
+// PDF changes with its creation date).
+$link = DEEC_Storage::library(7, substr(hash('sha256', $pdf), 0, 2) . str_repeat('a', 62));
 symlink($base . '/' . $relative, $base . '/' . $link);
 check(fails(static fn() => DEEC_Storage::open($link, strlen($pdf), hash('sha256', $pdf))) === 'STORAGE_UNREADABLE', 'A symbolic link is not followed');
 check(fails(static fn() => DEEC_Storage::open('../outside.pdf', strlen($pdf), hash('sha256', $pdf))) === 'STORAGE_UNREADABLE' && fails(static fn() => DEEC_Storage::open('files/library', 0, hash('sha256', ''))) === 'STORAGE_UNREADABLE',
