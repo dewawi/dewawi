@@ -3427,6 +3427,25 @@ button.dw-nav-link {
 	.dw-toolbar__actions::-webkit-scrollbar {
 		display: none;
 	}
+
+	/* In a list toolbar the search, its clear button and a filter choice share the row below the actions as long as the
+	   search keeps about six characters; the fields are as high as the clear button. Further filters wrap to the next row. */
+	.dw-toolbar__main:has(> .keyword) > :is(.dw-input, .dw-select) {
+		height: 44px;
+		min-height: 44px;
+	}
+
+	.dw-toolbar__main:has(> .keyword) > .keyword {
+		flex: 1 1 6rem;
+		width: auto;
+		min-width: 0;
+	}
+
+	.dw-toolbar__main:has(> .keyword) > .dw-select {
+		flex: 0 1 auto;
+		max-width: 45%;
+		min-width: 0;
+	}
 }
 
 /* Media Gallery */

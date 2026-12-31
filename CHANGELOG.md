@@ -24,6 +24,9 @@
   statt als Tabelle, die seitlich gescrollt werden musste: oben die Bezeichnung, darunter Artikelnummer, ID und Preis,
   dann Hersteller, Kategorie und Tags, unten Anheften und die Aktionen in fingergerechter Größe. *Alle auswählen*
   bleibt über der Liste. Ohne Datenbank-Update.
+- Listen: Auf dem Telefon stehen Suchfeld, Leeren-Knopf und Kategorieauswahl in einer Zeile unter den Aktionen statt
+  in zwei; die Liste beginnt damit bei Kontakten, Artikeln, Preisregeln, Lager und in der Auswahl rund 44 px höher.
+  Suchfeld und Auswahl sind so hoch wie der Leeren-Knopf. Ohne Datenbank-Update.
 - Artikel › Herstellerunterlagen: Geräte, die eine Tabelle mit Modellen als Spalten nur mit Baugröße oder Modellname
   nennt, werden jetzt auch unter einer Formatregel ohne Serie als neue Artikel vorgeschlagen: mit leerem Feld für die
   Artikelnummer, die Sie eintragen; erst dann lässt sich die Zeile wählen. Bezeichnung und Modellname kommen aus der
