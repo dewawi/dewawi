@@ -407,6 +407,11 @@ try:
     cells = row()
     verify(re.search(r'data-label="Hersteller">\s*Nordwind · Serie K\s*</td>', cells) and "dw-item-list__sub\">Nordwind" not in cells, "The item list shows brand and series without a manufacturer as a second line: " + cells[:1500])
     sql(f"UPDATE item SET manufacturerid = {maker} WHERE id = {item}")
+    # A currency without a symbol in the locale (CHF in de_DE) is named by its code; the CSV keeps the bare price and the code.
+    sql(f"UPDATE item SET price = 768, currency = 'CHF' WHERE id = {item}")
+    verify(re.search(r'768,00\s+CHF', row()), "The item list shows a price in CHF without its currency: " + row()[:1500])
+    franc = [line for line in request("/items/item/export?lifecycle=all").splitlines() if ";CHF" in line]
+    verify(len(franc) == 1 and re.search(r";768(\.0+)?;CHF$", franc[0]), f"The CSV export of a price in CHF changed: {franc}")
     header = export.lstrip("\ufeff").splitlines()[0].split(";")
     verify("Verkaufspreis" in header and header[header.index("Verkaufspreis") + 1] == "Währung" and "Hersteller" not in header and "HN-LIST-7" not in export, f"The CSV export of the item list changed its columns: {header}")
     checks += 1

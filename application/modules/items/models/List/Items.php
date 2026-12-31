@@ -114,6 +114,16 @@ class Items_Model_List_Items extends DEEC_List
 		}
 	}
 
+	// The price cell names the currency, as the list has no currency column: Zend knows no symbol for some currencies of
+	// the locale (CHF in de_DE, for example), so their code stands in for it.
+	public function renderCurrencyValue($value, string $currencyCode = ''): string
+	{
+		if ($currencyCode === '') return parent::renderCurrencyValue($value);
+		$currency = Zend_Controller_Action_HelperBroker::getStaticHelper('Currency')->getCurrency();
+		$currency->setFormat(['currency' => $currencyCode, 'symbol' => $currency->getSymbol($currencyCode, $currency->getLocale()) ?? $currencyCode, 'display' => Zend_Currency::USE_SYMBOL]);
+		return $this->escape($currency->toCurrency($value));
+	}
+
 	// The item number links to the item; the manufacturer's number follows muted below it.
 	public function renderSku($item, array $column): string
 	{
