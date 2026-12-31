@@ -102,6 +102,9 @@ echo json_encode($provider->calls);
 '''
 rows = lambda: php(f"echo json_encode($db->fetchAll('SELECT mailmessageid, userid, origin, state, draftid FROM mailsuggest WHERE mailmessageid IN ({','.join(map(str, IDS))}) ORDER BY mailmessageid'));")
 usage = lambda calls: php(f"$db->query('INSERT INTO mailaiusage (clientid, day, calls) VALUES (1, ?, {calls}) ON DUPLICATE KEY UPDATE calls = {calls}', [gmdate('Y-m-d')]); echo 'null';")
+# Suites before this one in the full run use tenant 1's calls of today (398 in run 9143, limit 50): start from none used,
+# as the checks below count the remaining calls; the usage of before is restored at the end.
+usage(0)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
