@@ -5,6 +5,7 @@ same view, and refused requests (no token, GET, readers, other tenants, invalid 
 same supplier sends 22 newsletters and a changed delivery confirmation; only the newsletters are suggested together.
 No model is called and nothing is requested by showing a page: results are synthetic rows."""
 from pathlib import Path
+import datetime
 import html
 import http.cookiejar
 import http.server
@@ -321,9 +322,23 @@ def list_time_fits(title, shown, locale):
     if locale == 'en' and re.fullmatch(r'[A-Z][a-z]{2} \d{1,2}', shown):
         return date.startswith(shown + ',') and date.endswith(str(time.localtime().tm_year))
     return shown == date
-german, english_times = list_times(body), list_times(english)
-check(german and english_times and all(list_time_fits(title, shown, 'de') for title, shown in german) and all(list_time_fits(title, shown, 'en') for title, shown in english_times)
-      and any(not re.search(r'\d{4}', shown) for title, shown in german), f'List times: short form with the full date in the title: {german[:4]} {english_times[:4]}')
+# Three rows of the open view take a time of today, another day of this year and an earlier year, relative to the test date,
+# so that every form is shown on every day of the year (VM-225): the other day is yesterday at noon, on 1 January tomorrow
+# at noon (a message dated ahead by its sender). Their times are put back afterwards.
+moved = [int(value) for value in re.findall(r'data-mail-row="(\d+)"', owner.get('/mail/index?view=open')[1])][:3]
+saved = php(f"echo json_encode($db->fetchPairs('SELECT id, receivedutc FROM mailmessage WHERE id IN ({','.join(map(str, moved))})'));")
+today = datetime.date.today()
+other = today - datetime.timedelta(days=1) if today.timetuple().tm_yday > 1 else today + datetime.timedelta(days=1)
+when = [datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=1), datetime.datetime(other.year, other.month, other.day, 11, tzinfo=datetime.timezone.utc),
+        datetime.datetime(today.year - 1, 6, 15, 11, tzinfo=datetime.timezone.utc)]
+for row, at in zip(moved, when):
+    php(f"$db->update('mailmessage', ['receivedutc' => '{at:%Y-%m-%d %H:%M:%S}'], 'id = {row}'); echo 'null';")
+german, english_times = list_times(owner.get('/mail/index?view=open')[1]), list_times(Session(2201, locale='en_US').get('/mail/index?view=open')[1])
+for row, at in saved.items():
+    php(f"$db->update('mailmessage', ['receivedutc' => {json.dumps(at)}], 'id = {int(row)}'); echo 'null';")
+forms = lambda times: {'time' if re.fullmatch(r'\d{1,2}:\d{2}( [AP]M)?', shown.replace('\u202f', ' ')) else 'date' if re.search(r'\d{4}', shown) else 'day' for title, shown in times}
+check(len(moved) == 3 and all(list_time_fits(title, shown, 'de') for title, shown in german) and all(list_time_fits(title, shown, 'en') for title, shown in english_times)
+      and forms(german) == forms(english_times) == {'time', 'day', 'date'}, f'List times: short form with the full date in the title: {german[:4]} {english_times[:4]}')
 
 # --- Headless Chromium -----------------------------------------------------------------------------------------------
 script = r'''
