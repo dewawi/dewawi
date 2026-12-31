@@ -56,9 +56,15 @@ access to contents (organization *Settings › GitHub Apps*). This is a check, n
 ## Publishing a release
 
 The release session checks the release commit R (`check-source.py`, the consolidated update when the release closes
-a transition) and prepares the English release text.
+a transition) and prepares the English release text. It records R and the release mode under the existing release
+procedure. For an interim release, the text names pending checks and limitations, broad tests keep running on R and
+their outcomes are reported afterwards. For a stable release, acceptance is complete first. Neither mode authorizes
+deployment.
 
-1. Push `master` before the tag, so the tagged commit is already on `master` when the check runs:
+1. The maintainer verifies the target repository, the exact release commit and that the version is unused. Push only
+   that commit to `master` before the tag, so the tagged commit is already on `master` when the check runs; create
+   the local tag if it is still absent and push it. Later local commits stay on the workstation until the tag has
+   been verified:
 
    ```
    git push origin <R>:refs/heads/master
@@ -67,8 +73,11 @@ a transition) and prepares the English release text.
 
 2. Wait until the *release check* run has finished with both jobs green. A red run stops the publication; report it
    to the release session.
-3. Create the release on GitHub by hand for the existing tag, paste the release text and publish it. Attach no
-   files: GitHub adds the source code archives of the tag itself.
+3. Only then the maintainer creates the release on GitHub by hand for the existing tag, pastes the reviewed release
+   text and publishes it. For an interim release, we recommend selecting *This is a pre-release* and keeping the
+   numeric tag. Attach no files: GitHub adds the source code archives of the tag itself.
+4. The release session then verifies tag and master on origin, both equal to R or R′, and lifts the path lock:
+   `git ls-remote origin refs/tags/<version> refs/heads/master`.
 
 A pushed tag is never moved and a published release is never deleted; a
 defect found after the push is fixed on `master` for the next version. A failed run publishes nothing: re-run it
