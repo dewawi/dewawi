@@ -5,3 +5,62 @@ div.container {
 li.current {
 	font-weight: bold;
 }
+
+/* Phones (VM-100): one column at the width of the screen, readable text, fields and buttons large enough to tap. */
+@media (max-width: 640px) {
+	body {
+		font-size: 87.5%;
+	}
+
+	div.container {
+		width: auto;
+		margin: 16px 16px 0;
+	}
+
+	div.container .span-24, div.container .span-17, div.container .span-7, div.container .span-5, div.container .span-18 {
+		float: none;
+		width: auto;
+		margin-right: 0;
+	}
+
+	div.container .span-24 {
+		clear: both;
+	}
+
+	div.container .colborder {
+		padding-right: 0;
+		margin-right: 0;
+		border-right: 0;
+	}
+
+	h1 {
+		font-size: 1.75em;
+		overflow-wrap: break-word;
+	}
+
+	img {
+		max-width: 100%;
+		height: auto;
+	}
+
+	input.title, select, textarea {
+		box-sizing: border-box;
+		width: 100%;
+		font-size: 16px;
+	}
+
+	input.title, select, a.button, button {
+		min-height: 44px;
+	}
+
+	a.button, button {
+		box-sizing: border-box;
+		display: inline-flex;
+		align-items: center;
+	}
+
+	/* The absolute path of a file permission, the second of four columns, breaks anywhere; other words stay whole. */
+	td:nth-child(2):nth-last-child(3) {
+		overflow-wrap: anywhere;
+	}
+}

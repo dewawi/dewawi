@@ -48,6 +48,9 @@
   zurückgestellt, und es wird nur ergänzt. Maßangaben wie *25 mm*, *DN 25*, *3/4"* oder *2,5 mm²* gelten nie als
   Modellname, ohne Baureihe auch reine Zahlen wie *25* nicht. Ohne Datenbank-Update.
   [Details](docs/documents.md#limits-of-the-take-over)
+- Installation: Der Installationsassistent lässt sich auf dem Telefon bedienen. Jeder Schritt steht in einer Spalte in
+  lesbarer Schrift, Eingabefelder und Knöpfe sind groß genug zum Antippen; am Computer bleibt alles wie bisher. Ohne
+  Datenbank-Update.
 
 ## 1.3.3 – 31.12.2026
 

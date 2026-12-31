@@ -2,6 +2,7 @@
 <html lang="<?= ($_SESSION['installer_locale'] ?? 'en_US') === 'de_DE' ? 'de' : 'en'; ?>">
   <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
     <title><?php echo htmlspecialchars($product, ENT_QUOTES, 'UTF-8'); ?> - <?= installerText('INSTALL_TITLE'); ?></title>
 
