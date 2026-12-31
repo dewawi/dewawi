@@ -115,13 +115,17 @@ class Items_Model_List_Items extends DEEC_List
 	}
 
 	// The price cell names the currency, as the list has no currency column: Zend knows no symbol for some currencies of
-	// the locale (CHF in de_DE, for example), so their code stands in for it.
+	// the locale (CHF in de_DE, for example), so their code stands in for it, apart from the amount ("CHF 768.00" in en_US).
+	// The format is set on a copy, so that no row or later output takes over the currency of another row.
 	public function renderCurrencyValue($value, string $currencyCode = ''): string
 	{
-		if ($currencyCode === '') return parent::renderCurrencyValue($value);
-		$currency = Zend_Controller_Action_HelperBroker::getStaticHelper('Currency')->getCurrency();
-		$currency->setFormat(['currency' => $currencyCode, 'symbol' => $currency->getSymbol($currencyCode, $currency->getLocale()) ?? $currencyCode, 'display' => Zend_Currency::USE_SYMBOL]);
-		return $this->escape($currency->toCurrency($value));
+		$currency = clone Zend_Controller_Action_HelperBroker::getStaticHelper('Currency')->getCurrency();
+		if ($currencyCode === '') return $this->escape($currency->toCurrency($value));
+		$symbol = $currency->getSymbol($currencyCode, $currency->getLocale()) ?? $currencyCode;
+		$currency->setFormat(['currency' => $currencyCode, 'symbol' => $symbol, 'display' => Zend_Currency::USE_SYMBOL]);
+		$text = $currency->toCurrency($value);
+		if ($symbol === $currencyCode) $text = preg_replace('/' . preg_quote($currencyCode, '/') . '(?=[-\d])/u', $currencyCode . "\u{00A0}", $text);
+		return $this->escape($text);
 	}
 
 	// The item number links to the item; the manufacturer's number follows muted below it.
