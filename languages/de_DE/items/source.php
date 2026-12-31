@@ -10,7 +10,7 @@ return array(
 	'ITEMS_SOURCE_UPLOAD_HINT' => 'Die Dateien kommen privat in die Dokumente des Unternehmens. Unvollständige Uploads werden nach 24 Stunden verworfen.',
 	'ITEMS_SOURCE_UPLOAD_MANAGER' => 'Hochladen dürfen nur Personen, die die Dokumente des Unternehmens verwalten.',
 	'ITEMS_SOURCE_UPLOAD_WAITING' => 'wartet',
-	'ITEMS_SOURCE_UPLOAD_SENDING' => 'wird gesendet (%percent% %)',
+	'ITEMS_SOURCE_UPLOAD_SENDING' => 'wird gesendet (%s %%)',
 	'ITEMS_SOURCE_UPLOAD_SENT' => 'hochgeladen, wird gleich übernommen',
 	'ITEMS_SOURCE_UPLOAD_STORED' => 'in den Unterlagen gespeichert',
 	'ITEMS_SOURCE_UPLOAD_FAILED' => 'Das Hochladen ist fehlgeschlagen. Bitte erneut versuchen.',

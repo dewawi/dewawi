@@ -55,6 +55,9 @@
 - Installation: Der Installationsassistent lässt sich auf dem Telefon bedienen. Jeder Schritt steht in einer Spalte in
   lesbarer Schrift, Eingabefelder und Knöpfe sind groß genug zum Antippen; am Computer bleibt alles wie bisher. Ohne
   Datenbank-Update.
+- Artikel › Herstellerunterlagen: Der Fortschrittstext beim Hochladen in Teilen (*wird gesendet (50 %)*) steht in den
+  Sprachdateien als gewöhnliches Format mit `%s` und `%%`, das die Übersetzungsprüfung lesen und jede Formatierung
+  ohne Fehler einsetzen kann; die Anzeige bleibt gleich. <!-- intern -->
 
 ## 1.3.3 – 31.12.2026
 

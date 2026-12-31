@@ -55,7 +55,8 @@ jQuery(function ($) {
 						.fail(function (xhr) { show('failed', message(xhr)); done.resolve(); });
 					return;
 				}
-				show('sending', text('sending').replace('%percent%', String(Math.floor((index - 1) * 100 / start.parts))));
+				// The text is a sprintf format in the catalogues: %s stands for the share, %% for the percent sign.
+				show('sending', text('sending').replace('%s', String(Math.floor((index - 1) * 100 / start.parts))).replace('%%', '%'));
 				$.ajax({url: $drop.attr('data-url') + '&op=part', type: 'POST', data: file.slice((index - 1) * part, index * part), processData: false, contentType: 'application/octet-stream',
 					headers: {'X-Source-Token': start.token, 'X-Source-Part': String(index)}, dataType: 'json'})
 					.done(function () { retried = false; next(); })

@@ -10,7 +10,7 @@ return array(
 	'ITEMS_SOURCE_UPLOAD_HINT' => 'The files go privately into the documents of the company. Incomplete uploads are discarded after 24 hours.',
 	'ITEMS_SOURCE_UPLOAD_MANAGER' => 'Only people who manage the documents of the company may upload.',
 	'ITEMS_SOURCE_UPLOAD_WAITING' => 'waiting',
-	'ITEMS_SOURCE_UPLOAD_SENDING' => 'sending (%percent%%)',
+	'ITEMS_SOURCE_UPLOAD_SENDING' => 'sending (%s%%)',
 	'ITEMS_SOURCE_UPLOAD_SENT' => 'uploaded, will be stored shortly',
 	'ITEMS_SOURCE_UPLOAD_STORED' => 'stored in the documents',
 	'ITEMS_SOURCE_UPLOAD_FAILED' => 'The upload failed. Please try again.',
