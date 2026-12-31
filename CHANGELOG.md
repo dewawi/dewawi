@@ -4,6 +4,9 @@
 
 ### Verbesserungen
 
+- E-Mail › Antworten vorbereiten: Wurde eine Antwort nicht automatisch vorbereitet, weil die KI-Prüfung oder Übernahme
+  länger als einen Tag zurückliegt oder vor dem Einschalten der Antwortvorbereitung war, nennt der Hinweis jetzt auch,
+  dass ein Vorschlag jederzeit unten mit „Vorschlag schreiben“ angefordert werden kann. Ohne Datenbank-Update.
 - E-Mail › Aufräumen: Die Filter der Aufräumansicht hängen ihre Werte zitiert an, statt sie in zusammengesetzte Ausdrücke
   einzusetzen, wie schon der Rangfilter der offenen Ansicht; das Ergebnis bleibt gleich. <!-- intern -->
 - E-Mail › Posteingang: Jede Zeile nennt jetzt die gespeicherte KI-Zusammenfassung, eine Frist, was entschieden ist,

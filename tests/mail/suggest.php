@@ -845,6 +845,9 @@ mailActor(3205, 1);
 check($both('before'), 'Why: checked and taken before the mailbox was switched on again');
 $back(86400 + 60);
 check($both('old'), 'Why: checked and taken more than a day ago');
+// Too old or before the switch: the reason names the button that still writes one on request, in every language.
+foreach (['de_DE', 'en_US'] as $language) { $texts = require BASE_PATH . "/languages/$language/mail/common.php"; foreach (['OLD', 'BEFORE'] as $reason)
+	check(str_contains($texts['MAIL_SUGGEST_UNPREPARED_' . $reason], $texts['MAIL_SUGGEST_REQUEST']), "$language $reason names the button " . $texts['MAIL_SUGGEST_REQUEST']); }
 $recheck();
 check($both(null), 'Checked anew: all met again');
 $decide(3201, $a, 'reply');
