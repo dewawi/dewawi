@@ -113,19 +113,9 @@
 	width: auto;
 }
 
-/* New items (partials/source-new-items.phtml): the columns take the room their content needs; the details wrap between
-   words, never inside a number or code. On a phone each proposal is a block with its box beside it and the details below
-   its item number, so the number field keeps the width of the row (box and field carry their own labels). */
-.dw-import-report__sheets .dw-source-new {
-	table-layout: auto;
-}
-
-.dw-source-new th,
-.dw-source-new td {
-	overflow-wrap: break-word;
-	word-break: normal;
-}
-
+/* New items (partials/source-new-items.phtml): numbers and codes in the details are not broken inside. On a phone each
+   proposal is a block with its box beside it and the details below its item number, so the number field keeps the width
+   of the row (box and field carry their own labels). */
 .dw-source-new .dw-input {
 	min-width: 9rem;
 }
