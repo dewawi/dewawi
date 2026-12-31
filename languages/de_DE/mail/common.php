@@ -1023,7 +1023,7 @@ return [
 	'MAIL_AI_STATUS_ORIGIN_AUTO' => '%d neu eingegangen',
 	'MAIL_AI_STATUS_ORIGIN_MANUAL' => '%d einzeln angefordert',
 	'MAIL_AI_STATUS_ORIGIN_SELECT' => '%d ausgewählt',
-	'MAIL_AI_STATUS_ORIGIN_BULK' => '%d vorhandene Nachrichten',
+	'MAIL_AI_STATUS_ORIGIN_BULK' => '%d aus vorhandenen Nachrichten',
 	'MAIL_AI_STATUS_FAILED_TITLE' => 'Fehlgeschlagen und noch ohne Ergebnis:',
 	'MAIL_AI_STATUS_SKIPPED_TITLE' => 'Übersprungen in den letzten 30 Tagen:',
 	'MAIL_AI_STATUS_SKIPPED_REASON' => '%d – %s',

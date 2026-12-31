@@ -63,6 +63,9 @@
   Telefon werden lange Begriffe getrennt statt mitten im Wort umbrochen. Die Seite *Künstliche Intelligenz* zeigt alle
   Zeiten im Datumsformat und in der Zeitzone der Person; beim Tageslimit nennt sie den Tageswechsel um 00:00 UTC mit der
   Uhrzeit bei der Person.
+- E-Mail › KI-Auswertung: Die Zeile *Neue Hinweise nach Anlass* und die offenen Prüfungen im KI-Status des Postfachs
+  lesen sich bei jeder Anzahl richtig (etwa „1 aus vorhandenen Nachrichten“, englisch „1 on arrival“), und unter der
+  Tabelle steht auf der Postfachseite derselbe Abstand wie unter *Künstliche Intelligenz*.
 
 ### Fehlerbehebungen
 

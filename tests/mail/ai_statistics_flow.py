@@ -147,6 +147,11 @@ script = r"""
   const cell=table.querySelector('[data-ai-statistic="new"] td');
   check(['right','end'].includes(style(cell).textAlign)&&style(cell).fontVariantNumeric.includes('tabular-nums')&&cell.getBoundingClientRect().width<table.getBoundingClientRect().width*0.3,'Numbers right-aligned in a narrow column');
   check(table.getBoundingClientRect().width<=40*parseFloat(style(doc.documentElement).fontSize)+1,'The table at most 40rem wide: '+table.getBoundingClientRect().width);
+  // The same room under the table on both pages (VM-210b), and the new hints by cause worded for any count.
+  const wrap=table.closest('.dw-ai-statistics');const below=wrap.nextElementSibling;const room=below.getBoundingClientRect().top-wrap.getBoundingClientRect().bottom;
+  check(room>=13&&room<=15,'Room under the table as on admin/ai: '+room);
+  const origins=wrap.parentElement.querySelector('[data-ai-statistic-origins]').textContent;const parts=origins.slice(origins.indexOf(':')+1).split(' · ').map(part=>part.trim());
+  check(parts.length&&parts.every(part=>new RegExp('^\\d+ ('+T.origins+')$').test(part))&&(T.kind!=='admin'||parts.includes(T.bulk)),'New hints by cause worded for any count: '+origins);
   if(T.kind==='admin'){
    // The whole page in the format and time zone of the person; UTC only for the counting day of the daily limit, there
    // with the time it changes at for the person.
@@ -163,8 +168,10 @@ script = r"""
 })();
 """
 # The fixture's time zone is Europe/Berlin (tests/mail/bootstrap.php): 00:00 UTC is 01:00 there, 02:00 in summer.
-texts = {'de_DE': {'total': 'Unternehmen gesamt', 'help': 'Tageslimit', 'own': 'Ihre Antwortvorschläge', 'asof': 'Stand:', 'when': r'\d\d\.\d\d\.\d{4}, \d\d:\d\d', 'midnight': r'bei Ihnen um 0[12]:00'},
-         'en_US': {'total': 'Company total', 'help': 'daily limit', 'own': 'Your reply suggestions', 'asof': 'As of:', 'when': r'[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d\d\s[AP]M', 'midnight': r'\([12]:00\sAM your time\)'}}
+texts = {'de_DE': {'total': 'Unternehmen gesamt', 'help': 'Tageslimit', 'own': 'Ihre Antwortvorschläge', 'asof': 'Stand:', 'when': r'\d\d\.\d\d\.\d{4}, \d\d:\d\d', 'midnight': r'bei Ihnen um 0[12]:00',
+                    'origins': 'neu eingegangen|einzeln angefordert|ausgewählt|aus vorhandenen Nachrichten', 'bulk': '1 aus vorhandenen Nachrichten'},
+         'en_US': {'total': 'Company total', 'help': 'daily limit', 'own': 'Your reply suggestions', 'asof': 'As of:', 'when': r'[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d\d\s[AP]M', 'midnight': r'\([12]:00\sAM your time\)',
+                    'origins': 'on arrival|on request|selected|from existing messages', 'bulk': '1 from existing messages'}}
 timeouts = {'de_DE': 'Die Auswertung dauerte zu lange und wurde abgebrochen, es werden keine Zahlen angezeigt. Bitte versuchen Sie es später noch einmal.',
             'en_US': 'Counting took too long and was stopped, so no figures are shown. Please try again later.'}
 
