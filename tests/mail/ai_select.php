@@ -195,29 +195,39 @@ $large = $box('Gross', 'shared', null, [2602 => [1, 1]]);
 $db->query("INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, folder, fromname, fromaddress, subject, receivedutc, bodytext, parsestatus, rawpath, rawsize, rawsha256, created)"
 	. " SELECT 1, ?, SHA2(CONCAT('select large', seq), 256), 'import', 'INBOX', 'Kunde', 'gross@example.test', CONCAT('Gross ', seq), DATE_SUB(UTC_TIMESTAMP(), INTERVAL seq MINUTE), 'Text', 'ok',"
 	. " CONCAT('files/mail/select/', seq), 10, SHA2(CONCAT('select large raw', seq), 256), UTC_TIMESTAMP() FROM seq_1_to_" . (Mail_Service_Ai::BULK_MAX + 3), [$large]);
-$db->query('ANALYZE TABLE mailmessage, mailai');
-$start = microtime(true);
-$offer = $inbox(2602)->bulkOffer($large, null, [], $utc);
-$measure['offer 5,003'] = round(microtime(true) - $start, 3);
-$start = microtime(true);
-$queued = $inbox(2602)->bulkStart($large, null, [], $utc, $offer['upto'], $offer['digest']);
-$measure['start 5,000'] = round(microtime(true) - $start, 3);
-$left = $db->fetchCol('SELECT m.subject FROM mailmessage m LEFT JOIN mailai a ON a.mailmessageid = m.id WHERE m.mailboxid = ? AND a.id IS NULL ORDER BY m.id', [$large]);
-check($offer['count'] === Mail_Service_Ai::BULK_MAX + 3 && $offer['take'] === Mail_Service_Ai::BULK_MAX && $queued === Mail_Service_Ai::BULK_MAX
-	&& $left === ['Gross ' . (Mail_Service_Ai::BULK_MAX + 1), 'Gross ' . (Mail_Service_Ai::BULK_MAX + 2), 'Gross ' . (Mail_Service_Ai::BULK_MAX + 3)], '5,003 hits: the 5,000 newest by date taken, the three oldest left: ' . json_encode($left));
-$start = microtime(true);
-$db->getProfiler()->setEnabled(true);
-$worker()->run(fn() => $fake);
-$measure['worker with 5,000 queued'] = round(microtime(true) - $start, 3);
-// The query the worker actually ran to pick a queued message: ticked before existing ones, the newest by date first.
-$picks = array_values(array_filter($db->getProfiler()->getQueryProfiles() ?: [], static fn($profile) => str_contains($profile->getQuery(), "ORDER BY a.origin = 'bulk', m.receivedutc DESC, m.id DESC")));
-$db->getProfiler()->setEnabled(false);
-check($sent() === ['Gross 1', 'Gross 2'], 'With 5,000 queued the newest first');
-check($measure['offer 5,003'] < 2.0 && $measure['start 5,000'] < 5.0 && $measure['worker with 5,000 queued'] < 2.0, 'Offer, start and worker stay short: ' . json_encode($measure));
-// Its plan depends on the share of queued rows: here nearly all rows of the table are queued and a scan is right; with
-// the history of a real installation the indexes due or client_message are used (measured separately). The time is bounded above.
-$plan = $picks ? $db->fetchAll('EXPLAIN ' . $picks[0]->getQuery(), array_values($picks[0]->getQueryParams())) : [];
-check($picks && ($plan[0]['table'] ?? '') === 'a' && count($plan) === 2, 'The worker picked with its query, sorted by origin and date: ' . json_encode($plan));
+// The plan checked below is read from exact statistics of this state, taken once (VM-51): InnoDB samples a few pages per
+// index, so the estimates varied by run, and the 5,000 rows the start queues would start its recalculation in the
+// background, whose timing decided the plan. Every page is read and the recalculation waits until the plan is read.
+$db->query('ALTER TABLE mailmessage STATS_SAMPLE_PAGES = 10000, STATS_AUTO_RECALC = 0');
+$db->query('ALTER TABLE mailai STATS_SAMPLE_PAGES = 10000, STATS_AUTO_RECALC = 0');
+try {
+	$db->query('ANALYZE TABLE mailmessage, mailai');
+	$start = microtime(true);
+	$offer = $inbox(2602)->bulkOffer($large, null, [], $utc);
+	$measure['offer 5,003'] = round(microtime(true) - $start, 3);
+	$start = microtime(true);
+	$queued = $inbox(2602)->bulkStart($large, null, [], $utc, $offer['upto'], $offer['digest']);
+	$measure['start 5,000'] = round(microtime(true) - $start, 3);
+	$left = $db->fetchCol('SELECT m.subject FROM mailmessage m LEFT JOIN mailai a ON a.mailmessageid = m.id WHERE m.mailboxid = ? AND a.id IS NULL ORDER BY m.id', [$large]);
+	check($offer['count'] === Mail_Service_Ai::BULK_MAX + 3 && $offer['take'] === Mail_Service_Ai::BULK_MAX && $queued === Mail_Service_Ai::BULK_MAX
+		&& $left === ['Gross ' . (Mail_Service_Ai::BULK_MAX + 1), 'Gross ' . (Mail_Service_Ai::BULK_MAX + 2), 'Gross ' . (Mail_Service_Ai::BULK_MAX + 3)], '5,003 hits: the 5,000 newest by date taken, the three oldest left: ' . json_encode($left));
+	$start = microtime(true);
+	$db->getProfiler()->setEnabled(true);
+	$worker()->run(fn() => $fake);
+	$measure['worker with 5,000 queued'] = round(microtime(true) - $start, 3);
+	// The query the worker actually ran to pick a queued message: ticked before existing ones, the newest by date first.
+	$picks = array_values(array_filter($db->getProfiler()->getQueryProfiles() ?: [], static fn($profile) => str_contains($profile->getQuery(), "ORDER BY a.origin = 'bulk', m.receivedutc DESC, m.id DESC")));
+	$db->getProfiler()->setEnabled(false);
+	check($sent() === ['Gross 1', 'Gross 2'], 'With 5,000 queued the newest first');
+	check($measure['offer 5,003'] < 2.0 && $measure['start 5,000'] < 5.0 && $measure['worker with 5,000 queued'] < 2.0, 'Offer, start and worker stay short: ' . json_encode($measure));
+	// Its plan depends on the share of queued rows: here nearly all rows of the table are queued and a scan is right; with
+	// the history of a real installation the indexes due or client_message are used (measured separately). The time is bounded above.
+	$plan = $picks ? $db->fetchAll('EXPLAIN ' . $picks[0]->getQuery(), array_values($picks[0]->getQueryParams())) : [];
+	check($picks && ($plan[0]['table'] ?? '') === 'a' && count($plan) === 2, 'The worker picked with its query, sorted by origin and date: ' . json_encode($plan));
+} finally {
+	$db->query('ALTER TABLE mailmessage STATS_SAMPLE_PAGES = DEFAULT, STATS_AUTO_RECALC = DEFAULT');
+	$db->query('ALTER TABLE mailai STATS_SAMPLE_PAGES = DEFAULT, STATS_AUTO_RECALC = DEFAULT');
+}
 
 // --- Mit KI prüfen for ticked messages, and checking a result again ---------------------------------------------------
 // Earlier checks of this file end here, so the worker sees only what follows.
