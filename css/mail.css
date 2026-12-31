@@ -3,7 +3,8 @@
 .dw-mail-mailboxes .dw-btn.is-active { background: var(--dw-color-primary); border-color: var(--dw-color-primary); color: #fff; }
 .dw-mail-muted { display: block; color: var(--dw-color-text-muted); font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
 .dw-mail-list td { vertical-align: top; }
-.dw-mail-list__from { width: 16%; overflow-wrap: anywhere; }
+/* Narrow sender, processing and date columns leave the room to the subject and the need column (VM-52, VM-109). */
+.dw-mail-list__from { width: 12%; overflow-wrap: anywhere; }
 .dw-mail-list__from .dw-mail-address { overflow-wrap: break-word; }
 .dw-mail-list__subject a { font-weight: 600; overflow-wrap: anywhere; }
 .dw-mail-list__date { width: 9.5rem; white-space: nowrap; }
@@ -187,7 +188,7 @@
 .dw-mail-state--none { color: var(--dw-color-text-muted); font-weight: 400; padding-left: 0; }
 .dw-mail-work-user { font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
 .dw-mail-work-user .dw-mail-muted { display: inline; }
-.dw-mail-list__work { width: 9rem; }
+.dw-mail-list__work { width: 7rem; }
 /* Column "Handlungsbedarf" of ranked lists: what people set first, then what the AI read, quieter. Without a width of its own it
    shares the room left with the subject, which a fixed share would squeeze to a letter beside the folders. */
 .dw-mail-list__need { font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
@@ -547,9 +548,8 @@ a.dw-mail-badge--link:hover, a.dw-mail-badge--link:focus-visible { text-decorati
 .dw-mail-acts .dw-btn--control.dw-btn--icon { --dw-btn-height: 36px; --dw-btn-icon-size: 18px; }
 .dw-mail-acts .dw-mail-act--call { --dw-btn-height: 36px; --dw-btn-icon-size: 18px; white-space: normal; }
 /* The number of a call back is wider than the icons: the other actions of the row move below it, never out of the cell,
-   the received column of a list with one is wider, and a number longer still breaks inside its button, never over its edge. */
+   and a number longer than the received column breaks inside its button, never over its edge. */
 .dw-mail-acts:has(.dw-mail-act--call) { flex-wrap: wrap; row-gap: var(--dw-space-1); }
-@media (min-width: 768px) { .dw-mail-list:has(.dw-mail-act--call) .dw-mail-list__date { width: 12.5rem; } }
 .dw-mail-list tr.is-leaving { opacity: .45; }
 .dw-mail-toasts { position: fixed; z-index: 1000; bottom: var(--dw-space-3); left: 50%; display: flex; flex-direction: column; gap: var(--dw-space-2); width: max-content; max-width: calc(100vw - 2 * var(--dw-space-3)); transform: translateX(-50%); }
 .dw-mail-toast { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-1) var(--dw-space-3); padding: var(--dw-space-2) var(--dw-space-3); border-radius: var(--dw-radius-sm); background: #1f2937; color: #fff; box-shadow: 0 6px 20px rgba(15, 23, 42, .25); }

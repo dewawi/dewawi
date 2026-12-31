@@ -4,6 +4,8 @@
 
 ### Verbesserungen
 
+- E-Mail › Posteingang am Desktop: Absender, Bearbeitung und Eingangsdatum sind schmaler; Betreff und Handlungsbedarf
+  erhalten den Platz. Bei 1280 px ist *Was ist offen?* so etwa ein Viertel kürzer.
 - E-Mail › Posteingang: In den Listen steht bei Nachrichten von heute nur die Uhrzeit, bei solchen aus diesem Jahr Tag
   und Monat, sonst das Datum; Datum und Uhrzeit stehen vollständig im Tooltip. So bleibt auf dem Smartphone mehr Platz
   für den Absender. Der Platzhalter der Suche ist kürzer und wird auf dem Smartphone nicht mehr abgeschnitten.
