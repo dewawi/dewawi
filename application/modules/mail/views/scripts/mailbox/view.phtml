@@ -194,7 +194,10 @@ $rows = function (array $nodes) use (&$rows, $e, $post, $personal, $translate): 
 		if (!$folder || !(int)$folder['selectable']) {
 			$html .= '<span class="dw-mail-muted dw-mail-inline-text">' . $e($node['label']) . '</span></span>';
 		} else {
-			$state = $folder['state'] === 'off' && !$personal ? 'OFF_SHARED' : strtoupper($folder['state']);
+			// A folder that is not retrieved anyway says so (or, in a shared mailbox, that it is not released) also while
+			// the retrieval of the whole mailbox is paused; the pause concerns only the folders that are retrieved (VM-180).
+			$state = $folder['state'] === 'paused' && !$folder['enabled'] ? 'off' : $folder['state'];
+			$state = $state === 'off' && !$personal ? 'OFF_SHARED' : strtoupper($state);
 			$html .= $e(Mail_Service_Folders::label($folder, $translate)) . ' <span class="dw-mail-muted dw-mail-inline-text">' . $e($this->translate('MAIL_FOLDER_STATUS_' . $state)) . '</span></span>';
 			if ($folder['name'] !== Mail_Service_Folders::INBOX && $folder['serverremoved'] === null) {
 				$html .= $post('folder', $folder['enabled'] ? ($personal ? 'MAIL_FOLDER_STOP' : 'MAIL_FOLDER_WITHDRAW') : ($personal ? 'MAIL_FOLDER_FETCH' : 'MAIL_FOLDER_RELEASE'),

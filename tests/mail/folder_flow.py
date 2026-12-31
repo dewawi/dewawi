@@ -201,6 +201,14 @@ check(status == 302 and folder_row(TEAM_INTERN)['syncenabled'] == '1' and member
 check(admin.post(f'/mail/mailbox/folder/id/{team}', {'folder': TEAM_INTERN, 'op': 'disable'})[0] == 302 and member.get(f'/mail/index?folder={TEAM_INTERN}')[0] == 404
       and member.get(f'/mail/index/message/id/{ids["Team Intern"]}')[0] == 404, 'Withdrawn again')
 check(admin.post(f'/mail/mailbox/folder/id/{own}', {'folder': ARCHIVE, 'op': 'disable'})[0] == 403, 'Administrators do not decide about personal folders')
+# While the retrieval of the shared mailbox is paused, a folder that is not released still says so; the pause is named
+# for the folders that are retrieved (VM-180).
+statuses = lambda body: dict(re.findall(r'dw-mail-folders__name">([^<]+?) <span class="dw-mail-muted dw-mail-inline-text">([^<]+)</span>', body))
+php(f'$db->update("mailbox", ["syncenabled" => 0], "id = {team}"); echo "null";')
+paused = statuses(admin.get(f'/mail/mailbox/view/id/{team}')[1])
+php(f'$db->update("mailbox", ["syncenabled" => 1], "id = {team}"); echo "null";')
+check(paused.get('Intern') == 'nicht freigegeben' and paused.get('Projekte') == 'Abruf des Postfachs ausgeschaltet' and 'Abruf des Postfachs ausgeschaltet' in paused.values()
+      and statuses(admin.get(f'/mail/mailbox/view/id/{team}')[1]).get('Intern') == 'nicht freigegeben', 'Paused shared mailbox: release state per folder stays visible: ' + str(paused))
 status, body, _ = owner.get(f'/mail/mailbox/view/id/{own}')
 check(status == 200 and re.search(r'Ordner \(\d+ abgerufen\)', body) and 'Nicht mehr abrufen' in body and 'Kunde &lt;img src=x onerror=alert(1)&gt;' in body and '<img src=x' not in body, 'Owner sees the folders of the mailbox')
 status, _, headers = owner.post(f'/mail/mailbox/folder/id/{own}', {'folder': ARCHIVE, 'op': 'disable'})
@@ -327,6 +335,13 @@ for width in [1280, 390]:
                        ('folders-stale-en', '/mail/index?actor=72&tenant=1&locale=en_US')]:
         subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1000 if width > 500 else 1600}', '--screenshot='+str(shots/f'{name}-{width}.png'), '--user-data-dir='+str(work/f'chromium-folders-shot-{width}'), address+path], capture_output=True, timeout=60)
         check((shots/f'{name}-{width}.png').stat().st_size > 5000, 'Screenshot ' + name)
+# The folders of the paused shared mailbox, opened, for the visual check of their states (VM-180).
+php(f'$db->update("mailbox", ["syncenabled" => 0], "id = {team}"); echo "null";')
+for width in [1280, 390]:
+    subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1000 if width > 500 else 1600}',
+                    '--screenshot='+str(shots/f'folders-paused-{width}.png'), '--user-data-dir='+str(work/f'chromium-folders-paused-{width}'), address+f'/mail/mailbox/view/id/{team}/notice/folder_off?actor=4&tenant=1&locale=de_DE'], capture_output=True, timeout=60)
+    check((shots/f'folders-paused-{width}.png').stat().st_size > 5000, 'Screenshot folders-paused')
+php(f'$db->update("mailbox", ["syncenabled" => 1], "id = {team}"); echo "null";')
 check(php(f'echo json_encode($db->fetchOne("SELECT name FROM mailbox WHERE id = {int(own)}"));') == 'Mein Postfach', 'Nothing saved by typing alone')
 retrieved({TEAM_INBOX: (0, 0)})
 php('$db->delete("mailworker", ["id = ?" => 1]);' + (f'$db->insert("mailworker", ["id" => 1, "started" => {json.dumps(worker["started"])}, "finished" => {json.dumps(worker["finished"])}]);' if worker else '') + 'echo "null";')

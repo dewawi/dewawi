@@ -75,6 +75,9 @@
 
 ### Fehlerbehebungen
 
+- E-Mail › Postfach: Ist der Abruf eines gemeinsamen Postfachs ausgeschaltet, zeigt ein nicht freigegebener Ordner
+  wieder „nicht freigegeben“ statt „Abruf des Postfachs ausgeschaltet“; nur freigegebene Ordner nennen den
+  ausgeschalteten Abruf.
 - E-Mail › Posteingang › *Zuerst bearbeiten*: Was laut KI heute fällig ist, steht jetzt vor dringenden Nachrichten ohne
   Tag; ein Wort wie *dringend* oder *sofort* allein nennt keinen Tag. Anmeldelinks und Bestätigungscodes, deren
   Gültigkeit heute oder früher endet, erscheinen nicht mehr als fällige Aufgabe, ihr Hinweis zu Konto oder Sicherheit
