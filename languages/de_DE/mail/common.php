@@ -1190,7 +1190,7 @@ return [
 	'MAIL_OPEN_CHECK_CORRESPONDENCE' => 'Von einem Absender, dem dieses Postfach schon geantwortet hat – kurz prüfen, ob etwas zu tun ist',
 	'MAIL_OPEN_CHECK_SERIES' => 'Aus einer Reihe, mit der schon gearbeitet wurde – kurz prüfen, ob etwas zu tun ist',
 	'MAIL_OPEN_SERIES' => 'Ganze Reihe anzeigen',
-	'MAIL_OPEN_STATUS' => 'Frist vorbei, Ergebnis unbekannt: Status prüfen',
+	'MAIL_OPEN_STATUS' => 'Ergebnis unbekannt: Status prüfen',
 	'MAIL_OPEN_NEXT' => 'Nächster Schritt: %s',
 	'MAIL_OPEN_UNCHECKED' => 'Ungelesen und noch nicht mit KI geprüft in %2$s: %1$d',
 	'MAIL_OPEN_UNCHECKED_LINK' => 'Prüfung anbieten',

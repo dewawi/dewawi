@@ -2524,7 +2524,7 @@ filtering and paging request no AI check and change nothing on the mail server.
   day comes before urgency without a day; an urgent word alone names no day), then the urgent ones,
   then an action whose AI day passed while no reply is owed (a pickup, an appointment), then the
   replies, so such past days never push current deadlines, follow-ups and urgent messages out. That
-  action shows *Frist vorbei, Ergebnis unbekannt: Status prüfen* instead of the stored next step, as
+  action shows *Ergebnis unbekannt: Status prüfen* beside *überfällig* instead of the stored next step, as
   the AI cannot know whether it took place (`Mail_Model_Inbox::passed()`); nothing is hidden or done with,
   and *Was ist offen?* keeps every one in its rank; then *Zum Aufräumen* lists the ten latest messages to tidy up one by one
   (below) with their number and *Alle n anzeigen*; then *Weitere Nachrichten* lists the rest in time
