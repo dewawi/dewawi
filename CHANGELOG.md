@@ -84,6 +84,8 @@
 
 ### Fehlerbehebungen
 
+- E-Mail › Posteingang: Woher eine Frist stammt (etwa „morgen“ in der Mail vom 28.12.) und der Hinweis, das Datum zu
+  prüfen, stehen wieder in der Zeile der Frist; was folgt, etwa *Antwort erbeten*, beginnt keine eigene Zeile mehr.
 - E-Mail › Postfach: Ist der Abruf eines gemeinsamen Postfachs ausgeschaltet, zeigt ein nicht freigegebener Ordner
   wieder „nicht freigegeben“ statt „Abruf des Postfachs ausgeschaltet“; nur freigegebene Ordner nennen den
   ausgeschalteten Abruf.

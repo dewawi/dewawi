@@ -343,6 +343,8 @@ script = r'''
   await load(()=>tab.click(),'open view');
   const rows=[...doc().querySelectorAll('.dw-mail-list tbody tr:not(.dw-mail-list__section)')];
   check(rows.length===9&&rows[0].textContent.includes('Lieferbestätigung')&&doc().querySelector('.dw-mail-list__section th').textContent===T.due&&!overflow(),'Ranked rows');
+  const notes=[...doc().querySelectorAll('.dw-mail-reason__deadline .dw-mail-muted')];
+  check(notes.length>0&&notes.every(n=>frame.contentWindow.getComputedStyle(n).display==='inline'),'The source of a deadline runs on in its reason line: '+notes.length);
   check(doc().body.textContent.includes(T.deadline),'Deadline in its own words');
   const link=rows[0].querySelector('a');
   await load(()=>link.click(),'message');

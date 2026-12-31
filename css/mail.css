@@ -406,7 +406,8 @@ span.dw-mail-views__item, span.dw-mail-views__item:hover { border-color: transpa
 .dw-mail-list__section--due th, .dw-mail-list__section--urgent th { color: var(--dw-color-danger-text); }
 .dw-mail-reason { display: block; margin-top: var(--dw-space-1); font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
 .dw-mail-reason__deadline { font-weight: 600; }
-.dw-mail-reason__deadline .dw-mail-muted { font-weight: normal; }
+/* The source of a deadline and its check note run on in the reason line, before the parts that follow it (VM-200). */
+.dw-mail-reason__deadline .dw-mail-muted { display: inline; font-weight: normal; }
 .dw-mail-reason__due { color: var(--dw-color-danger-text); }
 .dw-mail-follow { margin: var(--dw-space-3) 0; padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); }
 .dw-mail-follow > summary { cursor: pointer; overflow-wrap: anywhere; }
