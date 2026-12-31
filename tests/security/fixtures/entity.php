@@ -37,7 +37,9 @@ function contactpersonWhereMatches(string $where, array $row): bool
 
     if (preg_match('/^([a-z0-9_]+) > ([0-9]+)$/i', $where, $match)) return isset($row[$match[1]]) && $row[$match[1]] > (int)$match[2];
 
-    if (!preg_match('/^([a-z0-9_]+) = (.*)$/i', $where, $match)) {
+    // One column compared with one value: a quoted string or a single bare token. Anything else, such as a second
+    // condition joined by AND, is refused instead of being read as part of the value.
+    if (!preg_match('/^([a-z0-9_]+) = (\'[^\']*\'|"[^"]*"|[^\s\'"]+)$/i', $where, $match)) {
         throw new RuntimeException('Unsupported fixture predicate: ' . $where);
     }
 

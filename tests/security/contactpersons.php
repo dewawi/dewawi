@@ -34,6 +34,16 @@ function check(bool $condition, string $message): void
 
 require_once __DIR__ . '/fixtures/entity.php';
 
+// The fixture compares exactly what it can read and refuses every other predicate (VM-29).
+$row = ['clientid' => 7, 'title' => 'A AND B', 'deleted' => 0];
+check(contactpersonWhereMatches('clientid = 7', $row) && !contactpersonWhereMatches('clientid = 8', $row), 'Fixture: a plain value is compared');
+check(contactpersonWhereMatches("title = 'A AND B'", $row), 'Fixture: AND inside a quoted value is part of the value');
+foreach (['clientid = 7 AND deleted = 0', 'deleted = 1 OR clientid = 7 AND title = 1', "clientid = 7 AND title = 'A'", 'clientid = deleted + 7'] as $predicate) {
+    try { contactpersonWhereMatches($predicate, $row); $refused = false; }
+    catch (RuntimeException $error) { $refused = str_starts_with($error->getMessage(), 'Unsupported fixture predicate'); }
+    check($refused, 'Fixture refuses: ' . $predicate);
+}
+
 $adapter = new ContactpersonTestAdapter(['host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused']);
 Zend_Db_Table::setDefaultAdapter($adapter);
 Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
