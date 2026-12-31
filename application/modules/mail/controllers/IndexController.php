@@ -69,7 +69,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'pageSize' => $this->inbox()->pageSize(), 'first' => $first,
 				'listRest' => $listFilter['rest'], 'tidyFirst' => $tidyFirst, 'tidyMove' => $tidyFirst ? $this->inbox()->moveOffer($mailboxId, $folder, ['view' => 'tidy', 'group' => '', 'rank' => ''] + $filter, $this->zone()) : null, 'zone' => $this->zone(),
 				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $hints = $this->inbox()->hints($rows), 'phones' => $this->phones($rows, $hints), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $ai = $this->inbox()->aiShown($mailboxes),
-				'preparable' => $ai && $inbox && $filter['view'] === 'open' && $this->inbox()->preparable($mailboxId),
+				'preparable' => $ai && $inbox && $this->inbox()->preparable($mailboxId),
 				'triage' => $view['triage'] ?? ($inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null),
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
 				'groupKeeps' => $tidy ? $this->inbox()->groupKeeps($tidy['groups'], $filter, $this->zone()) : [], 'kept' => $this->kept(),
@@ -173,7 +173,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
 			'attachments' => $filter['attachments'] ? '1' : null, 'unanswered' => $filter['unanswered'] ? '1' : null, 'unlinked' => $filter['unlinked'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'],
 			'sender' => $filter['sender'], 'recipient' => $filter['recipient'], 'linked' => $filter['linked'], 'object' => $filter['object'], 'followup' => $filter['followup'] ? '1' : null,
-			'marked' => $filter['marked'] ? '1' : null, 'worker' => $filter['worker'], 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null, 'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'view' => $filter['view'],
+			'marked' => $filter['marked'] ? '1' : null, 'worker' => $filter['worker'], 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null, 'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'prepared' => $filter['prepared'] ? '1' : null, 'view' => $filter['view'],
 			'since' => $filter['since'] ? '1' : null, 'rank' => $filter['rank'], 'group' => $filter['group'], 'page' => $page, 'origin' => $origin, 'back' => $back]
 			+ ($anchor !== null ? [$anchor[0] => (string)$values[$anchor[0]]] : []),
 			static fn($value) => $value !== null && $value !== '');

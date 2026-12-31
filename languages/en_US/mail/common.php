@@ -916,6 +916,7 @@ return [
 	'MAIL_AI_REQUEST_NOTE' => 'Subject and shortened text of this message are sent to Anthropic; the result is a suggestion.',
 	'MAIL_AI_FILTER_URGENT' => 'AI · Urgent',
 	'MAIL_AI_FILTER_REPLY' => 'AI · Reply needed',
+	'MAIL_AI_FILTER_PREPARED' => 'AI · Reply prepared',
 	'MAIL_AI_FILTER_CATEGORY' => 'AI category',
 	'MAIL_AI_FILTER_CATEGORY_ALL' => 'All',
 	'MAIL_AI_FILTER_STATE' => 'AI check',
@@ -938,6 +939,7 @@ return [
 	'MAIL_AI_QUICK_FAILED' => 'Failed',
 	'MAIL_AI_QUICK_URGENT' => 'Rated urgent',
 	'MAIL_AI_QUICK_REPLY' => 'Reply needed',
+	'MAIL_AI_QUICK_PREPARED' => 'Reply prepared',
 	'MAIL_AI_QUEUED' => 'Queued for the check of existing messages.',
 	'MAIL_AI_CHECK_NOW' => 'Check now',
 	'MAIL_AI_QUEUED_SELECT' => 'Queued for checking together with other selected messages.',
@@ -1582,4 +1584,5 @@ return [
 	'MAIL_PREPARE_REASON_REQUESTED' => '%d – requested or prepared already; ask for another one on the message page with “Write a suggestion”',
 	'MAIL_PREPARE_START' => 'Prepare %d replies',
 	'MAIL_PREPARE_BACK' => 'Back to the list',
+	'MAIL_NEXT_PREPARED' => 'Next prepared reply',
 ];

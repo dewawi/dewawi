@@ -9,7 +9,7 @@ $state = array_filter(['q' => $filter['q'], 'unread' => $filter['unread'] ? '1' 
 	'unanswered' => $filter['unanswered'] ? '1' : null, 'unlinked' => $filter['unlinked'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'removed' => $filter['removed'] ? '1' : null,
 	'sender' => $filter['sender'], 'recipient' => $filter['recipient'], 'linked' => $filter['linked'], 'object' => $filter['object'], 'followup' => $filter['followup'] ? '1' : null, 'marked' => $filter['marked'] ? '1' : null,
 	'worker' => $filter['worker'], 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null,
-	'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'view' => $filter['view'], 'since' => $filter['since'] ? '1' : null,
+	'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'prepared' => $filter['prepared'] ? '1' : null, 'view' => $filter['view'], 'since' => $filter['since'] ? '1' : null,
 	'rank' => $filter['rank'], 'group' => $filter['group']], static fn($value) => $value !== null && $value !== '');
 $url = fn(array $params) => $base . (($query = http_build_query(array_filter($params, static fn($value) => $value !== null))) !== '' ? '?' . $query : '');
 $folder = $this->folder;
@@ -77,11 +77,11 @@ $groupRows = fn(array $group) => implode(',', array_intersect($this->groupMoves[
 $groupShow = fn(array $group) => match ((int)$group['total']) { 1 => $this->translate('MAIL_TIDY_SHOW_ONE'), 2 => $this->translate('MAIL_TIDY_SHOW_BOTH'), default => sprintf($this->translate('MAIL_TIDY_SHOW'), (int)$group['total']) };
 // AI quick filters (above the search): one click sets or clears one AI filter of the form; a filter set this way keeps
 // "Weitere Filter" folded, its button shows it.
-$quick = ['werbung' => ['aicategory', 'Werbung'], 'unchecked' => ['aistate', 'unchecked'], 'failed' => ['aistate', 'failed'], 'urgent' => ['aiurgent', '1'], 'reply' => ['aireply', '1']];
+$quick = ['werbung' => ['aicategory', 'Werbung'], 'unchecked' => ['aistate', 'unchecked'], 'failed' => ['aistate', 'failed'], 'urgent' => ['aiurgent', '1'], 'reply' => ['aireply', '1']] + ($this->preparable || $filter['prepared'] ? ['prepared' => ['prepared', '1']] : []);
 $quicked = $this->ai ? array_column(array_filter($quick, static fn(array $item) => ($state[$item[0]] ?? '') === $item[1]), 0) : [];
 $advanced = $filter['attachments'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null || $filter['sender'] !== '' || $filter['recipient'] !== ''
 	|| $filter['linked'] !== '' || $filter['followup'] || $filter['marked'] || $filter['worker'] !== null
-	|| array_diff(array_keys(array_intersect_key($state, ['aiurgent' => 1, 'aireply' => 1, 'aicategory' => 1, 'aistate' => 1])), $quicked) !== [];
+	|| array_diff(array_keys(array_intersect_key($state, ['aiurgent' => 1, 'aireply' => 1, 'aicategory' => 1, 'aistate' => 1, 'prepared' => 1])), $quicked) !== [];
 // The active filters, each removable on its own (the view stays); an object the user may no longer see is named as such.
 $workerName = $filter['worker'] !== null ? (array_column($this->workers, 'name', 'id')[$filter['worker']] ?? null) : null;
 $filterChips = array_filter([
@@ -100,6 +100,7 @@ $filterChips = array_filter([
 	'aiurgent' => $filter['aiurgent'] ? $this->translate('MAIL_AI_FILTER_URGENT') : null, 'aireply' => $filter['aireply'] ? $this->translate('MAIL_AI_FILTER_REPLY') : null,
 	'aicategory' => $filter['aicategory'] !== '' ? $this->translate('MAIL_AI_FILTER_CATEGORY') . ': ' . $this->translate('MAIL_AI_CATEGORY_' . strtoupper($filter['aicategory'])) : null,
 	'aistate' => $filter['aistate'] !== '' ? $this->translate('MAIL_AI_FILTER_STATE_' . strtoupper($filter['aistate'])) : null,
+	'prepared' => $filter['prepared'] ? $this->translate('MAIL_AI_FILTER_PREPARED') : null,
 ]);
 // AI hint of a listed message, shown quietly beside the subject: category, urgency and a needed reply with its kinds (a
 // result before instruction version 5 has none and says "Rückmeldung nötig"; a ranked row whose reason names the kinds,
@@ -463,9 +464,10 @@ if ($moved):
 			</select></label>
 			<?php endif; ?>
 			<label class="dw-mail-check"><input type="checkbox" name="removed" value="1"<?php echo $filter['removed'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_REMOVED')); ?></label>
-			<?php if ($this->ai || $filter['aiurgent'] || $filter['aireply']): ?>
+			<?php if ($this->ai || $filter['aiurgent'] || $filter['aireply'] || $filter['prepared']): ?>
 			<label class="dw-mail-check"><input type="checkbox" name="aiurgent" value="1"<?php echo $filter['aiurgent'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_AI_FILTER_URGENT')); ?></label>
 			<label class="dw-mail-check"><input type="checkbox" name="aireply" value="1"<?php echo $filter['aireply'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_AI_FILTER_REPLY')); ?></label>
+			<?php if ($this->preparable || $filter['prepared']): ?><label class="dw-mail-check"><input type="checkbox" name="prepared" value="1"<?php echo $filter['prepared'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_AI_FILTER_PREPARED')); ?></label><?php endif; ?>
 			<?php endif; ?>
 			<?php if ($this->ai || $filter['aistate'] !== ''): ?>
 			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_AI_FILTER_STATE')); ?></span> <select class="dw-select" name="aistate">
@@ -506,7 +508,7 @@ if ($moved):
 			<a href="<?php echo $e($url($placeParam + ['view' => 'open'] + ($filter['since'] ? ['since' => '1'] : []))); ?>"><?php echo $e($this->translate('MAIL_REVIEW_UNFILTERED')); ?></a></span><?php endif; ?>
 	</div>
 	<?php // Replies of this view prepared on request (M4-2): the page behind the link names how many and asks before anything is requested. ?>
-	<?php if ($this->preparable): ?><p class="dw-mail-triage__prepare" data-mail-prepare-offer><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'prepare'], 'default', true) . '?' . http_build_query(($placeParam ?: ['all' => '1']) + $state)); ?>"><?php echo $e($this->translate('MAIL_PREPARE_LINK')); ?></a></p><?php endif; ?>
+	<?php if ($this->preparable && $filter['view'] === 'open'): ?><p class="dw-mail-triage__prepare" data-mail-prepare-offer><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'prepare'], 'default', true) . '?' . http_build_query(($placeParam ?: ['all' => '1']) + $state)); ?>"><?php echo $e($this->translate('MAIL_PREPARE_LINK')); ?></a></p><?php endif; ?>
 	<?php if ($triage['older'] > 0): ?><p class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_REVIEW_OLDER'), $triage['older'])); ?> <a href="<?php echo $e($url($placeParam + array_diff_key($state, ['since' => 1]))); ?>"><?php echo $e($this->translate('MAIL_REVIEW_OLDER_SHOW')); ?></a></p><?php endif; ?>
 	<?php foreach ($triage['unchecked'] as $uncheckedBox => $uncheckedCount): $box = $byId[$uncheckedBox] ?? null; if (!$box) continue; ?>
 	<p class="dw-mail-muted" data-mail-unchecked="<?php echo (int)$uncheckedBox; ?>"><?php echo $e(sprintf($this->translate('MAIL_OPEN_UNCHECKED'), $uncheckedCount, $box['name'])); ?>

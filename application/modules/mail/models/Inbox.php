@@ -292,6 +292,8 @@ class Mail_Model_Inbox
 	 * aiurgent, aireply, aicategory: messages with an AI hint that is urgent, needs a reply or has this category.
 	 * aistate: messages of shared mailboxes with hints shown whose check is in this state (AI_STATES; manual: never sent to
 	 * the AI, for example because of credentials or text only in an attachment, and so without a result: to check by a person).
+	 * prepared: messages with a reply prepared for this user without a request on the message page (automatically or with
+	 * Antworten vorbereiten), written and not yet taken into a draft (Mail_Service_Suggest::prepared(): ready).
 	 * sender, recipient: part of a sender's or recipient's name or address; linked: messages assigned to the customers,
 	 * contact persons, processes or documents a search for this number, name, title or reference finds (Mail_Service_Links::
 	 * search()); object: messages assigned to one of them (type:id, a contact with its contact persons and documents);
@@ -299,7 +301,7 @@ class Mail_Model_Inbox
 	 * of shared mailboxes this user (id) works on or worked on.
 	 * view: open, tidy or single (VIEWS, INBOX lists only); since: messages that arrived after this user's last review; group: one
 	 * tidy group (mailbox.kind.key, as tidy() names it) of the tidy view.
-	 * @return array{q: string, unread: bool, attachments: bool, removed: bool, from: ?string, to: ?string, sender: string, recipient: string, linked: string, object: string, followup: bool, marked: bool, worker: ?int, work: string, aiurgent: bool, aireply: bool, aicategory: string, aistate: string, view: string, since: bool, group: string}
+	 * @return array{q: string, unread: bool, attachments: bool, removed: bool, from: ?string, to: ?string, sender: string, recipient: string, linked: string, object: string, followup: bool, marked: bool, worker: ?int, work: string, aiurgent: bool, aireply: bool, aicategory: string, aistate: string, prepared: bool, view: string, since: bool, group: string}
 	 */
 	public static function filter(array $input): array
 	{
@@ -318,7 +320,7 @@ class Mail_Model_Inbox
 			'worker' => filter_var($input['worker'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]) ?: null,
 			'work' => in_array($input['work'] ?? '', self::WORK_FILTERS, true) ? $input['work'] : '', 'aiurgent' => ($input['aiurgent'] ?? '') === '1', 'aireply' => ($input['aireply'] ?? '') === '1',
 			'aicategory' => in_array($input['aicategory'] ?? '', Mail_Service_Ai::CATEGORIES, true) ? $input['aicategory'] : '',
-			'aistate' => in_array($input['aistate'] ?? '', self::AI_STATES, true) ? $input['aistate'] : '', 'view' => $view = in_array($input['view'] ?? '', self::VIEWS, true) ? $input['view'] : '',
+			'aistate' => in_array($input['aistate'] ?? '', self::AI_STATES, true) ? $input['aistate'] : '', 'prepared' => ($input['prepared'] ?? '') === '1', 'view' => $view = in_array($input['view'] ?? '', self::VIEWS, true) ? $input['view'] : '',
 			'since' => ($input['since'] ?? '') === '1', 'rank' => $view === 'open' && in_array($input['rank'] ?? '', self::OPEN_RANKS, true) ? $input['rank'] : '',
 			'group' => $view === 'tidy' && is_string($input['group'] ?? null) && preg_match('/^[1-9]\d{0,9}\.(?:news|auto|spam)\.[0-9a-f]{64}$/D', $input['group']) ? $input['group'] : '', 'rest' => false];
 	}
@@ -352,7 +354,7 @@ class Mail_Model_Inbox
 		$query = $input['q'] ?? '';
 		if (!is_string($query) || mb_strlen(trim(preg_replace('/\s+/u', ' ', $query) ?? ''), 'UTF-8') > self::QUERY_LENGTH) return true;
 		foreach (['sender', 'recipient', 'linked'] as $name) if (!is_string($input[$name] ?? '') || mb_strlen(trim(preg_replace('/\s+/u', ' ', $input[$name] ?? '') ?? ''), 'UTF-8') > self::FIELD_LENGTH) return true;
-		foreach (['unread', 'attachments', 'unanswered', 'unlinked', 'removed', 'followup', 'marked', 'aiurgent', 'aireply', 'since'] as $name) if (!in_array($input[$name] ?? '', ['', '1'], true)) return true;
+		foreach (['unread', 'attachments', 'unanswered', 'unlinked', 'removed', 'followup', 'marked', 'aiurgent', 'aireply', 'prepared', 'since'] as $name) if (!in_array($input[$name] ?? '', ['', '1'], true)) return true;
 		foreach (['from', 'to', 'object', 'work', 'aicategory', 'aistate', 'view', 'rank', 'group'] as $name) if (($input[$name] ?? '') !== '' && $filter[$name] !== $input[$name]) return true;
 		if (($input['worker'] ?? '') !== '' && (string)$filter['worker'] !== $input['worker']) return true;
 		return false;
@@ -367,7 +369,7 @@ class Mail_Model_Inbox
 		$filter += self::filter([]);
 		return $filter['q'] !== '' || $filter['unread'] || $filter['attachments'] || $filter['unanswered'] || $filter['unlinked'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null || $filter['work'] !== ''
 			|| $filter['sender'] !== '' || $filter['recipient'] !== '' || $filter['linked'] !== '' || $filter['object'] !== '' || $filter['followup'] || $filter['marked'] || $filter['worker'] !== null
-			|| $filter['aiurgent'] || $filter['aireply'] || $filter['aicategory'] !== '' || $filter['aistate'] !== '' || $filter['rank'] !== '';
+			|| $filter['aiurgent'] || $filter['aireply'] || $filter['aicategory'] !== '' || $filter['aistate'] !== '' || $filter['prepared'] || $filter['rank'] !== '';
 	}
 
 	// Messages of one folder (from folder()), otherwise of the INBOX of the member mailboxes or of one mailbox, narrowed by the
@@ -439,6 +441,10 @@ class Mail_Model_Inbox
 			elseif ($filter['aistate'] === 'manual') $select->join(['ais' => 'mailai'], $join, [])->where("ais.state = 'manual' AND ais.checked IS NULL");
 			else $select->join(['ais' => 'mailai'], $join, [])->where('ais.state IN (?)', $filter['aistate'] === 'pending' ? ['queued', 'waiting', 'running'] : ['failed']);
 		}
+		// A reply prepared for this user and ready, as the list marks it (Mail_Service_Suggest::prepared()): only where the
+		// mailbox's AI hints are shown, as for the other AI filters.
+		if ($filter['prepared']) $select->where($this->aiExpected())->where('EXISTS (SELECT 1 FROM mailsuggest ps WHERE ps.clientid = m.clientid AND ps.mailmessageid = m.id AND ps.userid = ' . $this->userId
+			. " AND ps.origin IS NOT NULL AND ps.state = 'done' AND ps.draftid IS NULL)");
 		// Since the last review this user finished: opening, retrieving and colleagues' work do not move it.
 		if ($filter['since']) $select->joinLeft(['rv' => 'mailreview'], $this->db->quoteInto('rv.clientid = m.clientid AND rv.mailboxid = m.mailboxid AND rv.userid = ?', $this->userId), [])
 			->where('m.id > COALESCE(rv.lastid, 0)');
@@ -2368,15 +2374,28 @@ class Mail_Model_Inbox
 		return ['count' => count($ids), 'ids' => $ids, 'take' => array_slice($ids, 0, min($room, Mail_Service_Suggest::SELECT_MAX)), 'upto' => $upto, 'digest' => $digest, 'excluded' => $excluded, 'room' => $room];
 	}
 
-	// Whether replies can be prepared for this user in mailbox $mailboxId (null: any of the user's): its AI hints are shown
-	// (aiExpected()) and the user edits it with the send right (shared) or owns it (personal). Readers and mailboxes without
-	// hints are offered no preparation (prepareOffer()).
+	// Whether replies can be prepared for this user in mailbox $mailboxId (null: any of the user's): the company switched the
+	// preparation on, the mailbox's AI hints are shown (aiExpected()) and the user edits it with the send right (shared) or
+	// owns it (personal). Otherwise neither the preparation (prepareOffer()) nor the filter prepared is offered.
 	public function preparable(?int $mailboxId): bool
 	{
+		if (!Mail_Service_Ai::access($this->db, $this->clientId)['autosuggest']) return false;
 		$select = $this->mailboxSelect()->reset(Zend_Db_Select::COLUMNS)->columns('b.id')->limit(1)->where($this->aiExpected())
 			->where("b.type = 'shared' AND mu.canwork = 1 AND mu.cansend = 1 OR b.type = 'personal' AND b.owneruserid = " . $this->userId);
 		if ($mailboxId !== null) $select->where('b.id = ' . $mailboxId);
 		return (bool)$this->db->fetchOne($select);
+	}
+
+	/**
+	 * The next message with a reply prepared for this user and ready (filter prepared) in all of the user's inboxes, other
+	 * than $except: the overdue and due first, then the oldest, as prepareOffer() orders them; null when there is none.
+	 */
+	public function nextPrepared(int $except, DateTimeZone $zone): ?int
+	{
+		$select = $this->scoped(null, null, self::filter(['view' => 'open', 'prepared' => '1']), $zone)->reset(Zend_Db_Select::COLUMNS)
+			->columns(['id' => 'm.id'])->where('m.id <> ' . $except)->order([new Zend_Db_Expr($this->due($zone) . ' IS NULL'), new Zend_Db_Expr($this->due($zone)), 'm.receivedutc', 'm.id'])->limit(1);
+		$id = $this->db->fetchOne($select);
+		return $id !== false ? (int)$id : null;
 	}
 
 	/**

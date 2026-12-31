@@ -4,6 +4,11 @@
 
 ### Verbesserungen
 
+- E-Mail › Vorbereitete Antworten abarbeiten: Der Filter *Antwort vorbereitet* (Schnellfilter neben den übrigen
+  KI-Filtern und unter *Weitere Filter*) zeigt die Nachrichten, für die eine Antwort für Sie vorbereitet und noch nicht
+  übernommen ist. Nach dem Übernehmen einer solchen Antwort führen der Editor und nach dem Senden die Seite der
+  gesendeten Nachricht mit *Nächste vorbereitete Antwort* direkt zur nächsten (früheste Fristen zuerst, dann die
+  ältesten). Ohne KI-Aufruf und ohne Datenbank-Update. [Details](docs/mail-inbox.md#antwort-vorschlagen)
 - E-Mail › Antworten vorbereiten: Ältere Nachrichten, die noch eine schriftliche Antwort brauchen (etwa nach einer
   Abwesenheit), lassen sich jetzt gesammelt vorbereiten. *Was ist offen?* führt zu *Antworten für diese Ansicht
   vorbereiten*: Die Seite nennt, für welche offenen Nachrichten der gewählten Filter, für die Sie zuständig sind, eine

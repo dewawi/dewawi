@@ -112,10 +112,21 @@ class Mail_ComposeController extends Zend_Controller_Action
 				'notice' => $this->notice(), 'error' => $this->error(), 'self' => $compose->userId(), 'hints' => $this->hints($compose->notices($draft)),
 				// A suggestion taken into this draft whose sources were withdrawn or changed since: the text stays, a review is asked for.
 				'stale' => $id !== null && (new Mail_Service_Suggest($compose->db()))->stale($id),
+				// A prepared reply taken into this draft: the way to the next one (M4-3).
+				'nextPrepared' => $id !== null ? $this->nextPrepared($id) : null,
 				// Documents: the choice for readers of them, and per attached document whether it can still be sent as attached.
 				'documents' => $this->documents()->reader(), 'documentStates' => $this->documentStates($draft['files']),
 				'documentLanguage' => str_starts_with((string)Zend_Registry::get('Zend_Locale'), 'en') ? 'en' : 'de']);
 		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	// After a reply prepared for this user was taken into draft $draftId: the next message with one ready (Mail_Model_Inbox::
+	// nextPrepared()), so a backlog can be worked through one after the other; null otherwise or when none is left.
+	private function nextPrepared(int $draftId): ?int
+	{
+		$compose = $this->compose();
+		$taken = $compose->db()->fetchOne('SELECT mailmessageid FROM mailsuggest WHERE clientid = ? AND userid = ? AND draftid = ? AND origin IS NOT NULL', [$compose->clientId(), $compose->userId(), $draftId]);
+		return $taken !== false ? (new Mail_Model_Inbox())->nextPrepared((int)$taken, $this->zone()) : null;
 	}
 
 	// Per attached document (draft file id) its state now and, when a newer version replaces it, that version.
@@ -389,7 +400,7 @@ class Mail_ComposeController extends Zend_Controller_Action
 			catch (RuntimeException $exception) { $files = null; }
 			// Opened from the history of an ERP object (contacts/email): the way back there, as for a mailbox message.
 			$way = Mail_Service_Links::way($this->getRequest()->getQuery());
-			$this->view->assign(['send' => $send, 'files' => $files, 'notice' => $this->notice(), 'zone' => $this->zone(),
+			$this->view->assign(['send' => $send, 'files' => $files, 'notice' => $this->notice(), 'zone' => $this->zone(), 'nextPrepared' => $this->nextPrepared((int)$send['draftid']),
 				'origin' => $way['origin'] !== null ? (new Mail_Service_Links())->origin($way['origin']) : null, 'way' => array_filter($way)]);
 		} catch (Exception $exception) { $this->failure($exception); }
 	}

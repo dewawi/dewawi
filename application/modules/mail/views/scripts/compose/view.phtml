@@ -29,6 +29,8 @@ $way = $this->way ? '?' . http_build_query($this->way) : '';
 	<?php endif; ?>
 	<div class="dw-mail-actions">
 		<?php if ($editable): ?><a class="dw-btn dw-btn--primary" href="<?php echo $e($url(['action' => 'edit', 'id' => (int)$send['draftid']])); ?>"><?php echo $e($this->translate('MAIL_SEND_EDIT')); ?></a><?php endif; ?>
+		<?php // Sent from a prepared reply: on to the next one waiting (M4-3). ?>
+		<?php if ($this->nextPrepared && in_array($state, Mail_Service_Send::SENT, true)): ?><a class="dw-btn dw-btn--primary" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$this->nextPrepared], 'default', true) . '?' . http_build_query(['all' => '1', 'view' => 'open', 'prepared' => '1'])); ?>" data-mail-next-prepared><?php echo $e($this->translate('MAIL_NEXT_PREPARED')); ?></a><?php endif; ?>
 		<?php if (in_array($state, ['partial', 'unclear'], true)): ?>
 		<form class="dw-mail-inline" method="post" action="<?php echo $e($url(['action' => 'again'])); ?>">
 			<input type="hidden" name="id" value="<?php echo (int)$send['id']; ?>">

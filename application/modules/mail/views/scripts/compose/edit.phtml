@@ -31,6 +31,8 @@ $hints = function (string $field) use ($e) {
 	<div class="dw-mail-actions">
 		<span class="dw-mail-save-state dw-mail-muted" data-mail-save-state aria-live="polite"><?php echo $e($saved ? $this->translate('MAIL_COMPOSE_STATE_SAVED') : ''); ?></span>
 		<a class="dw-btn dw-btn--ghost" href="<?php echo $e($url('index')); ?>"><?php echo $e($this->translate('MAIL_DRAFTS')); ?></a>
+		<?php // A prepared reply taken into this draft: the next one waiting (M4-3). ?>
+		<?php if ($this->nextPrepared): ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$this->nextPrepared], 'default', true) . '?' . http_build_query(['all' => '1', 'view' => 'open', 'prepared' => '1'])); ?>" data-mail-next-prepared><?php echo $e($this->translate('MAIL_NEXT_PREPARED')); ?></a><?php endif; ?>
 	</div>
 </div>
 <?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['resend', 'copied'], true) ? 'warning' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_COMPOSE_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>

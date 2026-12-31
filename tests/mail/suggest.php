@@ -1075,6 +1075,36 @@ $result = $prepare();
 check($result['calls'] === 1 && $row($dated)['state'] === 'done' && $row($dated)['text'] === AUTO && $row($dated)['draftid'] === null && $listed(3201, [$dated]) === [$dated => 'ready']
 	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailsend') === $sentBefore && (int)$db->fetchOne('SELECT COUNT(*) FROM maildraft') === $draftsBefore && $calls() === 40,
 	'Written by the worker within the limit: ready, in no draft, nothing sent');
+// Working through them (M4-3): the filter lists the ready ones of this user, the next one follows the order of the selection.
+$listed3 = static function (int $user, array $filter = []) use ($zone, $view): array {
+	mailActor($user, 1);
+	return array_map('intval', array_column((new Mail_Model_Inbox())->messages(null, 1, Mail_Model_Inbox::filter(['prepared' => '1'] + $filter + $view), $zone)['rows'], 'id'));
+};
+$next = static function (int $user, int $except) use ($zone): ?int { mailActor($user, 1); return (new Mail_Model_Inbox())->nextPrepared($except, $zone); };
+$preparable = static function (int $user, ?int $box): bool { mailActor($user, 1); return (new Mail_Model_Inbox())->preparable($box); };
+check($listed3(3201) === [$dated] && $listed3(3201, ['view' => '']) === [$dated] && $listed3(3202) === [] && Mail_Model_Inbox::narrowed(Mail_Model_Inbox::filter(['prepared' => '1']))
+	&& !Mail_Model_Inbox::invalidFilter(['prepared' => '1']) && Mail_Model_Inbox::invalidFilter(['prepared' => 'x']), 'Filter prepared: the ready ones of this user only; it narrows the list');
+// Earlier sections left ready replies of 3201 in other conversations: the next one is one of all of them, never the one shown.
+$all = $listed3(3201, ['sender' => '']);
+check(in_array($dated, $all, true) && in_array($next(3201, $oldest), $all, true) && $next(3201, $dated) !== $dated && in_array($next(3201, $dated), array_merge(array_diff($all, [$dated]), [null]), true)
+	&& $next(3203, $oldest) === null, 'Next prepared: another ready one of this user, none for a reader');
+// Prepared replies of a mailbox with its hints off, or of a personal mailbox no longer released by its owner, stay stored
+// (stop()) but are neither listed nor offered as the next one; shown again once the hints are.
+$db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $team]);
+check($listed3(3201) === [] && !in_array($dated, $listed3(3201, ['sender' => '']), true) && $next(3201, $oldest) !== $dated && $row($dated)['state'] === 'done',
+	'Hints off: its prepared replies neither listed nor next, still stored');
+$db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $team]);
+$ready = $row($dated);
+unset($ready['id']);
+$db->insert('mailsuggest', array_replace($ready, ['mailboxid' => $private, 'mailmessageid' => $personal, 'userid' => 3205]));
+$releasedList = $listed3(3205);
+$releasedNext = $next(3205, $oldest);
+$db->insert('mailboxlog', ['clientid' => 1, 'mailboxid' => $private, 'action' => 'ai_auto', 'actor' => 3205, 'created' => gmdate('Y-m-d H:i:s')]);
+check($releasedList === [$personal] && $releasedNext === $personal && $listed3(3205) === [] && $next(3205, $oldest) === null,
+	'A personal mailbox no longer released: its prepared replies neither listed nor next');
+$db->query("DELETE FROM mailboxlog WHERE mailboxid = ? AND action = 'ai_auto'", [$private]);
+$db->delete('mailsuggest', ['mailmessageid = ?' => $personal, 'userid = ?' => 3205]);
+check($listed3(3201) === [$dated] && $next(3201, $oldest) !== null, 'Hints on again: listed again');
 // The rest on another request; what waits for a later day lapses unwritten.
 $db->query('UPDATE mailaiusage SET calls = 0 WHERE clientid = 1');
 $shown = $offer(3201, $team);
@@ -1109,7 +1139,7 @@ check($prepare()['calls'] === 0 && $row($oldest)['state'] === 'discarded', 'Rele
 $shown = $offer(3205, $private);
 check($start(3205, $private, $shown) === '{"queued":1,"dropped":0}' && $row($personal, 3205)['origin'] === 'select', 'Personal mailbox: queued for its owner');
 $company(false);
-check($row($personal, 3205)['state'] === 'discarded' && $prepare()['calls'] === 0 && $offer(3205, $private)['ids'] === [] && ($offer(3205, $private)['excluded']['off'] ?? 0) === 1, 'Company switch off: waiting ones end, none offered (off)');
+check($row($personal, 3205)['state'] === 'discarded' && $prepare()['calls'] === 0 && $offer(3205, $private) === null && !$preparable(3205, $private) && !$preparable(3205, null), 'Company switch off: waiting ones end, no preparation offered');
 foreach ([$oldest, $dated, $untaken, $theirs, $call, $advert, $inside, $info, $personal] as $id) {
 	foreach (['mailattachment', 'mailmessagesource', 'mailmessageuser', 'mailmessagelinklog', 'mailmessagelink'] as $table) $db->query("DELETE FROM $table WHERE mailmessageid = ?", [$id]);
 	$db->query('DELETE FROM mailmessage WHERE id = ?', [$id]);

@@ -3,7 +3,9 @@ English at 1280/390 px with screenshots: older business mail after an absence (c
 was prepared automatically). The link is shown only in "Was ist offen?", only with AI hints and only to who may have replies
 prepared; the page names how many and why the others are left out and requests nothing; one POST starts them for the
 responsible editor (a double click or a changed selection adds nothing); the notices carry their class; a stand-in model
-writes them, the list shows them ready and the message page how they were requested; nothing is sent or drafted. Refused:
+writes them, the list shows them ready and the message page how they were requested; nothing is sent or drafted. Working
+through them (M4-3): the filter "Antwort vorbereitet" lists them, a reply taken leads in the editor and, once sent, on the page
+of the sent message to the next one (none after the last). Refused:
 readers without the send right (neither link nor page), no token, a stale digest, no share of the daily limit left. No model
 is called and nothing reaches a network."""
 from pathlib import Path
@@ -191,6 +193,9 @@ script = r"""
     const notice=frame.contentDocument.querySelector('[data-mail-notice]');
     check(notice&&notice.dataset.mailNotice==='prepare_started'&&notice.checkVisibility(),'Back in the list with the notice: '+(notice&&notice.dataset.mailNotice));
    }
+  } else if(T.kind==='editor'){
+   const next=doc.querySelector('[data-mail-next-prepared]');check(next&&next.checkVisibility()&&next.textContent===T.next,'The way to the next prepared reply');
+   const r=next.getBoundingClientRect();check(r.right<=width+1&&r.height>=32,'Inside the page and large enough');
   } else {
    const offer=doc.querySelector('[data-mail-prepare-offer] a');check(offer&&offer.checkVisibility()&&offer.textContent===T.link,'The link in the open view');
    const r=offer.getBoundingClientRect();check(r.right<=width+1&&(width>500||r.height>=44),'The link inside the page, on a phone a touch target of 44 px: '+r.height);
@@ -200,8 +205,8 @@ script = r"""
  } catch (error) { result.textContent='FAIL: '+error.message; }
 })();
 """
-texts = {'de_DE': {'title': 'Antworten vorbereiten', 'start': '2 Antworten vorbereiten', 'link': 'Antworten für diese Ansicht vorbereiten …', 'readytext': 'Antwortvorschlag bereit'},
-         'en_US': {'title': 'Prepare replies', 'start': 'Prepare 2 replies', 'link': 'Prepare replies for this view …', 'readytext': 'Reply suggestion ready'}}
+texts = {'de_DE': {'title': 'Antworten vorbereiten', 'start': '2 Antworten vorbereiten', 'link': 'Antworten für diese Ansicht vorbereiten …', 'readytext': 'Antwortvorschlag bereit', 'next': 'Nächste vorbereitete Antwort'},
+         'en_US': {'title': 'Prepare replies', 'start': 'Prepare 2 replies', 'link': 'Prepare replies for this view …', 'readytext': 'Reply suggestion ready', 'next': 'Next prepared reply'}}
 
 
 def browse(kind, locale, width, url, name, go=False, ready=False):
@@ -243,6 +248,40 @@ for locale, label in [('de_DE', 'Mit „Antworten vorbereiten“ angefordert.'),
     check('data-mail-reply-suggest-origin="select"' in message and label in message, f'The message page names how it was requested ({locale})')
 check('data-mail-reply-suggest-origin' not in reader.get(f'/mail/index/message/id/{IDS[0]}')[1], 'Not shown to a reader')
 check(php(worker) == 0, 'No further call')
+
+# --- Working through them (M4-3): the filter lists the ready ones; a reply taken leads to the next, the last to none ----------
+status, body, _ = editor.get('/mail/index?all=1&view=open&prepared=1')
+check(status == 200 and 'Angebot Verflüssiger' in body and 'Angebot Kältemittel' in body and 'Angebot Regler' not in body and 'Neue Kataloge' not in body
+      and re.search(r'aria-pressed="true" data-mail-quick="prepared"', body), 'The filter lists the prepared replies, its quick filter pressed')
+check('Angebot Verflüssiger' not in reader.get('/mail/index?all=1&view=open&prepared=1')[1], 'Not for a reader')
+take = lambda id: {k: v for k, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', (re.search(r'<form[^>]*>(?:(?!</form>).)*name="op" value="take".*?</form>', editor.get(f'/mail/index/message/id/{id}')[1], re.S) or [''])[0]) if k != '_csrf'}
+edited = lambda answer: (re.search(r'/mail/compose/edit/id/(\d+)$', answer[2].get('Location') or '') or [None, None])[1]
+first = edited(editor.post('/mail/index/suggest', take(IDS[1])))
+check(first is not None, 'The first prepared reply taken into a draft')
+status, body, _ = editor.get(f'/mail/compose/edit/id/{first}')
+check(status == 200 and re.search(r'href="/mail/index/message/id/%d\?all=1&amp;view=open&amp;prepared=1" data-mail-next-prepared' % IDS[0], body), 'The editor leads to the next prepared reply')
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        browse('editor', locale, width, f'/mail/compose/edit/id/{first}', f'prepare-next-{locale}-{width}')
+# Sent from that draft (a recorded send; nothing reaches a server): the page of the sent message leads on as well, the page
+# of a failed one does not.
+sent = php(f"$db->insert('emailmessage', ['contactid' => 0, 'documentid' => 0, 'clientid' => 1, 'subject' => 'Antwort', 'body' => '', 'response' => 'sent']); $e = (int)$db->lastInsertId();"
+           + f" $d = $db->fetchRow('SELECT mailboxid, revision FROM maildraft WHERE id = ?', [{first}]); $now = gmdate('Y-m-d H:i:s');"
+           + f" $db->insert('mailsend', ['clientid' => 1, 'userid' => 3511, 'draftid' => {first}, 'revision' => (int)$d['revision'], 'fingerprint' => str_repeat('f', 64), 'mailboxid' => (int)$d['mailboxid'], 'kind' => 'reply',"
+           + " 'emailmessageid' => $e, 'state' => 'accepted', 'messageid' => 'prepare-next@prepare-flow.test', 'created' => $now, 'finished' => $now]); echo json_encode([(int)$db->lastInsertId(), $e]);")
+status, body, _ = editor.get(f'/mail/compose/view/id/{sent[0]}')
+check(status == 200 and re.search(r'class="dw-btn dw-btn--primary" href="/mail/index/message/id/%d\?all=1&amp;view=open&amp;prepared=1" data-mail-next-prepared' % IDS[0], body), 'After sending: the next prepared reply')
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        browse('editor', locale, width, f'/mail/compose/view/id/{sent[0]}', f'prepare-next-sent-{locale}-{width}')
+php(f"$db->update('mailsend', ['state' => 'failed', 'error' => 'MAIL_SEND_FAILED'], ['id = ?' => {sent[0]}]); echo 'null';")
+status, body, _ = editor.get(f'/mail/compose/view/id/{sent[0]}')
+check(status == 200 and 'data-mail-next-prepared' not in body, 'Not sent: no way on from the page of the failed message')
+php(f"$db->delete('mailsend', ['id = ?' => {sent[0]}]); $db->delete('emailmessage', ['id = ?' => {sent[1]}]); echo 'null';")
+second = edited(editor.post('/mail/index/suggest', take(IDS[0])))
+check(second is not None and 'data-mail-next-prepared' not in editor.get(f'/mail/compose/edit/id/{second}')[1], 'After the last one: no further way')
+check('Angebot Verflüssiger' not in editor.get('/mail/index?all=1&view=open&prepared=1')[1], 'Taken ones leave the filter')
+check(php("echo json_encode([(int)$db->fetchOne('SELECT COUNT(*) FROM mailsend')]);") == [seed['sends']] and php(worker) == 0, 'Nothing sent, no call')
 
 # Later checks start without this mailbox's hints and with tenant 1's access as it was.
 before = seed['before']

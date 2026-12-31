@@ -3062,6 +3062,15 @@ under way stays counted and its text is dropped.
   internal work or waiting is decided) and the message page names how it was requested (*Mit „Antworten
   vorbereiten“ angefordert*); nothing is sent or put into a draft, and nothing is checked again. Each
   message can still be requested by hand on its page.
+- **Working through prepared replies.** The filter *Antwort vorbereitet* (`prepared`, a quick filter
+  beside the other AI filters and under *Weitere Filter*) lists the messages with a reply prepared for
+  this user that is written and not yet taken into a draft, as the list marks them (*Antwortvorschlag
+  bereit*): prepared automatically or with *Antworten vorbereiten*, not those asked for on the message
+  page, and only in mailboxes whose AI hints are shown. Once such a reply is taken into a draft, the
+  editor and, after sending, the page of the sent message lead to *Nächste vorbereitete Antwort*
+  (`Mail_Model_Inbox::nextPrepared()`): the next of these messages in all of the user's inboxes, the
+  overdue and due first, then the oldest, opened in that filtered list, so a backlog is answered one
+  after the other. Read only; nothing is requested, sent or taken by it.
 - **Documents to send along.** For users who read documents (*Unterlagen*) the take form lists the
   documents of the items the conversation decided (`Mail_Service_Suggest::proposal()`): the item
   numbers of the newest message naming any, else its product names, the same that choose the

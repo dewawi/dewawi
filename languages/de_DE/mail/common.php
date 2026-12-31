@@ -916,6 +916,7 @@ return [
 	'MAIL_AI_REQUEST_NOTE' => 'Betreff und gekürzter Text dieser Nachricht werden an Anthropic übermittelt; das Ergebnis ist ein Vorschlag.',
 	'MAIL_AI_FILTER_URGENT' => 'KI · Dringend',
 	'MAIL_AI_FILTER_REPLY' => 'KI · Rückmeldung nötig',
+	'MAIL_AI_FILTER_PREPARED' => 'KI · Antwort vorbereitet',
 	'MAIL_AI_FILTER_CATEGORY' => 'KI-Kategorie',
 	'MAIL_AI_FILTER_CATEGORY_ALL' => 'Alle',
 	'MAIL_AI_FILTER_STATE' => 'KI-Prüfung',
@@ -938,6 +939,7 @@ return [
 	'MAIL_AI_QUICK_FAILED' => 'Fehlgeschlagen',
 	'MAIL_AI_QUICK_URGENT' => 'Als dringend eingestuft',
 	'MAIL_AI_QUICK_REPLY' => 'Rückmeldung nötig',
+	'MAIL_AI_QUICK_PREPARED' => 'Antwort vorbereitet',
 	'MAIL_AI_QUEUED' => 'Für die Prüfung vorhandener Nachrichten vorgemerkt.',
 	'MAIL_AI_CHECK_NOW' => 'Jetzt prüfen',
 	'MAIL_AI_QUEUED_SELECT' => 'Mit weiteren ausgewählten Nachrichten zur Prüfung vorgemerkt.',
@@ -1582,4 +1584,5 @@ return [
 	'MAIL_PREPARE_REASON_REQUESTED' => '%d – schon angefordert oder vorbereitet; weitere einzeln auf der Nachrichtenseite mit „Vorschlag schreiben“',
 	'MAIL_PREPARE_START' => '%d Antworten vorbereiten',
 	'MAIL_PREPARE_BACK' => 'Zurück zur Liste',
+	'MAIL_NEXT_PREPARED' => 'Nächste vorbereitete Antwort',
 ];
