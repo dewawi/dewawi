@@ -1129,6 +1129,14 @@ try:
         submit("[data-source-rules] a[href*='area=relation']")
         loaded("!!document.querySelector('#source-rule-devices') && !!document.querySelector('#source-rule-series')")
         opened = driver.execute(editor)
+        # The series is shown only once a head names the device in its description (VM-215), and hidden again without one.
+        meaning = "var s = [...document.querySelectorAll('.dw-source-rule-heads > li')].find(li => li.querySelector('strong').innerText === 'Beschreibung').querySelector('select[name^=meaning]'); s.value = '%s'; s.dispatchEvent(new Event('change', {bubbles: true}));"
+        shown = "return !document.querySelector('[data-source-rule-described]').hidden && document.querySelector('#source-rule-series').getBoundingClientRect().height > 0;"
+        toggled = [driver.execute(shown)]
+        for value in ("devicetext", "", "devicetext"):
+            driver.execute(meaning % value)
+            toggled.append(driver.execute(shown))
+        verify(toggled == [False, True, False, True], f"The series follows the meaning of the description: {toggled}")
         series_field = driver.execute("var s = document.querySelector('#source-rule-series'); return {label: document.querySelector('label[for=source-rule-series]').innerText, hint: document.getElementById(s.getAttribute('aria-describedby')).innerText,"
                                       " options: [...s.options].map(o => [o.value, o.innerText])};")
         verify(opened["heads"] == ["Teilenummer", "Beschreibung", "Menge"] and "Beschreibung, die das Gerät nennt" in opened["meanings"] and series_field["label"] == "Baureihe der Geräte in der Beschreibung"
@@ -1153,7 +1161,7 @@ try:
         loaded("!!document.querySelector('#source-rule-devices') && document.querySelectorAll('[role=alert]').length > 0")
         refused = driver.execute(editor)
         verify(any("nur auf eine Art" in a and "Beschreibung, die das Gerät nennt" in a for a in driver.execute(page)["alerts"]) and driver.execute("return document.querySelector('#source-rule-series').value;") == str(series)
-               and driver.execute("return [...document.querySelectorAll('select[name^=meaning]')].some(s => s.value === 'devicetext');") and not refused["raw"] and not refused["errors"]
+               and driver.execute("return [...document.querySelectorAll('select[name^=meaning]')].some(s => s.value === 'devicetext');") and driver.execute(shown) and not refused["raw"] and not refused["errors"]
                and sql("SELECT COUNT(*) FROM sourceformat WHERE name = 'Kaelte Nord – Teile nach Beschreibung'") == "0", f"The description with devices as columns: {driver.execute(page)['alerts']}")
         driver.execute("document.querySelector('#source-rule-devices').value = ''; document.querySelector('#source-rule-type').value = 'sparepart'; document.querySelector('#source-rule-name').value = 'Kaelte Nord – Teile nach Beschreibung';")
         submit("button[name=step][value=rule]")
@@ -1185,7 +1193,7 @@ try:
         verify(any("Zubehör und Ersatzteile: ergänzte Teile: 1" in s for s in taken["status"]) and not taken["alerts"] and not taken["raw"]
                and sql("SELECT GROUP_CONCAT(CONCAT(i.sku, '>', p.manufacturersku, ':', r.note) ORDER BY i.sku SEPARATOR '|') FROM itemrelation r JOIN item i ON i.id = r.itemid JOIN item p ON p.id = r.relateditemid WHERE r.deleted = 0 AND r.type = 'sparepart' AND r.note LIKE '%Serie Nord%'")
                == "SN-2>MX-30:Aus „Ersatzteile Serie Nord.pdf“, Seite 1 · Menge 1", f"The part taken over: {taken['status']} " + sql("SELECT GROUP_CONCAT(note) FROM itemrelation"))
-        checks += 6
+        checks += 7
     finally:
         driver.close()
 finally:

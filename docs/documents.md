@@ -342,8 +342,8 @@ What the take-over of a manufacturer document does not do yet, and what to do by
   three words of the text (as in *Dichtung für i-HWAK 0121*) is looked up as an item number, a
   manufacturer number (also written otherwise) and a model name of the rule's manufacturer, and names
   only items of that manufacturer; the rule can limit the model names to one series (*Baureihe der
-  Geräte in der Beschreibung*). Without a series a model name made of digits only (such as *25*)
-  names no device. A measure is never a model
+  Geräte in der Beschreibung*, shown once a column has that meaning). Without a series a model name
+  made of digits only (such as *25*) names no device. A measure is never a model
   name, also with a series, and names an item or manufacturer number only exactly as written: a
   number with a unit after, before or joined to it (*25 mm*, *DN 25*, *Ø25*, *2,5 mm²*, *230 V*), a
   unit before a number only if it is DN, NW, PN or Ø or follows no number itself (in *230 V 0126*

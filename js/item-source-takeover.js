@@ -23,4 +23,7 @@ $(document).on('change', '[data-source-rule-meaning]', function() {
 	this.closest('li').querySelectorAll('[data-source-rule-attribute]').forEach(function(field) {
 		field.hidden = !named;
 	});
+	// The series of the devices only for a description naming the device (VM-215).
+	var series = document.querySelector('[data-source-rule-described]');
+	if(series) series.hidden = series.dataset.sourceRuleDescribed !== 'kept' && !Array.prototype.some.call(document.querySelectorAll('[data-source-rule-meaning]'), function(meaning) { return meaning.value === 'devicetext'; });
 });
