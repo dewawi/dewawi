@@ -120,7 +120,7 @@ class DEEC_Pdf_ItemRenderer extends DEEC_Pdf_Renderer
 		else {
 			$this->flow($category['title'],20,175,12,'B');
 			if (!empty($category['description'])) { $this->html($category['description'],20,120); $this->y += 4; }
-			$columns = [['type'=>'row','name'=>'sku','label'=>'SKU','width'=>30],['type'=>'row','name'=>'title','label'=>$this->label('DOCUMENTS_DESCRIPTION'),'width'=>80],['type'=>'attribute','name'=>'','label'=>'','width'=>35],['type'=>'row','name'=>'price','label'=>$this->label('DOCUMENTS_PRICE_SINGLE'),'width'=>30]];
+			$columns = [['type'=>'row','name'=>'sku','label'=>$this->label('DOCUMENTS_SKU'),'width'=>30],['type'=>'row','name'=>'title','label'=>$this->label('DOCUMENTS_DESCRIPTION'),'width'=>80],['type'=>'attribute','name'=>'','label'=>'','width'=>35],['type'=>'row','name'=>'price','label'=>$this->label('DOCUMENTS_PRICE_SINGLE'),'width'=>30]];
 		}
 		$this->columns = $columns; $this->headers();
 		$selected = [];

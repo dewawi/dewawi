@@ -68,6 +68,8 @@
   neuen Tag, etwa eine verschobene Abholung, gilt dieser. Ist der Tag einer Handlung ohne geschuldete Antwort vorbei
   (etwa eine Abholung), zeigt sie *Status prüfen* statt des alten nächsten Schritts. Gilt auch für vorhandene Nachrichten, ohne neuen KI-Aufruf und ohne Datenbank-Update.
   [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
+- Artikel › Artikellisten › PDF: Die Spalte der Artikelnummer heißt im deutschen PDF jetzt *Art.-Nr.* wie in den
+  Belegen, statt fest *SKU*; im englischen bleibt *SKU*. Ohne Datenbank-Update.
 
 ## 1.3.3 – 31.12.2026
 
