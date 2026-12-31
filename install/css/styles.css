@@ -6,6 +6,13 @@ li.current {
 	font-weight: bold;
 }
 
+/* Paragraphs of a step keep their space and start without indent (Blueprint fancy-type joins and indents a following
+   paragraph); the paragraphs of the forms stay as they are. */
+div.span-18 > p + p {
+	text-indent: 0;
+	margin-top: 0;
+}
+
 /* Phones (VM-100): one column at the width of the screen, readable text, fields and buttons large enough to tap. */
 @media (max-width: 640px) {
 	body {
@@ -31,6 +38,26 @@ li.current {
 		padding-right: 0;
 		margin-right: 0;
 		border-right: 0;
+	}
+
+	/* The steps in a few lines, so that the step itself starts on the first screen (DES). */
+	div.container .span-5 h3 {
+		display: none;
+	}
+
+	div.container .span-5 ol {
+		margin: 0 0 1em;
+		padding: 0;
+		list-style: none;
+	}
+
+	div.container .span-5 li {
+		display: inline;
+	}
+
+	div.container .span-5 li + li::before {
+		content: " · ";
+		font-weight: normal;
 	}
 
 	h1 {
