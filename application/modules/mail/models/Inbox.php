@@ -2296,6 +2296,90 @@ class Mail_Model_Inbox
 
 	// Waiting checks older than this are close to their expiry (Mail_Service_AiWorker::EXPIRE, 24 hours).
 	public const AI_EXPIRING = 72000;
+	// What statistics() counts of the hints and of the messages without a result.
+	public const STATISTIC_ORIGINS = ['auto', 'manual', 'select', 'bulk'];
+	public const STATISTIC_FAILURES = ['service', 'access', 'answer', 'message', 'other', 'manual', 'unknown'];
+	// The statistics end well before the request's time limit (statisticsUntil()), at the latest after this many seconds.
+	public const STATISTIC_SECONDS = 25;
+
+	/**
+	 * When the statistics of a page request have to be counted: 5 seconds before its max_execution_time, at most
+	 * STATISTIC_SECONDS (also where PHP has no limit or counts only its own CPU time, as on Linux, while a web server or
+	 * proxy may end the request after 30 seconds).
+	 */
+	public static function statisticsUntil(): float
+	{
+		$limit = (int)ini_get('max_execution_time');
+		return microtime(true) + min(self::STATISTIC_SECONDS, $limit > 0 ? max(1, $limit - 5) : self::STATISTIC_SECONDS);
+	}
+
+	/**
+	 * A query of the statistics within the time left until $until (null: no limit): the server stops it then (MariaDB
+	 * max_statement_time), and its end, or no time left, ends all statistics of the request (MAIL_AI_STATISTICS_TIMEOUT),
+	 * so that no partial numbers are shown.
+	 */
+	public static function statisticsQuery(Zend_Db_Adapter_Abstract $db, string $sql, array $bind, ?float $until): array
+	{
+		if ($until === null) return $db->fetchAll($sql, $bind);
+		$left = $until - microtime(true);
+		if ($left < 0.5) throw new DomainException('MAIL_AI_STATISTICS_TIMEOUT');
+		try {
+			return $db->fetchAll(sprintf('SET STATEMENT max_statement_time = %.1F FOR ', $left) . $sql, $bind);
+		} catch (Zend_Db_Statement_Exception $exception) {
+			// 1969: the statement ran out of time (ER_STATEMENT_TIMEOUT).
+			if ((int)($exception->getPrevious()?->errorInfo[1] ?? 0) === 1969) throw new DomainException('MAIL_AI_STATISTICS_TIMEOUT', 0, $exception);
+			throw $exception;
+		}
+	}
+
+	/**
+	 * The AI hints of the mailboxes $mailboxIds of a tenant in numbers, read only, for the statistics (admin/ai and the
+	 * mailbox page): results without a kind of response (old, replykind NULL as in rank() and candidates()) and with one (new) with the
+	 * origin of the new ones, checks open, the new results by kind of response (a message may need several; needing counts
+	 * each message once) and the messages without a result by group (FAILURE_GROUPS; other: an error of no group, manual:
+	 * not sent to the AI, unknown: no cause stored). One query, within $until (statisticsQuery()); the caller has checked
+	 * who may see these mailboxes.
+	 * @return array<int, array{old: int, new: int, open: int, origins: array<string, int>, kinds: array<string, int>, needing: int, failures: array<string, int>}>
+	 */
+	public static function statistics(Zend_Db_Adapter_Abstract $db, int $clientId, array $mailboxIds, ?float $until = null): array
+	{
+		if (!$mailboxIds) return [];
+		$new = 'checked IS NOT NULL AND replykind IS NOT NULL';
+		$failed = "checked IS NULL AND state = 'failed'";
+		$list = static fn(array $values): string => implode(', ', array_map([$db, 'quote'], $values));
+		$columns = ['old' => 'checked IS NOT NULL AND replykind IS NULL', 'new' => $new, 'open' => "state IN ('queued', 'waiting', 'running')",
+			'needing' => "$new AND replykind <> ''", 'kind_none' => "$new AND replykind = ''"];
+		foreach (self::STATISTIC_ORIGINS as $origin) $columns['origin_' . $origin] = "$new AND origin = " . $db->quote($origin);
+		foreach (Mail_Service_Ai::REPLY_KINDS as $kind) $columns['kind_' . $kind] = "$new AND FIND_IN_SET(" . $db->quote($kind) . ', replykind) > 0';
+		foreach (self::FAILURE_GROUPS as $group => $errors) $columns['failure_' . $group] = "$failed AND error IN ({$list($errors)})";
+		$columns += ['failure_other' => "$failed AND error NOT IN ({$list(array_merge(...array_values(self::FAILURE_GROUPS)))}) AND error <> ''",
+			'failure_manual' => "checked IS NULL AND state = 'manual'", 'failure_unknown' => "$failed AND COALESCE(error, '') = ''"];
+		$sums = implode(', ', array_map(static fn(string $name, string $condition) => "SUM($condition) AS $name", array_keys($columns), $columns));
+		$rows = array_column(self::statisticsQuery($db, "SELECT mailboxid, $sums FROM mailai WHERE clientid = ? AND mailboxid IN (" . implode(',', array_map('intval', $mailboxIds)) . ') GROUP BY mailboxid',
+			[$clientId], $until), null, 'mailboxid');
+		$figures = [];
+		foreach ($mailboxIds as $id) {
+			$row = array_map('intval', $rows[(int)$id] ?? []);
+			$pick = static function (string $prefix, array $keys) use ($row): array { $values = []; foreach ($keys as $key) $values[$key] = $row[$prefix . $key] ?? 0; return $values; };
+			$figures[(int)$id] = ['old' => $row['old'] ?? 0, 'new' => $row['new'] ?? 0, 'open' => $row['open'] ?? 0, 'origins' => $pick('origin_', self::STATISTIC_ORIGINS),
+				'kinds' => $pick('kind_', [...Mail_Service_Ai::REPLY_KINDS, 'none']), 'needing' => $row['needing'] ?? 0, 'failures' => $pick('failure_', self::STATISTIC_FAILURES)];
+		}
+		return $figures;
+	}
+
+	/**
+	 * The statistics of one mailbox for its page (statistics() and the user's own reply suggestions there,
+	 * Mail_Service_Suggest::statistics()), only where this user is a member and sees its hints (bulkMailboxes()); null otherwise
+	 * or when nothing was checked there yet. Never the suggestions of another user. Within $until (statisticsQuery()).
+	 */
+	public function aiStatistics(int $mailboxId, ?float $until = null): ?array
+	{
+		try { $mailboxes = $this->bulkMailboxes($mailboxId, null); } catch (RuntimeException $exception) { return null; }
+		if (!$mailboxes) return null;
+		$figures = self::statistics($this->db, $this->clientId, [$mailboxId], $until)[$mailboxId];
+		$suggestions = Mail_Service_Suggest::statistics($this->db, $this->clientId, [$mailboxId], $this->userId, $until)[$mailboxId];
+		return $figures['old'] + $figures['new'] + $figures['open'] + array_sum($figures['failures']) + array_sum($suggestions['prepared']) + array_sum($suggestions['suggestionfailures']) ? $figures + $suggestions : null;
+	}
 
 	/**
 	 * AI checks of the mailboxes of a place this user is a member of and sees the hints of (bulkMailboxes(): the mailbox,

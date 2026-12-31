@@ -215,7 +215,8 @@ final class Mail_Service_Suggest
 	 * took the request of the shared mailbox; other: somebody else took it (who took it holds the send right, as can() asks of
 	 * this user); old: checked or taken more than EXPIRE ago; before: before the preparation was switched on; taken: a
 	 * colleague has a suggestion of this version; earlier: the user had one of an earlier version; dropped: an earlier
-	 * preparation was dropped.
+	 * preparation was dropped. reasonSql() counts the same conditions in SQL for the statistics: change both together
+	 * (tests/mail/ai_statistics.php compares them per message).
 	 */
 	private function unprepared(array $message): ?string
 	{
@@ -255,6 +256,115 @@ final class Mail_Service_Suggest
 			(bool)(int)$facts['dropped'] => 'dropped',
 			default => null,
 		};
+	}
+
+	// What statistics() counts: suggestions of the current version of a message (the furthest one of any user), and why the
+	// others have none (unprepared() and candidates(), see reasonSql()); pending: all stored conditions met, so it is still
+	// to be prepared or kept back by what is not stored per message (a sender of the person, the daily limit or a pause).
+	public const STATISTIC_PREPARED = ['preparing', 'ready', 'draft', 'failed'];
+	public const STATISTIC_REASONS = ['off', 'mailbox', 'unchecked', 'noreply', 'kind', 'advert', 'decided', 'own', 'mass', 'done', 'answered', 'nobody', 'rights', 'old', 'before', 'earlier',
+		'dropped', 'pending'];
+
+	/**
+	 * The reply suggestions of the mailboxes $mailboxIds of a tenant in numbers, read only, for the statistics. Without
+	 * $userId (admin/ai): the INBOX messages that expect a reply as unprepared() decides it (the AI check asks for one or
+	 * people decided that we reply), how many of them have a suggestion of their current version (prepared, by its
+	 * furthest state) and why the others have none (reasons, STATISTIC_REASONS), and the failed suggestions by group. With
+	 * $userId (the mailbox page): only that user's own suggestions of current messages and their failures, no reasons
+	 * and nothing of other users. Grouped queries, never one per message, within $until (Mail_Model_Inbox::statisticsQuery()).
+	 * @return array<int, array{expected?: int, prepared: array<string, int>, reasons?: array<string, int>, suggestionfailures: array<string, int>}>
+	 */
+	public static function statistics(Zend_Db_Adapter_Abstract $db, int $clientId, array $mailboxIds, ?int $userId = null, ?float $until = null): array
+	{
+		if (!$mailboxIds) return [];
+		$in = implode(',', array_map('intval', $mailboxIds));
+		$figures = [];
+		foreach ($mailboxIds as $id) $figures[(int)$id] = ['prepared' => array_fill_keys(self::STATISTIC_PREPARED, 0), 'suggestionfailures' => array_fill_keys(Mail_Model_Inbox::STATISTIC_FAILURES, 0)]
+			+ ($userId === null ? ['expected' => 0, 'reasons' => array_fill_keys(self::STATISTIC_REASONS, 0)] : []);
+		if ($userId === null) {
+			foreach (Mail_Model_Inbox::statisticsQuery($db, 'SELECT m.mailboxid, ' . self::reasonSql($db) . ' AS reason, COUNT(*) AS total ' . self::expectedFrom($clientId, $in) . ' GROUP BY m.mailboxid, reason', [], $until) as $row) {
+				[$kind, $code] = explode('.', $row['reason'], 2);
+				$figures[(int)$row['mailboxid']]['expected'] += (int)$row['total'];
+				$figures[(int)$row['mailboxid']][$kind === 'p' ? 'prepared' : 'reasons'][$code] += (int)$row['total'];
+			}
+		} else {
+			// Grouped by the alias stage: GROUP BY state would group by the column s.state, which wins over an alias of its name.
+			$stage = "CASE WHEN s.draftid IS NOT NULL THEN 'draft' WHEN s.state = 'done' THEN 'ready' WHEN s.state IN ('queued', 'running') THEN 'preparing' ELSE 'failed' END";
+			foreach (Mail_Model_Inbox::statisticsQuery($db, "SELECT s.mailboxid, $stage AS stage, COUNT(*) AS total FROM mailsuggest s JOIN mailmessage m ON m.clientid = s.clientid AND m.id = s.mailmessageid AND m.rawsha256 = s.rawsha256"
+				. " WHERE s.clientid = ? AND s.mailboxid IN ($in) AND s.userid = ? AND s.state <> 'discarded' GROUP BY s.mailboxid, stage", [$clientId, $userId], $until) as $row) $figures[(int)$row['mailboxid']]['prepared'][$row['stage']] += (int)$row['total'];
+		}
+		// Failed suggestions of current messages by group, as the failed checks (Mail_Model_Inbox::statistics()).
+		foreach (Mail_Model_Inbox::statisticsQuery($db, "SELECT s.mailboxid, s.error, COUNT(*) AS total FROM mailsuggest s JOIN mailmessage m ON m.clientid = s.clientid AND m.id = s.mailmessageid AND m.rawsha256 = s.rawsha256"
+			. " WHERE s.clientid = ? AND s.mailboxid IN ($in) AND s.state = 'failed'" . ($userId !== null ? ' AND s.userid = ' . (int)$userId : '') . ' GROUP BY s.mailboxid, s.error', [$clientId], $until) as $row) {
+			$group = (string)$row['error'] === '' ? 'unknown' : ($row['error'] === 'manual' ? 'manual' : 'other');
+			foreach (Mail_Model_Inbox::FAILURE_GROUPS as $name => $errors) if (in_array((string)$row['error'], $errors, true)) $group = $name;
+			$figures[(int)$row['mailboxid']]['suggestionfailures'][$group] += (int)$row['total'];
+		}
+		return $figures;
+	}
+
+	/**
+	 * Per message $ids of the tenant: what statistics() counts it as ('p.' and a STATISTIC_PREPARED state, or 'r.' and a
+	 * STATISTIC_REASONS code); messages that expect no reply are left out. For the comparison with unprepared() in the tests.
+	 * @return array<int, string>
+	 */
+	public static function statisticReasons(Zend_Db_Adapter_Abstract $db, int $clientId, array $ids): array
+	{
+		if (!$ids) return [];
+		$in = implode(',', array_map('intval', $ids));
+		return array_map('strval', $db->fetchPairs('SELECT m.id, ' . self::reasonSql($db) . ' AS reason ' . self::expectedFrom($clientId, null) . " AND m.id IN ($in)"));
+	}
+
+	// The INBOX messages of the tenant (of the mailboxes $in, or all) that expect a reply (unprepared(): the AI check of their
+	// current version asks for one, or people decided that we reply), in mailboxes not deleted; the ids first, by index.
+	private static function expectedFrom(int $clientId, ?string $in): string
+	{
+		$boxes = $in !== null ? " AND mailboxid IN ($in)" : '';
+		return "FROM (SELECT mailmessageid AS id FROM mailai WHERE clientid = $clientId$boxes AND reply = 'ja' AND checked IS NOT NULL"
+			. " UNION SELECT mailmessageid FROM mailfollow WHERE clientid = $clientId$boxes AND userid = 0 AND need = 'reply') e"
+			. " JOIN mailmessage m ON m.clientid = $clientId AND m.id = e.id JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid LEFT JOIN mailaiaccess x ON x.clientid = m.clientid"
+			. ' LEFT JOIN mailai a ON a.clientid = m.clientid AND a.mailmessageid = m.id AND a.rawsha256 = m.rawsha256 AND a.checked IS NOT NULL'
+			. " WHERE b.deleted = 0" . ($in !== null ? " AND m.mailboxid IN ($in)" : '') . " AND (m.folder = 'INBOX' OR m.folder IS NULL AND b.type = 'shared')"
+			. " AND (a.reply <=> 'ja' OR EXISTS (SELECT 1 FROM mailfollow f WHERE f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid = 0 AND f.need = 'reply'))";
+	}
+
+	/**
+	 * What a message that expects a reply counts as in the statistics, from the same stored fields and in the order of
+	 * unprepared() (and candidates()), but for the person the preparation is for (RESPONSIBLE) and not for the viewer:
+	 * a suggestion of its current version by anyone counts as prepared (unprepared(): taken), 'other' cannot occur, and
+	 * 'rights' adds what candidates() asks of that person (allowed to work and send, active). A change of unprepared(),
+	 * candidates() or Mail_Model_Inbox::replied() needs the same change here: tests/mail/ai_statistics.php compares them per message.
+	 */
+	private static function reasonSql(Zend_Db_Adapter_Abstract $db): string
+	{
+		$user = self::RESPONSIBLE;
+		$event = "IF(b.type = 'shared' AND m.workchanged > a.checked, m.workchanged, a.checked)";
+		$suggestion = 'FROM mailsuggest s WHERE s.clientid = m.clientid AND s.mailmessageid = m.id';
+		$prepared = "(SELECT MAX(CASE WHEN s.draftid IS NOT NULL THEN 4 WHEN s.state = 'done' THEN 3 WHEN s.state IN ('queued', 'running') THEN 2 ELSE 1 END) $suggestion AND s.rawsha256 = m.rawsha256 AND s.state <> 'discarded')";
+		$reasons = [
+			'off' => 'NOT (x.enabled <=> 1 AND x.autosuggest <=> 1 AND x.credential IS NOT NULL)',
+			'mailbox' => "NOT (b.autosuggest = 1 AND b.aimode IN ('manual', 'auto') AND " . Mail_Service_Ai::released('b') . ')',
+			'unchecked' => 'a.id IS NULL',
+			'noreply' => "NOT (a.reply <=> 'ja')",
+			'kind' => "a.replykind IS NOT NULL AND FIND_IN_SET('schriftlich', a.replykind) = 0",
+			'advert' => "a.category <=> 'Werbung'",
+			'decided' => self::DECIDED,
+			'own' => 'm.fromaddress <=> b.address',
+			'mass' => "COALESCE(m.bulkkind, '') IN ('auto', 'list', 'spam')",
+			'done' => "(m.workstate <=> 'done' AND b.type = 'shared' OR m.mark <=> 'done' AND b.type = 'personal')",
+			'answered' => Mail_Model_Inbox::replied() . " <> ''",
+			'nobody' => "b.type = 'shared' AND NOT (m.workstate <=> 'progress' AND m.workuserid IS NOT NULL)",
+			'rights' => "NOT (b.type = 'shared' AND EXISTS (SELECT 1 FROM mailboxuser e JOIN user eu ON eu.id = e.userid AND eu.clientid = e.clientid AND eu.activated = 1 AND eu.deleted = 0"
+				. ' WHERE e.clientid = m.clientid AND e.mailboxid = m.mailboxid AND e.userid = m.workuserid AND e.canwork = 1 AND e.cansend = 1)'
+				. " OR b.type = 'personal' AND EXISTS (SELECT 1 FROM user ou WHERE ou.id = b.owneruserid AND ou.clientid = b.clientid AND ou.activated = 1 AND ou.deleted = 0))",
+			'old' => "$event < " . $db->quote(gmdate('Y-m-d H:i:s', time() - self::EXPIRE)),
+			'before' => "$event < COALESCE((SELECT MAX(l.created) FROM mailaiaccesslog l WHERE l.clientid = m.clientid AND l.action = 'autosuggest_on'), '9999-12-31')"
+				. " OR $event < COALESCE((SELECT MAX(o.created) FROM mailboxlog o WHERE o.clientid = m.clientid AND o.mailboxid = m.mailboxid AND o.action = 'reply_on'), '9999-12-31')",
+			'earlier' => "EXISTS (SELECT 1 $suggestion AND s.userid = $user AND s.rawsha256 <> m.rawsha256)",
+			'dropped' => "EXISTS (SELECT 1 $suggestion AND s.userid = $user AND s.rawsha256 = m.rawsha256 AND s.state = 'discarded' AND s.origin IS NOT NULL)",
+		];
+		$case = implode(' ', array_map(static fn(string $code, string $condition) => "WHEN $condition THEN 'r.$code'", array_keys($reasons), $reasons));
+		return "COALESCE(ELT($prepared, 'p.failed', 'p.preparing', 'p.ready', 'p.draft'), CASE $case ELSE 'r.pending' END)";
 	}
 
 	/**
@@ -734,7 +844,7 @@ final class Mail_Service_Suggest
 	 * check, or taking or assigning after it) came after both switches were last turned on and is not older than EXPIRE
 	 * (the first parameter: the earliest time). Nobody has a suggestion of this version of the message (one dropped
 	 * before its call does not count) and the responsible user none at all: a reply is prepared once, never beside one
-	 * asked for, and a new responsible user gets none.
+	 * asked for, and a new responsible user gets none. The statistics count these conditions too (reasonSql()): change both together.
 	 * @return string SELECT of the message (id, clientid, mailboxid, rawsha256, workrevision), userid, origin and event, narrowed by $where
 	 */
 	private static function candidates(string $where): string

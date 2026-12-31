@@ -4015,7 +4015,7 @@ cursor: default;
   max-width: 100%;
 }
 
-.dw-shop-order [data-order-feedback] {
+.dw-shop-order [data-pending-status] {
   flex-basis: 100%;
 }
 

@@ -4,6 +4,16 @@
 
 ### Verbesserungen
 
+- E-Mail › KI-Auswertung: Die Seite *Künstliche Intelligenz* zeigt Administratoren mit *KI-Auswertung anzeigen* je
+  gemeinsamem Postfach, für die persönlichen Postfächer zusammen und für das ganze Unternehmen die KI-Hinweise (ältere
+  und aktuelle Prüfungen, offene, nach Auslöser und nach Art der nötigen Rückmeldung), die fehlgeschlagenen Prüfungen
+  nach Ursache und die erwarteten Antwortvorschläge: vorbereitet nach Stand oder mit dem Grund, warum keiner vorbereitet
+  wurde. Fehlgeschlagene Aufrufe ohne gespeicherte Ursache (vor dem 17.12.2026) stehen in einer eigenen Zeile. Auf der
+  Seite eines Postfachs sehen seine Mitglieder dieselben Hinweise und ihre eigenen Vorschläge. Gezählt wird nur auf
+  Anfrage, mit Uhrzeit des Stands; bei vielen Nachrichten dauert das einige Sekunden, die Seiten selbst laden so schnell
+  wie bisher. Dauert das Zählen länger, als der Server für eine Seite zulässt (höchstens 25 Sekunden), bricht es ab: Die
+  Seite zeigt dann keine Teilzahlen, sondern bittet, es später erneut zu versuchen. Nur lesend, ohne KI-Aufruf und ohne
+  Datenbank-Update.
 - E-Mail › Antworten vorbereiten: Wurde eine Antwort nicht automatisch vorbereitet, weil die KI-Prüfung oder Übernahme
   länger als einen Tag zurückliegt oder vor dem Einschalten der Antwortvorbereitung war, nennt der Hinweis jetzt auch,
   dass ein Vorschlag jederzeit unten mit „Vorschlag schreiben“ angefordert werden kann. Ohne Datenbank-Update.

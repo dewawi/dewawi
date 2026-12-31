@@ -60,8 +60,17 @@ class Mail_MailboxController extends Zend_Controller_Action
 			$this->view->assign(['mailbox' => $mailbox, 'history' => $service->history($id), 'members' => $admin ? $service->members($id) : null, 'folders' => $service->folders($id),
 				'sender' => $admin || ($mailbox['type'] === 'personal' && $mailbox['manage']) ? $service->sender($id) : null, 'self' => $service->userId(), 'worker' => $this->worker(), 'notice' => $this->notice(), 'zone' => $this->zone(),
 				'reason' => in_array($reason, self::SENDER_ERRORS, true) ? $reason : null, 'ai' => $service->aiSetting($mailbox),
-				// The AI checks of this mailbox in numbers, for its members only (Mail_Model_Inbox::aiStatus()).
-				'aiStatus' => (new Mail_Model_Inbox())->aiStatus($id)]);
+				// The AI checks of this mailbox in numbers, for its members only (Mail_Model_Inbox::aiStatus()), and on request
+				// (statistics=1: they read every AI result of the mailbox) its statistics with only the user's own suggestions.
+				'aiStatus' => ($inbox = new Mail_Model_Inbox())->aiStatus($id), 'aiStatistics' => false, 'aiStatisticsTimeout' => false]);
+			if ($this->_getParam('statistics')) {
+				try {
+					$this->view->aiStatistics = $inbox->aiStatistics($id, Mail_Model_Inbox::statisticsUntil());
+				} catch (DomainException $exception) {
+					if ($exception->getMessage() !== 'MAIL_AI_STATISTICS_TIMEOUT') throw $exception;
+					$this->view->aiStatisticsTimeout = true;
+				}
+			}
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 

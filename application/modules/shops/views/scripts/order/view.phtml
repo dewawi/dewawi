@@ -85,7 +85,7 @@ echo $this->Messages();
 		<h3 id="order-status-title"><?php echo $t('SHOPS_ORDER_SAVE_STATUS'); ?></h3>
 		<p><?php echo $t('SHOPS_ORDER_STATUS_NOTICE'); ?></p>
 		<?php if ($this->permissions['edit'] && $this->allowedStatuses) : ?>
-			<form id="shop-order-state" method="post" action="<?php echo $this->escape($url('state')); ?>" data-autosave="false" data-shop-order-action data-pending="<?php echo $t('SHOPS_ORDER_PENDING'); ?>">
+			<form id="shop-order-state" method="post" action="<?php echo $this->escape($url('state')); ?>" data-autosave="false" data-pending="<?php echo $t('SHOPS_ORDER_PENDING'); ?>">
 				<input type="hidden" name="csrf" value="<?php echo $this->escape($this->csrf); ?>">
 				<label for="order-status"><?php echo $t('SHOPS_ORDER_STATUS'); ?></label>
 				<select id="order-status" name="status" required>
@@ -93,7 +93,7 @@ echo $this->Messages();
 					<?php foreach ($this->allowedStatuses as $value) : ?><option value="<?php echo $this->escape($value); ?>"><?php echo $t(Shops_Model_DbTable_Order::STATUSES[$value]); ?></option><?php endforeach; ?>
 				</select>
 				<button type="submit" class="dw-btn dw-btn--primary"><?php echo $t('SHOPS_ORDER_SAVE_STATUS'); ?></button>
-				<p data-order-feedback role="status" hidden></p>
+				<p data-pending-status role="status" hidden></p>
 			</form>
 		<?php else : ?><p><?php echo $t($this->permissions['edit'] ? 'SHOPS_ORDER_NO_TRANSITIONS' : 'SHOPS_ORDER_READ_ONLY'); ?></p><?php endif; ?>
 	</section>
@@ -111,7 +111,7 @@ echo $this->Messages();
 			</form>
 			<?php if (!$this->contacts) : ?><p role="status"><?php echo $t('SHOPS_ORDER_NO_CONTACT_RESULTS'); ?></p><?php endif; ?>
 			<p id="order-conversion-notice"><?php echo $t('SHOPS_ORDER_CONVERSION_NOTICE'); ?></p>
-			<form id="shop-order-transfer" method="post" action="<?php echo $this->escape($url('createsalesorder')); ?>" data-autosave="false" data-shop-order-action data-pending="<?php echo $t('SHOPS_ORDER_PENDING'); ?>">
+			<form id="shop-order-transfer" method="post" action="<?php echo $this->escape($url('createsalesorder')); ?>" data-autosave="false" data-pending="<?php echo $t('SHOPS_ORDER_PENDING'); ?>">
 				<input type="hidden" name="csrf" value="<?php echo $this->escape($this->csrf); ?>">
 				<label for="order-contact"><?php echo $t('SHOPS_ORDER_CUSTOMER'); ?></label>
 				<select id="order-contact" name="contactid" required aria-describedby="order-conversion-notice"<?php if (!$this->contacts) echo ' disabled'; ?>><option value=""><?php echo $t('SHOPS_ORDER_SELECT_CONTACT'); ?></option>
@@ -119,7 +119,7 @@ echo $this->Messages();
 				</select>
 				<label><input type="checkbox" name="invoice_reviewed" value="1"> <?php echo $t('SHOPS_PAYMENT_MANUAL_INVOICE'); ?></label>
 				<button type="submit" class="dw-btn dw-btn--primary"<?php if (!$this->contacts) echo ' disabled'; ?>><?php echo $t('SHOPS_ORDER_CREATE_ERP'); ?></button>
-				<p data-order-feedback role="status" hidden></p>
+				<p data-pending-status role="status" hidden></p>
 			</form>
 			<?php // Creating a contact is a POST with the CSRF token (added on submit); it opens in a new tab beside the order. ?>
 			<?php if ($this->canCreateContact) : ?><form class="dw-order-new-contact" method="post" target="_blank" rel="noopener" action="<?php echo $this->escape($this->url(['module' => 'contacts', 'controller' => 'contact', 'action' => 'add'], null, true)); ?>"><button type="submit" class="dw-btn"><?php echo $t('SHOPS_ORDER_NEW_CONTACT'); ?></button></form><?php endif; ?>

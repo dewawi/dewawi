@@ -24,11 +24,13 @@ if (str_starts_with($path, '/files/') && is_file($work . '/expose-files')) {
 // A browser check that drives the clock of a list page gets its fixture (fixtureclock=1) before the mail script.
 if ($path === '/fixture-clock.js' && is_file($work . '/fixture-clock.js')) { header('Content-Type: application/javascript'); readfile($work . '/fixture-clock.js'); exit; }
 if ($path === '/leak-count') { header('Content-Type: text/plain'); echo is_file($work . '/leaks.log') ? count(file($work . '/leaks.log')) : 0; exit; }
-if (preg_match('#^/(browser|setup-error-(?:de|en))\.html$#D', $path, $page)) { header('Content-Type: text/html'); readfile($work . '/' . $page[1] . '.html'); exit; }
+if (preg_match('#^/(browser|shot|setup-error-(?:de|en))\.html$#D', $path, $page)) { header('Content-Type: text/html'); readfile($work . '/' . $page[1] . '.html'); exit; }
 $actor = (int)($_GET['actor'] ?? $_COOKIE['actor'] ?? 1);
 $tenant = (int)($_GET['tenant'] ?? $_COOKIE['tenant'] ?? 1);
-mailActor($actor, $tenant, in_array($actor, [4, 5904], true) ? 1 : 0);
-foreach (['actor', 'tenant', 'locale', 'fixtureclock'] as $name) if (isset($_GET[$name])) setcookie($name, (string)$_GET[$name], 0, '/');
+mailActor($actor, $tenant, in_array($actor, [4, 5904, 19106], true) ? 1 : 0);
+foreach (['actor', 'tenant', 'locale', 'fixtureclock', 'timelimit'] as $name) if (isset($_GET[$name])) setcookie($name, (string)$_GET[$name], 0, '/');
+// A hosting time limit of a few seconds (timelimit, kept for the pages a browser check opens from there).
+if ($limit = (int)($_GET['timelimit'] ?? $_COOKIE['timelimit'] ?? 0)) set_time_limit($limit);
 if (!empty($_GET['guest'])) Zend_Auth::getInstance()->clearIdentity();
 // A host page in the real layout with the history container of an ERP object page (contact, document, task ...), as the
 // object's message tab provides it; the history itself comes from the real contacts/email/index route below.

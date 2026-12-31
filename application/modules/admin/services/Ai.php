@@ -45,8 +45,11 @@ final class Admin_Service_Ai
 	 */
 	public const EARLIER = ['invalid', 'invalid.length'];
 
-	/** Everything the page shows: never a key or ciphertext. */
-	public function state(): array
+	/**
+	 * Everything the page shows: never a key or ciphertext. The statistics only with $statistics (asked for on the page):
+	 * they read every AI result of the company.
+	 */
+	public function state(bool $statistics = false): array
 	{
 		$settings = Mail_Service_Ai::settings();
 		$access = Mail_Service_Ai::access($this->db, $this->clientId);
@@ -73,13 +76,16 @@ final class Admin_Service_Ai
 			. " WHERE clientid = ? AND checked IS NULL AND (state IN ('failed', 'manual') OR state = 'discarded' AND COALESCE(finished, requested) >= ?) GROUP BY state, reason ORDER BY state, total DESC, reason",
 			[$this->clientId, gmdate('Y-m-d H:i:s', time() - 30 * 86400)]);
 		$pause = Mail_Service_AiWorker::pauses($this->db)[$this->clientId] ?? null;
+		$reasons = ['today' => $reasons($today), 'month' => $reasons(gmdate('Y-m-01'))];
 		return ['client' => (string)$this->db->fetchOne('SELECT company FROM client WHERE id = ?', [$this->clientId]), 'stop' => $settings['stop'], 'access' => $access,
 			// The operator's calls per run and the heartbeat of the background check, read only.
 			'run' => $settings['run'], 'worker' => (new Mail_Model_Worker($this->db))->ai(),
 			'test' => $access['source'] === 'own' && $access['stored'] ? $row : ['testresult' => null, 'tested' => null],
 			// Whether the stored key opens with the installation key; it is decrypted for this only and not kept.
 			'readable' => $access['source'] === 'own' && $access['stored'] && Mail_Service_Ai::provider($this->db, $this->clientId, (string)$access['keyid']) !== null,
-			'today' => $day, 'month' => $month, 'day' => $today, 'reasons' => ['today' => $reasons($today), 'month' => $reasons(gmdate('Y-m-01'))], 'remaining' => max(0, $access['daily'] - $day['calls']),
+			'today' => $day, 'month' => $month, 'day' => $today, 'reasons' => $reasons,
+			// Failed calls without a stored cause: counted per day before their causes were (mailaifailure, since 17.12.2026).
+			'unrecorded' => ['today' => max(0, $day['failures'] - array_sum($reasons['today'])), 'month' => max(0, $month['failures'] - array_sum($reasons['month']))], 'remaining' => max(0, $access['daily'] - $day['calls']),
 			'mailboxes' => $mailboxes, 'released' => array_values(array_filter($mailboxes, static fn(array $box) => $box['aimode'] !== 'off')),
 			'auto' => array_values(array_filter($mailboxes, static fn(array $box) => $box['aimode'] === 'auto')),
 			// Personal mailboxes only as a number: their owners decide, administrators see no names or contents.
@@ -91,8 +97,40 @@ final class Admin_Service_Ai
 			// Further sources for suggestions: the release of checked attachment text and the company knowledge in numbers.
 			'sources' => Mail_Service_AttachmentText::released($this->db, $this->clientId),
 			'knowledge' => $this->released(),
+			'statistics' => $statistics ? $this->statistics($mailboxes) : null,
 			'log' => $this->db->fetchAll('SELECT l.action, l.created, u.name AS actorname FROM mailaiaccesslog l LEFT JOIN user u ON u.id = l.actor AND u.clientid = l.clientid WHERE l.clientid = ? ORDER BY l.id DESC LIMIT 10',
 				[$this->clientId])];
+	}
+
+	/**
+	 * The statistics of the hints and reply suggestions (Mail_Model_Inbox::statistics(), Mail_Service_Suggest::statistics()) of
+	 * the shared mailboxes $shared by name, of the personal mailboxes together (their number only: administrators see no
+	 * names or contents of them) and of the company; rows without anything counted are left out, none at all when nothing is.
+	 * Within the time of the request (Mail_Model_Inbox::statisticsUntil()); past it nothing at all, with timeout.
+	 * @return array{rows: list<array{name: ?string, personal?: int, figures: array}>, total: ?array, timeout: bool}
+	 */
+	private function statistics(array $shared): array
+	{
+		$personal = array_map('intval', $this->db->fetchCol("SELECT id FROM mailbox WHERE clientid = ? AND type = 'personal' AND deleted = 0", [$this->clientId]));
+		$ids = array_merge(array_map('intval', array_column($shared, 'id')), $personal);
+		$until = Mail_Model_Inbox::statisticsUntil();
+		try {
+			$checks = Mail_Model_Inbox::statistics($this->db, $this->clientId, $ids, $until);
+			$suggestions = Mail_Service_Suggest::statistics($this->db, $this->clientId, $ids, null, $until);
+		} catch (DomainException $exception) {
+			if ($exception->getMessage() !== 'MAIL_AI_STATISTICS_TIMEOUT') throw $exception;
+			return ['rows' => [], 'total' => null, 'timeout' => true];
+		}
+		$add = static function (?array $sum, array $values) use (&$add): array {
+			foreach ($values as $key => $value) $sum[$key] = is_array($value) ? $add($sum[$key] ?? null, $value) : ($sum[$key] ?? 0) + $value;
+			return $sum;
+		};
+		$of = static fn(array $boxes): ?array => array_reduce($boxes, static fn(?array $sum, int $id) => $add($sum, $checks[$id] + $suggestions[$id]), null);
+		$counted = static fn(?array $figures): bool => $figures !== null && $figures['old'] + $figures['new'] + $figures['open'] + $figures['expected'] + array_sum($figures['failures']) > 0;
+		$rows = [];
+		foreach ($shared as $box) if ($counted($figures = $of([(int)$box['id']]))) $rows[] = ['name' => (string)$box['name'], 'figures' => $figures];
+		if ($counted($figures = $of($personal))) $rows[] = ['name' => null, 'personal' => count($personal), 'figures' => $figures];
+		return ['rows' => $rows, 'total' => $rows ? $of($ids) : null, 'timeout' => false];
 	}
 
 	// Versions and how many of them answers and the external AI may use, as decided on them, their documents and folders.

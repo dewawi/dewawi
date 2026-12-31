@@ -1,0 +1,19 @@
+<?php
+// Asks for the statistics of the AI hints and suggestions (VM-195) of a page: they are counted only on request
+// (statistics=1), as they read every AI result of the mailbox or company. While the page is prepared the button stays
+// disabled with a status (global.js, form[data-pending]); once counted, the time of counting and "count again".
+// Past the time of the request (timeout) nothing was counted: a notice to try again later, no figures.
+// $this->action: the page; $this->id: the form id; $this->counted: the formatted time of counting, null before.
+$e = fn($value) => $this->escape((string)$value);
+$t = fn(string $key) => (string)$this->translate($key);
+$counted = $this->counted;
+?>
+<form method="get" action="<?php echo $e($this->action); ?>" id="<?php echo $e($this->id); ?>" class="dw-mail-ai-statistics-request" data-ai-statistics-request data-pending="<?php echo $e($t('MAIL_AI_STATISTICS_PENDING')); ?>">
+	<input type="hidden" name="statistics" value="1">
+	<p>
+		<?php if ($counted !== null): ?><span data-ai-statistics-counted><?php echo $e(sprintf($t('MAIL_AI_STATISTICS_AS_OF'), $counted)); ?></span><?php endif; ?>
+		<button type="submit" class="dw-btn<?php echo $counted !== null ? ' dw-btn--ghost' : ''; ?>"><?php echo $e($t($counted === null ? 'MAIL_AI_STATISTICS_SHOW' : 'MAIL_AI_STATISTICS_REFRESH')); ?></button>
+	</p>
+	<p class="dw-field__description" data-pending-status role="status" aria-live="polite" hidden></p>
+</form>
+<?php if ($this->timeout): ?><p class="dw-alert dw-alert--warning" role="alert" data-ai-statistics-timeout><?php echo $e($t('MAIL_AI_STATISTICS_TIMEOUT')); ?></p><?php endif; ?>

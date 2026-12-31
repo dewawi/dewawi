@@ -1,0 +1,43 @@
+<?php
+// The statistics of the AI hints and reply suggestions of one mailbox, of the personal mailboxes together or of the
+// company (Mail_Model_Inbox::statistics(), Mail_Service_Suggest::statistics()), as one compact table of numbers: old and
+// new hints, the kinds of response of the new ones, the suggestions and the messages without a result by cause. With
+// reasons (admin/ai) all suggestions and why the others have none; otherwise (the mailbox page) only the user's own.
+$s = $this->statistics;
+$reasons = (bool)$this->reasons;
+$e = fn($value) => $this->escape((string)$value);
+$t = fn(string $key) => (string)$this->translate($key);
+$number = fn(int $value) => number_format($value, 0, ',', $t('MAIL_AI_STATISTICS_THOUSANDS'));
+$row = fn(string $label, int $value, string $name, bool $sub = false) => '<tr data-ai-statistic="' . $e($name) . '"><th scope="row">' . ($sub ? '– ' : '') . $e($label) . '</th><td>' . $number($value) . '</td></tr>';
+$group = fn(string $label) => '<tr><th scope="rowgroup" colspan="2">' . $e($label) . '</th></tr>';
+$failures = static fn(array $groups) => array_filter($groups);
+$withResult = array_sum($s['prepared']);
+?>
+<div class="dw-table-wrap">
+	<table class="dw-table">
+		<tbody>
+			<?php echo $group($t('MAIL_AI_STATISTICS_HINTS')); ?>
+			<?php echo $row($t('MAIL_AI_STATISTICS_OLD'), $s['old'], 'old') . $row($t('MAIL_AI_STATISTICS_NEW'), $s['new'], 'new'); ?>
+			<?php if ($s['open']) echo $row($t('MAIL_AI_STATISTICS_OPEN'), $s['open'], 'open'); ?>
+			<?php if ($s['new']): ?>
+			<?php echo $group($t('MAIL_AI_STATISTICS_KINDS')); ?>
+			<?php foreach ($s['kinds'] as $kind => $count) echo $row($t('MAIL_AI_STATISTICS_KIND_' . strtoupper($kind)), $count, 'kind:' . $kind, true); ?>
+			<?php echo $row($t('MAIL_AI_STATISTICS_NEEDING'), $s['needing'], 'needing'); ?>
+			<?php endif; ?>
+			<?php echo $group($t($reasons ? 'MAIL_AI_STATISTICS_SUGGESTIONS' : 'MAIL_AI_STATISTICS_OWN')); ?>
+			<?php if ($reasons) echo $row($t('MAIL_AI_STATISTICS_EXPECTED'), $s['expected'], 'expected') . $row($t('MAIL_AI_STATISTICS_PREPARED'), $withResult, 'prepared'); ?>
+			<?php foreach ($s['prepared'] as $state => $count) if ($count || !$reasons) echo $row($t('MAIL_AI_STATISTICS_PREPARED_' . strtoupper($state)), $count, 'prepared:' . $state, $reasons); ?>
+			<?php if ($reasons): ?>
+			<?php echo $row($t('MAIL_AI_STATISTICS_UNPREPARED'), $s['expected'] - $withResult, 'unprepared'); ?>
+			<?php $codes = array_filter($s['reasons']); arsort($codes); foreach ($codes as $code => $count) echo $row($t('MAIL_AI_STATISTICS_REASON_' . strtoupper($code)), $count, 'reason:' . $code, true); ?>
+			<?php endif; ?>
+		</tbody>
+	</table>
+</div>
+<?php if ($s['new'] && array_filter($s['origins'])): ?><p data-ai-statistic-origins><?php echo $e($t('MAIL_AI_STATISTICS_ORIGINS')); ?> <?php echo $e(implode(' · ', array_map(fn(string $origin, int $count) => sprintf($t('MAIL_AI_STATUS_ORIGIN_' . strtoupper($origin)), $count), array_keys(array_filter($s['origins'])), array_filter($s['origins'])))); ?></p><?php endif; ?>
+<?php if ($s['new']): ?><p class="dw-field__description"><?php echo $e($t('MAIL_AI_STATISTICS_KINDS_HELP')); ?></p><?php endif; ?>
+<?php if ($reasons && $s['expected'] > $withResult): ?><p class="dw-field__description" data-ai-statistic-reasons-help><?php echo $e($t('MAIL_AI_STATISTICS_REASONS_HELP')); ?></p><?php endif; ?>
+<?php foreach (['checks' => $failures($s['failures']), 'suggestions' => $failures($s['suggestionfailures'])] as $kind => $groups): if (!$groups) continue; ?>
+<p><strong><?php echo $e($t('MAIL_AI_STATISTICS_FAILED_' . strtoupper($kind))); ?></strong></p>
+<ul data-ai-statistic-failures="<?php echo $kind; ?>"><?php foreach ($groups as $name => $count): ?><li data-ai-statistic-failure="<?php echo $e($name); ?>"><?php echo $e(sprintf($t('MAIL_AI_FAILURE_' . strtoupper($name)), $count)); ?></li><?php endforeach; ?></ul>
+<?php endforeach; ?>

@@ -101,6 +101,20 @@ $open = in_array($this->notice, ['sender', 'sender_failed'], true) || $sender['p
 
 <?php // The AI checks of this mailbox in numbers, for every member who sees its hints. ?>
 <?php echo $this->partial('mailbox/_ai-status.phtml', ['status' => $this->aiStatus, 'zone' => $this->zone]); ?>
+<?php $statistics = $this->aiStatistics; if ($this->aiStatus || $statistics || $this->aiStatisticsTimeout): // On request (false before): old and new hints, kinds of response, own suggestions and causes. ?>
+<div id="dw-mail-ai-statistics">
+	<?php echo $this->partial('mailbox/_ai-statistics-request.phtml', ['action' => $url(['action' => 'view', 'id' => (int)$box['id']]) . '#dw-mail-ai-statistics', 'id' => 'dw-mail-ai-statistics-request',
+		'counted' => $statistics !== false ? $time(gmdate('Y-m-d H:i:s')) : null, 'timeout' => $this->aiStatisticsTimeout]); ?>
+	<?php if ($statistics === null): ?><p data-ai-statistics-empty><?php echo $e($this->translate('MAIL_AI_STATISTICS_EMPTY')); ?></p><?php endif; ?>
+	<?php if ($statistics): ?>
+	<details class="dw-mail-ai-status" data-mail-ai-statistics open>
+		<summary><strong><?php echo $e($this->translate('MAIL_AI_STATISTICS')); ?>:</strong> <?php echo $e(sprintf($this->translate('MAIL_AI_STATISTICS_SUMMARY_OWN'), $statistics['old'] + $statistics['new'], $statistics['old'], $statistics['new'],
+			$statistics['needing'], array_sum($statistics['prepared']))); ?></summary>
+		<div class="dw-mail-ai-status__body"><?php echo $this->partial('mailbox/_ai-statistics.phtml', ['statistics' => $statistics, 'reasons' => false]); ?></div>
+	</details>
+	<?php endif; ?>
+</div>
+<?php endif; ?>
 <?php
 // AI hints (administrators of a shared, the owner of a personal mailbox): off, on request or for new arrivals. Without a
 // usable access of the tenant the reason, the setup for its administrators and switching off where hints are on; nothing

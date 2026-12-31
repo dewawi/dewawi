@@ -30,7 +30,7 @@ class Admin_AiController extends DEEC_Controller_AdminAction
 
 	public function indexAction()
 	{
-		$this->view->state = $this->ai->state();
+		$this->view->state = $this->ai->state((bool)$this->_getParam('statistics'));
 		$this->assignMessages();
 	}
 

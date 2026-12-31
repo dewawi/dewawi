@@ -128,7 +128,7 @@ $test = $s['test']['testresult'] ?? null;
 		<p data-ai-worker="<?php echo $e($s['worker']['state']); ?>"><?php echo $e($s['worker']['state'] === 'active' ? sprintf($t('ADMIN_AI_WORKER_ACTIVE'), $time($s['worker']['started'])) : ($s['worker']['started'] !== null ? sprintf($t('ADMIN_AI_WORKER_STALE'), $time($s['worker']['started'])) : $t('ADMIN_AI_WORKER_MISSING'))); ?>
 			<?php echo $e(sprintf($t('ADMIN_AI_RUN'), $s['run'])); ?></p>
 		<p class="dw-field__description"><?php echo $e($t('ADMIN_AI_USAGE_HELP')); ?></p>
-		<?php if ($s['reasons']['month']): ?>
+		<?php if ($s['reasons']['month'] || $s['unrecorded']['month']): ?>
 		<details class="dw-ai-access__more" data-ai-reasons>
 			<summary><?php echo $e($t('ADMIN_AI_REASONS')); ?></summary>
 			<div class="dw-table-wrap">
@@ -139,12 +139,32 @@ $test = $s['test']['testresult'] ?? null;
 						<?php foreach ($s['reasons']['month'] as $reason => $count): $key = 'ADMIN_AI_REASON_' . strtoupper(str_replace('.', '_', $reason)); $label = $t($key); ?>
 						<tr data-ai-reason="<?php echo $e($reason); ?>"><th scope="row"><?php echo $e($label === $key ? $reason : $label); ?></th><td><?php echo $number($s['reasons']['today'][$reason] ?? 0); ?></td><td><?php echo $number($count); ?></td></tr>
 						<?php endforeach; ?>
+						<?php if ($s['unrecorded']['month']): // Counted per day before their causes were stored (17.12.2026). ?>
+						<tr data-ai-reason="unrecorded"><th scope="row"><?php echo $e($t('ADMIN_AI_REASON_UNRECORDED')); ?></th><td><?php echo $number($s['unrecorded']['today']); ?></td><td><?php echo $number($s['unrecorded']['month']); ?></td></tr>
+						<?php endif; ?>
 					</tbody>
 				</table>
 			</div>
 			<p class="dw-field__description"><?php echo $e($t('ADMIN_AI_REASONS_HELP')); ?></p>
+			<?php if ($s['unrecorded']['month']): ?><p class="dw-field__description" data-ai-unrecorded-help><?php echo $e($t('ADMIN_AI_REASON_UNRECORDED_HELP')); ?></p><?php endif; ?>
 		</details>
 		<?php endif; ?>
+	</section>
+
+	<?php $statistics = $s['statistics']; // Counted on request only: per mailbox, personal mailboxes only together, the company first. ?>
+	<section aria-labelledby="dw-ai-statistics-title" data-ai-statistics>
+		<h3 id="dw-ai-statistics-title"><?php echo $e($t('ADMIN_AI_STATISTICS')); ?></h3>
+		<p class="dw-field__description"><?php echo $e($t('ADMIN_AI_STATISTICS_HELP')); ?></p>
+		<?php echo $this->partial('mailbox/_ai-statistics-request.phtml', 'mail', ['action' => $url('index') . '#dw-ai-statistics-title', 'id' => 'dw-ai-statistics-request',
+			'counted' => $statistics !== null && !$statistics['timeout'] ? $time(gmdate('Y-m-d H:i:s')) : null, 'timeout' => $statistics['timeout'] ?? false]); ?>
+		<?php if ($statistics !== null && !$statistics['timeout'] && !$statistics['total']): ?><p data-ai-statistics-empty><?php echo $e($t('MAIL_AI_STATISTICS_EMPTY')); ?></p><?php endif; ?>
+		<?php if ($statistics['total'] ?? null): foreach (array_merge([['name' => $t('ADMIN_AI_STATISTICS_TOTAL'), 'figures' => $statistics['total'], 'kind' => 'total']], $statistics['rows']) as $entry): $f = $entry['figures'];
+			$kind = $entry['kind'] ?? ($entry['name'] === null ? 'personal' : 'mailbox'); $name = $entry['name'] ?? sprintf($t('ADMIN_AI_STATISTICS_PERSONAL'), $number($entry['personal'])); ?>
+		<details class="dw-ai-access__more" data-ai-statistics-row="<?php echo $kind; ?>"<?php echo $kind === 'total' ? ' open' : ''; ?>>
+			<summary><strong><?php echo $e($name); ?>:</strong> <?php echo $e(sprintf($t('MAIL_AI_STATISTICS_SUMMARY'), $number($f['old'] + $f['new']), $number($f['old']), $number($f['new']), $number($f['expected']), $number(array_sum($f['prepared'])))); ?></summary>
+			<?php echo $this->partial('mailbox/_ai-statistics.phtml', 'mail', ['statistics' => $f, 'reasons' => true]); ?>
+		</details>
+		<?php endforeach; endif; ?>
 	</section>
 
 	<?php $guideline = $s['guideline']; ?>
