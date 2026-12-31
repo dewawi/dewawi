@@ -118,6 +118,7 @@
    of the row (box and field carry their own labels). */
 .dw-source-new .dw-input {
 	min-width: 9rem;
+	max-width: 20rem;
 }
 
 .dw-source-new .dw-source-code {

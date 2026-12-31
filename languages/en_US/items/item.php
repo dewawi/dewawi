@@ -486,6 +486,7 @@
 	'ITEMS_SOURCE_NEW' => 'New items',
 	'ITEMS_SOURCE_NEW_COUNT_proposals' => '%s new items proposed',
 	'ITEMS_SOURCE_NEW_COUNT_held' => '%s rows without proposal',
+	'ITEMS_SOURCE_NEW_SOURCE' => 'In the document: %s',
 	'ITEMS_SOURCE_NEW_SCOPE' => 'Rows and models without a matching item can be created as new items: with the details of the document and the manufacturer of the format rule, models titled with their series and number (without a series, with their model name), in status In development and not released to the shop. Stock, suppliers and prices stay empty.',
 	'ITEMS_SOURCE_NEW_USE_MANUFACTURER_SKU' => 'Use the manufacturer number as item number',
 	'ITEMS_SOURCE_NEW_USE_MANUFACTURER_SKU_HINT' => 'Applies to rows and models without an own item number. A number another item already carries is not used.',

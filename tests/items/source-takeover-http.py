@@ -991,6 +991,11 @@ try:
         marked = driver.execute(page) | driver.execute(f"var i = {number}; return {{value: i.value, invalid: i.getAttribute('aria-invalid'), reason: document.getElementById(i.getAttribute('aria-describedby')).innerText, taken: i.closest('tr').querySelector('input[type=checkbox]').checked}};")
         verify(marked["value"] == "A-1" and marked["invalid"] == "true" and marked["reason"] == "Artikelnummer schon vergeben" and marked["taken"] and not marked["raw"] and not marked["errors"] and marked["overflow"] <= 1
                and sql(f"SELECT COUNT(*) FROM item WHERE clientid = {client_id} AND sku = 'MX-40'") == "0", f"A taken number entered: {marked}")
+        # The row names its model once, with its place in the document; the details do not repeat it as the manufacturer number
+        # (VM-219). The number field keeps a usual width, so that the details get the room of the row at 1280 px.
+        row = driver.execute(f"var r = {number}.closest('tr'), box = e => e.getBoundingClientRect(); return {{head: r.cells[1].innerText, details: r.cells[2].innerText, field: box({number}).width, cells: [...r.cells].map(c => Math.round(box(c).width))}};")
+        verify("In der Unterlage: MX-40 · Seite 1, Tabelle 1, Kopfzeile, Spalte 3" in row["head"] and "MX-40" not in row["details"] and row["field"] <= 321,
+               f"The row of the model at 1280 px: {row}")
         driver.execute(f"{number}.scrollIntoView({{block: 'center'}});")
         shot("takeover-new-number-taken-1280")
         driver.emulate_viewport(390)
@@ -1089,7 +1094,7 @@ try:
         loaded(f"!!document.querySelector('input[name=\\x22new[modelrule]\\x22][value=\\x22{plain_rule}\\x22]')")
         entry = "input[data-source-new-enter]"
         open_rows = driver.execute(page) | driver.execute(models) | {"fields": driver.execute(f"return [...document.querySelectorAll('{entry}')].map(i => {{ var b = document.getElementById(i.dataset.sourceNewEnter); return [i.name, i.value, b.disabled, b.checked, document.getElementById(i.getAttribute('aria-describedby')).innerText, i.closest('th').innerText.trim().split('\\n')[0]]; }});")}
-        verify(open_rows["fields"] == [["new[sku][m1]", "", True, False, "Die Unterlage nennt nur den Modellnamen: Artikelnummer eintragen, um den Artikel anzulegen.", "40"]] and not open_rows["held"] and not driver.execute(f"return !!document.querySelector('{build}');")
+        verify(open_rows["fields"] == [["new[sku][m1]", "", True, False, "Die Unterlage nennt nur den Modellnamen: Artikelnummer eintragen, um den Artikel anzulegen.", "In der Unterlage: 40 · Seite 1, Tabelle 1, Zeile 1, Spalte 4"]] and not open_rows["held"] and not driver.execute(f"return !!document.querySelector('{build}');")
                and "1 neue Artikel vorgeschlagen" in open_rows["text"] and "(ohne Serie mit dem Modellnamen)" in open_rows["text"] and not open_rows["alerts"] and not open_rows["raw"] and not open_rows["errors"], f"A size without series to enter: {open_rows}")
         # The model name stands first below the field, so model-only rows are told apart before the hint (DAT, P-C c).
         # Typing a number makes the row selectable and ticks it; emptied it is not taken.

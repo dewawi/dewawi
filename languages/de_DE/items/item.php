@@ -484,6 +484,7 @@
 	'ITEMS_SOURCE_NEW' => 'Neue Artikel',
 	'ITEMS_SOURCE_NEW_COUNT_proposals' => '%s neue Artikel vorgeschlagen',
 	'ITEMS_SOURCE_NEW_COUNT_held' => '%s Zeilen ohne Vorschlag',
+	'ITEMS_SOURCE_NEW_SOURCE' => 'In der Unterlage: %s',
 	'ITEMS_SOURCE_NEW_SCOPE' => 'Zeilen und Modelle ohne passenden Artikel können als neue Artikel angelegt werden: mit den Angaben der Unterlage und dem Hersteller der Formatregel, Modelle mit Serie und Nummer als Bezeichnung (ohne Serie mit dem Modellnamen), im Status In Entwicklung und ohne Shopfreigabe. Lager, Lieferanten und Preise bleiben leer.',
 	'ITEMS_SOURCE_NEW_USE_MANUFACTURER_SKU' => 'Herstellernummer als Artikelnummer verwenden',
 	'ITEMS_SOURCE_NEW_USE_MANUFACTURER_SKU_HINT' => 'Gilt für Zeilen und Modelle ohne eigene Artikelnummer. Eine Nummer, die schon ein anderer Artikel trägt, wird nicht verwendet.',
