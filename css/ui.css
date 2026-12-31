@@ -493,6 +493,12 @@ a {
   gap: var(--dw-space-3);
 }
 
+/* The column gap sets the room between the parts of a filter card, so paragraphs drop the browser's default margin
+   (VM-213); :where() keeps the specificity low, so a paragraph with a class of its own (an alert) keeps its margin. */
+:where(.dw-filter-card__body) > p {
+  margin: 0;
+}
+
 /* Form controls */
 
 .dw-input,
