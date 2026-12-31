@@ -402,6 +402,15 @@ try:
     sql(f"UPDATE brand SET name = 'hersteller nord' WHERE id = {brand}")
     verify('Hersteller Nord<span class="dw-item-list__sub">Serie K</span>' in row(), "The item list repeats a brand named like its manufacturer")
     sql(f"UPDATE brand SET name = 'Nordwind' WHERE id = {brand}")
+    # A series no longer active still names the series of its items in the list (VM-220), while the series filter offers only
+    # active ones; a removed series is not named.
+    sql(f"UPDATE category SET activated = 0 WHERE id = {series}")
+    listed = request("/items/item/index?lifecycle=all")
+    choices = re.search(r'<select[^>]*name="seriesid"[^>]*>(.*?)</select>', listed, re.S)
+    verify('<span class="dw-item-list__sub">Nordwind · Serie K</span>' in row() and choices and "Serie K" not in choices.group(1), "An inactive series is not named in the list or is offered in the filter")
+    sql(f"UPDATE category SET activated = 1, deleted = 1 WHERE id = {series}")
+    verify('Hersteller Nord<span class="dw-item-list__sub">Nordwind</span>' in row(), "A removed series is named in the list")
+    sql(f"UPDATE category SET deleted = 0 WHERE id = {series}")
     # Without a manufacturer, brand and series are the line itself, not a muted second line under nothing.
     sql(f"UPDATE item SET manufacturerid = 0 WHERE id = {item}")
     cells = row()

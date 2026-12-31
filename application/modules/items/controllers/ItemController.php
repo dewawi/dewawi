@@ -16,7 +16,8 @@ class Items_ItemController extends DEEC_Controller_Action
 		$options['categoryEntities'] = $categoryDb->getCategories('item');
 		$options['manufacturerNames'] = (new Application_Model_DbTable_Manufacturer())->getManufacturers();
 		$options['brandNames'] = (new Application_Model_DbTable_Brand())->getSelectOptions();
-		$options['seriesEntities'] = $categoryDb->getCategories('series');
+		// The list names the series of an item also when it is no longer active; filters and choices keep the active ones.
+		$options['seriesEntities'] = array_filter($categoryDb->getCategories('series', true), static fn(array $series): bool => (int)$series['deleted'] === 0);
 		$ids = [];
 		foreach ($list->getItems() as $item) $ids[] = (int)$item->id;
 		$options['tagEntities'] = (new Application_Model_DbTable_Tagentity())->getTagEntitiesForParents('items', 'item', $ids);
