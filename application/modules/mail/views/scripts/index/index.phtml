@@ -577,6 +577,15 @@ if ($moved):
 	</details>
 	<?php endif; ?>
 	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_TIDY_NOTE')); ?></p>
+	<?php // Why a mailbox of the list offers no move, only "Behalten" (Mail_Service_Move::allowed() and targets(), whose INBOX is
+	// always a target): no mail server, no right to move, or neither archive, spam nor trash folder. ?>
+	<?php foreach (array_unique(array_map(static fn(array $row) => (int)$row['mailboxid'], $list['rows'])) as $boxId):
+		$box = $byId[$boxId];
+		$targets = $this->rowMoves[$boxId]['targets'] ?? null;
+		$noMove = empty($box['imaphost']) ? 'SERVER' : ($targets === null ? 'RIGHT' : (array_diff($targets, [Mail_Service_Folders::INBOX]) ? null : 'FOLDERS'));
+		if ($noMove): ?>
+	<p class="dw-mail-muted" data-mail-nomove="<?php echo strtolower($noMove); ?>"><?php echo $e(sprintf($this->translate('MAIL_TIDY_NOMOVE_' . $noMove), $box['name'])); ?></p>
+	<?php endif; endforeach; ?>
 </section>
 <?php endif; ?>
 <?php if ($filter['group'] !== ''): ?>

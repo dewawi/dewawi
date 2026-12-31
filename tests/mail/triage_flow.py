@@ -215,6 +215,21 @@ check(status == 200 and f'data-mail-group="{GROUP}"' in tidy and 'Alle 21 anzeig
       and tidy.count('value="keep"') == 43, f'Tidy: the 43 one by one with "Behalten", five groups, 21 newsletters together (the newest is open): {tidy.count("data-mail-group=")}')
 group = owner.get(f'/mail/index?view=tidy&group={urllib.parse.quote(GROUP)}')[1]
 check(group.count('value="keep"') == 21 and 'Zurück zu allen Vorschlägen' in group and 'Geänderte Lieferbestätigung' not in group and 'Nachrichten: 21' in group, 'Group: 21 rows with "Behalten"')
+# Why a mailbox offers no move, only "Behalten" (VM-158): "Unterwegs" has neither archive, spam nor trash folder, the owner
+# may not move in the shared "Kundendienst" until it is granted, a mailbox without mail server says so; "Aktionen" with its
+# trash folder needs no hint.
+nomove = lambda body: sorted(re.findall(r'data-mail-nomove="(\w+)">([^<]*)</p>', body))
+team_sql = lambda values: php(f"$db->update('mailbox', {values}, 'id = {team}'); echo 'null';")
+check(nomove(tidy) == [('folders', 'Verschieben ist in „Unterwegs“ nicht möglich: Das Postfach hat keinen Archiv-, Spam- oder Papierkorbordner.'),
+                       ('right', 'Verschieben ist in „Kundendienst“ nicht möglich: Ihnen fehlt das Recht dazu. Die Administration kann es unter „Postfächer verwalten“ vergeben.')]
+      and nomove(Session(2205).get(f'/mail/index?mailbox={deals}&view=tidy')[1]) == [], f'Tidy names why a mailbox offers no move: {nomove(tidy)}')
+php(f"$db->update('mailboxuser', ['canmove' => 1], 'mailboxid = {team} AND userid = 2201'); echo 'null';")
+check(('folders', 'Verschieben ist in „Kundendienst“ nicht möglich: Das Postfach hat keinen Archiv-, Spam- oder Papierkorbordner.') in nomove(owner.get('/mail/index?view=tidy')[1]), 'Granted the move, only its folders are missing')
+php(f"$db->update('mailboxuser', ['canmove' => 0], 'mailboxid = {team} AND userid = 2201'); echo 'null';")
+team_sql("['imaphost' => null]")
+check(('server', 'Verschieben ist in „Kundendienst“ nicht möglich: Das Postfach ist mit keinem Mailserver verbunden.') in nomove(owner.get('/mail/index?view=tidy')[1])
+      and ('server', 'Messages in “Kundendienst” cannot be moved: the mailbox is not connected to a mail server.') in nomove(Session(2201, locale='en_US').get('/mail/index?view=tidy')[1]), 'Without a mail server, in German and English')
+team_sql("['imaphost' => 'mail.test']")
 OFFER = ids['Sonderangebot Kältemittel']
 ADVERT = ids['Aktion Kältemittel bis Freitag']
 row = lambda body, id: re.search(r'<tr class="[^"]*" data-mail-row="%d">(.*?)</tr>' % id, body, re.S).group(1)

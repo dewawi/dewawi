@@ -4,6 +4,9 @@
 
 ### Verbesserungen
 
+- E-Mail › Posteingang › Aufräumen: Bietet ein Postfach nur *Behalten* und kein Verschieben an, nennt die Übersicht
+  den Grund: Das Postfach ist mit keinem Mailserver verbunden, das Recht zum Verschieben fehlt (die Administration
+  vergibt es unter *Postfächer verwalten*), oder es gibt keinen Archiv-, Spam- oder Papierkorbordner.
 - Artikel › Artikel: Die Artikelliste nennt in der neuen Spalte *Hersteller* den Hersteller und darunter gedämpft
   Marke und Baureihe (die Marke nur, wenn sie anders heißt als der Hersteller); unter der Artikelnummer steht die
   Herstellernummer. Die Währung steht in der Preisspalte, die eigene Spalte *Währung* entfällt in der Liste; der
