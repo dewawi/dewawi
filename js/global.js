@@ -158,10 +158,6 @@ $(document).ready(function(){
 		}
 	}, 60000); // 60 seconds
 
-	//setInterval(function(){
-	//		console.log(isDirty);
-	//}, 1000); // 1 seconds
-
 	//Client switcher
 	$('#clientid').on('change', '', function() {
 		//console.log($('#client').val());
