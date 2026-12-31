@@ -7,7 +7,9 @@
 //   it is proposed only when exactly one item of the rule's manufacturer fits a number in the file name;
 // - column: a column "fits" names one or more devices per part (separated by comma, semicolon or line break);
 // - matrix: every device is a column whose head names it, a mark or a quantity in a cell lets the part fit it; other
-//   heads are named as not read.
+//   heads are named as not read;
+// - description: a column "devicetext", such as the description, names the device of each part among other words (P-D3);
+//   see described().
 // A device text naming no or several items of the manufacturer holds back its parts with the reason.
 // - Parts are matched like a price list of the rule's manufacturer (Items_Service_ItemIdentity); a row without a unique
 //   item, with an unclear cell or naming the device itself is held back with its reason. Rows of one part of one device
@@ -18,15 +20,17 @@
 // - The file must be read, its version readable by the user, not withdrawn and not followed by a later version (document()).
 final class Items_Service_SourceRelations
 {
-	public const FIELDS = ['sku', 'manufacturersku', 'quantity', 'recommended', 'fits'];
+	public const FIELDS = ['sku', 'manufacturersku', 'quantity', 'recommended', 'fits', 'devicetext'];
 	public const TYPES = ['sparepart', 'accessory'];
 	// Why a row is held back; each has its text ITEMS_IMPORT_REASON_<reason>.
-	public const REASONS = ['unclear', 'identifier', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'part_twice', 'device', 'fits_empty', 'device_missing', 'device_ambiguous'];
+	public const REASONS = ['unclear', 'identifier', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'part_twice', 'device', 'fits_empty', 'device_missing', 'device_ambiguous', 'device_none', 'device_several', 'device_partial'];
 	public const SHOWN = 200;
 	// The answers of a "recommended" column, compared without case (yes in Italian, English, German, French, Spanish, or a mark).
 	private const YES = ['si', 'sì', 'sí', 'yes', 'y', 'ja', 'j', 'oui', 'x', '1', '●', '•', '✓', '✔'];
 	private const NO = ['no', 'n', 'nein', 'non', '0', '-', '–'];
 	private const IDENTIFIERS = ['sku', 'manufacturersku'];
+	// The longest run of words of a description that is read as one name, such as "i-HWAK/V4+ 0121".
+	private const RUN = 3;
 	private const QUANTITY = 20;
 	private const FILENAME = 150;
 	private const TABLES = ['client', 'item', 'itemalias', 'itemrelation', 'productimportlog', 'productimportitem'];
@@ -133,13 +137,17 @@ final class Items_Service_SourceRelations
 				'file' => [$chosen['text'] => $quantity],
 				'column' => array_fill_keys(self::split($values['fits'] ?? ''), $quantity),
 				'matrix' => self::marks($document['tables'], $line, $matrix[$line['table']] ?? [], $quantity),
+				'description' => ($values['devicetext'] ?? '') === '' ? [] : [$values['devicetext'] => $quantity],
 			};
 			foreach($fits as $name => $value) if($value === false) { $held[] = $row + ['reason' => 'unclear', 'fits' => (string)$name]; unset($fits[$name]); }
 			if(!$fits) { if($mode !== 'file' && !array_filter($held, static fn(array $done) => $done['line'] === $line['line'])) $held[] = $row + ['reason' => 'fits_empty']; continue; }
 			$texts += array_fill_keys(array_map('strval', array_keys($fits)), true);
 			$entries[] = $row + ['sku' => $values['sku'] ?? '', 'manufacturersku' => $values['manufacturersku'] ?? '', 'gtin' => '', 'fits' => $fits, 'recommended' => self::recommended($values['recommended'] ?? '')];
 		}
-		$devices = match($mode) { 'file' => [$chosen['text'] => $chosen], 'column' => $this->devices($identity, array_keys($texts), $format['manufacturerid'], $lock), 'matrix' => array_column(array_merge(...array_values(array_map('array_values', $matrix))), null, 'text') };
+		$devices = match($mode) { 'file' => [$chosen['text'] => $chosen], 'column' => $this->devices($identity, array_keys($texts), $format['manufacturerid'], $lock), 'matrix' => array_column(array_merge(...array_values(array_map('array_values', $matrix))), null, 'text'),
+			'description' => $this->described($identity, array_keys($texts), $format['manufacturerid'], $rule['series'] ?? null, $lock) };
+		// Where a held row shows the device text: as "fits" before it, a description as it stands, nothing with one per file.
+		$where = static fn(string $name): array => match($mode) { 'file' => [], 'description' => ['described' => mb_substr($name, 0, 255)], default => ['fits' => $name] };
 		['results' => $matches, 'items' => $found, 'keys' => $keys] = $identity->resolve($entries, $format['manufacturerid'], $lock);
 		$groups = [];
 		foreach($entries as $index => $entry) {
@@ -152,9 +160,9 @@ final class Items_Service_SourceRelations
 			}
 			foreach($entry['fits'] as $name => $quantity) {
 				$name = (string)$name;
-				$target = $devices[$name];
+				$target = $mode === 'description' ? self::pick($devices[$name], $match['itemid'], $name) : $devices[$name];
 				$reason = $target['reason'] ?? ($target['id'] === $match['itemid'] ? 'device' : null);
-				if($reason !== null) { $held[] = $base + ['reason' => $reason] + ($mode === 'file' ? [] : ['fits' => $name]); continue; }
+				if($reason !== null) { $held[] = $base + ['reason' => $reason] + $where($name); continue; }
 				$groups[$target['id'].':'.$match['itemid']][] = ['device' => $target, 'part' => $match['itemid'], 'quantity' => $quantity] + $entry;
 			}
 		}
@@ -166,7 +174,7 @@ final class Items_Service_SourceRelations
 			// Rows of one part of a device count once when they agree; with another quantity or recommendation none is chosen.
 			if(count(array_unique(array_map(static fn(array $row) => json_encode([$row['quantity'], $row['recommended']], JSON_THROW_ON_ERROR), $group))) > 1) {
 				foreach($group as $row) $held[] = array_intersect_key($row, array_flip(['line', 'page', 'identifier'])) + ['reason' => 'part_twice', 'lines' => array_values(array_diff(array_column($group, 'line'), [$row['line']]))]
-					+ ($mode === 'file' ? [] : ['fits' => $row['device']['text']]);
+					+ $where($row['device']['text']);
 				continue;
 			}
 			$entry = $group[0];
@@ -180,7 +188,7 @@ final class Items_Service_SourceRelations
 				'recommended' => $entry['recommended'], 'note' => mb_substr($note, 0, 255), 'state' => $state, 'duplicates' => array_column(array_slice($group, 1), 'line'),
 				'device' => array_intersect_key($entry['device'], array_flip(['id', 'sku', 'title']))];
 		}
-		usort($held, static fn(array $a, array $b) => [$a['line'], $a['fits'] ?? ''] <=> [$b['line'], $b['fits'] ?? '']);
+		usort($held, static fn(array $a, array $b) => [$a['line'], $a['fits'] ?? $a['described'] ?? ''] <=> [$b['line'], $b['fits'] ?? $b['described'] ?? '']);
 		$summary['held'] = count($held);
 		$summary['missing'] = count(array_filter($held, static fn(array $row) => $row['reason'] === 'missing'));
 		$summary['devices'] = count(array_unique(array_column(array_column($relations, 'device'), 'id')));
@@ -237,6 +245,79 @@ final class Items_Service_SourceRelations
 		return [$matrix, array_keys($unread)];
 	}
 
+	// What each text naming the devices of its part among other words names (P-D3), by text: the items of the manufacturer
+	// that runs of 1 to RUN whole words name uniquely ('unique', id => true), the item sets of runs naming several items
+	// ('ambiguous') and the items a part of a word names ('partial', id => true), as of "0121" in "0121–0161"; 'items' holds
+	// the items read. The words are those between spaces, without the punctuation around them (an inch sign after a digit
+	// stays). A run is read as an item number and as a manufacturer number (also written otherwise), as written, and as a
+	// model name of the rule's series if it has one, else of the manufacturer. A run with a word of a measure
+	// (Items_Service_AttributeUnits::measures(), user 31.12.: "Dichtung 25 mm", "DN 25", "2,5 mm²") is never a model name
+	// and names a number only exactly as written; without a series a run of digits only is no model name (KO: "25").
+	// pick() decides.
+	private function described(Items_Service_ItemIdentity $identity, array $texts, int $manufacturer, ?int $series, string $lock): array
+	{
+		$digits = static fn(string $name): bool => (bool)preg_match('/^[\d\s.,\/\-‐‑–—]+$/uD', $name);
+		$named = $runs = [];
+		foreach($texts as $text) {
+			$words = array_values(array_filter(array_map(static fn(string $word): string => (string)preg_replace(['/^[\p{Ps}\p{Pi}"\',;:!?]+/u', '/(?<!\d)["\']+$|[\p{Pe}\p{Pf},;:!?.]+$/u'], '', $word),
+				preg_split('/\s+/u', (string)$text) ?: []), 'strlen'));
+			$measures = Items_Service_AttributeUnits::measures($words);
+			// Each name with whether it may be a model name here and whether it is part of a measure; the parts of a word only to
+			// find names within it.
+			$found = ['unique' => [], 'partial' => []];
+			foreach($words as $start => $word) {
+				for($length = 1; $length <= self::RUN && $start + $length <= count($words); $length++) {
+					$run = implode(' ', array_slice($words, $start, $length));
+					$measure = (bool)array_intersect_key($measures, array_flip(range($start, $start + $length - 1)));
+					$found['unique'][] = [$run, !$measure && ($series !== null || !$digits($run)), $measure];
+				}
+				$split = array_values(array_filter(preg_split('/[-‐‑–—\/]+/u', $word) ?: [], 'strlen'));
+				if(count($split) > 1) foreach($split as $part) $found['partial'][] = [$part, !isset($measures[$start]) && ($series !== null || !$digits($part)), isset($measures[$start])];
+			}
+			$runs[(string)$text] = $found;
+		}
+		$names = array_values(array_unique(array_merge([], ...array_map(static fn(array $found): array => array_column(array_merge($found['unique'], $found['partial']), 0), array_values($runs)))));
+		$models = array_values(array_unique(array_merge([], ...array_map(static fn(array $found): array => array_column(array_filter(array_merge($found['unique'], $found['partial']), static fn(array $name): bool => $name[1]), 0), array_values($runs)))));
+		$read = $items = [];
+		foreach([['sku', $names, null], ['manufacturersku', $names, null], ['model', $models, ['series' => $series]]] as [$field, $list, $model]) {
+			if(!$list) continue;
+			$result = $identity->resolve(array_map(static fn(string $name): array => [$field => $name] + ['sku' => '', 'manufacturersku' => '', 'gtin' => ''], $list), $manufacturer, $lock, $model);
+			foreach($list as $index => $name) $read[$field][$name] = $result['results'][$index] + ['items' => []];
+			$items += $result['items'];
+		}
+		// Only items of the manufacturer: an item number of an item without manufacturer names no device in free text.
+		$own = static fn(int $id): bool => (int)($items[$id]['manufacturerid'] ?? 0) === $manufacturer;
+		foreach($runs as $text => $found) {
+			$entry = ['unique' => [], 'ambiguous' => [], 'partial' => [], 'items' => []];
+			foreach($found as $kind => $list) foreach($list as [$name, $model, $measure]) foreach(array_merge([$read['sku'][$name], $read['manufacturersku'][$name]], $model ? [$read['model'][$name]] : []) as $result) {
+				if($measure && isset($result['via'])) continue;
+				if($result['state'] === 'unique' && $own((int)$result['itemid'])) $entry[$kind][(int)$result['itemid']] = true;
+				elseif($result['state'] === 'ambiguous' && $kind === 'unique' && ($ids = array_values(array_filter(array_map('intval', $result['items']), $own)))) $entry['ambiguous'][] = $ids;
+			}
+			foreach(array_merge(array_keys($entry['unique'] + $entry['partial']), ...$entry['ambiguous']) as $id) if(isset($items[$id])) $entry['items'][$id] = $items[$id];
+			ksort($entry['unique']); ksort($entry['partial']); ksort($entry['items']);
+			$named[$text] = $entry;
+		}
+		return $named;
+	}
+
+	// The device of part $part that a text names (described()), or the reason it is held: the part itself is never its own
+	// device; an item only part of a word names (such as a range) holds it back (device_partial), as do several items
+	// (device_several), a run naming several items of which none is the one named (device_ambiguous), or none (device_none).
+	private static function pick(array $named, int $part, string $text): array
+	{
+		$unique = array_diff(array_keys($named['unique']), [$part]);
+		$sets = array_map(static fn(array $ids): array => array_values(array_diff($ids, [$part])), $named['ambiguous']);
+		foreach($sets as $ids) if(count($ids) === 1) $unique[] = $ids[0];
+		$unique = array_values(array_unique($unique));
+		if(array_diff(array_keys($named['partial']), $unique, [$part])) return ['reason' => 'device_partial'];
+		if(count($unique) > 1) return ['reason' => 'device_several'];
+		if(!$unique) return ['reason' => array_filter($sets, static fn(array $ids): bool => count($ids) > 1) ? 'device_ambiguous' : 'device_none'];
+		foreach($sets as $ids) if(count($ids) > 1 && !in_array($unique[0], $ids, true)) return ['reason' => 'device_ambiguous'];
+		$item = $named['items'][$unique[0]];
+		return ['id' => $unique[0], 'sku' => (string)$item['sku'], 'title' => (string)$item['title'], 'text' => $text];
+	}
+
 	// The marked devices of a row of a matrix, device text => quantity: a number is the quantity, a mark (x, ●, yes) takes
 	// the quantity of the row, an empty cell or a no names no device; anything else, or a cell not read for sure, is
 	// false (unclear).
@@ -272,10 +353,13 @@ final class Items_Service_SourceRelations
 		return mb_strlen($value) <= self::QUANTITY && !preg_match('/[\x00-\x1f\x7f]/', $value) ? $value : '';
 	}
 
-	/** Where a relation rule finds the devices: one per file (file), a column of the rows (column) or columns (matrix). */
+	/**
+	 * Where a relation rule finds the devices: one per file (file), a column of the rows (column), a text of the rows naming
+	 * them (description) or columns (matrix).
+	 */
 	public static function mode(array $rule): string
 	{
-		return isset($rule['columns']['fits']) ? 'column' : (($rule['devices'] ?? null) === 'matrix' ? 'matrix' : 'file');
+		return isset($rule['columns']['fits']) ? 'column' : (isset($rule['columns']['devicetext']) ? 'description' : (($rule['devices'] ?? null) === 'matrix' ? 'matrix' : 'file'));
 	}
 
 	// The relations of the type that exist between the devices and the parts ("device:part" => true).

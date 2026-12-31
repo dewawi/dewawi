@@ -325,20 +325,38 @@ What the take-over of a manufacturer document does not do yet, and what to do by
 - **Title of devices named only by size, without series.** A device proposed for a number to enter
   is titled with its model name alone, such as *25*; change the title on the item page afterwards.
 - **Spare parts and accessories of several devices.** A format rule of the area *Zubehör und
-  Ersatzteile* reads parts as spare parts or as accessories, for devices named in one of three ways
+  Ersatzteile* reads parts as spare parts or as accessories, for devices named in one of four ways
   (*Geräte der Teile*): one device per file, entered once on the page and proposed only when the
   file name names exactly one item of the manufacturer; a column with the meaning *Passend für
   (Geräte)* naming one or more devices per part (separated by comma, semicolon, line break or a
-  slash between spaces); or *Jedes Gerät eine Spalte*, where every column head that names exactly
+  slash between spaces); a column with the meaning *Beschreibung, die das Gerät nennt*, such as the
+  description of the part; or *Jedes Gerät eine Spalte*, where every column head that names exactly
   one item of the manufacturer is a device and a mark (*x*, *ja*, ✓) or a quantity in its cell lets
   the part fit it; the other heads are named as not read. A device text naming no or several items,
   and a cell that is neither empty, a mark, a *no* nor a number, hold back that part for that device.
   Parts are found by their numbers like the rows of a price list; a row without a unique item is held
   back. The take-over only adds relations, never changes or removes one, and they apply at once;
-  quantity and *empfohlen* go into the note of the relation. A list that names the sizes or devices
-  a part fits only in its description text (such as *für 0121–0161*) is not split by device: such parts are entered for the other devices on the item page or with the sheet
-  *Beziehungen* of the product import ([Produktdaten](product-data/README.md#beziehungen-im-import)).
-  Items created from a spare-part list have no prices until a price list names them.
+  quantity and *empfohlen* go into the note of the relation. Items created from a spare-part list
+  have no prices until a price list names them.
+- **Devices named in the description.** With *Beschreibung, die das Gerät nennt* each group of up to
+  three words of the text (as in *Dichtung für i-HWAK 0121*) is looked up as an item number, a
+  manufacturer number (also written otherwise) and a model name of the rule's manufacturer, and names
+  only items of that manufacturer; the rule can limit the model names to one series (*Baureihe der
+  Geräte in der Beschreibung*). Without a series a model name made of digits only (such as *25*)
+  names no device. A measure is never a model
+  name, also with a series, and names an item or manufacturer number only exactly as written: a
+  number with a unit before, after or joined to it (*25 mm*, *DN 25*, *Ø25*, *2,5 mm²*, *230 V*), a
+  dimension (*25x2*), a fraction of an inch (*3/4"*, *1 1/4"*), a decimal number (*2,5*) and a range
+  with a unit (*25–32 mm*). Units are the symbols of the units of technical attributes and a fixed
+  list of further signs (cm, mm², ml, mbar, psi, kV, mA, Nm, inch signs and *Zoll*, DN, NW, PN, Ø),
+  the same for every manufacturer; *K* alone does not count, as it may also be part of a name. So
+  *Dichtung für 25* names size 25 of the series, *Dichtung 25 mm* names none. The part fits a device
+  only when the text names exactly one item, never the part itself. A text naming several devices, a
+  range or a list within one word (such as *0121–0161* or *0121/0161*), no item or a name of several
+  items holds the part back with that reason; enter such parts for each device on the item page or
+  with the sheet *Beziehungen* of the product import
+  ([Produktdaten](product-data/README.md#beziehungen-im-import)). Nothing is guessed from other
+  words of the text.
 
 ## Attaching to an email
 

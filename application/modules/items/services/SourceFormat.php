@@ -17,7 +17,7 @@ final class Items_Service_SourceFormat
 	private const LENGTH = 255;
 	private const NAME = 128;
 	private const KEYS = ['pricelist' => ['version', 'area', 'basis', 'currency', 'priceunit', 'number', 'columns'], 'item' => ['version', 'area', 'units', 'number', 'columns'],
-		'attribute' => ['version', 'area', 'number', 'columns', 'attributes', 'models', 'series'], 'relation' => ['version', 'area', 'type', 'devices', 'columns']];
+		'attribute' => ['version', 'area', 'number', 'columns', 'attributes', 'models', 'series'], 'relation' => ['version', 'area', 'type', 'devices', 'columns', 'series']];
 	// The attributes an attribute rule names at most, and the fields of each.
 	public const ATTRIBUTES = 200;
 	// The most layouts (rows of the model numbers) one attribute rule may hold (KO P-B).
@@ -65,7 +65,9 @@ final class Items_Service_SourceFormat
 	 *   layouts gives a list of 2 to LAYOUTS such rows, each once (KO P-B), a single one stays an object.
 	 *   number: the number format of the values, like a price list rule.
 	 * - relation: the type of the parts (spare part or accessory); quantity and recommended are read as text only. The
-	 *   devices: one per file, or a column "fits" of the rows, or devices: matrix when every device is a column (P-D2).
+	 *   devices: one per file, or a column "fits" of the rows, or devices: matrix when every device is a column (P-D2), or a
+	 *   column "devicetext" whose text names the device among other words (P-D3), then optionally with the series of its
+	 *   model names. One rule reads the devices one way only.
 	 */
 	public static function check(array $rule): array
 	{
@@ -81,7 +83,9 @@ final class Items_Service_SourceFormat
 				'attribute' => is_array($rule['attributes'] ?? null) && array_is_list($rule['attributes']) && $rule['attributes'] && count($rule['attributes']) <= self::ATTRIBUTES,
 				'pricelist' => ($rule['basis'] ?? null) === 'net' && in_array($rule['priceunit'] ?? null, Items_Service_PriceList::UNITS, true)
 					&& (($rule['currency'] ?? null) === null || is_string($rule['currency']) && preg_match('/^[A-Z]{3}$/D', $rule['currency'])) && isset($rule['columns']['listprice']),
-				'relation' => in_array($rule['type'] ?? null, Items_Service_SourceRelations::TYPES, true) && (!array_key_exists('devices', $rule) || $rule['devices'] === 'matrix' && !isset($rule['columns']['fits'])),
+				'relation' => in_array($rule['type'] ?? null, Items_Service_SourceRelations::TYPES, true) && !(isset($rule['columns']['fits']) && isset($rule['columns']['devicetext']))
+					&& (!array_key_exists('devices', $rule) || $rule['devices'] === 'matrix' && !isset($rule['columns']['fits']) && !isset($rule['columns']['devicetext']))
+					&& (!array_key_exists('series', $rule) || isset($rule['columns']['devicetext']) && is_int($rule['series']) && $rule['series'] > 0),
 			};
 		if(!$valid) throw new DomainException('ITEMS_SOURCE_RULE');
 		// 1 to HEADERS header texts, trimmed; one text names one field or attribute only.
@@ -131,8 +135,9 @@ final class Items_Service_SourceFormat
 			if($series !== null && (!is_int($series) || $series <= 0)) throw new DomainException('ITEMS_SOURCE_RULE');
 			return ['version' => self::VERSION, 'area' => $area, 'number' => $number, 'columns' => $columns, 'attributes' => $attributes, 'models' => $models] + ($series === null ? [] : ['series' => $series]);
 		}
-		// A rule without devices as columns keeps the form of P-D.
-		if($area === 'relation') return ['version' => self::VERSION, 'area' => $area, 'type' => $rule['type']] + (isset($rule['devices']) ? ['devices' => 'matrix'] : []) + ['columns' => $columns];
+		// A rule without devices as columns or series keeps the form of P-D.
+		if($area === 'relation') return ['version' => self::VERSION, 'area' => $area, 'type' => $rule['type']] + (isset($rule['devices']) ? ['devices' => 'matrix'] : []) + ['columns' => $columns]
+			+ (isset($rule['series']) ? ['series' => $rule['series']] : []);
 		if($area === 'pricelist') return ['version' => self::VERSION, 'area' => $area, 'basis' => 'net', 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'], 'number' => $number, 'columns' => $columns];
 		// The units the read lengths and weights are given in: exactly those of the kinds read.
 		$units = $rule['units'] ?? [];

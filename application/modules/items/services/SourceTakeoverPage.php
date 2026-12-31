@@ -84,7 +84,9 @@ final class Items_Service_SourceTakeoverPage
 			'heads' => $heads, 'shown' => Items_Service_SourceRuleForm::shown($heads, $start['meanings'], $search), 'search' => $search, 'models' => $models,
 			// The other layouts of the rule, which a new revision of the same name keeps unless removed.
 			'layouts' => $models === null ? [] : array_values(array_filter(array_map([Items_Service_SourceRuleForm::class, 'stored'], $layouts), static fn(array $other): bool => $other !== $models)),
-			'fields' => Items_Service_SourceRuleForm::fields($area), 'catalog' => $catalog, 'start' => $start, 'proposed' => array_keys($proposed)];
+			'fields' => Items_Service_SourceRuleForm::fields($area), 'catalog' => $catalog, 'start' => $start, 'proposed' => array_keys($proposed),
+			// The series a rule's model names may be limited to: of the models of an attribute rule, of the devices a text names.
+			'series' => $catalog['series'] ?? ($area === 'relation' ? Items_Service_SourceRuleForm::series($items->getAdapter(), $items->getClientId()) : [])];
 	}
 
 	// The heads of the read file as the editor lists them, the models as columns from row $models.
@@ -299,6 +301,7 @@ final class Items_Service_SourceTakeoverPage
 				// The one choice of the page the rule check only refuses in general: say which (KO VM-136).
 				if(($rule['number'] ?? null) !== null && $rule['number']['decimal'] === $rule['number']['thousands']) throw new DomainException('ITEMS_SOURCE_RULE_SIGNS');
 				if(($rule['devices'] ?? null) === 'matrix' && isset($rule['columns']['fits'])) throw new DomainException('ITEMS_SOURCE_RULE_DEVICES_FITS');
+				if(isset($rule['columns']['devicetext']) && (($rule['devices'] ?? null) === 'matrix' || isset($rule['columns']['fits']))) throw new DomainException('ITEMS_SOURCE_RULE_DEVICES_TEXT');
 				$id = $formats->save($file['manufacturerid'], $name, $rule);
 				$formats->review($id);
 				return ['reviewed' => $id, 'saved' => true];

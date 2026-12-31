@@ -37,6 +37,13 @@
   Ist er nicht eindeutig, steht die ID daneben, wie auf dem Artikelblatt.
 - Artikel › Import › Produktdaten exportieren: Der Hinweis über dem Export nennt nur noch, welcher Inhalt zur
   Weitergabe gedacht ist; die Erklärungen zu Formaten und Varianten stehen zugeklappt unter „Mehr zu den Formaten“.
+- Artikel › Herstellerunterlagen: Nennt eine Ersatzteil- oder Zubehörliste das Gerät nur im Beschreibungstext (etwa
+  *Dichtung für Baugröße 32*), gibt die Formatregel dieser Spalte die Bedeutung *Beschreibung, die das Gerät nennt*,
+  wahlweise mit der Baureihe der Baugrößen. Das Teil wird dem Gerät nur zugeordnet, wenn der Text genau einen Artikel
+  des Herstellers eindeutig nennt; mehrere Geräte, Bereiche wie *0121–0161* und unbekannte Namen bleiben mit Grund
+  zurückgestellt, und es wird nur ergänzt. Maßangaben wie *25 mm*, *DN 25*, *3/4"* oder *2,5 mm²* gelten nie als
+  Modellname, ohne Baureihe auch reine Zahlen wie *25* nicht. Ohne Datenbank-Update.
+  [Details](docs/documents.md#limits-of-the-take-over)
 
 ## 1.3.3 – 31.12.2026
 

@@ -2,8 +2,8 @@
 
 // Run with: python3 tests/items/source-relations-db.py (isolated MariaDB and installation folder only).
 // Spare parts and accessories of devices from manufacturer documents read on the source path (Items_Service_SourceFormat
-// area relation, Items_Service_SourceRelations, P-D, P-D2): the rule schema, the device entered once per file and proposed
-// only from exactly one item the file name names, or named per part in a column or as columns, parts found like the rows of a price list, rows held back with their reason,
+// area relation, Items_Service_SourceRelations, P-D, P-D2, P-D3): the rule schema, the device entered once per file and proposed
+// only from exactly one item the file name names, or named per part in a column, as columns or in a description, parts found like the rows of a price list, rows held back with their reason,
 // the preview without writes, saving only new relations through Items_Service_ItemRelation with the fingerprint, never
 // changing or removing one, rights and tenants. Synthetic PDFs.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -91,7 +91,7 @@ check(fails(static fn() => Items_Service_SourceFormat::check(array_diff_key($rul
 $form = Items_Service_SourceRuleForm::rule('relation', ['meaning' => [0 => '', 1 => 'manufacturersku', 2 => '', 3 => 'quantity', 4 => 'recommended'], 'type' => 'sparepart', 'decimal' => ','],
 	['Pos.', 'Teilenummer', 'Beschreibung', 'Menge', 'Empfohlen']);
 check(Items_Service_SourceFormat::check($form) === $checked && Items_Service_SourceRuleForm::start($checked)['type'] === 'sparepart' && Items_Service_SourceRuleForm::start(null)['type'] === 'sparepart'
-	&& array_keys(Items_Service_SourceRuleForm::fields('relation')) === ['sku', 'manufacturersku', 'quantity', 'recommended', 'fits'] && Items_Service_SourceRuleForm::start($checked)['devices'] === '', 'The rule from the form: ' . json_encode($form));
+	&& array_keys(Items_Service_SourceRuleForm::fields('relation')) === ['sku', 'manufacturersku', 'quantity', 'recommended', 'fits', 'devicetext'] && Items_Service_SourceRuleForm::start($checked)['devices'] === '', 'The rule from the form: ' . json_encode($form));
 // The devices of the parts (P-D2): one per file, a column "fits" of the rows, or every device a column; a stored rule
 // without them keeps its form.
 $matrixRule = ['devices' => 'matrix'] + $rule;
@@ -208,7 +208,8 @@ foreach (['de_DE', 'en_US'] as $language) {
 	foreach (array_merge(array_map(static fn(string $reason) => 'ITEMS_IMPORT_REASON_' . $reason, Items_Service_SourceRelations::REASONS), ['ITEMS_SOURCE_RELATIONS', 'ITEMS_SOURCE_RULE_AREA_relation', 'ITEMS_SOURCE_RULE_TYPE', 'ITEMS_SOURCE_TAKEOVER_SAVED_relation',
 		'ITEMS_SOURCE_RELATION_DEVICE', 'ITEMS_SOURCE_RELATION_DEVICE_MISSING', 'ITEMS_SOURCE_RELATION_DEVICE_AMBIGUOUS', 'ITEMS_SOURCE_RELATION_DEVICE_LABEL', 'ITEMS_SOURCE_RELATION_DEVICE_HINT', 'ITEMS_SOURCE_FIELD_quantity', 'ITEMS_SOURCE_FIELD_recommended', 'ITEMS_SOURCE_RELATION_FOR_sparepart', 'ITEMS_SOURCE_RELATION_FOR_accessory',
 		'ITEMS_SOURCE_FIELD_fits', 'ITEMS_SOURCE_RELATION_FOR_ROWS_sparepart', 'ITEMS_SOURCE_RELATION_FOR_ROWS_accessory', 'ITEMS_SOURCE_RELATION_FITS', 'ITEMS_SOURCE_RELATION_COUNT_devices', 'ITEMS_SOURCE_RELATION_UNREAD', 'ITEMS_SOURCE_RULE_DEVICES',
-		'ITEMS_SOURCE_RULE_DEVICES_rows', 'ITEMS_SOURCE_RULE_DEVICES_matrix', 'ITEMS_SOURCE_RULE_DEVICES_HINT', 'ITEMS_SOURCE_RULE_DEVICES_FITS']) as $key)
+		'ITEMS_SOURCE_RULE_DEVICES_rows', 'ITEMS_SOURCE_RULE_DEVICES_matrix', 'ITEMS_SOURCE_RULE_DEVICES_HINT', 'ITEMS_SOURCE_RULE_DEVICES_FITS', 'ITEMS_SOURCE_FIELD_devicetext', 'ITEMS_SOURCE_RELATION_DESCRIBED',
+		'ITEMS_SOURCE_RULE_DEVICES_TEXT', 'ITEMS_SOURCE_RULE_SERIES_DEVICES', 'ITEMS_SOURCE_RULE_SERIES_DEVICES_HINT']) as $key)
 		check(isset($texts[$key]), $language . ' text ' . $key);
 }
 
@@ -356,6 +357,96 @@ $matrixPreview = $service->preview($matrixFile, $synthMatrix, '', $words);
 check($sorted($got($matrixPreview)) === $sorted($want) && $heldBy($matrixPreview) === [['E-3001', 'F-H 12', 'unclear']] && $synth['matrix']['held'] === ['E-3001' => ['F-H 12' => '?']]
 	&& $matrixPreview['unread'] === ['Beschreibung', 'Bemerkung'] && in_array('Bemerkung', $synth['matrix']['nodevice'], true) && $matrixPreview['summary']['devices'] === 3,
 	'Third maker, the matrix: ' . json_encode([$got($matrixPreview), $heldBy($matrixPreview), $matrixPreview['unread']]));
+
+// --- P-D3: the device named only in a description of the part ---------------------------------------------------------------
+// The series 40 with the devices 41 to 43 (GX-0121, GX-0141, GX-0161, model names 0121, 0141, 0161) and 49 to 51 named 25,
+// 2,5 and 3/4" like measures; 44 of the series 46 also named 0121; 47 named 25 and 48 named Kompakt without series; 52 with
+// the manufacturer number PN 16 and 53 with DN-25.
+foreach ([40 => 'Baureihe GX', 46 => 'Baureihe HX'] as $id => $title) $db->insert('category', ['id' => $id, 'clientid' => 7, 'type' => 'series', 'title' => $title, 'deleted' => 0] + $required('category'));
+$alias = static function (int $item, string $value) use ($db): void { $db->insert('itemalias', ['clientid' => 7, 'itemid' => $item, 'type' => 'model', 'value' => $value, 'created' => '2026-01-01 10:00:00']); };
+foreach ([41 => ['GX-0121', 40, '0121'], 42 => ['GX-0141', 40, '0141'], 43 => ['GX-0161', 40, '0161'], 44 => ['HX-0121', 46, '0121'], 47 => ['ZB-25', null, '25'], 48 => ['ZB-K', null, 'Kompakt'],
+	49 => ['GX-25', 40, '25'], 50 => ['GX-K', 40, '2,5'], 51 => ['GX-S', 40, '3/4"'], 52 => ['PN 16', null, null], 53 => ['DN-25', null, null]] as $id => [$number, $series, $model]) {
+	$item($id, $number, 3, 7, ['seriesid' => $series]);
+	if ($model !== null) $alias($id, $model);
+}
+// 54 (item number A-54) has no manufacturer: free text naming it names no device (SEC on P-D3).
+$item(54, 'NM-1', 0);
+// The words of a measure, the same for every manufacturer: a number with a unit before, after or joined to it, a dimension, a
+// fraction of an inch, a decimal number, a range with a unit; a number alone, a range without unit and a size are none.
+foreach (['Dichtung 25 mm' => [1], 'O-Ring DN 25' => [2], 'Schlauch 3/4"' => [1], 'Kabel 2,5 mm²' => [1], 'Rohr 1 1/4"' => [1, 2], 'Filter 25x2' => [1], 'Ø25 Rohr' => [0], 'Heizer 25°C' => [1],
+	'Ventil 25–32 mm' => [1], 'Pumpe 230 V' => [1], 'Halter 25mm' => [1], 'Dichtung für 25' => [], 'für 0121–0161' => [], 'für GX-0121' => [], 'Typ 32 K' => []] as $sample => $measure)
+	check(array_keys(Items_Service_AttributeUnits::measures(explode(' ', $sample))) === $measure, 'The measures of ' . $sample . ': ' . json_encode(Items_Service_AttributeUnits::measures(explode(' ', $sample))));
+$before = $money();
+// The rule: one column names the device among other words, optionally with the series of its model names; only one way to
+// read the devices, the series only with such a column.
+$textRule = ['columns' => ['manufacturersku' => ['Teilenummer'], 'devicetext' => ['Beschreibung'], 'quantity' => ['Menge']]] + $rule;
+check(Items_Service_SourceFormat::check($textRule) === ['version' => 1, 'area' => 'relation', 'type' => 'sparepart', 'columns' => ['manufacturersku' => ['Teilenummer'], 'quantity' => ['Menge'], 'devicetext' => ['Beschreibung']]]
+	&& Items_Service_SourceFormat::check(['series' => 40] + $textRule)['series'] === 40 && Items_Service_SourceRelations::mode(Items_Service_SourceFormat::check($textRule)) === 'description', 'The rule with a text naming the devices');
+foreach ([['series' => 40] + $rule, ['series' => 0] + $textRule, ['series' => '40'] + $textRule, ['devices' => 'matrix'] + $textRule, ['columns' => $textRule['columns'] + ['fits' => ['Passend für']]] + $textRule] as $refused)
+	check(fails(static fn() => Items_Service_SourceFormat::check($refused)) === 'ITEMS_SOURCE_RULE', 'Refused ' . json_encode($refused));
+$heads = ['Pos.', 'Teilenummer', 'Beschreibung', 'Menge'];
+$form = Items_Service_SourceRuleForm::rule('relation', ['meaning' => [1 => 'manufacturersku', 2 => 'devicetext', 3 => 'quantity'], 'type' => 'sparepart', 'series' => '40'], $heads);
+check(Items_Service_SourceFormat::check($form) === Items_Service_SourceFormat::check(['series' => 40] + $textRule) && Items_Service_SourceRuleForm::start($form)['series'] === 40
+	&& !isset(Items_Service_SourceRuleForm::rule('relation', ['meaning' => [1 => 'manufacturersku', 3 => 'quantity'], 'type' => 'sparepart', 'series' => '40'], $heads)['series']), 'The series from the form, only with a text naming the devices: ' . json_encode($form));
+// A next revision reading the devices from the text keeps no "fits" column of the one before, and the reverse.
+$next = Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('relation', ['meaning' => [0 => 'manufacturersku', 1 => 'devicetext'], 'type' => 'sparepart'], ['Teilenummer', 'Text'], $fitsBase));
+$back = Items_Service_SourceFormat::check(Items_Service_SourceRuleForm::rule('relation', ['meaning' => [0 => 'manufacturersku', 1 => 'fits'], 'type' => 'sparepart'], ['Teilenummer', 'Geräte'], $next));
+check(Items_Service_SourceRelations::mode($next) === 'description' && !isset($next['columns']['fits']) && Items_Service_SourceRelations::mode($back) === 'column' && !isset($back['columns']['devicetext']), 'Revisions reading the devices another way: ' . json_encode([$next, $back]));
+check(fails(static fn() => $formats->save(3, 'Text', ['series' => 99] + $textRule)) === 'ITEMS_SOURCE_RULE_SERIES_MISSING', 'A series the tenant does not have');
+$plain = $formats->save(3, 'Text', $textRule);
+$formats->review($plain);
+$bySeries = $formats->save(3, 'Text GX', ['series' => 40] + $textRule);
+$formats->review($bySeries);
+$described = PdfTableFixtures::pdf([array_merge([[20, 20, 'Ersatzteile Baureihe GX']], PdfTableFixtures::table([20, 40, 80, 160], 40, [['Pos.', 'Teilenummer', 'Beschreibung', 'Menge'],
+	['1', 'P-100', 'Dichtung für GX-0121', '2'], ['2', 'P-200', 'Ventil 0141', '1'], ['3', 'P-300', 'Filter für 0121–0161', '1'], ['4', 'P-400', 'Motor für GX-0121 und GX-0161', '1'],
+	['5', 'P-500', 'Dichtung 25 mm', '4'], ['6', 'P-600', 'Lüfter (Kompakt)', '1'], ['7', 'P-100', null, '1'], ['8', 'P-200', 'P-200 für GX-0161', '1'], ['9', 'P-400', 'Halter für DUP-1', '1'],
+	['10', 'P-500', 'für OT-1 und A-54', '1'], ['11', 'P-100', 'Dichtung für 25', '1'], ['12', 'P-200', 'O-Ring DN 25', '1'], ['13', 'P-300', 'Schlauch 3/4"', '1'], ['14', 'P-400', 'Kabel 2,5 mm²', '1'],
+	['15', 'P-600', 'Flansch PN 16', '1']]))]);
+[$describedFile] = $capture($described, 'synth-beschreibung.pdf');
+$run = (new Items_Service_SourceWorker($db))->run(60);
+check($run['done'] === 1, 'The worker read the list with descriptions: ' . json_encode($run));
+$stored = $relations();
+$heldText = static fn(array $preview): array => array_map(static fn(array $row): array => [$row['line'], $row['reason'], $row['described'] ?? null], $preview['held']);
+// Without a series: the item or manufacturer number of exactly one device; a run of digits is no model name, so "0141" and
+// "25" name nothing (KO), a model name of letters does; ranges and several devices are held back, the part's own number
+// is not its device. A measure names a number only as written: "PN 16" is the device 52, "DN 25" not 53 (DN-25).
+$text1 = $service->preview($describedFile, $plain, '', $words);
+check($text1['mode'] === 'description' && $text1['device'] === null && $pairs($text1) === [[1, 2, 41, '2', 'new'], [6, 11, 48, '1', 'new'], [8, 3, 43, '1', 'new'], [15, 11, 52, '1', 'new']], 'Devices from the text: ' . json_encode($pairs($text1)));
+check($heldText($text1) === [[2, 'device_none', 'Ventil 0141'], [3, 'device_none', 'Filter für 0121–0161'], [4, 'device_several', 'Motor für GX-0121 und GX-0161'], [5, 'device_none', 'Dichtung 25 mm'],
+	[7, 'fits_empty', null], [9, 'device_ambiguous', 'Halter für DUP-1'], [10, 'device_none', 'für OT-1 und A-54'], [11, 'device_none', 'Dichtung für 25'], [12, 'device_none', 'O-Ring DN 25'], [13, 'device_none', 'Schlauch 3/4"'],
+	[14, 'device_none', 'Kabel 2,5 mm²']] && $text1['summary'] === ['rows' => 15, 'new' => 4, 'existing' => 0, 'duplicates' => 0, 'held' => 11, 'missing' => 0, 'devices' => 4],
+	'Held without a series: ' . json_encode([$heldText($text1), $text1['summary']]));
+// With the series: model names of digits of that series name its devices ("Dichtung für 25"), of no other series, but never
+// as part of a measure (user 31.12.): "25 mm", "DN 25", 3/4" and "2,5 mm²" name none of the devices 49 to 51; a part of
+// a word naming one (the range 0121–0161) holds the part back.
+$text2 = $service->preview($describedFile, $bySeries, '', $words);
+check($pairs($text2) === [[1, 2, 41, '2', 'new'], [2, 3, 42, '1', 'new'], [8, 3, 43, '1', 'new'], [11, 2, 49, '1', 'new'], [15, 11, 52, '1', 'new']] && $heldText($text2) === [[3, 'device_partial', 'Filter für 0121–0161'],
+	[4, 'device_several', 'Motor für GX-0121 und GX-0161'], [5, 'device_none', 'Dichtung 25 mm'], [6, 'device_none', 'Lüfter (Kompakt)'], [7, 'fits_empty', null], [9, 'device_ambiguous', 'Halter für DUP-1'],
+	[10, 'device_none', 'für OT-1 und A-54'], [12, 'device_none', 'O-Ring DN 25'], [13, 'device_none', 'Schlauch 3/4"'], [14, 'device_none', 'Kabel 2,5 mm²']], 'With the series: ' . json_encode([$pairs($text2), $heldText($text2)]));
+check($text2['fingerprint'] !== $text1['fingerprint'] && $relations() === $stored && $text1 === $service->preview($describedFile, $plain, 'GX-0121', $words), 'The previews wrote nothing and read no device field');
+// Two devices of the series named 25: the row names neither. A number naming one of the items of an ambiguous model name
+// (GX-0121 beside 0121 of 41 and 44) names that one.
+$db->update('item', ['seriesid' => 40], 'id IN (44, 47)');
+$both = $service->preview($describedFile, $bySeries, '', $words);
+check(in_array([11, 'device_ambiguous', 'Dichtung für 25'], $heldText($both), true) && in_array([1, 2, 41, '2', 'new'], $pairs($both), true), 'Two devices of the series named 25: ' . json_encode([$heldText($both), $pairs($both)]));
+$db->update('item', ['seriesid' => 46], 'id = 44');
+$db->update('item', ['seriesid' => null], 'id = 47');
+$view->sourceRelations = $text2;
+$page = $view->render('partials/source-relations.phtml');
+foreach (['Ersatzteile für die Geräte, die die Liste je Teil nennt.', 'Beschreibung: „Filter für 0121–0161“', 'nur als Teil einer Angabe', 'nennt mehrere Geräte', 'nennt keinen Artikel des Herstellers', 'Mehrere Artikel passen'] as $part)
+	check(str_contains($page, $part), 'The page shows ' . $part . ': ' . $page);
+check(!preg_match('/ITEMS_[A-Z_]+/', $page) && substr_count($page, '>für</') + substr_count($page, 'für <a') === 5, 'The page names the device of each part: ' . $page);
+// Saving adds only these relations, and only once.
+$service->save($describedFile, $bySeries, '', $words, $text2['fingerprint']);
+check(array_slice($relations(), count($stored)) === [
+	['itemid' => '41', 'relateditemid' => '2', 'type' => 'sparepart', 'approved' => '0', 'note' => 'Aus „synth-beschreibung.pdf“, Seite 1 · Menge 2', 'deleted' => '0'],
+	['itemid' => '42', 'relateditemid' => '3', 'type' => 'sparepart', 'approved' => '0', 'note' => 'Aus „synth-beschreibung.pdf“, Seite 1 · Menge 1', 'deleted' => '0'],
+	['itemid' => '43', 'relateditemid' => '3', 'type' => 'sparepart', 'approved' => '0', 'note' => 'Aus „synth-beschreibung.pdf“, Seite 1 · Menge 1', 'deleted' => '0'],
+	['itemid' => '49', 'relateditemid' => '2', 'type' => 'sparepart', 'approved' => '0', 'note' => 'Aus „synth-beschreibung.pdf“, Seite 1 · Menge 1', 'deleted' => '0'],
+	['itemid' => '52', 'relateditemid' => '11', 'type' => 'sparepart', 'approved' => '0', 'note' => 'Aus „synth-beschreibung.pdf“, Seite 1 · Menge 1', 'deleted' => '0']] && array_slice($relations(), 0, count($stored)) === $stored && $money() === $before,
+	'The relations from the descriptions: ' . json_encode(array_slice($relations(), count($stored))));
+$again = $service->preview($describedFile, $plain, '', $words);
+check($again['summary']['new'] === 1 && $again['summary']['existing'] === 3 && fails(static fn() => $service->save($describedFile, $bySeries, '', $words, $service->preview($describedFile, $bySeries, '', $words)['fingerprint'])) === 'ITEMS_SOURCE_NOTHING', 'Taken over once');
 
 // The file of a case of manufacturer 3 is not read by another manufacturer's rule.
 $foreign = $formats->save(4, 'Ersatzteile', $rule);

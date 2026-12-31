@@ -4,7 +4,7 @@ price list uploaded on the page of manufacturer documents and read by the backgr
 the format rules of a manufacturer without any built there from the columns read (item fields, list prices, technical
 values), the price header, a new item for a row without one, for a model of a data sheet and for sizes of a series (P-C), and technical values, item fields and list prices taken
 over with one confirmation (purchase and sales prices unchanged), and the spare parts of a device from a spare-part list
-(P-D) and accessories naming their devices per part (P-D2), in Chromium at 1280/390 px in German. Synthetic data only."""
+(P-D), accessories naming their devices per part (P-D2) and parts naming their device in the description (P-D3), in Chromium at 1280/390 px in German. Synthetic data only."""
 
 from pathlib import Path
 import atexit
@@ -228,6 +228,11 @@ subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/au
 # Accessories of the series naming their devices per part (P-D2): MX-30 fits MX-10, MX-12 and MX-77, which is no item.
 subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
                 + "file_put_contents($argv[1] . '/Zubehoer Serie MX.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Zubehoer Serie MX']], PdfTableFixtures::table([20, 60, 110], 40, [['Teilenummer', 'Beschreibung', 'Passend für'], ['MX-30', 'Dichtung', 'MX-10, MX-12, MX-77'], ['MX-99', 'Fremd', 'MX-10']]))]));",
+                str(files)], check=True, cwd=repository)
+# Spare parts of the series naming their device only in the description (P-D3): size 32 of the series, a range 25–32,
+# MX-10 by its number, a measure of 32 mm that names no size, MX-99 without an item.
+subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
+                + "file_put_contents($argv[1] . '/Ersatzteile Serie Nord.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Ersatzteile Serie Nord']], PdfTableFixtures::table([20, 60, 150], 40, [['Teilenummer', 'Beschreibung', 'Menge'], ['MX-30', 'Dichtung für Baugröße 32', '1'], ['MX-40', 'Ventil für Baugrößen 25–32', '1'], ['MX-12', 'Halter für MX-10', '2'], ['MX-12', 'O-Ring 32 mm', '1'], ['MX-99', 'Fremd für 32', '1']]))]));",
                 str(files)], check=True, cwd=repository)
 (root / "cron/cli").mkdir(parents=True)
 shutil.copy(repository / "application/cli/source-worker.php", root / "cron/cli/source-worker.php")
@@ -1111,6 +1116,76 @@ try:
         verify(made == "KN-40|40|-|1|40" and sql(f"SELECT COUNT(*) FROM item WHERE clientid = {client_id} AND sku = 'Serie Nord-40'") == "1", f"The size created with the number entered: {made}")
         shot("takeover-new-enter-1280")
         checks += 5
+        # Spare parts naming their device only in the description (P-D3): the rule gives the description that meaning and the
+        # series of the sizes; a range and a part without an item are held, a relation that exists is counted.
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&manufacturerid={manufacturer}")
+        loaded("!!document.querySelector('#source-files')")
+        driver.command("POST", f"/element/{driver.element('#source-files')}/value", {"text": str(files / "Ersatzteile Serie Nord.pdf")})
+        wait("return document.querySelectorAll('.dw-source-progress li[data-state=sent]').length === 1", 60)
+        worker()
+        wait("return [...document.querySelectorAll('[data-source-state=done] a')].some(a => a.innerText.indexOf('Serie Nord') >= 0)", 30)
+        driver.execute("[...document.querySelectorAll('[data-source-state=done] a')].find(a => a.innerText.indexOf('Serie Nord') >= 0).click();")
+        loaded("!!document.querySelector('[data-source-rules]')")
+        submit("[data-source-rules] a[href*='area=relation']")
+        loaded("!!document.querySelector('#source-rule-devices') && !!document.querySelector('#source-rule-series')")
+        opened = driver.execute(editor)
+        series_field = driver.execute("var s = document.querySelector('#source-rule-series'); return {label: document.querySelector('label[for=source-rule-series]').innerText, hint: document.getElementById(s.getAttribute('aria-describedby')).innerText,"
+                                      " options: [...s.options].map(o => [o.value, o.innerText])};")
+        verify(opened["heads"] == ["Teilenummer", "Beschreibung", "Menge"] and "Beschreibung, die das Gerät nennt" in opened["meanings"] and series_field["label"] == "Baureihe der Geräte in der Beschreibung"
+               and "Modellnamen aus Ziffern" in series_field["hint"] and series_field["options"] == [["", "Alle Baureihen des Herstellers"], [str(series), "Serie Nord"]] and not opened["raw"] and not opened["errors"],
+               f"The rule editor with a description naming the device: {opened} {series_field}")
+        driver.execute("var m = {'Teilenummer': 'manufacturersku', 'Beschreibung': 'devicetext', 'Menge': 'quantity'}; document.querySelectorAll('.dw-source-rule-heads > li').forEach(li => { var head = li.querySelector('strong').innerText; li.querySelector('select[name^=meaning]').value = m[head] || ''; });"
+                       + f"document.querySelector('#source-rule-series').value = '{series}'; document.querySelector('#source-rule-type').value = 'sparepart'; document.querySelector('#source-rule-name').value = 'Kaelte Nord – Teile nach Beschreibung';")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(editor)
+        cut = driver.execute("var c = document.createElement('canvas').getContext('2d'); return ['#source-rule-devices', '#source-rule-series'].flatMap(id => { var s = document.querySelector(id); c.font = getComputedStyle(s).font;"
+                             + " return [...s.options].filter(o => c.measureText(o.text).width > s.clientWidth - 40).map(o => o.text); });")
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and not cut and not driver.execute("return [...document.querySelectorAll('#source-rule-devices, #source-rule-series, #source-rule-series-hint')].filter(n => n.getBoundingClientRect().right > innerWidth + 1).length;"),
+               f"The series of the devices at 390 px: {narrow['overflow']} {cut}")
+        driver.execute("document.querySelector('#source-rule-series').scrollIntoView({block: 'center'});")
+        shot("rule-relation-text-390")
+        driver.emulate_viewport(1280)
+        driver.execute("document.querySelector('#source-rule-series').scrollIntoView({block: 'center'});")
+        shot("rule-relation-text-1280")
+        # The description together with "Jedes Gerät eine Spalte" is named, the editor keeps what was entered.
+        driver.execute("document.querySelector('#source-rule-devices').value = 'matrix';")
+        submit("button[name=step][value=rule]")
+        loaded("!!document.querySelector('#source-rule-devices') && document.querySelectorAll('[role=alert]').length > 0")
+        refused = driver.execute(editor)
+        verify(any("nur auf eine Art" in a and "Beschreibung, die das Gerät nennt" in a for a in driver.execute(page)["alerts"]) and driver.execute("return document.querySelector('#source-rule-series').value;") == str(series)
+               and driver.execute("return [...document.querySelectorAll('select[name^=meaning]')].some(s => s.value === 'devicetext');") and not refused["raw"] and not refused["errors"]
+               and sql("SELECT COUNT(*) FROM sourceformat WHERE name = 'Kaelte Nord – Teile nach Beschreibung'") == "0", f"The description with devices as columns: {driver.execute(page)['alerts']}")
+        driver.execute("document.querySelector('#source-rule-devices').value = ''; document.querySelector('#source-rule-type').value = 'sparepart'; document.querySelector('#source-rule-name').value = 'Kaelte Nord – Teile nach Beschreibung';")
+        submit("button[name=step][value=rule]")
+        loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('gespeichert und gewählt') >= 0) && !!document.querySelector('section[aria-labelledby=source-relations]')")
+        parts = driver.execute(page)
+        driver.execute("document.querySelector('section[aria-labelledby=source-relations] details').open = true;")
+        section = driver.execute("return document.querySelector('section[aria-labelledby=source-relations]').innerText;")
+        verify(json.loads(sql("SELECT mapping_json FROM sourceformat ORDER BY id DESC LIMIT 1")) == {"version": 1, "area": "relation", "type": "sparepart", "columns": {"manufacturersku": ["Teilenummer"], "quantity": ["Menge"], "devicetext": ["Beschreibung"]}, "series": series}
+               and not driver.execute("return !!document.querySelector('#source-relation-device');") and "Ersatzteile für die Geräte, die die Liste je Teil nennt." in section and "für SN-2" in section and "Neue Teile: 1" in section
+               and "Schon eingetragen: 1" in section and "Zurückgestellte Zeilen (3)" in section and not parts["alerts"] and not parts["raw"] and not parts["errors"] and parts["overflow"] <= 1, f"The parts per described device: {parts['alerts']} {section}")
+        held = driver.execute("return document.querySelector('section[aria-labelledby=source-relations] details').innerText;")
+        verify("Beschreibung: „Ventil für Baugrößen 25–32“" in held and "nur als Teil einer Angabe" in held and "Beschreibung: „O-Ring 32 mm“" in held and "nennt keinen Artikel des Herstellers" in held and "MX-99" in held, f"The held parts: {held}")
+        driver.execute("document.querySelector('section[aria-labelledby=source-relations]').scrollIntoView();")
+        shot("takeover-relations-text-1280")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(page)
+        broken = driver.execute("var c = document.createElement('canvas').getContext('2d'); return [...document.querySelectorAll('section[aria-labelledby=source-relations] details tbody td')].flatMap(td => {"
+                                + " var style = getComputedStyle(td); c.font = style.font; var room = td.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);"
+                                + " return td.innerText.split(/\\s+/).filter(w => c.measureText(w).width > room + 1); });")
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and not broken and driver.execute("return [...document.querySelectorAll('section[aria-labelledby=source-relations] tbody td > *, section[aria-labelledby=source-relations] tbody th > *')].every(n => n.getBoundingClientRect().right <= n.closest('td, th').getBoundingClientRect().right + 1);"),
+               f"The parts per described device at 390 px: {narrow['overflow']} {broken}")
+        driver.execute("document.querySelector('section[aria-labelledby=source-relations] details').scrollIntoView();")
+        shot("takeover-relations-text-390")
+        driver.emulate_viewport(1280)
+        driver.execute("document.querySelectorAll('input[name^=take]').forEach(box => box.checked = box.name === 'take[relation]');")
+        submit("button[value=confirm]")
+        loaded("!!document.querySelector('ul[role=status]')")
+        taken = driver.execute(page)
+        verify(any("Zubehör und Ersatzteile: ergänzte Teile: 1" in s for s in taken["status"]) and not taken["alerts"] and not taken["raw"]
+               and sql("SELECT GROUP_CONCAT(CONCAT(i.sku, '>', p.manufacturersku, ':', r.note) ORDER BY i.sku SEPARATOR '|') FROM itemrelation r JOIN item i ON i.id = r.itemid JOIN item p ON p.id = r.relateditemid WHERE r.deleted = 0 AND r.type = 'sparepart' AND r.note LIKE '%Serie Nord%'")
+               == "SN-2>MX-30:Aus „Ersatzteile Serie Nord.pdf“, Seite 1 · Menge 1", f"The part taken over: {taken['status']} " + sql("SELECT GROUP_CONCAT(note) FROM itemrelation"))
+        checks += 6
     finally:
         driver.close()
 finally:

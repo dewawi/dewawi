@@ -99,9 +99,13 @@ final class Items_Service_SourceRuleForm
 		$revisions = $db->fetchPairs('SELECT conditionkey, MAX(revision) FROM itematrcondition WHERE clientid = ? AND deleted = 0 GROUP BY conditionkey', [$clientId]);
 		$conditions = [];
 		foreach((new Items_Service_AttributeConditions())->latest(array_keys($revisions)) as $key => $condition) if($condition['active']) $conditions[$key.'@'.$revisions[$key]] = $condition['title'] ?: $condition['label'];
-		// The series of the tenant (Z-01), to limit the model names of a rule to the items of one.
-		$series = $db->fetchPairs("SELECT id, title FROM category WHERE clientid = ? AND type = 'series' AND deleted = 0 ORDER BY title, id", [$clientId]);
-		return ['attributes' => $attributes, 'conditions' => $conditions, 'series' => array_map('strval', $series)];
+		return ['attributes' => $attributes, 'conditions' => $conditions, 'series' => self::series($db, $clientId)];
+	}
+
+	/** The series of the tenant (Z-01), id => title, to limit the model names of a rule to the items of one. */
+	public static function series(Zend_Db_Adapter_Abstract $db, int $clientId): array
+	{
+		return array_map('strval', $db->fetchPairs("SELECT id, title FROM category WHERE clientid = ? AND type = 'series' AND deleted = 0 ORDER BY title, id", [$clientId]));
 	}
 
 	/**
@@ -168,12 +172,15 @@ final class Items_Service_SourceRuleForm
 			if(!is_int($index) || !isset($heads[$index]) || $meaning === '') continue;
 			$entries[] = [$heads[$index], $meaning, $text($units[$index] ?? '') ?: null, $text($conditions[$index] ?? '') ?: null];
 		}
-		// Devices as columns (P-D2); otherwise one device per file, or the column of the meaning "fits".
+		// Devices as columns (P-D2); otherwise one device per file, or the column of the meaning "fits", or a text naming them
+		// (devicetext, P-D3).
 		$devices = $text($data['devices'] ?? '');
 		if($base) {
 			$here = array_flip(array_map([Items_Service_SourceFormat::class, 'same'], $heads));
-			// A "fits" column of the revision before is not kept when the devices are now columns (DAT on P-D2).
-			foreach($base['columns'] as $field => $texts) if(!($field === 'fits' && $devices === 'matrix')) foreach($texts as $head) if(!isset($here[Items_Service_SourceFormat::same($head)])) $entries[] = [$head, $field, null, null];
+			// A column of the revision before that reads the devices another way than this form is not kept (DAT on P-D2).
+			$chosen = array_column($entries, 1);
+			$other = static fn(string $field): bool => $field === 'fits' && ($devices === 'matrix' || in_array('devicetext', $chosen, true)) || $field === 'devicetext' && ($devices === 'matrix' || in_array('fits', $chosen, true));
+			foreach($base['columns'] as $field => $texts) if(!$other($field)) foreach($texts as $head) if(!isset($here[Items_Service_SourceFormat::same($head)])) $entries[] = [$head, $field, null, null];
 			foreach($base['attributes'] ?? [] as $entry) foreach($entry['headers'] as $head) if(!isset($here[Items_Service_SourceFormat::same($head)])) $entries[] = [$head, 'attr:'.$entry['attrkey'], $entry['unit'] ?? null, $entry['condition'] ?? null];
 		}
 		$columns = $attributes = [];
@@ -193,7 +200,10 @@ final class Items_Service_SourceRuleForm
 		// The thousands sign is a choice taken as sent: trimming would turn the space into nothing (DAT E-7 F1).
 		$number = $decimal === '' ? null : ['decimal' => $decimal, 'thousands' => is_string($data['thousands'] ?? null) ? $data['thousands'] : ''];
 		$rule = ['version' => 1, 'area' => $area];
-		if($area === 'relation') return $rule + ['type' => $text($data['type'] ?? '')] + ($devices === '' ? [] : ['devices' => $devices]) + ['columns' => $columns];
+		$series = is_string($data['series'] ?? null) && preg_match('/^[1-9]\d{0,9}$/D', $data['series']) ? (int)$data['series'] : null;
+		// The series of the model names only for a text naming the devices.
+		if($area === 'relation') return $rule + ['type' => $text($data['type'] ?? '')] + ($devices === '' ? [] : ['devices' => $devices]) + ['columns' => $columns]
+			+ ($series === null || !isset($columns['devicetext']) ? [] : ['series' => $series]);
 		if($area === 'pricelist') return $rule + ['basis' => 'net', 'currency' => $text($data['currency'] ?? '') ?: null, 'priceunit' => (int)($data['priceunit'] ?? 1), 'number' => $number, 'columns' => $columns];
 		if($area === 'item') {
 			$units = [];
@@ -201,7 +211,6 @@ final class Items_Service_SourceRuleForm
 			return $rule + ['units' => $units, 'number' => $number, 'columns' => $columns];
 		}
 		$models = self::models($data['models'] ?? null);
-		$series = is_string($data['series'] ?? null) && preg_match('/^[1-9]\d{0,9}$/D', $data['series']) ? (int)$data['series'] : null;
 		// The layout of this document comes first; a new revision keeps the other layouts of the rule it started from that the
 		// form does not drop, up to LAYOUTS (KO P-B).
 		$layouts = $models === null ? [] : [['row' => $models['row']] + ($models['bare'] ? ['field' => $field] : [])];

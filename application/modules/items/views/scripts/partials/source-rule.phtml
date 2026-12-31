@@ -106,17 +106,20 @@ $number = $start['number'];
 			<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-rule-priceunit"><?php echo $this->translate('ITEMS_SOURCE_RULE_PRICEUNIT'); ?></label>
 				<select class="dw-select" id="source-rule-priceunit" name="priceunit"><?php foreach(Items_Service_PriceList::UNITS as $unit) echo $option((string)$unit, (string)$unit, (int)$start['priceunit'] === $unit); ?></select></div>
 			<?php endif; ?>
-			<?php if($area === 'attribute' && $catalog && $catalog['series']): // Model names such as sizes are found within one series (KO VM-160). ?>
-			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-series"><?php echo $this->translate('ITEMS_SOURCE_RULE_SERIES'); ?></label>
-				<select class="dw-select" id="source-rule-series" name="series"><?php echo $option('', $this->translate('ITEMS_SOURCE_RULE_SERIES_ALL'), $start['series'] === null);
-				foreach($catalog['series'] as $id => $title) echo $option((string)$id, $title, $start['series'] === (int)$id); ?></select></div>
-			<?php endif; ?>
+			<?php $series = function(string $label, ?string $hint) use ($editor, $start, $option, $e): string { // Model names such as sizes are found within one series (KO VM-160).
+				$options = $option('', $this->translate('ITEMS_SOURCE_RULE_SERIES_ALL'), $start['series'] === null);
+				foreach($editor['series'] as $id => $title) $options .= $option((string)$id, $title, $start['series'] === (int)$id);
+				return '<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-series">'.$e($this->translate($label)).'</label><select class="dw-select" id="source-rule-series" name="series"'
+					.($hint === null ? '' : ' aria-describedby="source-rule-series-hint"').'>'.$options.'</select>'.($hint === null ? '' : '<small id="source-rule-series-hint">'.$e($this->translate($hint)).'</small>').'</div>';
+			};
+			if($area === 'attribute' && $editor['series']) echo $series('ITEMS_SOURCE_RULE_SERIES', null); ?>
 			<?php if($area === 'relation'): // What the parts are to the device of the document; quantities stay text, so no number format. ?>
 			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-type"><?php echo $this->translate('ITEMS_SOURCE_RULE_TYPE'); ?></label>
 				<select class="dw-select" id="source-rule-type" name="type"><?php foreach(Items_Service_SourceRelations::TYPES as $type) echo $option($type, $this->translate('ITEMS_RELATION_TYPE_'.strtoupper($type)), $start['type'] === $type); ?></select></div>
 			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-devices"><?php echo $this->translate('ITEMS_SOURCE_RULE_DEVICES'); ?></label>
 				<select class="dw-select" id="source-rule-devices" name="devices" aria-describedby="source-rule-devices-hint"><?php foreach(['', 'matrix'] as $devices) echo $option($devices, $this->translate('ITEMS_SOURCE_RULE_DEVICES_'.($devices ?: 'rows')), $start['devices'] === $devices); ?></select>
 				<small id="source-rule-devices-hint"><?php echo $this->translate('ITEMS_SOURCE_RULE_DEVICES_HINT'); ?></small></div>
+			<?php if($editor['series']) echo $series('ITEMS_SOURCE_RULE_SERIES_DEVICES', 'ITEMS_SOURCE_RULE_SERIES_DEVICES_HINT'); // Only a text naming the devices reads model names. ?>
 			<?php else: ?>
 			<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-rule-decimal"><?php echo $this->translate('ITEMS_SOURCE_RULE_DECIMAL'); ?></label>
 				<select class="dw-select" id="source-rule-decimal" name="decimal"><?php echo $option('', $this->translate('ITEMS_SOURCE_RULE_DECIMAL_PLAIN'), $number === null);
