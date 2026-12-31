@@ -49,7 +49,7 @@ $bootstrap->exec('CREATE DATABASE dewawi_attribute_templates_test');
 $bootstrap = null;
 $adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '', 'dbname' => 'dewawi_attribute_templates_test', 'charset' => 'utf8mb4']);
 $schema = file_get_contents($root . '/install/config/structure.sql');
-foreach(['client', 'category', 'item', 'permission', 'itematr', 'itematrset', 'itematrcondition', 'itematrtemplate', 'itematrtemplateline'] as $table) {
+foreach(['client', 'category', 'item', 'permission', 'itematr', 'itematrset', 'itematrcondition', 'itematrtemplate', 'itematrtemplateline', 'language', 'shop', 'itematrconditiontext', 'itematrtitletext'] as $table) {
 	if(!preg_match('/CREATE TABLE (?:IF NOT EXISTS )?`' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
 	$adapter->query($match[0]);
 }

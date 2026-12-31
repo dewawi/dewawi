@@ -173,7 +173,7 @@ foreach($ids as $id => $value) {
 
 // The item page offers the unit of the display text for a number without unit, and nothing otherwise.
 $adapter->query('SET FOREIGN_KEY_CHECKS=0');
-foreach(['itematrset', 'itematrcondition', 'technicaldataset', 'itemtechnicalprofile', 'libraryversion', 'itematrtemplate', 'itematrtemplateline', 'category', 'user'] as $table) {
+foreach(['itematrset', 'itematrcondition', 'technicaldataset', 'itemtechnicalprofile', 'libraryversion', 'itematrtemplate', 'itematrtemplateline', 'category', 'user', 'language', 'shop', 'itematrconditiontext', 'itematrtitletext'] as $table) {
 	if(preg_match('/CREATE TABLE (?:IF NOT EXISTS )?`' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) $adapter->query($match[0]);
 }
 $attributes = array_column(array_merge(...array_column((new Items_Service_AttributeSettings())->forItem(1)['groups'], 'attributes')), 'unitSuggestion', 'id');
