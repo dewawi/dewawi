@@ -1145,10 +1145,12 @@ class DEEC_List
 		return $html;
 	}
 
+	// The format is set on a copy of the currency of the request, so that no row or later output takes over the currency of
+	// another row.
 	public function renderCurrencyValue($value, string $currencyCode = ''): string
 	{
 		$currencyHelper = Zend_Controller_Action_HelperBroker::getStaticHelper('Currency');
-		$currency = $currencyHelper->getCurrency();
+		$currency = clone $currencyHelper->getCurrency();
 
 		if ($currencyCode) {
 			$currency = $currencyHelper->setCurrency($currency, $currencyCode, 'USE_SYMBOL');

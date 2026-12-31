@@ -77,6 +77,8 @@
   Belegen, statt fest *SKU*; im englischen bleibt *SKU*. Ohne Datenbank-Update.
 - Artikel › Artikellisten › PDF: Der Hinweis auf dem Deckblatt, der Verweis auf die AGB und „Auf Anfrage“ bei Artikeln
   ohne Preis stehen im englischen PDF jetzt auf Englisch statt fest auf Deutsch. Ohne Datenbank-Update.
+- Listen mit Beträgen (etwa Artikel, Belege, Shop-Bestellungen): Eine Zeile ohne Währung und spätere Beträge derselben
+  Seite zeigten die Währung der Zeile davor; jede Zeile zeigt jetzt ihre eigene Währung. Ohne Datenbank-Update.
 
 ## 1.3.3 – 31.12.2026
 
