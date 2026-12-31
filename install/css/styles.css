@@ -53,6 +53,7 @@ div.span-18 > p + p {
 
 	div.container .span-5 li {
 		display: inline;
+		white-space: nowrap;
 	}
 
 	div.container .span-5 li + li::before {
