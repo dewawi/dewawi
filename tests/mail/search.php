@@ -105,7 +105,7 @@ for ($chunk = 0; $chunk < 40; $chunk++) {
 	}
 	$db->query('INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, subject, fromname, fromaddress, receivedutc, attachmentcount, seenatimport, serverremoved, searchtext, parsestatus, rawpath, rawsize, rawsha256, created) VALUES ' . implode(', ', $values));
 }
-$db->query('ANALYZE TABLE mailmessage, mailmessageuser');
+mailAnalyze($db, 'mailmessage, mailmessageuser', $a, 'Angebot');
 printf("Inserted 20,000 messages in %.1f s\n", microtime(true) - $started);
 mailActor(31, 1);
 $timings = [];

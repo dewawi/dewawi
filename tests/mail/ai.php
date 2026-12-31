@@ -1308,7 +1308,7 @@ $db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $small]);
 $db->query("INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, folder, fromname, fromaddress, subject, receivedutc, bodytext, parsestatus, rawpath, rawsize, rawsha256, created)"
 	. " SELECT 1, ?, SHA2(CONCAT('small', seq), 256), 'import', 'INBOX', 'Kunde', 'klein@example.test', CONCAT('Klein ', seq), UTC_TIMESTAMP(), 'Text', 'ok',"
 	. " CONCAT('files/mail/small/', seq), 10, SHA2(CONCAT('small raw', seq), 256), UTC_TIMESTAMP() FROM seq_1_to_20", [$small]);
-$db->query('ANALYZE TABLE mailmessage, mailai');
+mailAnalyze($db, 'mailmessage, mailai', $perf, 'Anfrage');
 $timings = [];
 foreach (['list' => [], 'urgent' => ['aiurgent' => '1'], 'reply open' => ['aireply' => '1', 'work' => 'open'], 'category' => ['aicategory' => 'Service'], 'search' => ['aiurgent' => '1', 'q' => 'Anfrage']] as $case => $filter) {
 	$start = microtime(true);

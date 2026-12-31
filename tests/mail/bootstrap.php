@@ -53,3 +53,18 @@ function mailJoinPlans(Zend_Db_Adapter_Abstract $db, callable $run): array {
 	}
 	return array_map('array_keys', $plans);
 }
+// ANALYZE TABLE reopens the tables, and for about a second after it InnoDB now and then answers a full-text search with no
+// rows (VM-103: 9 of 30 searches sent at once found none, also single empty answers between full ones; none of 30 sent one
+// second later; under load the moment grows). A suite that searches after it waits until the index has answered in full
+// for a word that begins the subjects of its mailbox for one second without a gap, at most 10 s. Nothing in the product
+// runs ANALYZE TABLE.
+function mailAnalyze(Zend_Db_Adapter_Abstract $db, string $tables, int $mailbox, string $word): void {
+	$db->query("ANALYZE TABLE $tables");
+	$expected = (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND (subject LIKE ? OR subject LIKE ?)', [$mailbox, $word . ' %', '% ' . $word . ' %']);
+	if (!$expected) throw new LogicException("No subject with '$word' to wait for");
+	$found = static fn() => (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND MATCH(subject, fromname, fromaddress, searchtext) AGAINST (? IN BOOLEAN MODE)', [$mailbox, '+' . $word . '*']);
+	for ($until = microtime(true) + 10, $since = null; $since === null || microtime(true) - $since < 1; usleep(50000)) {
+		if (microtime(true) > $until) throw new RuntimeException("The full-text search for '$word' did not find its $expected subjects for one second without a gap within 10 s of ANALYZE TABLE");
+		$since = $found() >= $expected ? ($since ?? microtime(true)) : null;
+	}
+}
