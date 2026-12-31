@@ -4,6 +4,8 @@
 
 ### Verbesserungen
 
+- E-Mail › Posteingang auf dem Smartphone: Der Bearbeitungsstand einer Nachricht eines Teampostfachs (*Offen*, *In
+  Arbeit*) steht rechts neben *Erledigt* statt in einer eigenen Zeile; jede solche Nachricht braucht so eine Zeile weniger.
 - E-Mail › Posteingang am Desktop: Absender, Bearbeitung und Eingangsdatum sind schmaler; Betreff und Handlungsbedarf
   erhalten den Platz. Bei 1280 px ist *Was ist offen?* so etwa ein Viertel kürzer.
 - E-Mail › Posteingang: In den Listen steht bei Nachrichten von heute nur die Uhrzeit, bei solchen aus diesem Jahr Tag

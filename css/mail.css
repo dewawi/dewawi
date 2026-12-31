@@ -694,6 +694,10 @@ a.dw-mail-badge--link:hover, a.dw-mail-badge--link:focus-visible { text-decorati
 	.dw-mail-list tr[data-mail-row].is-open { box-shadow: inset 3px 0 0 var(--dw-color-warning-text); }
 	.dw-mail-list tr[data-mail-row].is-mine { box-shadow: inset 3px 0 0 var(--dw-color-info-text); }
 	.dw-mail-list tr[data-mail-row].is-open > td:first-child, .dw-mail-list tr[data-mail-row].is-mine > td:first-child { box-shadow: none; }
+	/* The state of a shared message (open, in progress) beside the row's action, at the end of its line, not in a line of its
+	   own (VM-152): the need cell is the third line of the row, after sender and subject. */
+	.dw-table.dw-mail-list tr[data-mail-row]:has(> .dw-mail-list__need .dw-mail-row-action) > td.dw-mail-list__need { grid-row: 3; }
+	.dw-table.dw-mail-list tr[data-mail-row]:has(> .dw-mail-list__need .dw-mail-row-action) > td.dw-mail-list__work { grid-column: 2 / -1; grid-row: 3; align-self: end; justify-self: end; }
 	/* A filter row that scrolls sideways shows a shadow at an edge while more filters follow there. */
 	.dw-mail-views, .dw-mail-work-filter { background: linear-gradient(to right, var(--dw-color-surface) 40%, transparent) left / 1.5rem 100% no-repeat local, linear-gradient(to left, var(--dw-color-surface) 40%, transparent) right / 1.5rem 100% no-repeat local,
 		radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.2), transparent) left / .75rem 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.2), transparent) right / .75rem 100% no-repeat scroll; }

@@ -309,7 +309,12 @@ script = r'''
   check(sections.join('|')===T.sections&&!overflow(),'Sections: '+sections.join('|'));
   const subject=doc().querySelector('td.dw-mail-list__subject').getBoundingClientRect().width;
   check(small||subject>=120,'Subject readable beside the folders and the need column: '+Math.round(subject)+' px');
-  result.textContent='PASS: folded matter, need, follow-up and removal, history, open view sections and subject width';
+  // Phones: the state of a shared message stands at the end of the line of its action, over no text of the need (VM-152).
+  // The walker filter 4 means text nodes: the constant's name would be replaced like the placeholder of the texts.
+  const pairs=[...doc().querySelectorAll('tr[data-mail-row]')].map(r=>[r.querySelector('.dw-mail-list__work .dw-mail-state'),r.querySelector('.dw-mail-list__need .dw-mail-row-action button'),r]).filter(p=>p[0]&&p[1]);
+  const covers=(pill,need)=>{const w=pill.getBoundingClientRect(),walk=doc().createTreeWalker(need,4);let x;while((x=walk.nextNode())){if(x.parentElement.closest('.dw-mail-row-action'))continue;const g=doc().createRange();g.selectNodeContents(x);for(const q of g.getClientRects())if(q.left<w.right&&w.left<q.right&&q.top<w.bottom&&w.top<q.bottom)return true;}return false;};
+  check(pairs.length>0&&pairs.every(([pill,button,row])=>!small||(Math.abs(pill.getBoundingClientRect().top-button.getBoundingClientRect().top)<button.getBoundingClientRect().height&&pill.getBoundingClientRect().left>button.getBoundingClientRect().right&&!covers(pill,row.querySelector('.dw-mail-list__need')))),'State beside the action: '+pairs.length+' rows');
+  result.textContent='PASS: folded matter, need, follow-up and removal, history, open view sections, subject width and state beside the action';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
