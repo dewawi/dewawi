@@ -231,6 +231,16 @@ check($page(19102, $sales)['prepared'] === ['preparing' => 0, 'ready' => 1, 'dra
 	'A colleague sees only the own suggestion, a reader none, both the hints of the mailbox');
 check($page(19105, $sales) === null && $page(19106, $sales) === null && $page(19201, $sales, 192) === null && $page(19201, $foreign, 191) === null && $page(19101, $private) === null && $page(19105, $private)['new'] === 2,
 	'Not for non-members, the administrator without membership, another tenant or another one\'s personal mailbox; the owner sees it');
+// The gate of the hints themselves (bulkMailboxes(), as for aiStatus()): with the hints of the mailbox off, or the release
+// of the owner of a personal mailbox no longer the latest change, its members get no statistics either.
+$db->update('mailbox', ['aimode' => 'off'], ['clientid = ?' => 191, 'id = ?' => $sales]);
+check($page(19101, $sales) === null && $page(19103, $sales) === null, 'Hints of the mailbox off: no statistics for its members');
+$db->update('mailbox', ['aimode' => 'manual'], ['clientid = ?' => 191, 'id = ?' => $sales]);
+$db->insert('mailboxlog', ['clientid' => 191, 'mailboxid' => $private, 'action' => 'ai_manual', 'actor' => 19106, 'created' => $now]);
+$later = (int)$db->lastInsertId();
+check($page(19105, $private) === null, 'The release of the owner no longer the latest change: no statistics of the personal mailbox');
+$db->delete('mailboxlog', ['clientid = ?' => 191, 'id = ?' => $later]);
+check($page(19101, $sales)['new'] === 19 && $page(19105, $private)['new'] === 2, 'Counted again once the hints are on and released');
 
 // --- admin/ai: shared mailboxes by name, personal ones together, the company -------------------------------------------
 $db->query('INSERT INTO mailaiusage (clientid, day, calls, failures) VALUES (191, ?, 9, 5) ON DUPLICATE KEY UPDATE calls = 9, failures = 5', [gmdate('Y-m-d')]);
