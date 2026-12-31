@@ -12,7 +12,6 @@ import os
 import secrets
 import shutil
 import signal
-import socket
 import subprocess
 import tempfile
 import sys
@@ -21,6 +20,7 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from imap_server import make_pki  # noqa: E402
+from ports import reserve, serve  # noqa: E402
 
 # Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
 signal.signal(signal.SIGTERM, signal.default_int_handler)
@@ -67,10 +67,11 @@ try:
     subprocess.run(client + ['-e', 'CREATE DATABASE mail_test'], check=True)
     # Fresh installation schema, exactly as the installer imports it.
     subprocess.run(client + ['mail_test'], stdin=(root/'install/config/structure.sql').open('rb'), check=True)
+    # Every port stays reserved until the run ends, so a parallel run cannot take it before its server listens (VM-118).
+    held = []
     def free_port():
-        with socket.socket() as sock:
-            sock.bind(('127.0.0.1', 0))
-            return sock.getsockname()[1]
+        held.append(reserve())
+        return held[-1].getsockname()[1]
     port = free_port()
     # Synthetic IMAP endpoints; the operator file allows loopback and these ports only for this fixture.
     make_pki(work/'pki')
@@ -129,8 +130,7 @@ try:
         started = subprocess.run(['php', str(root/'tests/mail/start.php')], env=env).returncode
         # The load times of the views in the browser (E3), with the same limit, over the web server of the browser flows.
         with (work/'http.log').open('w') as log:
-            web = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/mail/router.php')], env=env, stdout=log, stderr=log)
-            time.sleep(.4)
+            web = serve(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/mail/router.php')], port, env=env, stdout=log, stderr=log)
             raise SystemExit(started or subprocess.run(['python3', '-B', str(root/'tests/mail/triage_flow.py'), str(work), address], env=env).returncode)
     subprocess.run(['php', str(root/'tests/mail/inbox.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/imap.php')], check=True, env=env)
@@ -189,8 +189,7 @@ try:
     # Personal sending over port 465 (implicit TLS, certificate checked) in a network namespace of its own.
     subprocess.run([sys.executable, '-B', str(root/'tests/mail/port465.py'), str(work)], check=True, env=env)
     with (work/'http.log').open('w') as log:
-        web = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/mail/router.php')], env=env, stdout=log, stderr=log)
-        time.sleep(.4)
+        web = serve(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/mail/router.php')], port, env=env, stdout=log, stderr=log)
         result = subprocess.run(['python3', str(root/'tests/mail/workflow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', str(root/'tests/mail/mailbox_flow.py'), str(work), address])
