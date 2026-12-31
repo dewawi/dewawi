@@ -2374,7 +2374,9 @@ filtering and paging request no AI check and change nothing on the mail server.
      work) or, for results before instruction version 5 without kinds, any category but *Sonstiges*,
      *Werbung* and *Unklar*. Then the deadline stays due also after it ended: a customer's day, an invoice
      or a promised day that has passed, and a period such as *innerhalb von 24 Stunden* on the day it
-     ended (the day of the message plus the period in the tenant time zone). Otherwise – and for a period
+     ended (the time of the message plus the period, in the tenant time zone with its offset at that
+     time, so also across a change to or from summer time). The rank, the day and the hint of a row each
+     evaluate the rule once (`Mail_Model_Inbox::window()`). Otherwise – and for a period
      in automatic or mass mail or in a notice about an account or its security, also with a reply asked
      for – a period that passed since the message arrived, or a day that passed (the end of an offer or of
      a link's validity), is neither urgent nor due and names no day: the message is listed under *Zu prüfen* (*Frist „…“ abgelaufen (Mail vom …) – prüfen, ob noch etwas zu

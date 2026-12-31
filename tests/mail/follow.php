@@ -580,4 +580,32 @@ check(!in_array($link, $tidy(), true) && count($db->fetchCol('SELECT id FROM mai
 foreach (['de_DE', 'en_US'] as $language) foreach (require BASE_PATH . "/languages/$language/mail/common.php" as $key => $text) if (str_starts_with($key, 'MAIL_OPEN_CHECK_'))
 	check(!str_contains(preg_replace('/%s/', '', $text, 2), '%'), "$language $key has no other %");
 check($change(2901, $callback, 'deadline', $day(0), 0) === 'follow_deadline' && $rank(2901, $callback) === 1 && (int)$open(2901, $own)[$callback]['aiexpired'] === 0, 'A day a person confirmed counts as before');
+// --- The day a period ended, by the offset of the zone at that time (VM-209) -------------------------------------------
+// Not today's offset: a call back period that ended at 22:30 UTC on a summer night ended at 0:30 in Berlin, the next day.
+$summer = $ai($import($own, 'Rückruf Sommer', [], 'Kunde <kunde@kunde.test>', 'Bitte innerhalb von 2 Stunden zurückrufen.'), 'Service', 'ja', 'innerhalb von 2 Stunden', 'rueckruf');
+$db->update('mailmessage', ['receivedutc' => '2026-07-15 20:30:00'], ['id = ?' => $summer]);
+check($states($open(2901, $own))($summer) === [1, 0, '2026-07-16'] && $ended($summer, 120) === '2026-07-16', 'A period that ended at 0:30 summer time is due on that day: ' . json_encode($states($open(2901, $own))($summer)));
+// Within an hour of midnight on both sides of the changes of 2027 (28.3., 31.10.), the second before and at each change,
+// and every quarter of an hour around the changes of 2026 and 2027 here, in Sydney and in Santiago (whose clocks change
+// at midnight), as PHP reads the same times; UTC has none.
+$localDay = Closure::bind(static fn(DateTimeZone $zone, string $time): string => self::day($zone, $time), null, Mail_Model_Inbox::class);
+$named = ['2027-03-27 22:30:00' => '2027-03-27', '2027-03-27 23:30:00' => '2027-03-28', '2027-03-28 21:30:00' => '2027-03-28', '2027-03-28 22:30:00' => '2027-03-29',
+	'2027-10-30 21:30:00' => '2027-10-30', '2027-10-30 22:30:00' => '2027-10-31', '2027-10-31 22:30:00' => '2027-10-31', '2027-10-31 23:30:00' => '2027-11-01'];
+$times = ['Europe/Berlin' => array_keys($named), 'Australia/Sydney' => [], 'America/Santiago' => [], 'UTC' => ['2027-03-28 00:30:00', '2027-10-31 23:30:00']];
+foreach (['Europe/Berlin', 'Australia/Sydney', 'America/Santiago'] as $name) foreach ((new DateTimeZone($name))->getTransitions(strtotime('2026-01-01 UTC'), strtotime('2028-01-01 UTC')) as $index => $change) {
+	if ($index === 0) continue;
+	array_push($times[$name], gmdate('Y-m-d H:i:s', $change['ts'] - 1), gmdate('Y-m-d H:i:s', $change['ts']));
+	for ($minutes = -26 * 60; $minutes <= 26 * 60; $minutes += 15) $times[$name][] = gmdate('Y-m-d H:i:s', $change['ts'] + $minutes * 60);
+}
+$wrong = $read = [];
+foreach ($times as $name => $list) {
+	$zone = new DateTimeZone($name);
+	$read[$name] = $db->fetchPairs('SELECT t.at, ' . $localDay($zone, 't.at') . ' FROM (' . implode(' UNION ALL ', array_map(static fn(string $time) => 'SELECT CAST(' . $db->quote($time) . ' AS DATETIME) AS at', $list)) . ') t');
+	foreach ($list as $time) if (($read[$name][$time] ?? null) !== ($day = (new DateTimeImmutable($time, $utc))->setTimezone($zone)->format('Y-m-d'))) $wrong[] = [$name, $time, $read[$name][$time] ?? null, $day];
+}
+check(!$wrong && count($times, COUNT_RECURSIVE) > 2000, 'The day of a time in the zone at that time, as PHP reads it: ' . json_encode(array_slice($wrong, 0, 5)));
+$berlinRead = array_intersect_key($read['Europe/Berlin'], $named);
+ksort($berlinRead);
+ksort($named);
+check($berlinRead === $named, 'Within an hour of midnight across both changes of 2027 the day of the time it ended: ' . json_encode($berlinRead));
 echo "PASS: $checks open matter and follow-up checks\n";
