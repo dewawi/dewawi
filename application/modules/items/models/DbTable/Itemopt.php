@@ -40,7 +40,8 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		$map = [];
 		foreach($rows as $row) if(empty($row['_invalid'])) { $map = $row; break; }
 		$currencies = array_key_exists('currency', $map) ? Items_Service_CsvImport::references($adapter, $clientId, 'currency') : [];
-		$manufacturers = array_key_exists('manufacturerid', $map) ? array_column(Items_Service_CsvImport::references($adapter, $clientId, 'manufacturer'), 'id') : [];
+		$makers = array_key_exists('manufacturerid', $map) || array_key_exists('manufacturer', $map) ? Items_Service_CsvImport::references($adapter, $clientId, 'manufacturer') : [];
+		$manufacturers = array_column($makers, 'id');
 		$attributeRows = null;
 		$placeholders = [];
 		$options = [];
@@ -64,7 +65,8 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 					$placeholders[$itemId] = $attributeValues[$itemId] ?? array_column($attributeRows[$itemId] ?? [], 'description', 'title');
 					$placeholders[$itemId]['sku'] = $item['sku'];
 				}
-				$data = Items_Service_CsvImport::placeholders(array_intersect_key($row, $allowed), $placeholders[$itemId]);
+				// The manufacturer may be named (VM-55), as for attributes.
+				$data = Items_Service_CsvImport::placeholders(array_intersect_key(Items_Model_DbTable_Itematr::importNames($row, $makers, $line, $source, $validation), $allowed), $placeholders[$itemId]);
 				if($resolvePlaceholders) $validation->placeholders($data + ['_line' => $line, 'sku' => $row['parentsku']]);
 				// An empty price means "included in the price"; the workbook preview names these options.
 				if(array_key_exists('price', $row) && trim((string)$row['price']) === '') $validation->notice(['_line' => $line, 'sku' => $row['parentsku']], 'price', 'option_included', ['option' => $data['sku'] ?? '' ?: ($data['title'] ?? '')]);

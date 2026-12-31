@@ -22,6 +22,9 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	// Columns that name a stored reference by its reference text (Items_Service_AttributeReferences), and the column it is
 	// stored in. Files never carry the internal ids.
 	const REFERENCES = ['condition' => 'conditionid', 'sourcedataset' => 'sourcedatasetid'];
+	// Names of attributes and options that the import resolves to their stored ID column and label, as the name columns of
+	// the items sheet (Items_Model_DbTable_Item::IMPORT_NAME_REFERENCES); the AI export names the manufacturer (VM-55).
+	const IMPORT_NAMES = ['manufacturer' => ['manufacturerid', 'name']];
 	// Columns of the exports that the import knows and ignores: origin and check of a value (PE-7a, full profile) and the
 	// public text of its reference condition (PIM-132 E-5, AI profile) are never imported.
 	const EXPORT_ONLY = ['origin', 'reviewstate', 'reviewed', 'conditiontext'];
@@ -100,7 +103,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$columns = $adapter->fetchAssoc("SELECT COLUMN_NAME, CHARACTER_SET_NAME, CHARACTER_MAXIMUM_LENGTH, CHARACTER_OCTET_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'itematr'");
 		$columns['set'] = $adapter->fetchRow("SELECT CHARACTER_SET_NAME, CHARACTER_MAXIMUM_LENGTH, CHARACTER_OCTET_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'itematrset' AND COLUMN_NAME = 'title'");
 		$currencies = isset($map['currency']) ? Items_Service_CsvImport::references($adapter, $clientId, 'currency') : [];
-		$manufacturers = isset($map['manufacturerid']) ? array_column(Items_Service_CsvImport::references($adapter, $clientId, 'manufacturer'), 'id') : [];
+		$makers = isset($map['manufacturerid']) || isset($map['manufacturer']) ? Items_Service_CsvImport::references($adapter, $clientId, 'manufacturer') : [];
+		$manufacturers = array_column($makers, 'id');
 		$references = new Items_Service_AttributeReferences($adapter, (int)$clientId);
 		$datasets = isset($map['sourcedataset']) ? $references->datasets(array_map('trim', array_column($rows, 'sourcedataset'))) : [];
 		$conditions = isset($map['condition']) ? $references->conditions(array_map('trim', array_column($rows, 'condition'))) : [];
@@ -118,7 +122,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			if(!$validation->required($row, $identityField) || $validation->failed($row, $identityField)) { $validation->checked($row); continue; }
 			$line = $row['_line'];
 			try {
-				$row = array_intersect_key($row, array_flip(array_merge(self::IMPORT_FIELDS, ['set', 'setvisibility', 'dewawidiscount'])));
+				$row = array_intersect_key($row, array_flip(array_merge(self::IMPORT_FIELDS, array_keys(self::IMPORT_NAMES), ['set', 'setvisibility', 'dewawidiscount'])));
 				if($row['sku'] === 'FORM_CALC' && (!array_key_exists('value', $row) || !array_key_exists('description', $row))) throw new Items_Service_ImportValueError('Missing FORM_CALC value or description', 'formcalc', 'value');
 				$sku = $row['sku'];
 				$itemId = 0;
@@ -138,7 +142,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 						$validation->placeholders($row + ['_line' => $line]);
 					}
 				}
-				$row = $this->validateImportAttribute($row, $line, $columns, $validation, $source);
+				$row = $this->validateImportAttribute(self::importNames($row, $makers, $line, $source, $validation), $line, $columns, $validation, $source);
 				if(isset($row['currency']) && !$validation->failed($source, 'currency')) $row['currency'] = $validation->capture($source, 'currency', fn() => Items_Service_CsvImport::currency($row['currency'], $currencies, $line));
 				if(!empty($row['manufacturerid']) && !in_array($row['manufacturerid'], $manufacturers)) $validation->add($source, 'manufacturerid', 'reference_missing');
 				$row = $this->importKeptFields($row, $source, $validation);
@@ -189,6 +193,20 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			if(!$technical) $validation->add($source, 'sourcedataset', 'attribute_source_forbidden');
 			elseif(in_array($itemId, $datasets[$dataset]['items'] ?? [], true)) $row['sourcedatasetid'] = $datasets[$dataset]['id'];
 			else $validation->add($source, 'sourcedataset', 'attribute_sourcedataset');
+		}
+		return $row;
+	}
+
+	// A row of attributes or options with its names (IMPORT_NAMES) resolved into their ID columns, which are then checked as
+	// a given ID: an empty name clears the reference, a name beside its filled ID follows the rule of the items sheet (VM-66).
+	public static function importNames(array $row, array $manufacturers, int $line, array $source, Items_Service_ImportValidation $validation): array
+	{
+		foreach(self::IMPORT_NAMES as $alias => [$field, $label]) {
+			if(!array_key_exists($alias, $row)) continue;
+			$id = array_key_exists($field, $row) ? Items_Service_CsvImport::idCell((string)$row[$field]) : null;
+			$named = $validation->capture($source, $alias, fn() => Items_Service_CsvImport::named($manufacturers, $manufacturers, $label, (string)$row[$alias], $id, $line, $alias));
+			if($named !== null) $row[$field] = $named ? (string)$named : '';
+			unset($row[$alias]);
 		}
 		return $row;
 	}

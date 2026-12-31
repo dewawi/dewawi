@@ -557,6 +557,26 @@ foreach(["sku;manufacturer;manufacturerid\nPRODUCT;Single;1\n" => ['a unique nam
 	"sku;manufacturer;manufacturerid\nPRODUCT;Nobody;1\n" => ['an unknown name beside an ID', 'reference_missing'],
 	"sku;manufacturer;manufacturerid\nPRODUCT;Maker;2\n" => ['a name beside the ID of a manufacturer of another tenant', 'reference_invalid']] as $csv => [$case, $reason])
 	invalidProduct($itemDb, $csv, 'VM-66 '.$case, $reason);
+// VM-55: attributes and options name their manufacturer like the items sheet. A unique name is stored as its ID, also
+// for an attribute without key; an empty name clears it; an ambiguous name needs its ID beside it. A name of another
+// tenant, of a deleted manufacturer or an unknown one is missing, a unique name beside another ID conflicts.
+$adapter->insert('item', ['id' => 9550, 'catid' => 0, 'shopid' => 0, 'sku' => 'VM55', 'title' => 'VM-55', 'clientid' => 7]);
+$adapter->insert('manufacturer', ['id' => 68, 'name' => 'Gone', 'clientid' => 7, 'deleted' => 1]);
+$maker = static fn(string $table): array => array_map(static fn($id) => $id === null ? null : (int)$id, $adapter->fetchCol('SELECT manufacturerid FROM '.$table.' WHERE parentid = 9550 AND deleted = 0 ORDER BY id'));
+foreach([[$attributeDb, 'itematr', "sku;title;value;manufacturer\nVM55;Leistung;5;Single\n", [67]], [$attributeDb, 'itematr', "sku;title;value;manufacturer;manufacturerid\nVM55;Leistung;5;Maker;66\n", [66]],
+	[$attributeDb, 'itematr', "sku;title;value;manufacturer;manufacturerid\nVM55;Leistung;5;;67\n", [67]], [$attributeDb, 'itematr', "sku;title;value;manufacturer\nVM55;Leistung;5;\n", [null]],
+	[$optionDb, 'itemopt', "parentsku;title;manufacturer\nVM55;Option;Single\n", [67]], [$optionDb, 'itemopt', "parentsku;title;manufacturer;manufacturerid\nVM55;Option;Maker;1\n", [1]]] as [$model, $table, $csv, $expected]) {
+	productCsv($model, $csv);
+	checkImport($maker($table) === $expected, 'VM-55 manufacturer name not stored: '.json_encode([$csv, $maker($table)]));
+}
+foreach([[$attributeDb, "sku;title;manufacturer\nVM55;Leistung;Maker\n", 'reference_ambiguous'], [$attributeDb, "sku;title;manufacturer\nVM55;Leistung;Other\n", 'reference_missing'],
+	[$attributeDb, "sku;title;manufacturer\nVM55;Leistung;Gone\n", 'reference_missing'], [$attributeDb, "sku;title;manufacturer;manufacturerid\nVM55;Leistung;Single;1\n", 'reference_conflict'], [$attributeDb, "sku;title;manufacturer;manufacturerid\nVM55;Leistung;Single;01\n", 'reference_conflict'],
+	[$attributeDb, "sku;title;manufacturer;manufacturerid\nVM55;Leistung;Maker;2\n", 'reference_missing'], [$optionDb, "parentsku;title;manufacturer\nVM55;Option;Maker\n", 'reference_ambiguous'],
+	[$optionDb, "parentsku;title;manufacturer\nVM55;Option;Other\n", 'reference_missing'], [$optionDb, "parentsku;title;manufacturer;manufacturerid\nVM55;Option;Single;66\n", 'reference_conflict']] as [$model, $csv, $reason])
+	invalidProduct($model, $csv, 'VM-55 '.json_encode($csv), $reason);
+foreach(['itematr', 'itemopt', 'itematrset', 'itemoptset'] as $table) $adapter->delete($table, ['parentid = 9550']);
+$adapter->delete('item', ['id = 9550']);
+$adapter->delete('manufacturer', ['id = 68']);
 $adapter->update('item', $referenceBefore, ['id = ?' => 50]);
 $adapter->delete('manufacturer', ['id IN (66, 67)']);
 $adapter->delete('taxrate', ['id IN (66, 68)']);

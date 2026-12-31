@@ -61,6 +61,7 @@ class Items_Service_ProductExport
 		$itemColumns = array_keys($this->adapter->describeTable('item'));
 		$sheets = [];
 		$references = [];
+		$makers = null;
 		foreach(Items_Service_ProductProfiles::sheets($profile) as $sheet) {
 			// The suppliers and their terms are purchase data of contacts: the sheet leaves whole with both rights or not at all.
 			if(in_array($sheet, ['suppliers', 'terms'], true) && (!DEEC_Permission::purchasePrices('view') || !$this->mayViewContacts())) continue;
@@ -73,7 +74,7 @@ class Items_Service_ProductExport
 				$columns = $this->mediaColumns($columns, $filter);
 				foreach(Items_Service_ProductProfiles::ALIASES as $alias => $field) {
 					if(!in_array($alias, $columns, true)) continue;
-					[$references[$alias], $open] = $this->names($alias, $filter);
+					[$references[$alias], $open] = $this->names($alias, array_map('intval', $this->adapter->fetchCol('SELECT DISTINCT i.'.$field.' FROM item i WHERE '.$filter.' AND i.'.$field.' <> 0')));
 					// A reference without a unique name is named by its stored ID beside the name, only in its rows (VM-66).
 					if($open) { array_splice($columns, array_search($alias, $columns, true) + 1, 0, [$field]); $references[$field] = array_fill_keys($open, true); }
 				}
@@ -81,6 +82,13 @@ class Items_Service_ProductExport
 			}
 			// The source data set of a value is technical data: it leaves only with the right to view it, as on the item page.
 			if($sheet === 'attributes' && !$this->mayViewDatasets()) $columns = array_values(array_diff($columns, ['sourcedataset']));
+			// The manufacturer of attributes and options by its name as on the items sheet, with the stored ID beside it in the
+			// rows whose name is not unique (VM-55).
+			if(in_array($sheet, ['attributes', 'options'], true) && in_array('manufacturer', $columns, true)) {
+				$used = fn(string $table): string => 'SELECT e.manufacturerid FROM '.$table.' e WHERE e.clientid = '.$this->clientId.' AND e.deleted = 0 AND e.manufacturerid <> 0 AND e.parentid IN (SELECT i.id FROM item i WHERE '.$filter.')';
+				if($makers === null) { [$names, $open] = $this->names('manufacturer', array_map('intval', $this->adapter->fetchCol($used('itematr').' UNION '.$used('itemopt')))); $makers = [$names, array_fill_keys($open, true)]; }
+				if($makers[1]) array_splice($columns, array_search('manufacturer', $columns, true) + 1, 0, ['manufacturerid']);
+			}
 			$sheets[$sheet] = $columns;
 		}
 		// The attribute templates of the items' technical groups, for reading in a workbook or CSV archive of the full profile,
@@ -92,7 +100,7 @@ class Items_Service_ProductExport
 		// The hints on editing the AI export in a workbook or CSV archive, in the language of the user.
 		if($profile === 'ai' && $format !== 'jsonl') $sheets['hints'] = Items_Service_ProductProfiles::HINT_COLUMNS;
 		$locale = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate')->getLocale() : 'de_DE';
-		return ['profile' => $profile, 'format' => $format, 'category' => $categories ? $categories[0] : null, 'ids' => $ids, 'sheets' => $sheets, 'references' => $references, 'locale' => $locale];
+		return ['profile' => $profile, 'format' => $format, 'category' => $categories ? $categories[0] : null, 'ids' => $ids, 'sheets' => $sheets, 'references' => $references, 'makers' => $makers, 'locale' => $locale];
 	}
 
 	// The most items a list selection may name for $format: the rows of a file that the import reads again.
@@ -233,14 +241,13 @@ class Items_Service_ProductExport
 		return $result;
 	}
 
-	// [names, open] of the stored references of the exported items: the name or path of each that the import resolves,
+	// [names, open] of the stored references $used of the exported rows: the name or path of each that the import resolves,
 	// and the IDs of those without a unique name, which the file names by their ID beside the name. An ambiguous name is
 	// still written, as the import accepts it beside its ID; a removed reference or one whose name would not read back
 	// unchanged has none.
-	private function names(string $alias, string $filter): array
+	private function names(string $alias, array $used): array
 	{
 		$field = Items_Service_ProductProfiles::ALIASES[$alias];
-		$used = array_map('intval', $this->adapter->fetchCol('SELECT DISTINCT i.'.$field.' FROM item i WHERE '.$filter.' AND i.'.$field.' <> 0'));
 		if(!$used) return [[], []];
 		$table = Items_Model_DbTable_Item::IMPORT_REFERENCES[$field][0];
 		$rows = array_column(Items_Service_CsvImport::references($this->adapter, $this->clientId, $table), null, 'id');
@@ -524,6 +531,8 @@ class Items_Service_ProductExport
 				elseif($column === 'sourcedataset') $row[] = $references['datasets'][$entry['sourcedatasetid']] ?? null;
 				elseif($column === 'reviewstate') $row[] = Items_Service_AttributeReview::state($entry) ?: null;
 				elseif($column === 'reviewed') $row[] = $entry['reviewed'] === null ? null : substr($entry['reviewed'], 0, 16);
+				elseif($column === 'manufacturer') $row[] = $plan['makers'][0][(int)$entry['manufacturerid']] ?? null;
+				elseif($column === 'manufacturerid' && isset($plan['makers'])) $row[] = isset($plan['makers'][1][(int)$entry['manufacturerid']]) ? (string)$entry['manufacturerid'] : null;
 				else $row[] = $entry[$column] ?? null;
 			}
 			yield (int)$entry['parentid'] => $row;

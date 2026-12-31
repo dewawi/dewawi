@@ -27,6 +27,9 @@
   beim erneuten Lesen der Liste erhalten die neuen Artikel ihren Listenpreis. Das Herunterladen ändert nichts, eine
   überholte Vorschau wird abgelehnt. Ohne Datenbank-Update.
   [Details](docs/product-data/README.md#empfehlung-für-die-externe-katalogarbeit)
+- Artikel › Import und Produktdaten exportieren: Der Export „Für externe KI“ nennt den Hersteller auch in Attributen
+  und Optionen mit Namen statt Nummer; Attribut- und Options-Importe nehmen den Namen in der Spalte `manufacturer` an.
+  Ist er nicht eindeutig, steht die ID daneben, wie auf dem Artikelblatt.
 
 ## 1.3.3 – 31.12.2026
 

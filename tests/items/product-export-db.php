@@ -232,8 +232,8 @@ foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
 // no downloads).
 $aiColumns = [
 	'items' => ['id', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'lifecycle', 'discontinuedate', 'specialpricefrom', 'specialpriceuntil', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'variantof', 'slug', 'image1url', 'image1title', 'image1ordering'],
-	'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'attrkey', 'instancekey', 'datatype', 'unitcode', 'condition', 'conditiontext'],
-	'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
+	'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturer', 'manufacturersku', 'attrkey', 'instancekey', 'datatype', 'unitcode', 'condition', 'conditiontext'],
+	'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturer', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
 	'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil'],
 ];
 $aiBook = exportWorkbook(exportFile($tenant, 'ai', 'xlsx')[1]);
@@ -552,6 +552,29 @@ checkImport(array_search('catid', $items, true) === array_search('category', $it
 	&& $summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, 'AI export with an ambiguous category did not import unchanged: '.json_encode([$plan['sheets']['items'], $summary]));
 $adapter->delete('category', ['id = ?' => $duplicate]);
 $adapter->update('item', ['seriesid' => null], ['clientid = ?' => $tenant, 'sku = ?' => 'DEMO-1000']);
+// VM-55: the AI export names the manufacturer of attributes and options like that of items; an ambiguous name adds the
+// stored ID beside it only in its rows, and the file imports without a write.
+$maker = (int)$adapter->fetchOne("SELECT id FROM manufacturer WHERE clientid = ? AND name = 'Musterhersteller GmbH' AND deleted = 0", [$tenant]);
+$adapter->insert('manufacturer', ['name' => 'VM55 Einzeln', 'clientid' => $tenant]);
+$single = (int)$adapter->lastInsertId();
+$stored = ['itematr' => $adapter->fetchPairs('SELECT id, manufacturerid FROM itematr WHERE clientid = ?', [$tenant]), 'itemopt' => $adapter->fetchPairs('SELECT id, manufacturerid FROM itemopt WHERE clientid = ?', [$tenant])];
+foreach($stored as $table => $rows) foreach(array_keys($rows) as $id) $adapter->update($table, ['manufacturerid' => $id % 2 ? $maker : $single], ['id = ?' => $id]);
+$positions = static fn(array $book): array => array_merge($book['attributes']['rows'], $book['options']['rows']);
+$book = exportWorkbook(exportFile($tenant, 'ai', 'xlsx')[1]);
+checkImport($maker > 0 && $positions($book) && !array_diff(array_column($positions($book), 'manufacturer'), ['Musterhersteller GmbH', 'VM55 Einzeln']) && count(array_column($positions($book), 'manufacturer')) === count($positions($book))
+	&& !in_array('manufacturerid', array_merge($book['attributes']['columns'], $book['options']['columns']), true), 'AI attributes and options do not name their manufacturer: '.json_encode([$book['attributes']['columns'], $positions($book)]));
+$adapter->insert('manufacturer', ['name' => 'Musterhersteller GmbH', 'clientid' => $tenant]);
+$duplicate = (int)$adapter->lastInsertId();
+$path = exportFile($tenant, 'ai', 'xlsx')[1];
+$book = exportWorkbook($path);
+$state = roundtripState($tenant); $writes = $adapter->writes;
+$summary = exportImport($tenant, $path);
+checkImport(array_filter(['attributes', 'options'], static fn($sheet) => array_search('manufacturerid', $book[$sheet]['columns'], true) !== array_search('manufacturer', $book[$sheet]['columns'], true) + 1) === []
+	&& array_filter($positions($book), static fn($row) => ($row['manufacturer'] === 'Musterhersteller GmbH') !== (($row['manufacturerid'] ?? null) === (string)$maker) || (isset($row['manufacturerid']) && $row['manufacturerid'] !== (string)$maker)) === []
+	&& $summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, 'AI export with an ambiguous manufacturer of attributes did not import unchanged: '.json_encode([$book['attributes']['columns'], $summary]));
+$adapter->delete('manufacturer', ['id IN ('.$duplicate.', '.$single.')']);
+checkImport(!$adapter->fetchOne('SELECT COUNT(*) FROM manufacturer WHERE id IN ('.$duplicate.', '.$single.')'), 'VM-55 manufacturers were not removed');
+foreach($stored as $table => $rows) foreach($rows as $id => $manufacturer) $adapter->update($table, ['manufacturerid' => $manufacturer], ['id = ?' => $id]);
 
 // Columns the import only reads: the parent of a variant, the address of an item on its website and its shipping class.
 // A removed slug and one of another tenant stay out.

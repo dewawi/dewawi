@@ -220,6 +220,10 @@
 			"de": "Sichtbarkeit der Gruppe",
 			"en": "Visibility of the group"
 		},
+		"attributes.manufacturer": {
+			"de": "Hersteller (Name)",
+			"en": "Manufacturer (name)"
+		},
 		"attributes.manufacturerid": "ITEMS_MANUFACTURER",
 		"attributes.manufacturersku": "ITEMS_MANUFACTURER_SKU",
 		"attributes.total": {
@@ -242,6 +246,10 @@
 		"options.set": {
 			"de": "Optionsgruppe",
 			"en": "Option group"
+		},
+		"options.manufacturer": {
+			"de": "Hersteller (Name)",
+			"en": "Manufacturer (name)"
 		},
 		"options.manufacturerid": "ITEMS_MANUFACTURER",
 		"options.manufacturersku": "ITEMS_MANUFACTURER_SKU",
@@ -991,6 +999,22 @@
 		"items.uomid": {
 			"de": "Einheit des Mandanten. Der Export füllt diese Spalte neben uom nur dort, wo die Bezeichnung nicht eindeutig ist.",
 			"en": "Unit of the tenant. The export fills this column next to uom only where the title is not unique."
+		},
+		"attributes.manufacturer": {
+			"de": "Name eines Herstellers des Mandanten. Darf neben manufacturerid stehen; dann muss die ID zu einem Hersteller dieses Namens gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Namen wird abgelehnt; bleibt der Name leer, gilt die ID allein.",
+			"en": "Name of a manufacturer of the tenant. May stand next to manufacturerid; then the ID must belong to a manufacturer of this name and decides when there are several. 0 next to a name is refused; if the name stays empty, the ID alone counts."
+		},
+		"attributes.manufacturerid": {
+			"de": "Hersteller des Mandanten. Der KI-Export nennt ihn in manufacturer und füllt diese Spalte daneben nur dort, wo der Name nicht eindeutig ist.",
+			"en": "Manufacturer of the tenant. The AI export names it in manufacturer and fills this column next to it only where the name is not unique."
+		},
+		"options.manufacturer": {
+			"de": "Name eines Herstellers des Mandanten. Darf neben manufacturerid stehen; dann muss die ID zu einem Hersteller dieses Namens gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Namen wird abgelehnt; bleibt der Name leer, gilt die ID allein.",
+			"en": "Name of a manufacturer of the tenant. May stand next to manufacturerid; then the ID must belong to a manufacturer of this name and decides when there are several. 0 next to a name is refused; if the name stays empty, the ID alone counts."
+		},
+		"options.manufacturerid": {
+			"de": "Hersteller des Mandanten. Der KI-Export nennt ihn in manufacturer und füllt diese Spalte daneben nur dort, wo der Name nicht eindeutig ist.",
+			"en": "Manufacturer of the tenant. The AI export names it in manufacturer and fills this column next to it only where the name is not unique."
 		}
 	},
 	"translation": {

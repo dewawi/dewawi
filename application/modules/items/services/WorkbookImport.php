@@ -549,11 +549,11 @@ class Items_Service_WorkbookImport
 			return $translation !== null && isset((new Items_Service_ItemText())->languages()[$translation['language']]);
 		}
 		// Origin and check of a value (PE-7a) of the full export are read without effect: no file checks a value.
-		if($type === 'attribute') return in_array($column, array_merge(Items_Model_DbTable_Itematr::IMPORT_FIELDS, Items_Model_DbTable_Itematr::EXPORT_ONLY, ['set', 'setvisibility', 'dewawidiscount']), true);
+		if($type === 'attribute') return in_array($column, array_merge(Items_Model_DbTable_Itematr::IMPORT_FIELDS, array_keys(Items_Model_DbTable_Itematr::IMPORT_NAMES), Items_Model_DbTable_Itematr::EXPORT_ONLY, ['set', 'setvisibility', 'dewawidiscount']), true);
 		if($type === 'relation') return in_array($column, Items_Service_RelationImport::FIELDS, true);
 		if($type === 'document') return in_array($column, Application_Service_DocumentList::FIELDS, true);
 		if($type === 'supplier') return in_array($column, Items_Service_SupplierImport::FIELDS, true);
 		if($type === 'term') return in_array($column, Items_Service_TermImport::FIELDS, true);
-		return in_array($column, array_merge(Items_Model_DbTable_Itemopt::IMPORT_FIELDS, Items_Service_OptionRules::FIELDS, ['parentsku', 'set', 'dewawidiscount']), true);
+		return in_array($column, array_merge(Items_Model_DbTable_Itemopt::IMPORT_FIELDS, array_keys(Items_Model_DbTable_Itematr::IMPORT_NAMES), Items_Service_OptionRules::FIELDS, ['parentsku', 'set', 'dewawidiscount']), true);
 	}
 }

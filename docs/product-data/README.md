@@ -33,7 +33,8 @@ Beschrieben ist 1.3.2: [Unterstützt seit 1.3.0](#1-unterstützt-seit-130), [Neu
   - Unbekannte Spalten nennt die Vorschau als Hinweis.
 - **Felder:** alle Felder der [Feldreferenz](field-reference.md), die als unterstützt geführt sind. Dazu gehören:
   - Marke und Baureihe, per Name (`brand`, `series`) oder per ID (`brandid`, `seriesid`);
-  - Hersteller, Steuer, Einheit, Lieferzeit, interne Kategorie und Shopkategorie auch als Name bzw. Pfad;
+  - Hersteller, Steuer, Einheit, Lieferzeit, interne Kategorie und Shopkategorie auch als Name bzw. Pfad, den Hersteller
+    auch in Attributen und Optionen (`manufacturer`);
   - Status (`lifecycle`: `in_development`, `active`, `phasing_out`, `discontinued`, `archived`) und Auslaufdatum
     (`discontinuedate`).
 - **Leere Zellen:**
@@ -596,8 +597,8 @@ Exportieren darf, wer Artikel ansehen darf; die Datei enthält nur, was die Arti
 nur mit dem Recht *Einkaufspreise* (Ansicht). Ändern lassen sie sich im Import nur mit dessen Recht *Bearbeiten*; ohne
 dieses lehnt die Vorschau jede Zeile ab, die einen Einkaufspreis ändert, und ein unveränderter Wert bleibt erlaubt. Interne Merkmale stehen
 nur im vollständigen Export. Das Profil *KI* ist für Leser außerhalb von DEWAWI gedacht: Hersteller, Marke, Baureihe,
-Kategorie, Shop-Kategorie, Steuersatz und Einheit stehen darin mit Namen statt IDs, wie im Profil *Allgemein*; nur wo
-ein Name nicht eindeutig ist, steht die ID in der Spalte daneben. Es
+Kategorie, Shop-Kategorie, Steuersatz und Einheit stehen darin mit Namen statt IDs, wie im Profil *Allgemein*, ebenso
+der Hersteller in Attributen und Optionen; nur wo ein Name nicht eindeutig ist, steht die ID in der Spalte daneben. Es
 enthält keine Einkaufsdaten, Notizen, Preiskonditionen und internen Arbeitsfelder (Lagerführung, Meldebestand, Lager,
 Shop, Marktplatzkategorien, Anheften) und Merkmalswerte unter einer Bezugsbedingung nur, wenn diese veröffentlicht ist,
 mit `condition` als `Schlüssel@Revision` und dem öffentlichen Text in `conditiontext`; die übrigen fehlen, und das

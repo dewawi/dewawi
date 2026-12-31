@@ -3347,6 +3347,33 @@
                     "notes": null
                 },
                 {
+                    "name": "manufacturer",
+                    "label": {
+                        "de": "Hersteller (Name)",
+                        "en": "Manufacturer (name)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Name eines Herstellers des Mandanten. Darf neben manufacturerid stehen; dann muss die ID zu einem Hersteller dieses Namens gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Namen wird abgelehnt; bleibt der Name leer, gilt die ID allein."
+                },
+                {
                     "name": "manufacturerid",
                     "label": {
                         "de": "Hersteller",
@@ -3371,7 +3398,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": null
+                    "notes": "Hersteller des Mandanten. Der KI-Export nennt ihn in manufacturer und füllt diese Spalte daneben nur dort, wo der Name nicht eindeutig ist."
                 },
                 {
                     "name": "manufacturersku",
@@ -4200,6 +4227,33 @@
                     "notes": null
                 },
                 {
+                    "name": "manufacturer",
+                    "label": {
+                        "de": "Hersteller (Name)",
+                        "en": "Manufacturer (name)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Name eines Herstellers des Mandanten. Darf neben manufacturerid stehen; dann muss die ID zu einem Hersteller dieses Namens gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Namen wird abgelehnt; bleibt der Name leer, gilt die ID allein."
+                },
+                {
                     "name": "manufacturerid",
                     "label": {
                         "de": "Hersteller",
@@ -4224,7 +4278,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": null
+                    "notes": "Hersteller des Mandanten. Der KI-Export nennt ihn in manufacturer und füllt diese Spalte daneben nur dort, wo der Name nicht eindeutig ist."
                 },
                 {
                     "name": "manufacturersku",
@@ -5899,7 +5953,7 @@
                 "total",
                 "currency",
                 "uom",
-                "manufacturerid",
+                "manufacturer",
                 "manufacturersku",
                 "attrkey",
                 "instancekey",
@@ -5921,7 +5975,7 @@
                 "total",
                 "currency",
                 "uom",
-                "manufacturerid",
+                "manufacturer",
                 "manufacturersku",
                 "deliverymode",
                 "configgroup",

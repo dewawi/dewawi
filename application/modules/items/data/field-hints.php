@@ -1063,12 +1063,25 @@ return [
 			],
 			'note' => null,
 		],
+		'manufacturer' => [
+			'label' => [
+				'de' => 'Hersteller (Name)',
+				'en' => 'Manufacturer (name)',
+			],
+			'note' => [
+				'de' => 'Name eines Herstellers des Mandanten. Darf neben manufacturerid stehen; dann muss die ID zu einem Hersteller dieses Namens gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Namen wird abgelehnt; bleibt der Name leer, gilt die ID allein.',
+				'en' => 'Name of a manufacturer of the tenant. May stand next to manufacturerid; then the ID must belong to a manufacturer of this name and decides when there are several. 0 next to a name is refused; if the name stays empty, the ID alone counts.',
+			],
+		],
 		'manufacturerid' => [
 			'label' => [
 				'de' => 'Hersteller',
 				'en' => 'Manufacturer',
 			],
-			'note' => null,
+			'note' => [
+				'de' => 'Hersteller des Mandanten. Der KI-Export nennt ihn in manufacturer und füllt diese Spalte daneben nur dort, wo der Name nicht eindeutig ist.',
+				'en' => 'Manufacturer of the tenant. The AI export names it in manufacturer and fills this column next to it only where the name is not unique.',
+			],
 		],
 		'manufacturersku' => [
 			'label' => [
@@ -1310,12 +1323,25 @@ return [
 			],
 			'note' => null,
 		],
+		'manufacturer' => [
+			'label' => [
+				'de' => 'Hersteller (Name)',
+				'en' => 'Manufacturer (name)',
+			],
+			'note' => [
+				'de' => 'Name eines Herstellers des Mandanten. Darf neben manufacturerid stehen; dann muss die ID zu einem Hersteller dieses Namens gehören und entscheidet, wenn es mehrere gibt. 0 neben einem Namen wird abgelehnt; bleibt der Name leer, gilt die ID allein.',
+				'en' => 'Name of a manufacturer of the tenant. May stand next to manufacturerid; then the ID must belong to a manufacturer of this name and decides when there are several. 0 next to a name is refused; if the name stays empty, the ID alone counts.',
+			],
+		],
 		'manufacturerid' => [
 			'label' => [
 				'de' => 'Hersteller',
 				'en' => 'Manufacturer',
 			],
-			'note' => null,
+			'note' => [
+				'de' => 'Hersteller des Mandanten. Der KI-Export nennt ihn in manufacturer und füllt diese Spalte daneben nur dort, wo der Name nicht eindeutig ist.',
+				'en' => 'Manufacturer of the tenant. The AI export names it in manufacturer and fills this column next to it only where the name is not unique.',
+			],
 		],
 		'manufacturersku' => [
 			'label' => [
