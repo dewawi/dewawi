@@ -214,7 +214,10 @@ try:
                         driver.keys('enter')
                         driver.wait('return calls.length===1')
                         check(driver.execute('return calls[0].data.context_action==="index"&&calls[0].data.daterange==="all"&&calls[0].data.country==="0"&&calls[0].data.catid==="all"'), f'{context}: report reset defaults changed')
-                        check(driver.execute('var b=document.querySelector("button[name=export]");return !!b&&!b.classList.contains("dw-btn--control")&&!b.querySelector("svg")'), f'{context}: report export migrated')
+                        # UI3 presents the report export through the standard Export action; it posts the current filters as a download form.
+                        check(driver.execute('var b=document.querySelectorAll("button[name=export]");return b.length===1&&b[0].classList.contains("export")&&b[0].classList.contains("dw-btn--control")&&b[0].querySelector("use").getAttribute("href")==="#dw-icon-export"&&(b[0].getAttribute("aria-label")||b[0].textContent.trim())===arguments[0]', ['Exportieren' if locale == 'de_DE' else 'Export']), f'{context}: report export not the standard Export action')
+                        driver.execute('window.submits=[];HTMLFormElement.prototype.submit=function(){submits.push({action:new URL(this.action).pathname,method:this.method,data:Object.fromEntries(new FormData(this))})};calls=[];navigations=[];document.querySelector("button[name=export] use").dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}))')
+                        check(driver.execute('var s=submits[0];return submits.length===1&&!calls.length&&!navigations.length&&s.method==="post"&&s.action===arguments[0]+"/export"&&s.data.daterange==="all"&&s.data.country==="0"&&s.data.catid==="all"&&!document.querySelector("body > form[action$=\'/export\']")', [route]), f'{context}: report export request changed: {driver.execute("return submits")}')
                     elif action in ['index', 'select']:
                         driver.execute('calls=[];$("input[name=keyword]").val("query").trigger("input")')
                         driver.wait('return calls.length===1')
@@ -261,7 +264,8 @@ try:
                     driver.emulate_viewport(width, 1100)
                     driver.navigate(f'http://127.0.0.1:{server.server_port}/fixture/legacy/{locale}/{controller}')
                     driver.wait('return !!window.calls')
-                    check(driver.execute('var b=document.querySelector("button[name=copy]");return document.querySelectorAll(".dw-icon-symbols").length===1&&!document.querySelector(".dw-btn--control")&&!!b&&getComputedStyle(b).backgroundImage.includes("/images/copy.png")&&fixtureErrors.length===0'), f'{locale}/{controller}/{width}: excluded toolbar migrated or broken')
+                    # UI3 moved every admin toolbar to the standard actions; none keeps a PNG button.
+                    check(driver.execute('var b=document.querySelector("button[name=copy]"),t=[...document.querySelectorAll(".dw-toolbar button")];return document.querySelectorAll(".dw-icon-symbols").length===1&&!!b&&b.classList.contains("dw-btn--control")&&b.querySelector("use").getAttribute("href")==="#dw-icon-copy"&&b.textContent.trim()===arguments[0]&&document.querySelectorAll(".dw-btn--control").length===arguments[1]&&t.every(x=>x.classList.contains("dw-btn--control")&&!getComputedStyle(x).backgroundImage.includes("/images/"))&&fixtureErrors.length===0', ['Kopieren' if locale == 'de_DE' else 'Copy', 9 if controller == 'config' else 11]), f'{locale}/{controller}/{width}: admin toolbar not on the standard actions or broken')
     print(f'PASS: {checks} shared toolbar browser assertions')
 finally:
     if driver:
