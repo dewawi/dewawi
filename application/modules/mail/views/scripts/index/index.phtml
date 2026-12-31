@@ -196,7 +196,10 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 		(bool)(int)$row['aiexpected'] => 'unchecked',
 		default => 'unread' })), (string)($hint['deadline'] ?? ''), $mailDay));
 	if ($rankName === 'check' && $check === 'automatic') $parts[] = '<a href="' . $e($url($placeParam + ['view' => 'tidy', 'group' => $row['seriesgroup']])) . '">' . $e($this->translate('MAIL_OPEN_SERIES')) . '</a>';
-	if ($hint && $hint['nextstep'] !== null && $hint['nextstep'] !== '') $ai[] = $e(sprintf($this->translate('MAIL_OPEN_NEXT'), $hint['nextstep']));
+	// The AI's day of an action passed and no reply is owed (Mail_Model_Inbox::passed()): whether the pickup or appointment
+	// took place is unknown, so its state is to check instead of the step the AI named before it.
+	if ((int)($row['openpast'] ?? 0) && (int)($row['openai'] ?? 0)) $ai[] = '<strong data-mail-status-check>' . $e($this->translate('MAIL_OPEN_STATUS')) . '</strong>';
+	elseif ($hint && $hint['nextstep'] !== null && $hint['nextstep'] !== '') $ai[] = $e(sprintf($this->translate('MAIL_OPEN_NEXT'), $hint['nextstep']));
 	if ($ai) $parts[] = '<span class="dw-mail-reason__ai">' . $e($this->translate('MAIL_AI_SHORT')) . ' · ' . implode(' · ', $ai) . '</span>';
 	if (!$parts && $rankName !== '') $parts[] = '<span class="dw-mail-muted dw-mail-inline-text">' . $e($this->translate('MAIL_OPEN_CHIP_' . strtoupper($rankName))) . '</span>';
 	return $parts ? '<span class="dw-mail-reason">' . implode(' · ', $parts) . '</span>' : '';

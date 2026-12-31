@@ -1190,6 +1190,7 @@ return [
 	'MAIL_OPEN_CHECK_CORRESPONDENCE' => 'From a sender this mailbox has answered before – check briefly whether anything is to be done',
 	'MAIL_OPEN_CHECK_SERIES' => 'From a series that was worked on before – check briefly whether anything is to be done',
 	'MAIL_OPEN_SERIES' => 'Show the whole series',
+	'MAIL_OPEN_STATUS' => 'Deadline passed, outcome unknown: check the status',
 	'MAIL_OPEN_NEXT' => 'Next step: %s',
 	'MAIL_OPEN_UNCHECKED' => 'Unread and not checked with AI yet in %2$s: %1$d',
 	'MAIL_OPEN_UNCHECKED_LINK' => 'Offer a check',

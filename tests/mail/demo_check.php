@@ -55,7 +55,7 @@ $demo = new MailDemo($db, BASE_PATH);
 $made = $demo->create($password, $now);
 $client = (int)$made['tenant'];
 $user = (int)$made['account'];
-check($made['messages'] === 27 && $made['checked'] === 20 && $demo->tenant() === $client && str_contains(refused(fn() => (new MailDemo($db, BASE_PATH))->create($password, $now)), 'exists'),
+check($made['messages'] === 37 && $made['checked'] === 29 && $demo->tenant() === $client && str_contains(refused(fn() => (new MailDemo($db, BASE_PATH))->create($password, $now)), 'exists'),
 	'Created once: ' . json_encode($made));
 $account = $db->fetchRow('SELECT username, password, clientid, admin, systemoperator, activated FROM user WHERE id = ?', [$user]);
 check($account['username'] === 'demo-mail' && (int)$account['clientid'] === $client && (int)$account['admin'] === 1 && (int)$account['systemoperator'] === 0 && (int)$account['activated'] === 1
@@ -85,7 +85,23 @@ $ranks = [];
 foreach (Mail_Model_Inbox::OPEN_RANKS as $rank) $ranks[$rank] = (int)$inbox->messages(null, 1, Mail_Model_Inbox::filter(['view' => 'open', 'rank' => $rank]), $zone)['total'];
 check(!in_array(0, $ranks, true), 'Every open rank has messages: ' . json_encode($ranks));
 $id = static fn(string $key) => (int)$db->fetchOne('SELECT id FROM mailmessage WHERE clientid = ? AND messageid = ?', [$client, $key . '@demo.invalid']);
+// What is to be done today: the obligation of today among the first matters before urgency without a day; sign-in notices
+// with a time are no task; a moved pickup counts its new day, the pickup it moved has none; a pickup past without news is
+// still due but after the urgent ones (its state to check); a request through a list is never offered to tidy away.
+$day = static fn(int $days) => $now->setTimezone($zone)->modify(($days >= 0 ? '+' : '') . $days . ' days')->format('Y-m-d');
+$open = array_column($inbox->messages(null, 1, ['view' => 'open'], $zone)['rows'], null, 'id');
+$state = static fn(string $key) => [(int)($open[$id($key)]['openrank'] ?? 0), (int)($open[$id($key)]['aiexpired'] ?? 0), $open[$id($key)]['duedate'] ?? null];
 $hint = static fn(string $key) => $db->fetchRow('SELECT state, replykind, deadline, duedate, priority FROM mailai WHERE clientid = ? AND mailmessageid = ?', [$client, $id($key)]);
+$aiDay = static fn(string $key) => $db->fetchOne('SELECT duedate FROM mailai WHERE clientid = ? AND mailmessageid = ?', [$client, $id($key)]);
+check($aiDay('signin-link') === $day(-1) && $aiDay('pickup') === $day(-2) && $aiDay('pickup-moved') === $day(3) && $aiDay('pickup-stale') === $day(-1),
+	'The stored AI days of the cases of today (their words occur in the text): ' . json_encode(array_map($aiDay, ['signin-link', 'pickup', 'pickup-moved', 'pickup-stale'])));
+$first = array_map('intval', array_column($inbox->first(null, null, [], $zone), 'id'));
+$urgentAt = array_filter(array_map(static fn(string $key) => array_search($id($key), $first, true), ['urgent', 'urgent-2', 'urgent-3', 'urgent-4', 'urgent-5']), 'is_int');
+check(in_array($id('today'), $first, true) && ($urgentAt === [] || array_search($id('today'), $first, true) < min($urgentAt)) && !array_intersect([$id('signin-link'), $id('signin-code'), $id('pickup-stale')], $first)
+	&& $state('signin-link') === [7, 2, null] && $state('signin-code')[0] === 7 && $state('signin-code')[2] === null && $hint('signin-code') === false && $state('pickup-moved') === [4, 0, $day(3)] && $state('pickup')[2] === null && $state('pickup')[0] !== 1
+	&& $state('pickup-stale') === [1, 0, $day(-1)], 'Today first, sign-in notices no task, the moved pickup on its new day: ' . json_encode(['first' => $first, 'states' => array_map($state, ['signin-link', 'signin-code', 'pickup', 'pickup-moved', 'pickup-stale'])]));
+$tidyRows = array_column($inbox->messages(null, 1, ['view' => 'tidy'], $zone)['rows'], null, 'id');
+check(!isset($tidyRows[$id('request-list')]) && isset($tidyRows[$id('news-1')]) && $tidyRows[$id('news-1')]['tidydoubt'] === null, 'A request through a list is held from tidying up, the newsletter stays: ' . json_encode(array_keys($tidyRows)));
 $december = (int)$now->format('Y') - ((new DateTimeImmutable($now->format('Y') . '-12-29 09:00:00', new DateTimeZone('UTC'))) > $now ? 1 : 0);
 check($hint('yearend')['duedate'] === ($december + 1) . '-01-05' && $hint('vague')['duedate'] === null && $hint('vague')['deadline'] === 'zeitnah' && $hint('weekday')['duedate'] !== null
 	&& $hint('several')['replykind'] === 'rueckruf,schriftlich' && $hint('action')['replykind'] === 'handlung' && $hint('internal')['replykind'] === 'intern' && $hint('urgent')['priority'] === 'dringend',

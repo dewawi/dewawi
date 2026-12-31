@@ -184,6 +184,11 @@ final class MailDemo
 		$december = new DateTimeImmutable($year . '-12-29 09:00:00', new DateTimeZone('UTC'));
 		if ($december > $now) $december = $december->modify('-1 year');
 		$list = "List-Id: <aktuell.newsletter." . self::DOMAIN . ">\r\nList-Unsubscribe: <mailto:abmelden@newsletter." . self::DOMAIN . ">";
+		// Days relative to now in the tenant's time zone, as the deadline words of the cases of what is due today name them.
+		$zone = Mail_Service_Deadline::zone($this->db, (int)$this->client);
+		$on = static fn(int $days, string $format = 'd.m.Y') => $now->setTimezone($zone)->modify(($days >= 0 ? '+' : '') . $days . ' days')->format($format);
+		$urgent = static fn(string $market, string $hall) => ['team', 'Markt ' . $market, 'technik@markt-' . strtolower($market) . '.' . self::DOMAIN, 'Störung ' . $hall,
+			'Die Anlage in ' . $hall . ' meldet eine Störung. Bitte melden Sie sich.', 2, '', 'INBOX', $hint('Service', 'dringend', 'ja', ['rueckruf'], 'Eine Anlage meldet eine Störung.', 'Techniker anrufen')];
 		return [
 			'overdue' => ['team', 'Planungsbüro West', 'planung@west.' . self::DOMAIN, 'Angebot Kälteanlage', 'Bitte senden Sie uns das Angebot bis morgen.', 72, '', 'INBOX',
 				$hint('Angebotsanfrage', 'normal', 'ja', ['schriftlich'], 'Das Planungsbüro bittet um ein Angebot für eine Kälteanlage.', 'Angebot schreiben', 'bis morgen')],
@@ -229,6 +234,23 @@ final class MailDemo
 				$hint('Werbung', 'normal', 'nein', [], 'Ein Newsletter mit Messeterminen.', 'Keiner')],
 			'news-3' => ['team', 'Aktuell Newsletter', 'news@newsletter.' . self::DOMAIN, 'Sonderaktion', 'Nur diese Woche: Rabatt auf Ersatzteile.', 24, $list, 'INBOX',
 				$hint('Werbung', 'normal', 'nein', [], 'Eine Werbeaktion für Ersatzteile.', 'Keiner')],
+			// What is to be done today (block 1 of 1.3.4): four more urgent matters without a day beside "urgent", so the
+			// obligation of today ("today") must come before urgency without a day among the first five; sign-in notices whose
+			// link or code ends at a time of a day (no task, their notice to check; a code never goes to the AI, Mail_Service_Ai::secret()); a pickup the carrier moved by a reply to it
+			// (the new day counts), one whose day passed without news (its state to check), and a request sent through a list.
+			'urgent-2' => $urgent('West', 'Halle 2'), 'urgent-3' => $urgent('Nord', 'Halle 3'), 'urgent-4' => $urgent('Süd', 'Halle 4'), 'urgent-5' => $urgent('Mitte', 'Halle 5'),
+			'signin-link' => ['team', 'Kundenportal', 'noreply@portal-konto.' . self::DOMAIN, 'Ihr Anmeldelink', 'Ihr Anmeldelink ist gültig bis ' . $on(-1) . ' 10:15 Uhr.', 30,
+				'Auto-Submitted: auto-generated', 'INBOX', $hint('Buchhaltung', 'normal', 'nein', ['handlung'], 'Ein Anmeldelink für das Kundenportal.', 'Link verwenden', 'gültig bis ' . $on(-1) . ' 10:15')],
+			'signin-code' => ['team', 'Kundenportal', 'noreply@portal-konto.' . self::DOMAIN, 'Neue Anmeldung: Ihr Bestätigungscode', 'Ihr Bestätigungscode ist heute bis 23:45 Uhr gültig.', 1,
+				'Auto-Submitted: auto-generated', 'INBOX', null],
+			'pickup' => ['team', 'Spedition Ring', 'dispo@spedition-ring.' . self::DOMAIN, 'Abholung Palette 12', 'Wir holen die Palette am ' . $on(-2) . ' zwischen 10 und 12 Uhr ab. Bitte bereitstellen.', 96, '', 'INBOX',
+				$hint('Lieferung', 'normal', 'nein', ['handlung'], 'Die Spedition kündigt die Abholung einer Palette an.', 'Palette bereitstellen', 'am ' . $on(-2))],
+			'pickup-moved' => ['team', 'Spedition Ring', 'dispo@spedition-ring.' . self::DOMAIN, 'AW: Abholung Palette 12', 'Die Abholung verschiebt sich auf den ' . $on(3) . '.', 30,
+				'In-Reply-To: <pickup@' . self::DOMAIN . '>', 'INBOX', $hint('Lieferung', 'normal', 'nein', ['handlung'], 'Die Abholung der Palette ist verschoben.', 'Palette zum neuen Termin bereitstellen', 'auf den ' . $on(3))],
+			'pickup-stale' => ['team', 'Spedition Ring', 'dispo@spedition-ring.' . self::DOMAIN, 'Abholung Kühlgeräte', 'Wir holen die Kühlgeräte am ' . $on(-1) . ' zwischen 8 und 10 Uhr ab.', 72, '', 'INBOX',
+				$hint('Lieferung', 'normal', 'nein', ['handlung'], 'Die Spedition kündigt die Abholung der Kühlgeräte an.', 'Kühlgeräte bereitstellen', 'am ' . $on(-1))],
+			'request-list' => ['team', 'Anfrageportal', 'anfragen@portal-anfragen.' . self::DOMAIN, 'Anfrage: Angebot für drei Verdampfer', 'Ein Interessent bittet über das Portal um ein Angebot für drei Verdampfer.', 20,
+				'List-Id: <anfragen.portal-anfragen.' . self::DOMAIN . '>', 'INBOX', $hint('Angebotsanfrage', 'normal', 'ja', ['schriftlich'], 'Ein Interessent bittet um ein Angebot.', 'Angebot schreiben')],
 			'own-written' => ['own', 'Kälte Nord', 'service@kaelte-nord.' . self::DOMAIN, 'Ersatzteilliste', 'Können Sie uns die Ersatzteilliste für die Anlage schicken?', 96, '', 'INBOX', null],
 			'own-urgent' => ['own', 'Kunde Turm', 'chef@turm.' . self::DOMAIN, 'Anlage ausgefallen', 'Unsere Anlage ist ausgefallen, bitte dringend melden.', 1, '', 'INBOX', null],
 			'own-news' => ['own', 'Fachverlag', 'abo@fachverlag.' . self::DOMAIN, 'Ihre Fachzeitschrift', 'Die neue Ausgabe ist erschienen.', 30, "List-Id: <abo.fachverlag." . self::DOMAIN . ">", 'INBOX', null],

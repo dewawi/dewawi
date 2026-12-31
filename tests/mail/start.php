@@ -211,6 +211,111 @@ $change(4406, $waitedAi, 'need', 'waiting', 'customer');
 $waitedRow = array_column($inbox(4406)->messages(null, 1, ['view' => 'open'], $berlin)['rows'], null, 'id')[$waitedAi] ?? [];
 check((int)($waitedRow['openrank'] ?? 0) === 5 && ($waitedRow['duedate'] ?? null) === $day(-1) && !in_array($waitedAi, array_map('intval', array_column($inbox(4406)->first(null, null, [], $berlin), 'id')), true),
 	'Waiting decided: an unconfirmed AI deadline of yesterday does not make it due, its day stays shown: ' . json_encode([$waitedRow['openrank'] ?? null, $waitedRow['duedate'] ?? null]));
+// --- What is to be done today (block 1 of 1.3.4), synthetic: a user and mailbox of their own ------------------------------
+$db->insert('user', ['id' => 4407, 'name' => 'Start 4407', 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$today7 = $box('Heute', 'personal', 4407, [4407 => 0]);
+$kinds = static fn(int $id, string $kinds) => $db->update('mailai', ['replykind' => $kinds], ['mailmessageid = ?' => $id]);
+$open7 = static fn() => array_column($inbox(4407)->messages(null, 1, ['view' => 'open'], $berlin)['rows'], null, 'id');
+$first7 = static fn() => array_map('intval', array_column($inbox(4407)->first(null, null, [], $berlin), 'id'));
+// Five equally urgent matters without a day and one order whose customer asks for it today (an obligation of today, the AI
+// read its day): the order is among the first matters, before urgency without a day, as is a call back whose AI day passed
+// (still owed, overdue first). Urgency words alone name no day.
+$urgentNoDay = [];
+foreach ([20, 30, 40, 50, 60] as $minutes) {
+	$urgentNoDay[] = $id = $import($today7, 'Service <technik@heute-anlage.test>', "Störung Halle $minutes", $minutes);
+	$result($id, 'Service', 'dringend', 'ja', 'sofort');
+}
+$orderToday = $import($today7, 'Kunde <einkauf@heute-kunde.test>', 'Bestellung Lieferung heute', 90);
+$result($orderToday, 'Bestellung', 'normal', 'ja', 'heute bis 14 Uhr', $day(0));
+$kinds($orderToday, 'handlung');
+$passed = $import($today7, 'Kunde <einkauf@heute-kunde.test>', 'Rückruf vorgestern erbeten', 600);
+$result($passed, 'Service', 'normal', 'ja', 'bis vorgestern', $day(-2));
+$kinds($passed, 'rueckruf');
+$rows7 = $open7();
+check(Mail_Service_Deadline::resolve('sofort', gmdate('Y-m-d H:i:s'), $berlin) === null && Mail_Service_Deadline::resolve('dringend, umgehend, asap', gmdate('Y-m-d H:i:s'), $berlin) === null
+	&& $rows7[$urgentNoDay[0]]['duedate'] === null && (int)$rows7[$urgentNoDay[0]]['openrank'] === 2, 'Urgency words alone name no day');
+check($first7() === [$passed, $orderToday, ...array_slice($urgentNoDay, 0, 3)] && (int)$rows7[$orderToday]['openrank'] === 1 && $rows7[$orderToday]['duedate'] === $day(0)
+	&& (int)$rows7[$passed]['openrank'] === 1 && $rows7[$passed]['duedate'] === $day(-2) && (int)$rows7[$passed]['openpast'] === 0,
+	'An obligation of today and an overdue call back come before five urgent matters without a day: ' . json_encode($first7()));
+$start7 = $inbox(4407)->start($today7, null, Mail_Model_Inbox::filter([]), $berlin);
+check(array_map('intval', array_column($start7['first'], 'id')) === $first7() && $start7['triage']['ranks'][1] === 2 && $start7['triage']['ranks'][2] === 5,
+	'The start view lists the same first matters and counts the ranks as before: ' . json_encode([array_column($start7['first'], 'id'), $start7['triage']['ranks']]));
+// What people set still comes first: a follow-up today puts a reply before the order of today.
+$followed7 = $import($today7, 'Kunde <einkauf@heute-kunde.test>', 'Angebot nachfassen', 700);
+$result($followed7, 'Angebotsanfrage', 'normal', 'ja');
+$change(4407, $followed7, 'followup', $day(0));
+check($first7() === [$followed7, $passed, $orderToday, ...array_slice($urgentNoDay, 0, 2)], 'A follow-up of today before the AI deadlines: ' . json_encode($first7()));
+// Login links with a day and a time: never overdue nor due today, also on an old result whose category asks something
+// (before instruction version 5, Buchhaltung) or one that names an action; the notice about the account stays to check.
+$linkYesterday = $import($today7, 'Portal <noreply@heute-portal.test>', 'Ihr Anmeldelink', 1500, ['Auto-Submitted: auto-generated'], 'Ihr Anmeldelink ist gültig bis gestern 10:15 Uhr.');
+$result($linkYesterday, 'Buchhaltung', 'normal', 'nein', 'gültig bis ' . (new DateTimeImmutable($day(-1)))->format('d.m.Y') . ' 10:15', $day(-1));
+$db->update('mailai', ['replykind' => null], ['mailmessageid = ?' => $linkYesterday]);
+$linkToday = $import($today7, 'Portal <noreply@heute-portal.test>', 'Neue Anmeldung: Ihr Bestätigungscode', 30, [], 'Ihr Bestätigungscode ist heute bis 18:30 Uhr gültig.');
+$result($linkToday, 'Sonstiges', 'normal', 'nein', 'heute bis 18:30', $day(0));
+$kinds($linkToday, 'handlung');
+// A real order with a short deadline of today from the same kind of sender stays due today.
+$shortOrder = $import($today7, 'Portal <noreply@heute-portal.test>', 'Auftrag 77: Freigabe erforderlich', 45, [], 'Bitte geben Sie den Auftrag heute bis 16 Uhr frei.');
+$result($shortOrder, 'Bestellung', 'normal', 'ja', 'heute bis 16 Uhr', $day(0));
+$kinds($shortOrder, 'handlung');
+$rows7 = $open7();
+$state7 = static fn(int $id) => [(int)($rows7[$id]['openrank'] ?? 0), (int)($rows7[$id]['aiexpired'] ?? 0), $rows7[$id]['duedate'] ?? null];
+check($state7($linkYesterday) === [7, 2, null] && $state7($linkToday) === [7, 2, null] && $state7($shortOrder) === [1, 0, $day(0)]
+	&& !array_intersect([$linkYesterday, $linkToday], $first7()) && in_array($shortOrder, $first7(), true),
+	'A login link of yesterday or today with a time is no task, its account notice stays to check; a short order of today stays due: ' . json_encode(array_map($state7, [$linkYesterday, $linkToday, $shortOrder])));
+// The conversation: a pickup the AI read for two days ago; the carrier's reply to it (by In-Reply-To) names a new day, so that
+// day counts and the earlier one names none (no second task). A reply without a day, a message with the same subject but no
+// header link, and our own answer change nothing: the passed day stays, its state to check (openpast), after the urgent ones.
+$pickup = $import($today7, 'Spedition <dispo@heute-spedition.test>', 'Abholung Palette 12', 4 * 1440, [], 'Abholung am Montag zwischen 10 und 12 Uhr.');
+$result($pickup, 'Lieferung', 'normal', 'nein', 'Abholung ' . (new DateTimeImmutable($day(-2)))->format('d.m.'), $day(-2));
+$kinds($pickup, 'handlung');
+$moved = $import($today7, 'Spedition <dispo@heute-spedition.test>', 'AW: Abholung Palette 12', 2 * 1440, ['In-Reply-To: <' . trim((string)$midOf($pickup), '<>') . '>'], 'Die Abholung verschieben wir.');
+$result($moved, 'Lieferung', 'normal', 'nein', 'neuer Termin ' . (new DateTimeImmutable($day(3)))->format('d.m.'), $day(3));
+$kinds($moved, 'handlung');
+$stale = $import($today7, 'Spedition <dispo@heute-spedition.test>', 'Abholung Palette 14', 4 * 1440, [], 'Abholung am Montag.');
+$result($stale, 'Lieferung', 'normal', 'nein', 'Abholung ' . (new DateTimeImmutable($day(-2)))->format('d.m.'), $day(-2));
+$kinds($stale, 'handlung');
+$noDay = $import($today7, 'Spedition <dispo@heute-spedition.test>', 'AW: Abholung Palette 14', 2 * 1440, ['In-Reply-To: <' . trim((string)$midOf($stale), '<>') . '>'], 'Wir melden uns.');
+$result($noDay, 'Lieferung', 'normal', 'nein');
+$sameSubject = $import($today7, 'Spedition <dispo@heute-spedition.test>', 'AW: Abholung Palette 14', 1440, [], 'Neuer Termin folgt.');
+$result($sameSubject, 'Lieferung', 'normal', 'nein', 'neuer Termin ' . (new DateTimeImmutable($day(4)))->format('d.m.'), $day(4));
+$rows7 = $open7();
+$state7 = static fn(int $id) => [(int)($rows7[$id]['openrank'] ?? 0), (int)($rows7[$id]['aiexpired'] ?? 0), $rows7[$id]['duedate'] ?? null];
+check($state7($moved) === [4, 0, $day(3)] && ($rows7[$pickup]['duedate'] ?? null) === null && (int)($rows7[$pickup]['openrank'] ?? 0) !== 1
+	&& $state7($stale) === [1, 0, $day(-2)] && (int)$rows7[$stale]['openpast'] === 1 && !in_array($stale, $first7(), true) && $state7($sameSubject) === [4, 0, $day(4)],
+	'A new day in a reply by its headers takes the place of the earlier one; without a day or by the subject alone the passed day stays: ' . json_encode(array_map($state7, [$pickup, $moved, $stale, $noDay, $sameSubject])));
+// A later reply with a day that was deleted on the server, or one in a folder of a shared mailbox not released to its
+// members, takes nothing away; once the folder is released, its day counts.
+$gone = $import($today7, 'Spedition <dispo@heute-spedition.test>', 'AW: Abholung Palette 14', 600, ['In-Reply-To: <' . trim((string)$midOf($stale), '<>') . '>'], 'Neuer Termin.');
+$result($gone, 'Lieferung', 'normal', 'nein', 'neuer Termin ' . (new DateTimeImmutable($day(5)))->format('d.m.'), $day(5));
+$db->update('mailmessage', ['serverdeleted' => gmdate('Y-m-d H:i:s')], ['id = ?' => $gone]);
+$team7 = $box('Heuteteam', 'shared', null, [4407 => 1]);
+$teamPickup = $import($team7, 'Spedition <dispo@heute-spedition.test>', 'Abholung Palette 16', 4 * 1440, [], 'Abholung am Montag.');
+$result($teamPickup, 'Lieferung', 'normal', 'nein', 'Abholung ' . (new DateTimeImmutable($day(-2)))->format('d.m.'), $day(-2));
+$kinds($teamPickup, 'handlung');
+$teamMoved = $import($team7, 'Spedition <dispo@heute-spedition.test>', 'AW: Abholung Palette 16', 2 * 1440, ['In-Reply-To: <' . trim((string)$midOf($teamPickup), '<>') . '>'], 'Die Abholung verschieben wir.');
+$result($teamMoved, 'Lieferung', 'normal', 'nein', 'neuer Termin ' . (new DateTimeImmutable($day(3)))->format('d.m.'), $day(3));
+$db->update('mailmessage', ['folder' => 'Spedition'], ['id = ?' => $teamMoved]);
+$stateIn = static fn(array $rows, int $id) => [(int)($rows[$id]['openrank'] ?? 0), (int)($rows[$id]['aiexpired'] ?? 0), $rows[$id]['duedate'] ?? null];
+$rows7 = $open7();
+$hidden = [$stateIn($rows7, $stale), $stateIn($rows7, $teamPickup)];
+$db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $team7, 'name' => 'Spedition', 'pathdelimiter' => '/', 'syncenabled' => 1, 'selectable' => 1, 'created' => $now]);
+$rows7 = $open7();
+check($hidden === [[1, 0, $day(-2)], [1, 0, $day(-2)]] && ($rows7[$teamPickup]['duedate'] ?? null) === null,
+	'A deleted reply or one in a folder not released takes no day away; a released one does: ' . json_encode([$hidden, $stateIn($rows7, $teamPickup)]));
+// In a shared mailbox a sign-in notice whose link ended is to be checked as in a personal one: open on its arrival is
+// nobody's action; once a person takes it up, it is their work. Done with afterwards.
+$teamLink = $import($team7, 'Portal <noreply@heute-portal.test>', 'Ihr Anmeldelink', 1500, [], 'Ihr Anmeldelink ist gültig bis gestern 10:15 Uhr.');
+$result($teamLink, 'Buchhaltung', 'normal', 'nein', 'gültig bis ' . (new DateTimeImmutable($day(-1)))->format('d.m.Y') . ' 10:15', $day(-1));
+$db->update('mailai', ['replykind' => null], ['mailmessageid = ?' => $teamLink]);
+$arrived = [$db->fetchOne('SELECT workstate FROM mailmessage WHERE id = ?', [$teamLink]), $stateIn($open7(), $teamLink)];
+$db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 4407, 'workby' => 4407], ['id = ?' => $teamLink]);
+$taken = $stateIn($open7(), $teamLink);
+$db->update('mailmessage', ['workstate' => 'done'], ['id = ?' => $teamLink]);
+check($arrived === ['open', [7, 2, null]] && $taken === [4, 2, null] && !in_array($teamLink, $first7(), true),
+	'A login link that ended in a shared mailbox is to be checked, taken up it is work: ' . json_encode([$arrived, $taken]));
+// An obligation of its own stays: the earlier message also asked for a written reply, which the new day does not answer.
+$db->update('mailai', ['reply' => 'ja', 'replykind' => 'handlung,schriftlich'], ['mailmessageid = ?' => $pickup]);
+check((int)($open7()[$pickup]['openrank'] ?? 0) === 3 && $open7()[$pickup]['duedate'] === null, 'Its own reply stays open without the earlier day');
 // Our answer sent, then delivery reports (failed, delayed, partly delivered) and a message with a similar subject without any
 // reference: none is answered, sent again, linked or done with, the answered message keeps its place; all stay findable.
 $asked = $import($cases, 'Kunde <einkauf@fristen-kunde.test>', 'Anfrage Kälteanlage', 300);

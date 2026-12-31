@@ -59,6 +59,16 @@
   Sprachdateien als gewöhnliches Format mit `%s` und `%%`, das die Übersetzungsprüfung lesen und jede Formatierung
   ohne Fehler einsetzen kann; die Anzeige bleibt gleich. <!-- intern -->
 
+### Fehlerbehebungen
+
+- E-Mail › Posteingang › *Zuerst bearbeiten*: Was laut KI heute fällig ist, steht jetzt vor dringenden Nachrichten ohne
+  Tag; ein Wort wie *dringend* oder *sofort* allein nennt keinen Tag. Anmeldelinks und Bestätigungscodes, deren
+  Gültigkeit heute oder früher endet, erscheinen nicht mehr als fällige Aufgabe, ihr Hinweis zu Konto oder Sicherheit
+  bleibt zu prüfen, auch in einem Team-Postfach, bis jemand ihn übernimmt. Nennt eine spätere Nachricht derselben Unterhaltung (Antwort-Kopfzeile, nicht derselbe Betreff) einen
+  neuen Tag, etwa eine verschobene Abholung, gilt dieser. Ist der Tag einer Handlung ohne geschuldete Antwort vorbei
+  (etwa eine Abholung), zeigt sie *Status prüfen* statt des alten nächsten Schritts. Gilt auch für vorhandene Nachrichten, ohne neuen KI-Aufruf und ohne Datenbank-Update.
+  [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
+
 ## 1.3.3 – 31.12.2026
 
 Release der gemeinsamen Entwicklungslinie (Tag `1.3.3`): Fehlerbehebungen, Sicherheitskorrekturen und

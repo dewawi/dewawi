@@ -165,10 +165,12 @@ web upload. Use only synthetic or explicitly authorized messages.
 
 `tests/mail/demo.php` creates a standalone tenant „Demo (künstlich)" in a test installation, so the inbox can be tried
 without paid AI calls and without any real mailbox. The tenant has its own administrator `demo-mail` and a team and a
-personal mailbox, and holds 27 synthetic messages. The tool writes the AI hints of instruction version 5 for 20 of them
+personal mailbox, and holds 37 synthetic messages. The tool writes the AI hints of instruction version 5 for 29 of them
 through the normal check of a message, with a scripted local answer. The messages cover sorting, call backs, written
 replies, internal work, deadlines (including one across the year change), tidying up, a delivery report, own replies, a
-message people wait on and an unanswered message of a known contact. To try it, sign in as `demo-mail` and choose
+message people wait on and an unanswered message of a known contact. For the first matters of the start view they add an
+obligation of today beside five urgent matters without a day, sign-in notices whose link or code ends at a time (the code is never sent to the AI), a pickup the carrier
+moved in a reply, a pickup whose day passed without news (*Status prüfen*) and a request sent through a list. To try it, sign in as `demo-mail` and choose
 *Alle Posteingänge* or *Demo Team (künstlich)* under *Ordner*: the inbox may open with the personal mailbox, which
 has no AI hints.
 
@@ -2385,6 +2387,17 @@ filtering and paging request no AI check and change nothing on the mail server.
      urgent (the list and the quick filter *Als dringend eingestuft* keep the AI's rating), stays held back
      when tidying up and is neither moved nor done (`Mail_Model_Inbox::expired()`). A mark *Wichtig*, a
      request taken up, a follow-up or a day a person confirmed decide as before.
+     A notice about an account or its security whose day is today or has passed (*gültig bis … 10:15*,
+     *heute bis 18:30*) is never a task, also when the AI asks for an action: the link or code serves
+     only the moment of the sign-in, so its notice stays to check and names no day, in a shared mailbox
+     as well: open on its arrival is nobody's action; a person who takes it up has it as work. A later message of
+     the same mailbox that provably continues the matter replaces the AI deadline of the earlier one: a
+     message from the other side, checked by the AI with a day of its own, whose `In-Reply-To` names the
+     earlier message or an answer of ours to it (sent through DEWAWI, or from the mailbox's own
+     address). Its day counts (a pickup moved to a new day); the earlier message keeps no day of the AI
+     and stays open with what it asks. The same subject, a later message without a day of its own, a
+     sent reply alone, a later message deleted or removed on the server, or one in a folder of a shared
+     mailbox not released to its members replaces nothing (`Mail_Model_Inbox::superseded()`).
   3. *Antwort nötig* – people decided *Wir müssen antworten*, the AI asks for a reply that is not yet
      known as sent, or the other side answered a matter we wait for (below); *Neue Nachricht im
      Verlauf eingegangen* then links that answer, and *Antworten* answers it, the current mail of the
@@ -2506,9 +2519,13 @@ filtering and paging request no AI check and change nothing on the mail server.
   ist offen?* to one rank; mailbox and filters stay), and *Alle* returns. Below, *Zuerst bearbeiten*
   lists up to five matters of ranks 1 to 3 with a badge
   (*Überfällig*, *Heute fällig*, *Dringend*, *Antwort nötig*), the reason and the next step, and a
-  link to the whole view: first what is due by people (a confirmed deadline, a follow-up), then the
-  urgent ones, then what is due only by the AI's deadline, then the replies, so older AI deadlines
-  never push current deadlines, follow-ups and urgent messages out; nothing is hidden or done with,
+  link to the whole view: first what is due by people (a confirmed deadline, a follow-up), then what
+  the AI's deadline makes due (an obligation of today or a reply or call back still owed after its
+  day comes before urgency without a day; an urgent word alone names no day), then the urgent ones,
+  then an action whose AI day passed while no reply is owed (a pickup, an appointment), then the
+  replies, so such past days never push current deadlines, follow-ups and urgent messages out. That
+  action shows *Frist vorbei, Ergebnis unbekannt: Status prüfen* instead of the stored next step, as
+  the AI cannot know whether it took place (`Mail_Model_Inbox::passed()`); nothing is hidden or done with,
   and *Was ist offen?* keeps every one in its rank; then *Zum Aufräumen* lists the ten latest messages to tidy up one by one
   (below) with their number and *Alle n anzeigen*; then *Weitere Nachrichten* lists the rest in time
   order. The sections appear only on the first page without a search, filter or other folder.

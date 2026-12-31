@@ -1550,6 +1550,33 @@ foreach ($accountBoxes as $type => $accountBox) {
 		"A notice about an account is to check one by one, not part of \"all\" ($type): " . json_encode([$accountDoubts, $accountOffer['count'] ?? null, $accountOffer['doubts'] ?? null]));
 }
 
+// Business mail sent through a list or a service is never part of "all" (block 1 of 1.3.4), in both kinds of mailbox: a
+// request, a file transfer of a person, an order confirmation forwarded without own text (manual check), and advertising
+// with a deadline a person confirmed (an open obligation). Real advertising series stay selectable together.
+foreach ($accountBoxes as $type => $accountBox) {
+	$series = 100;
+	$listed = static function (string $subject, string $body = 'Text', array $headers = [], bool $attachment = false) use ($import, $raw, $date, $accountBox, $type, &$series): int {
+		$series++;
+		return $import($accountBox, $raw("Dienst <news$series@dienst.test>", $subject, $date(6), $headers ?: ["List-Id: <s$series.$type.dienst.test>"], $body, $attachment), true);
+	};
+	$business = ['request' => $listed('Anfrage: Angebot für drei Verdampfer'), 'transfer' => $listed('Sie haben 3 Dateien erhalten', 'Ein Kunde hat Ihnen Zeichnungen übertragen.', ['Auto-Submitted: auto-generated']),
+		'forward' => $listed('WG: Auftragsbestätigung', '', [], true), 'obligation' => $listed('Aktion: Messestand buchen'), 'advert' => $listed('Neue Modelle im Shop'), 'advert2' => $listed('Sonderpreise im Januar')];
+	$result($business['request'], 'Angebotsanfrage', 'normal', 'ja');
+	$result($business['transfer'], 'Sonstiges');
+	$result($business['forward'], '', 'normal', 'nein', '', '', 'manual');
+	$result($business['obligation'], 'Werbung');
+	$result($business['advert'], 'Werbung');
+	$result($business['advert2'], 'Werbung');
+	$db->insert('mailfollow', ['clientid' => 1, 'mailboxid' => $accountBox, 'mailmessageid' => $business['obligation'], 'userid' => 0, 'deadline' => gmdate('Y-m-d', time() + 86400), 'deadlineset' => 1, 'revision' => 1,
+		'changedby' => 2113, 'changed' => $now]);
+	$tidyBusiness = $rowsOf(2113, $accountBox, ['view' => 'tidy']);
+	$place = static fn(int $id) => !array_key_exists($id, $tidyBusiness) ? 'held' : ($tidyBusiness[$id]['tidydoubt'] === null ? 'all' : 'single');
+	$places = array_map($place, $business);
+	check($places['request'] === 'held' && $places['obligation'] === 'held' && in_array($places['transfer'], ['held', 'single'], true) && in_array($places['forward'], ['held', 'single'], true)
+		&& $places['advert'] === 'all' && $places['advert2'] === 'all',
+		"Business mail through a list or a service is held or checked one by one, never in \"all\"; advertising stays selectable ($type): " . json_encode($places));
+}
+
 // The same at the end, in the mailboxes of the later cases (the personal mailbox of 2101 then holds 20,000 more).
 $overlap = $inBoth([2102, 2103, 2106, 2107, 2108, 2109, 2110, 2111, 2112], [$trip]);
 check(!$overlap['both'] && $overlap['open'] > 300 && $overlap['tidy'] > 200 && $overlap['check'] > 0, 'Also in the later mailboxes: ' . json_encode($overlap));

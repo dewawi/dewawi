@@ -14,9 +14,10 @@ class Mail_Model_Inbox
 	// Rows per page a device may choose (cookie mail-limit, pageSize()); anything else lists PAGE_SIZE.
 	public const PAGE_SIZES = [50, 100, 200];
 	// What orders a list (sortKey()): computed values of the open view by their alias (compared in HAVING), stored columns.
-	// The first matters (first()): due by people, urgent, due by the AI's deadline alone, a reply.
+	// The first matters (first()): due by people, due by the AI's deadline alone (an obligation of today comes before urgency
+	// without a day), urgent, an action whose AI day passed on an earlier day (its outcome is unknown: passed()), a reply.
 	private const SORT_COLUMNS = ['openrank' => 'openrank', 'openai' => 'openai', 'opennone' => 'opennone', 'opendue' => 'opendue', 'sortreceived' => 'm.receivedutc', 'id' => 'm.id',
-		'openfirst' => '(CASE openrank WHEN 1 THEN IF(openai = 1, 3, 1) WHEN 2 THEN 2 ELSE 4 END)'];
+		'openfirst' => '(CASE openrank WHEN 1 THEN IF(openai = 1, IF(openpast = 1, 4, 2), 1) WHEN 2 THEN 3 ELSE 5 END)'];
 	// Ids a move over all pages is bound to: the largest move plus the rows a page may leave out (more never fit a move).
 	public const MOVE_IDS = Mail_Service_Move::MAX + self::SHOWN;
 	// Mailboxes one move of the list of all inboxes covers at most.
@@ -178,10 +179,10 @@ class Mail_Model_Inbox
 
 	// Messages of a member mailbox this user may read: every folder of a personal mailbox (the owner is its only member);
 	// in a shared mailbox the INBOX, imported files and the folders an administrator released.
-	private function visible(): string
+	private function visible(string $alias = 'm'): string
 	{
-		return "(b.type = 'personal' OR m.folder IS NULL OR m.folder = 'INBOX' OR EXISTS (SELECT 1 FROM mailfolder vf WHERE vf.clientid = m.clientid AND vf.mailboxid = m.mailboxid"
-			. ' AND vf.name = m.folder AND vf.syncenabled = 1))';
+		return "(b.type = 'personal' OR $alias.folder IS NULL OR $alias.folder = 'INBOX' OR EXISTS (SELECT 1 FROM mailfolder vf WHERE vf.clientid = $alias.clientid AND vf.mailboxid = $alias.mailboxid"
+			. " AND vf.name = $alias.folder AND vf.syncenabled = 1))";
 	}
 
 	/** Unread messages of this user per mailbox and folder (null: imported files, shown with the INBOX). @return array<int, array<string, int>> */
@@ -730,16 +731,37 @@ class Mail_Model_Inbox
 	 * that asks something (asks()), due on the day it ended. $expired (expired()): it ended and is no obligation of ours, a
 	 * period that ended on a result that asks nothing, on automatic or mass mail by its headers or on a notice about an
 	 * account or its security (account()), as a rule the validity of a code, link or session; or a day it named that has
-	 * passed on a result that asks nothing, such as the end of an offer or of a link's validity. $day: otherwise, the day
-	 * the AI named (ait.duedate, NULL when none); a real deadline of a result that asks something stays due.
+	 * passed on a result that asks nothing, such as the end of an offer or of a link's validity, or that is today or passed
+	 * on a notice about an account or its security, also with a time ("gültig bis 30.12. 10:15"): a login link is never a
+	 * task, its notice stays to check. $day: otherwise, the day the AI named (ait.duedate, NULL when none); a real deadline
+	 * of a result that asks something stays due. A later message of the conversation with a day of its own (superseded())
+	 * takes the place of m's AI deadline ($none).
 	 */
 	private function window(DateTimeZone $zone, string $expired, string $period, string $day, string $none): string
 	{
 		[$ended] = $this->period();
 		$today = $this->db->quote((new DateTimeImmutable('now', $zone))->format('Y-m-d'));
 		$asks = $this->asks();
-		return 'IF(NOT (mf.deadlineset <=> 1) AND ' . $this->aiResult() . ", CASE $ended WHEN 1 THEN IF(COALESCE(NOT ($asks AND NOT COALESCE(m.bulkkind, '') IN ('auto', 'list', 'spam') AND NOT "
-			. $this->account() . "), 0), $expired, $period) ELSE IF(COALESCE(ait.duedate < $today AND NOT $asks, 0), $expired, $day) END, $none)";
+		return 'IF(NOT (mf.deadlineset <=> 1) AND ' . $this->aiResult() . ' AND NOT ' . $this->superseded() . ", CASE $ended WHEN 1 THEN IF(COALESCE(NOT ($asks AND NOT COALESCE(m.bulkkind, '') IN ('auto', 'list', 'spam') AND NOT "
+			. $this->account() . "), 0), $expired, $period) ELSE IF(COALESCE(ait.duedate < $today AND NOT $asks OR ait.duedate <= $today AND " . $this->account() . ", 0), $expired, $day) END, $none)";
+	}
+
+	/**
+	 * A later message of the other side in the mailbox of m that replies to m or to our answer to it (In-Reply-To: sent
+	 * through DEWAWI, or from the mailbox's own address) and whose checked AI result names a day of its own: the day of the
+	 * conversation moved on (a new appointment, a rescheduled pickup), so m's AI deadline names none (window()); the later
+	 * message is listed with its own day. Only a link by the headers counts, never the subject; m's other needs stay. A later
+	 * message deleted or removed on the server, or one in a folder of a shared mailbox not released to its members
+	 * (visible()), takes nothing away.
+	 */
+	private function superseded(): string
+	{
+		$own = "SELECT s.messageid FROM mailsend s WHERE s.clientid = m.clientid AND s.sourceid = m.id AND s.state IN ('accepted', 'partial') AND s.messageid <> ''"
+			. " UNION ALL SELECT o.messageid FROM mailmessage o WHERE o.clientid = m.clientid AND o.mailboxid = m.mailboxid AND o.inreplyto = m.messageid AND o.fromaddress <=> b.address AND o.messageid <> ''";
+		return "COALESCE(m.messageid <> '' AND EXISTS (SELECT 1 FROM mailmessage n JOIN mailai na ON na.clientid = n.clientid AND na.mailmessageid = n.id"
+			. ' WHERE n.clientid = m.clientid AND n.mailboxid = m.mailboxid AND n.id <> m.id AND NOT (n.fromaddress <=> b.address) AND n.receivedutc > m.receivedutc'
+			. ' AND n.serverremoved IS NULL AND n.serverdeleted IS NULL AND ' . $this->visible('n')
+			. " AND na.checked IS NOT NULL AND na.duedate IS NOT NULL AND (n.inreplyto = m.messageid OR n.inreplyto IN ($own))), 0)";
 	}
 
 	/**
@@ -892,8 +914,9 @@ class Mail_Model_Inbox
 		$reply = "$ai AND ait.reply = 'ja' AND $asked AND " . $this->replied() . " = ''";
 		// The AI deadline once (window()): 1 due, its day passed while people decided nothing about the matter (a period that
 		// ended on a result that asks something ended before now); 7 to check, it ended and asks nothing (expired()), 9 the
-		// same where a person marked the message as important, took it up or follows it up; 3 a later day; 0 none.
-		$window = $this->window($zone, "IF(NOT (m.mark <=> 'important' OR b.type = 'shared' AND m.workstate IN ('open', 'progress') OR $followup IS NOT NULL), 7, 9)", 'IF(mf.need IS NULL, 1, 3)',
+		// same where a person marked the message as important, took it up or follows it up (open on its arrival in a shared
+		// mailbox is nobody's action, bound()); 3 a later day; 0 none.
+		$window = $this->window($zone, "IF(NOT (m.mark <=> 'important' OR " . $this->bound()['work'] . " OR $followup IS NOT NULL), 7, 9)", 'IF(mf.need IS NULL, 1, 3)',
 			"IF(ait.duedate <= $today AND mf.need IS NULL, 1, IF(ait.duedate IS NULL, 0, 3))", '0');
 		return '(CASE WHEN ' . $this->done() . ' OR ' . $this->tidied() . ' THEN 0'
 			. " WHEN $advert AND NOT ($people) THEN 0"
@@ -1356,6 +1379,17 @@ class Mail_Model_Inbox
 	 * The first open matters of the list's place and filter (ranks due, urgent, a reply) for the start view of the list: due
 	 * by people, urgent, due by the AI's deadline alone, a reply (sortKey()); at most FIRST, without counting the rest.
 	 */
+	/**
+	 * The day the AI read for an action passed before today (tenant time zone) while it asks no reply of us: whether the
+	 * pickup, appointment or other step took place is unknown, so its state is to check (the list says so instead of the
+	 * step it named) and the first matters list it after urgency. A reply or call back still owed stays overdue.
+	 */
+	private function passed(DateTimeZone $zone): string
+	{
+		return 'COALESCE(' . $this->due($zone) . ' < ' . $this->db->quote((new DateTimeImmutable('now', $zone))->format('Y-m-d'))
+			. " AND NOT COALESCE(ait.reply <=> 'ja' OR FIND_IN_SET('schriftlich', ait.replykind) OR FIND_IN_SET('rueckruf', ait.replykind), 0), 0)";
+	}
+
 	public function first(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): array
 	{
 		$filter = ['view' => 'open', 'rank' => '', 'group' => '', 'first' => true] + $filter + self::filter([]);
@@ -1395,9 +1429,9 @@ class Mail_Model_Inbox
 			'own' => new Zend_Db_Expr($own), 'openrank' => new Zend_Db_Expr('IF(COALESCE(' . $this->openable($zone) . ', 0), ' . $this->rank($zone) . ', 0)'), 'kind' => new Zend_Db_Expr($this->tidyKind()),
 			'gkey' => new Zend_Db_Expr("IF($possible, " . $this->tidyKey() . ', NULL)'), 'doubt' => new Zend_Db_Expr("IF($own OR NOT $possible, 0, " . $this->tidyDoubt() . ' IS NOT NULL)'),
 			'unchecked' => new Zend_Db_Expr($unchecked), 'digest' => new Zend_Db_Expr($this->digest()), 'openai' => new Zend_Db_Expr('NOT ' . $this->peopleDue($zone)),
-			'due' => new Zend_Db_Expr($this->due($zone)), 'done' => new Zend_Db_Expr($this->done())]);
+			'due' => new Zend_Db_Expr($this->due($zone)), 'past' => new Zend_Db_Expr($this->passed($zone)), 'done' => new Zend_Db_Expr($this->done())]);
 		$parts = $this->db->fetchAll('SELECT c.mailboxid, c.own, c.openrank, c.kind, c.done, COUNT(*) AS total, COUNT(DISTINCT c.gkey) AS `groups`, SUM(c.doubt) AS single, SUM(c.unchecked) AS unchecked,'
-			. ' MAX(c.id) AS upto, BIT_XOR(c.digest) AS digest, GROUP_CONCAT(IF(c.openrank BETWEEN 1 AND 3 AND NOT c.own, c.id, NULL) ORDER BY c.openai, c.due IS NULL, c.due, c.received DESC, c.id DESC LIMIT '
+			. ' MAX(c.id) AS upto, BIT_XOR(c.digest) AS digest, GROUP_CONCAT(IF(c.openrank BETWEEN 1 AND 3 AND NOT c.own, c.id, NULL) ORDER BY c.openai, c.openai AND c.past, c.due IS NULL, c.due, c.received DESC, c.id DESC LIMIT '
 			. self::FIRST . ') AS first FROM (' . $messages->assemble() . ') c GROUP BY c.mailboxid, c.own, c.openrank, c.kind, c.done');
 		$ranks = $unread = $first = [];
 		$rest = $tidy = $groups = $single = $total = $upto = $digest = $information = $done = 0;
@@ -1502,6 +1536,7 @@ class Mail_Model_Inbox
 			// The tidy group of an automatic notification or list, where the rest of its series is (tidy()).
 			'seriesgroup' => new Zend_Db_Expr("IF(m.bulkkind IN ('auto', 'list') AND " . self::files() . " = 0 AND NOT " . $this->known() . ", CONCAT(m.mailboxid, '.', IF(m.bulkkind = 'auto', 'auto', 'news'), '.', " . $this->tidyKey() . '), NULL)'),
 			'opendue' => new Zend_Db_Expr($this->due($zone)),
+			'openpast' => new Zend_Db_Expr($this->passed($zone)),
 			'openai' => new Zend_Db_Expr('NOT ' . $this->peopleDue($zone)),
 			'opennone' => new Zend_Db_Expr('(' . self::followup() . ' IS NULL AND ' . $this->deadline($zone) . ' IS NULL)'), 'sortreceived' => 'm.receivedutc',
 			'inreplyto' => 'm.inreplyto']);
