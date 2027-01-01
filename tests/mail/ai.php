@@ -1358,6 +1358,8 @@ $indexed = static fn(array $plan, string $table) => (bool)array_filter($plan, st
 $share = (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ?', [$perf]) / (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage');
 check($indexed($plan, 'ais') && $indexed($smallPlan, 'm') && $indexed($smallPlan, 'ais') && substr_count($count->getQuery(), "(m.mailboxid = $perf)") === 1,
 	'The count reads checks by index and the messages of a small mailbox by index: ' . json_encode(['large' => $plan, 'share' => round($share, 3), 'small' => $smallPlan]));
+// A start is a request of its own, as for the 26: a new model, without the membership the offer already read.
+$model = $inbox(1551);
 Mail_Service_Ai::reset();
 $profiler->setEnabled(true);
 $profiler->clear();
