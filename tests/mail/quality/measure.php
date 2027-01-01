@@ -90,7 +90,7 @@ final class MailQuality
 			$miss = self::miss($shown, $case['expect']);
 			// The sign of a failure without AI (Mail_Model_Inbox::outage()), where the row carries it; no expected field.
 			$result[$key] = ['rule' => $case['rule'], 'lang' => $case['lang'], 'box' => $case['box'], 'hint' => $case['hint'] !== null, 'stored' => $hint !== null, 'expect' => $case['expect'],
-				'shown' => $shown, 'sign' => (int)($row['opensign'] ?? 0) === 1, 'place' => $row['place'] ?? null, 'miss' => $miss];
+				'shown' => $shown, 'ai day' => $hint['duedate'] ?? null, 'sign' => (int)($row['opensign'] ?? 0) === 1, 'place' => $row['place'] ?? null, 'miss' => $miss];
 		}
 		return ['cases' => $result, 'first' => $first, 'summary' => self::summary($result, $open, $keys)];
 	}
@@ -103,10 +103,13 @@ final class MailQuality
 	public static function shown(?array $row, ?array $hint, ?array $tidy): array
 	{
 		$rank = (int)($row['openrank'] ?? 0);
-		$day = $row['duedate'] ?? $hint['duedate'] ?? null;
+		// An open row shows its own day (deadline()): none when people set or removed it, when the AI's one expired or a
+		// later message took its place; its words only as the row shows them. Without a row the AI's day stands in.
+		$day = $row !== null ? $row['duedate'] : $hint['duedate'] ?? null;
+		$words = trim((string)($hint['deadline'] ?? '')) !== '' && ($row === null || !(int)$row['deadlineset'] && !(int)$row['aiexpired']);
 		return ['group' => self::RANKS[$rank] ?? 'none', 'first' => $rank >= 1 && $rank <= 3,
 			'urgent' => ($hint['priority'] ?? '') === 'dringend' && (int)($row['aiexpired'] ?? 0) === 0,
-			'deadline' => $day !== null ? (string)$day : (trim((string)($hint['deadline'] ?? '')) !== '' ? 'words' : 'none'),
+			'deadline' => $day !== null ? (string)$day : ($words ? 'words' : 'none'),
 			'tidy' => $tidy !== null ? (string)($tidy['tidykind'] ?? 'none') . ($tidy['tidydoubt'] !== null ? ' (doubt)' : '') : 'none'];
 	}
 
@@ -149,6 +152,12 @@ final class MailQuality
 		return ['hits' => ['with hint' => $hits($part(true)), 'without hint' => $hits($part(false))], 'confusion' => $confusion,
 			'order' => ['with hint' => ['first page' => $order(Mail_Model_Inbox::PAGE_SIZE, true), 'all' => $order(PHP_INT_MAX, true)],
 				'without hint' => ['first page' => $order(Mail_Model_Inbox::PAGE_SIZE, false), 'all' => $order(PHP_INT_MAX, false)]],
+			// Two stages of the deadline: the day the AI's words give (ai day) and the one the inbox shows; where they differ,
+			// the display dropped or replaced the AI's day (expired, set by people, taken over by a later message) or added one.
+			'ai day not shown' => array_map(static fn(array $case) => $case['ai day'] . ' → ' . $case['shown']['deadline'],
+				array_filter($result, static fn(array $case) => $case['ai day'] !== null && $case['shown']['deadline'] !== $case['ai day'])),
+			'shown without ai day' => array_map(static fn(array $case) => $case['shown']['deadline'],
+				array_filter($result, static fn(array $case) => $case['ai day'] === null && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $case['shown']['deadline']) === 1)),
 			'urgent without hint' => array_map(static fn(array $case) => $case['shown']['group'] . ($case['sign'] ? ' (sign)' : '') . ' @' . ($case['place'] ?? '-'),
 				array_filter($result, static fn(array $case) => $case['expect']['urgent'] && !$case['hint'])),
 			'counter' => ['false urgent' => array_keys(array_filter($result, static fn(array $case) => $case['shown']['urgent'] && !$case['expect']['urgent'])),

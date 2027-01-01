@@ -84,7 +84,10 @@ weekday of the message itself give `words`. A message without deadline words, an
 - **Order:** pairs shown in the wrong order in *Zuerst bearbeiten* and on the first page of *Was ist offen?*. Shown
   separately: an urgent or due message behind one that is neither.
 - **Deadline:** a deadline shown as none although the words name one, a wrong day, vague words shown as a day, a day
-  shown without any words.
+  shown without any words. Shown means what the open row shows (its day, or its words unless people set a deadline or
+  the AI's one expired); only a message not in the open view falls back to the AI's day. The AI's day is a stage of its
+  own (*ai day* per case): *ai day not shown* lists where the display dropped or replaced it (expired, set by people,
+  taken over by a later message), *shown without ai day* a day shown that the AI did not give.
 - **Without a hint:** where each message lands that is urgent by rule U but has no hint, and at which position.
 - **Counter-cases:** the number of false urgencies, false entries in *Zuerst bearbeiten* and messages that fall out of
   the open view.
