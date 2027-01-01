@@ -14,11 +14,15 @@ $way = $this->way ? '?' . http_build_query($this->way) : '';
 // The list the message was answered from (ComposeController::carried()): the way back to it and the open message after its row.
 $carry = $this->carry ? '?' . http_build_query($this->carry) : '';
 $self = $this->way || $this->carry ? '?' . http_build_query($this->way + $this->carry) : '';
-// Answered from the first matters (first=1): back to the start view, and at their end on to the whole open view.
+// Answered from the first matters (first=1): back to the start view, and at their end on to the whole open view and to the
+// first message there nobody decided about. On the way without a decision (undecided=1) the next one is such a message.
 $first = isset($this->carry['first']);
-$listQuery = array_diff_key($this->carry, $first ? ['pos' => 1, 'view' => 1, 'first' => 1] : ['pos' => 1]);
+$undecidedWay = isset($this->carry['undecided']);
+$listQuery = array_diff_key($this->carry, $first ? ['pos' => 1, 'view' => 1, 'first' => 1] : ['pos' => 1, 'undecided' => 1]);
 $next = $this->next ?: null;
 $nextSubject = $next ? (trim((string)$next['subject']) !== '' ? $next['subject'] : $this->translate('MAIL_NO_SUBJECT')) : null;
+$undecided = $this->undecided;
+$undecidedSubject = $undecided ? (trim((string)$undecided['subject']) !== '' ? $undecided['subject'] : $this->translate('MAIL_NO_SUBJECT')) : null;
 ?>
 <div class="dw-mail-header">
 	<h2 class="dw-mail-title"><?php echo $e(trim((string)$send['subject']) !== '' ? $send['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></h2>
@@ -41,9 +45,10 @@ $nextSubject = $next ? (trim((string)$next['subject']) !== '' ? $next['subject']
 		<?php // Sent from a prepared reply: on to the next one waiting (M4-3). ?>
 		<?php if ($this->nextPrepared && in_array($state, Mail_Service_Send::SENT, true)): ?><a class="dw-btn dw-btn--primary" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$this->nextPrepared], 'default', true) . '?' . http_build_query(['all' => '1', 'view' => 'open', 'prepared' => '1'])); ?>" data-mail-next-prepared><?php echo $e($this->translate('MAIL_NEXT_PREPARED')); ?></a><?php endif; ?>
 		<?php // Answered from Was ist offen? and accepted by the server: on to the open message after its row there (only without a prepared reply). ?>
-		<?php if ($next): ?><a class="dw-btn dw-btn--primary" rel="next" data-mail-next="<?php echo (int)$next['id']; ?>" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$next['id']], 'default', true) . '?' . http_build_query(['pos' => $next['position']] + $this->carry)); ?>" title="<?php echo $e($nextSubject); ?>"><?php echo $e($this->translate('MAIL_NEXT_OPEN')); ?> <span class="dw-mail-next-subject"><?php echo $e($nextSubject); ?></span> <span aria-hidden="true">›</span></a>
-		<?php elseif ($this->next === false): ?><span class="dw-mail-muted" data-mail-next-end><?php echo $e($this->translate($first ? 'MAIL_NEXT_FIRST_END' : 'MAIL_NEXT_OPEN_END')); ?></span>
-		<?php if ($first): ?><a class="dw-btn dw-btn--ghost" data-mail-next-open href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true) . '?' . http_build_query($listQuery + ['view' => 'open'])); ?>"><?php echo $e($this->translate('MAIL_VIEW_OPEN')); ?> <span aria-hidden="true">›</span></a><?php endif; ?><?php endif; ?>
+		<?php if ($next): ?><a class="dw-btn dw-btn--primary" rel="next" data-mail-next="<?php echo (int)$next['id']; ?>" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$next['id']], 'default', true) . '?' . http_build_query(['pos' => $next['position']] + $this->carry)); ?>" title="<?php echo $e($nextSubject); ?>"><?php echo $e($this->translate($undecidedWay ? 'MAIL_NEXT_UNDECIDED' : 'MAIL_NEXT_OPEN')); ?> <span class="dw-mail-next-subject"><?php echo $e($nextSubject); ?></span> <span aria-hidden="true">›</span></a>
+		<?php elseif ($this->next === false): ?><span class="dw-mail-muted" data-mail-next-end><?php echo $e($this->translate($first ? 'MAIL_NEXT_FIRST_END' : ($undecidedWay ? 'MAIL_NEXT_UNDECIDED_END' : 'MAIL_NEXT_OPEN_END'))); ?></span>
+		<?php if ($undecided): ?><a class="dw-btn dw-btn--primary" data-mail-next-undecided="<?php echo (int)$undecided['id']; ?>" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$undecided['id']], 'default', true) . '?' . http_build_query(['pos' => $undecided['position'], 'undecided' => '1', 'view' => 'open'] + $listQuery)); ?>" title="<?php echo $e($undecidedSubject); ?>"><?php echo $e($this->translate('MAIL_NEXT_UNDECIDED')); ?> <span class="dw-mail-next-subject"><?php echo $e($undecidedSubject); ?></span> <span aria-hidden="true">›</span></a><?php endif; ?>
+		<?php if ($first || $undecidedWay): ?><a class="dw-btn dw-btn--ghost" data-mail-next-open href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true) . '?' . http_build_query($listQuery + ['view' => 'open'])); ?>"><?php echo $e($this->translate('MAIL_VIEW_OPEN')); ?> <span aria-hidden="true">›</span></a><?php endif; ?><?php endif; ?>
 		<?php if (in_array($state, ['partial', 'unclear'], true)): ?>
 		<form class="dw-mail-inline" method="post" action="<?php echo $e($url(['action' => 'again']) . $carry); ?>">
 			<input type="hidden" name="id" value="<?php echo (int)$send['id']; ?>">

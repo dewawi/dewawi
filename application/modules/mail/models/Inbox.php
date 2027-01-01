@@ -626,6 +626,15 @@ class Mail_Model_Inbox
 			'matter' => 'mf.need IS NOT NULL OR mf.deadlineset <=> 1 AND mf.deadline IS NOT NULL OR ' . self::followup() . ' IS NOT NULL'];
 	}
 
+	// What a person decided about the next step of message m (the open view's way on without a decision, block 7): a request
+	// taken or reopened by a person in a shared mailbox, also by a colleague (bound()); a day of the matter confirmed or no
+	// deadline chosen; a follow-up of the matter or this user's own; a need a person set. A matter emptied again, an AI day
+	// alone, a mark, an assignment or reading decides nothing; other users' private reminders are never joined (viewJoins()).
+	private function decided(): string
+	{
+		return '(' . $this->bound()['work'] . ' OR mf.deadlineset <=> 1 OR mf.followup IS NOT NULL OR mp.followup IS NOT NULL OR mf.need IS NOT NULL)';
+	}
+
 	// Done: the shared processing state, the owner's mark in a personal mailbox (rank() 0).
 	private function done(): string
 	{
@@ -1265,19 +1274,32 @@ class Mail_Model_Inbox
 	 * view of the list's place and filter, in its order, leaving out $current: so a message whose rank a decision changed
 	 * does not change which one follows the place it was opened at. One query of the sort columns alone, with the rank
 	 * computed once; null at the end of the list. Nothing is marked as read. $filter is that of an open view (filter()); with
-	 * first (the first matters of the start view, context()) in their order and among ranks 1 to 3 only, as first() lists them.
+	 * first (the first matters of the start view, context()) in their order and among ranks 1 to 3 only, as first() lists them;
+	 * with undecided (context()) only a message nobody decided about (decided()). Without $position from the list's start.
 	 * @return ?array{id: int, subject: ?string, position: string}
 	 */
-	public function nextOpen(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, array $position, ?int $current): ?array
+	public function nextOpen(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, ?array $position, ?int $current): ?array
 	{
 		$first = !empty($filter['first']);
 		$select = $this->scoped($mailboxId, $folder, $filter, $zone, false)->columns(['m.id', 'm.subject', 'openrank' => new Zend_Db_Expr($this->rank($zone)), 'openai' => new Zend_Db_Expr('NOT ' . $this->peopleDue($zone)),
 			'opennone' => new Zend_Db_Expr('(' . self::followup() . ' IS NULL AND ' . $this->deadline($zone) . ' IS NULL)'), 'opendue' => new Zend_Db_Expr($this->due($zone)), 'sortreceived' => 'm.receivedutc']
 			+ ($first ? ['openpast' => new Zend_Db_Expr($this->passed($zone))] : []))
-			->having($first ? 'openrank BETWEEN 1 AND 3' : 'openrank > 0')->having($this->beyond(['after', $position], $filter, true))->order($this->ordered(true, $filter, false))->limit(1);
+			->having($first ? 'openrank BETWEEN 1 AND 3' : 'openrank > 0')->order($this->ordered(true, $filter, false))->limit(1);
+		if ($position !== null) $select->having($this->beyond(['after', $position], $filter, true));
+		if (!$first && !empty($filter['undecided'])) $select->where('NOT ' . $this->decided());
 		if ($current !== null) $select->where('m.id <> ?', $current);
 		$row = $this->db->fetchRow($select);
 		return $row ? ['id' => (int)$row['id'], 'subject' => $row['subject'], 'position' => $this->pageKey($row, true, $filter)] : null;
+	}
+
+	/**
+	 * The first open message nobody decided about (decided()) in the open view of the list's place and filter, in its order,
+	 * leaving out $current: where the way without a decision starts (undecided, context()). One query as nextOpen().
+	 * @return ?array{id: int, subject: ?string, position: string}
+	 */
+	public function firstUndecided(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, ?int $current): ?array
+	{
+		return $this->nextOpen($mailboxId, $folder, ['view' => 'open', 'first' => false, 'undecided' => true] + $filter, $zone, null, $current);
 	}
 
 	// The anchor of a row for the neighbouring page (anchor()): digits per sort column, '-' for an empty day. The order of the
@@ -1316,7 +1338,8 @@ class Mail_Model_Inbox
 	 * inboxes, which has no place of its own; it only keeps the way back and never widens what a list or an action covers.
 	 * pos is the place of the row a message was opened at in an open view, for the next open one (following()); first=1 with it
 	 * names the first matters of the start view (first()), whose order and ranks 1 to 3 the next one then follows, and is
-	 * dropped without such a place. $list receives the place and filter as validated.
+	 * dropped without such a place; undecided=1 with it (not with first) the way through the open view that names only
+	 * messages nobody decided about (decided()), dropped in the same way. $list receives the place and filter as validated.
 	 */
 	public function context(array $values, ?array &$list = null): array
 	{
@@ -1332,12 +1355,13 @@ class Mail_Model_Inbox
 		$first = $filter['view'] === 'open' && ($values['first'] ?? '') === '1';
 		$position = $filter['view'] === 'open' && $this->anchor(['after' => $values['pos'] ?? null], ['first' => $first] + $filter) !== null ? (string)$values['pos'] : null;
 		if ($first && $position !== null) $filter['first'] = true;
+		elseif ($position !== null && ($values['undecided'] ?? '') === '1') $filter['undecided'] = true;
 		$list = ['mailbox' => $folder ? null : $mailboxId, 'folder' => $folder, 'filter' => $filter];
 		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
 			'attachments' => $filter['attachments'] ? '1' : null, 'unanswered' => $filter['unanswered'] ? '1' : null, 'unlinked' => $filter['unlinked'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'],
 			'sender' => $filter['sender'], 'recipient' => $filter['recipient'], 'linked' => $filter['linked'], 'object' => $filter['object'], 'followup' => $filter['followup'] ? '1' : null,
 			'marked' => $filter['marked'] ? '1' : null, 'worker' => $filter['worker'], 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null, 'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'prepared' => $filter['prepared'] ? '1' : null, 'view' => $filter['view'],
-			'first' => !empty($filter['first']) ? '1' : null, 'since' => $filter['since'] ? '1' : null, 'rank' => $filter['rank'], 'group' => $filter['group'], 'page' => $page, 'pos' => $position, 'origin' => $origin, 'back' => $back]
+			'first' => !empty($filter['first']) ? '1' : null, 'undecided' => !empty($filter['undecided']) ? '1' : null, 'since' => $filter['since'] ? '1' : null, 'rank' => $filter['rank'], 'group' => $filter['group'], 'page' => $page, 'pos' => $position, 'origin' => $origin, 'back' => $back]
 			+ ($anchor !== null ? [$anchor[0] => (string)$values[$anchor[0]]] : []),
 			static fn($value) => $value !== null && $value !== '');
 	}
@@ -1639,7 +1663,7 @@ class Mail_Model_Inbox
 			'openpast' => new Zend_Db_Expr($this->passed($zone)),
 			'openai' => new Zend_Db_Expr('NOT ' . $this->peopleDue($zone)),
 			'opennone' => new Zend_Db_Expr('(' . self::followup() . ' IS NULL AND ' . $this->deadline($zone) . ' IS NULL)'), 'sortreceived' => 'm.receivedutc',
-			'inreplyto' => 'm.inreplyto']);
+			'inreplyto' => 'm.inreplyto', 'decided' => new Zend_Db_Expr($this->decided())]);
 		// The page after (before) an anchor: the open view compares its computed order, other lists their stored columns.
 		if (!$open) $select->columns(['sortreceived' => 'm.receivedutc']);
 		if ($anchor !== null) $open ? $select->having($this->beyond($anchor, $filter, true)) : $select->where($this->beyond($anchor, $filter, false));

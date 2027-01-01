@@ -427,7 +427,9 @@ class Mail_ComposeController extends Zend_Controller_Action
 			$prepared = $this->nextPrepared((int)$send['draftid']);
 			$next = $carry && $send['state'] === 'accepted' && $prepared === null && $send['sourceid'] !== null
 				? $this->inbox()->following($list['mailbox'], $list['folder'], $list['filter'], $this->zone(), $carry['pos'], (int)$send['sourceid']) : null;
-			$this->view->assign(['send' => $send, 'files' => $files, 'notice' => $this->notice(), 'zone' => $this->zone(), 'nextPrepared' => $prepared, 'carry' => $carry, 'next' => $next,
+			// At the end of the first matters: where the way through the open view without a decision starts.
+			$undecided = $next === false && isset($carry['first']) ? $this->inbox()->firstUndecided($list['mailbox'], $list['folder'], ['rank' => '', 'group' => ''] + $list['filter'], $this->zone(), (int)$send['sourceid']) : null;
+			$this->view->assign(['send' => $send, 'files' => $files, 'notice' => $this->notice(), 'zone' => $this->zone(), 'nextPrepared' => $prepared, 'carry' => $carry, 'next' => $next, 'undecided' => $undecided,
 				'origin' => $way['origin'] !== null ? (new Mail_Service_Links())->origin($way['origin']) : null, 'way' => array_filter($way)]);
 		} catch (Exception $exception) { $this->failure($exception); }
 	}

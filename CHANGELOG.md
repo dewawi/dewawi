@@ -17,6 +17,14 @@
   Beantwortendes; danach stehen *Keine weitere dringende Nachricht* und der Weg zu *Was ist offen?*. *Zurück zur Liste*
   und *Erledigt* führen zur Startseite zurück; Entscheidungen oben auf der Seite und eine dort begonnene Antwort behalten
   den Platz. Ohne Datenbank-Update. [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
+- E-Mail › Weiter ohne Entscheidung: Nach dem dringenden Teil führt *Nächste ohne Entscheidung: <Betreff>* nur durch
+  die offenen Nachrichten, über die noch niemand entschieden hat, in der Reihenfolge von *Was ist offen?*; gerade
+  entschiedene werden übersprungen. Als entschieden gilt eine Nachricht, wenn jemand die Anfrage übernommen oder wieder
+  geöffnet hat (auch Kollegen), eine Frist bestätigt oder *Keine Frist* gewählt, eine Wiedervorlage oder einen Bedarf
+  gesetzt hat; eine Markierung, eine Zuordnung, ein KI-Termin allein oder das Lesen zählen nicht. Der Weg beginnt über der
+  Liste *Was ist offen?* und am Ende von *Zuerst bearbeiten*, auch nach dem Senden. Am Ende steht *Keine offene Nachricht
+  ohne Entscheidung mehr*. Die Liste selbst bleibt unverändert. Ohne Datenbank-Update.
+  [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - E-Mail › Posteingang: Ist im persönlichen Postfach nichts offen, in den Team-Postfächern aber schon, nennen Startansicht
   und *Was ist offen?* die Anzahl mit dem Weg dorthin („In Ihren Team-Postfächern: 3 offen. *Alle Posteingänge ›*“). Die
   Anzahl ist dieselbe wie unter *Alle Posteingänge › Was ist offen?*; die Standardauswahl bleibt das persönliche Postfach.

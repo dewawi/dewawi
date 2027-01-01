@@ -765,6 +765,14 @@ $measure['answered_next'] = $profile(static function () use ($answering, $berlin
 	$answeredNext = $answering->following($list['mailbox'], $list['folder'], $list['filter'], $berlin, $carried['pos'] ?? '', (int)$openRows[0]['id']);
 });
 check(($answeredNext['id'] ?? null) === (int)$openRows[1]['id'], 'After answering the first row: the second row of the open view');
+// The way without a decision (block 7): the next open message nobody decided about after the first row, as its page names
+// it, and the first one of the open view, as the end of the first matters names it; one lookup each, with nothing read before.
+$undecidedFilter = ['undecided' => true] + $openFilter;
+$measure['next_undecided'] = $profile(static function () use ($inbox, $undecidedFilter, $berlin, $position, $openRows, &$undecidedNext): void { $undecidedNext = $inbox(4401)->nextOpen(null, null, $undecidedFilter, $berlin, $position, (int)$openRows[0]['id']); });
+$measure['first_undecided'] = $profile(static function () use ($inbox, $openFilter, $berlin, $openRows, &$undecidedFirst): void { $undecidedFirst = $inbox(4401)->firstUndecided(null, null, $openFilter, $berlin, (int)$openRows[0]['id']); });
+$withoutDecision = array_values(array_filter(array_slice($openRows, 1), static fn(array $row) => !(int)$row['decided']));
+check($withoutDecision && ($undecidedNext['id'] ?? null) === (int)$withoutDecision[0]['id'] && ($undecidedFirst['id'] ?? null) === (int)$withoutDecision[0]['id'],
+	'The way without a decision: the next and the first one are the first row after the first one that nobody decided about');
 // What is open in all inboxes, as the hint of an empty personal mailbox names it (IndexController::elsewhere(), VM-226): one
 // count after the page read its own counts (triage(), which reads the series once per request), the number of the tab of all
 // inboxes.
@@ -774,8 +782,11 @@ $measure['elsewhere'] = $profile(static function () use ($hinting, $berlin, &$el
 check($elsewhere > 0 && $elsewhere === $tab, 'The hint counts what the tab of all inboxes shows');
 // Queries do not grow with the rows shown: no query per row.
 check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries'] <= 25 && $measure['open_view']['queries'] <= 3 && $measure['page_9']['queries'] <= 3 && $measure['next_open']['queries'] <= 3
-	&& $measure['message_row']['queries'] <= 4 && $measure['message_row_listed']['queries'] <= 3 && $measure['message_row_reader']['queries'] === 0 && $measure['elsewhere']['queries'] === 1 && $measure['answered_next']['queries'] <= 3, 'Bounded queries: ' . json_encode($measure));
+	&& $measure['message_row']['queries'] <= 4 && $measure['message_row_listed']['queries'] <= 3 && $measure['message_row_reader']['queries'] === 0 && $measure['elsewhere']['queries'] === 1 && $measure['answered_next']['queries'] <= 3 && $measure['next_undecided']['queries'] <= 3 && $measure['first_undecided']['queries'] <= 3, 'Bounded queries: ' . json_encode($measure));
 if ($timed) check($measure['start_view']['ms'] < 5000 && $measure['tidy_view']['ms'] < 5000, 'The start and the tidy view on 20,400 mails are built in time: ' . json_encode($measure));
+// The way without a decision (block 7) costs what the way on costs: at most a fifth more than next_open, never above 250 ms.
+if ($timed) check(max($measure['next_undecided']['ms'], $measure['first_undecided']['ms']) <= 250 && max($measure['next_undecided']['ms'], $measure['first_undecided']['ms']) <= 1.2 * $measure['next_open']['ms'],
+	'The way without a decision in time: ' . json_encode($measure));
 // The way on after answering (block 5) costs what the way on of the message page costs (block 3): at most a fifth more than
 // next_open in the same run and never above 250 ms.
 if ($timed) check($measure['answered_next']['ms'] <= 250 && $measure['answered_next']['ms'] <= 1.2 * $measure['next_open']['ms'], 'The way on after answering in time: ' . json_encode($measure));

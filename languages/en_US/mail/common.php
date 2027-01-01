@@ -36,6 +36,8 @@ return [
 	'MAIL_NEXT_OPEN' => 'Next open:',
 	'MAIL_NEXT_OPEN_END' => 'No further open message',
 	'MAIL_NEXT_FIRST_END' => 'No further urgent message',
+	'MAIL_NEXT_UNDECIDED' => 'Next without a decision:',
+	'MAIL_NEXT_UNDECIDED_END' => 'No open message without a decision left',
 	'MAIL_NEXT_NOTICE' => 'On to the next',
 	'MAIL_PAGES' => 'Pages',
 	'MAIL_PREVIOUS' => 'Previous',

@@ -2612,6 +2612,34 @@ filtering and paging request no AI check and change nothing on the mail server.
   keep the place as they keep any other. Cost: the start view builds the links from the rows it reads; the message page
   reads the next one as after *Was ist offen?* (`tests/mail/first_http.py`: at most three queries more than without the
   place, measured: one).
+- **On without a decision.** Once the urgent part is done, the rest of *Was ist offen?* holds the messages just decided
+  between those nobody decided about yet. *Nächste ohne Entscheidung: <Betreff> ›* leads through the latter only. A message
+  of the open view counts as **decided** (`Mail_Model_Inbox::decided()`, stored state only) when a person
+  - took the request of a shared mailbox or reopened it (`bound()['work']`, a colleague as well as the user),
+  - confirmed a day of the team matter or chose *Keine Frist* (`mf.deadlineset = 1`, with or without a day),
+  - set a follow-up of the team matter or the user's own private one (`mf.followup`, `mp.followup`), or
+  - set a need of the team matter (*Antwort nötig*, *Intern bearbeiten*, *Warten auf …*: `mf.need`).
+
+  Nothing else counts: a matter emptied again (its row stays with `deadlineset = 0` and nothing set), an AI day alone, a
+  mark (*Wichtig*), an assignment to a contact or process, reading or opening. Other users' private reminders never count;
+  they are not even read (`viewJoins()` joins only the team matter and the user's own). Unlike `bound()['matter']`, which
+  binds nothing for *Keine Frist*, the choice itself is a decision here; `bound()` is unchanged. The list, its ranks,
+  order, numbers and pages stay as they are: whether a message is decided only chooses which one the way names next.
+
+  The way starts in two places. Above the open view, *Nächste ohne Entscheidung: <Betreff> ›* names the first such message
+  of the list as shown (its place, search and filter), only when there is one. At the end of the first matters, beside
+  *Keine weitere dringende Nachricht* and *Was ist offen? ›*, on the message page and after sending, it names the first
+  one of the whole open view, leaving out the message just open. Its link carries `view=open`, `undecided=1` and the
+  place of its row (`pos`). The server accepts `undecided=1` only with an open view and a valid place
+  (`Mail_Model_Inbox::context()`) and never together with `first=1`, which wins; otherwise it drops it. Its pages then
+  name *Nächste ohne Entscheidung:* instead of *Nächste offene:*: the next message after the place in the order of the
+  open view, all ranks, without a decision (`nextOpen()` with `undecided`). After the last one: *Keine offene Nachricht
+  ohne Entscheidung mehr* and *Was ist offen? ›*. *Zurück zur Liste*, *Erledigt* with *Weiter zur nächsten*, the decisions
+  at the top of the page and an answer sent from it keep the way as in *Was ist offen?*. A message just decided counts
+  as decided at once, so the next one is the next undecided after its place. Cost: the open view reads the first one
+  from the rows of its first page, with one query only when none of them qualifies (and on later pages); the message page
+  costs as after *Was ist offen?* and the end of the first matters one query more (`tests/mail/undecided_http.py`: the
+  message page at most three queries more, measured: one; the end of the first matters and the open view exactly one).
 - **Open in the team mailboxes.** The inbox opens with the personal mailbox. When nothing is open there, its start view
   and its open view (no search, filter, rank or *Seit meiner letzten Durchsicht*) name what is open in the team mailboxes
   of the user and the way there: „In Ihren Team-Postfächern: 3 offen. *Alle Posteingänge ›*“, linked to *Was ist offen?*

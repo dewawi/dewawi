@@ -322,9 +322,10 @@
 .dw-mail-send-result { flex-direction: column; gap: .25rem; }
 .dw-mail-send-result > p { margin: 0; }
 .dw-mail-send-result > .dw-mail-actions { margin-top: .25rem; }
-/* On to the next open message after sending (block 5): label, subject and arrow in one reading line, the subject cut. */
-.dw-mail-send-result a[data-mail-next] { gap: var(--dw-space-1); min-width: 0; max-width: min(100%, 28rem); white-space: nowrap; }
-.dw-mail-send-result a[data-mail-next] > .dw-mail-next-subject { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* On to the next open message after sending (block 5), or to the first one without a decision (block 7): label, subject and
+   arrow in one reading line, the subject cut. */
+.dw-mail-send-result a:is([data-mail-next], [data-mail-next-undecided]) { gap: var(--dw-space-1); min-width: 0; max-width: min(100%, 28rem); white-space: nowrap; }
+.dw-mail-send-result a:is([data-mail-next], [data-mail-next-undecided]) > .dw-mail-next-subject { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dw-mail-send-rejected { margin: .25rem 0 .5rem; overflow-wrap: anywhere; }
 .dw-mail-send { font-weight: 600; }
 .dw-mail-send--accepted { color: #15803d; }
@@ -362,6 +363,11 @@
 /* Antworten vorbereiten (M4-2): the page that names the selection before anything is requested. */
 .dw-mail-prepare { display: flex; flex-direction: column; gap: var(--dw-space-2); max-width: 48rem; }
 .dw-mail-prepare p, .dw-mail-triage__prepare { margin: 0; overflow-wrap: anywhere; }
+/* Above Was ist offen?: the first message without a decision (block 7), one line with its subject cut as on the message page. */
+.dw-mail-triage__undecided { display: flex; min-width: 0; }
+.dw-mail-triage__undecided > a { display: inline-flex; align-items: baseline; gap: var(--dw-space-1); min-width: 0; max-width: min(100%, 28rem); }
+.dw-mail-triage__undecided > a > span { flex: none; }
+.dw-mail-triage__undecided > a > .dw-mail-next-subject { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dw-mail-prepare ul { margin: var(--dw-space-1) 0 0; padding-left: 1.25rem; }
 .dw-mail-prepare__actions { display: flex; flex-wrap: wrap; gap: var(--dw-space-2); }
 .dw-mail-bulk__progress { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--dw-space-2); padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-left: 3px solid var(--dw-color-primary); border-radius: var(--dw-radius-sm); }

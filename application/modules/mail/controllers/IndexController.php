@@ -68,7 +68,8 @@ class Mail_IndexController extends Zend_Controller_Action
 			$tidy = $view['tidy'] ?? ($inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS : 0) : null);
 			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'pageSize' => $this->inbox()->pageSize(), 'first' => $first,
 				'listRest' => $listFilter['rest'], 'tidyFirst' => $tidyFirst, 'tidyMove' => $tidyFirst ? $this->inbox()->moveOffer($mailboxId, $folder, ['view' => 'tidy', 'group' => '', 'rank' => ''] + $filter, $this->zone()) : null, 'zone' => $this->zone(),
-				'notice' => $notice = $this->notice(), 'next' => $notice === 'work_done' ? $this->next($mailboxId, $folder, $onward = $this->onward($filter, $start), (string)$this->getRequest()->getQuery('pos', ''), null) : null, 'nextFirst' => !empty($onward['first']), 'write' => $this->writer(), 'hints' => $hints = $this->inbox()->hints($rows), 'phones' => $this->phones($rows, $hints), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $ai = $this->inbox()->aiShown($mailboxes),
+				'notice' => $notice = $this->notice(), 'next' => $notice === 'work_done' ? $this->next($mailboxId, $folder, $onward = $this->onward($filter, $start), (string)$this->getRequest()->getQuery('pos', ''), null) : null, 'nextFirst' => !empty($onward['first']), 'nextUndecided' => !empty($onward['undecided']),
+				'undecided' => $inbox && $filter['view'] === 'open' ? $this->undecided($mailboxId, $folder, $listFilter, $list) : null, 'write' => $this->writer(), 'hints' => $hints = $this->inbox()->hints($rows), 'phones' => $this->phones($rows, $hints), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $ai = $this->inbox()->aiShown($mailboxes),
 				'preparable' => $ai && $inbox && $this->inbox()->preparable($mailboxId),
 				'triage' => $triage = $view['triage'] ?? ($inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null),
 				'elsewhere' => $this->elsewhere($mailboxes, $mailboxId, $folder, $filter, $triage),
@@ -1294,17 +1295,32 @@ class Mail_IndexController extends Zend_Controller_Action
 				'context' => $context, 'editors' => $this->inbox()->editors($message), 'ai' => $this->inbox()->hint($message), 'moves' => $this->inbox()->moveTargets($message), 'tidy' => $this->inbox()->tidyState($message),
 				'follow' => $follow, 'row' => $row, 'prepared' => $row ? $this->inbox()->prepared([$row]) : [], 'decided' => $this->decision(), 'suggest' => $suggestion, 'suggestBlocked' => $suggestion === null ? $suggest->blocked($message) : null,
 				'delivery' => $this->inbox()->delivery($message), 'deliveryReports' => $this->inbox()->deliveryReports($message),
-				'next' => $this->next($list['mailbox'], $list['folder'], $list['filter'], $context['pos'] ?? '', (int)$message['id']),
+				'next' => $next = $this->next($list['mailbox'], $list['folder'], $list['filter'], $context['pos'] ?? '', (int)$message['id']),
+				// At the end of the first matters: where the way through the open view without a decision starts.
+				'undecided' => $next === false && isset($context['first']) ? $this->inbox()->firstUndecided($list['mailbox'], $list['folder'], ['rank' => '', 'group' => ''] + $list['filter'], $this->zone(), (int)$message['id']) : null,
 				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', 'attachment_checked', 'decided_back', 'decided_changed', 'decided_gone', ...self::FILE_NOTICES, ...self::FOLLOW_NOTICES, ...self::SUGGEST_NOTICES, ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
 	// The list a message done on its page was opened from, for the next one after it (indexAction()): the first matters (first=1
-	// with their place, back()) on the start view of the list, else the list as it is.
+	// with their place, back()) on the start view of the list, the way without a decision (undecided=1) on its open view, else
+	// the list as it is.
 	private function onward(array $filter, bool $start): array
 	{
-		return $start && $this->getRequest()->getQuery('first') === '1' ? ['view' => 'open', 'rank' => '', 'first' => true] + $filter : $filter;
+		if ($start && $this->getRequest()->getQuery('first') === '1') return ['view' => 'open', 'rank' => '', 'first' => true] + $filter;
+		return $filter['view'] === 'open' && $this->getRequest()->getQuery('undecided') === '1' ? ['undecided' => true] + $filter : $filter;
+	}
+
+	// The first open message nobody decided about in the open view shown (Mail_Model_Inbox::firstUndecided()): on its first page
+	// one of its rows, read with them; one query only when none of them is, and on later pages.
+	private function undecided(?int $mailboxId, ?array $folder, array $filter, array $list): ?array
+	{
+		if ($list['page'] === 1) {
+			foreach ($list['rows'] as $row) if (!(int)$row['decided']) return ['id' => (int)$row['id'], 'subject' => $row['subject'], 'position' => $row['position']];
+			if ($list['pages'] === 1) return null;
+		}
+		return $this->inbox()->firstUndecided($mailboxId, $folder, $filter, $this->zone(), null);
 	}
 
 	// The open message after the place a message was opened at in an open view (Mail_Model_Inbox::following()).
