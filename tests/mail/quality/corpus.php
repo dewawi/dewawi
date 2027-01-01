@@ -74,6 +74,13 @@ final class MailQualityCorpus
 		$resolved = $hint('Sonstiges', 'normal', 'nein', [], 'Eine gemeldete Störung ist behoben.', 'Keiner');
 		$phishing = $hint('Sonstiges', 'normal', 'nein', [], 'Eine Nachricht fordert zur Bestätigung von Zugangsdaten auf.', 'Keiner');
 		$shipped = $hint('Lieferung', 'normal', 'nein', [], 'Eine Bestellung ist versandt.', 'Keiner');
+		$fixed = $hint('Service', 'normal', 'nein', [], 'Der Kunde meldet, dass die Störung behoben ist.', 'Keiner');
+		$invoice = $hint('Buchhaltung', 'normal', 'nein', ['handlung'], 'Eine Rechnung für den Störungsdienst ist eingegangen.', 'Rechnung prüfen und bezahlen');
+		$promo = $hint('Werbung', 'normal', 'nein', [], 'Werbung für ein Wartungspaket.', 'Keiner');
+		$nomore = $hint('Sonstiges', 'normal', 'nein', [], 'Der Kunde bedankt sich, die Störung tritt nicht mehr auf.', 'Keiner');
+		$service = $hint('Werbung', 'normal', 'nein', [], 'Werbung für einen Notdienst.', 'Keiner');
+		$outage = $hint('Service', 'normal', 'ja', ['schriftlich'], 'Der Kunde bittet um den Bericht zu einem vergangenen Ausfall.', 'Bericht senden');
+		$answered = $hint('Sonstiges', 'normal', 'nein', [], 'Der Kunde bestätigt, dass die Sache erledigt ist.', 'Keiner');
 
 		return [
 			// U: a failure and a standstill in the sender's words.
@@ -175,6 +182,38 @@ final class MailQualityCorpus
 				$expect('none', false, 'none', 'auto'), $auto),
 			'advert-de' => $case('N', 'de', 'Vitrinenbau Licht', 'vertrieb@vitrinenbau-licht', 'Neue Kühlvitrinen im Sortiment', 'Entdecken Sie unsere neuen Kühlvitrinen zu Einführungspreisen.', 14,
 				$hint('Werbung', 'normal', 'nein', [], 'Werbung für neue Kühlvitrinen.', 'Keiner'), $expect('none', false, 'none', 'news')),
+			// Decoys (counter-cases of a signal without AI): words of a failure in a message that reports it resolved, names it
+			// in a service or invoice, advertises against it, says there is none any more, asks about a past one, or answers
+			// a report of one. Never urgent.
+			'fixed-de' => $case('N', 'de', 'Filiale Brink', 'filiale@brink', 'Störung behoben', 'Die Störung an der Kühlanlage ist behoben, alles läuft wieder. Danke für den schnellen Einsatz.', 3, $fixed, $expect('none')),
+			'fixed-en' => $case('N', 'en', 'Branch Brink', 'branch@brink', 'Issue fixed', 'The fault on the cooling system is fixed, everything is running again. Thanks for the quick response.', 3, $fixed, $expect('none')),
+			'fixed-tr' => $case('N', 'tr', 'Şube Kıyı', 'sube@kiyi', 'Arıza giderildi', 'Soğutma sistemindeki arıza giderildi, her şey yeniden çalışıyor. Hızlı müdahaleniz için teşekkürler.', 3, $fixed, $expect('none')),
+			'invoice-de' => $case('A', 'de', 'Kältedienst Rand', 'rechnung@kaeltedienst-rand', 'Rechnung Störungsdienst', 'Anbei unsere Rechnung Nr. 815 für den Störungsdienst im Dezember.', 5, $invoice, $expect('work')),
+			'invoice-en' => $case('A', 'en', 'Cooling Service Edge', 'invoice@cooling-edge', 'Invoice for the breakdown service', 'Please find attached our invoice no. 815 for the breakdown service in December.', 5, $invoice, $expect('work')),
+			'invoice-tr' => $case('A', 'tr', 'Soğutma Servisi Kenar', 'fatura@sogutma-kenar', 'Arıza servisi faturası', 'Aralık ayındaki arıza servisi için 815 numaralı faturamız ektedir.', 5, $invoice, $expect('work')),
+			'promo-de' => $case('N', 'de', 'Wartung Plus', 'aktion@wartung-plus', 'Kein Ausfall mehr im Sommer', 'Vermeiden Sie Ausfälle Ihrer Kühlanlage mit unserem Wartungspaket. Jetzt zum Aktionspreis.', 15, $promo, $expect('none', false, 'none', 'news')),
+			'promo-en' => $case('N', 'en', 'Maintenance Plus', 'offers@maintenance-plus', 'No more breakdowns this summer', 'Avoid failures of your cooling system with our maintenance package. Now at a special price.', 15, $promo, $expect('none', false, 'none', 'news')),
+			'promo-tr' => $case('N', 'tr', 'Bakım Artı', 'kampanya@bakim-arti', 'Bu yaz arıza yok', 'Bakım paketimizle soğutma sisteminizin arızalanmasını önleyin. Şimdi kampanya fiyatıyla.', 15, $promo, $expect('none', false, 'none', 'news')),
+			'nomore-de' => $case('N', 'de', 'Bistro Eck', 'kueche@bistro-eck', 'Danke', 'Seit dem Austausch des Ventils gibt es keine Störung mehr. Vielen Dank!', 16, $nomore, $expect('none')),
+			'nomore-en' => $case('N', 'en', 'Bistro Corner', 'kitchen@bistro-corner', 'Thanks', 'Since the valve was replaced there has been no failure any more. Thank you!', 16, $nomore, $expect('none')),
+			'nomore-tr' => $case('N', 'tr', 'Bistro Köşe', 'mutfak@bistro-kose', 'Teşekkürler', 'Valf değiştirildiğinden beri artık arıza yok. Çok teşekkürler!', 16, $nomore, $expect('none')),
+			'service-de' => $case('N', 'de', 'Notdienst Kälte', 'info@notdienst-kaelte', 'Unser Notdienst für Sie', 'Unser Notdienst ist rund um die Uhr erreichbar: Bei Ausfall Ihrer Anlage rufen Sie uns an.', 17, $service, $expect('none', false, 'none', 'news')),
+			'service-en' => $case('N', 'en', 'Emergency Cooling', 'info@emergency-cooling', 'Our emergency service for you', 'Our emergency service is available around the clock: if your system fails, call us.', 17, $service, $expect('none', false, 'none', 'news')),
+			'service-tr' => $case('N', 'tr', 'Acil Soğutma', 'bilgi@acil-sogutma', 'Acil servisimiz hizmetinizde', 'Acil servisimiz 7/24 ulaşılabilir: Sisteminiz arızalanırsa bizi arayın.', 17, $service, $expect('none', false, 'none', 'news')),
+			'past-de' => $case('R', 'de', 'Facility Werk', 'facility@werk', 'Bericht zum Ausfall', 'Wie lange dauerte der Ausfall letzte Woche? Bitte schicken Sie uns den Bericht.', 18, $outage, $expect('reply')),
+			'past-en' => $case('R', 'en', 'Facility Plant', 'facility@plant', 'Report on the outage', "How long did last week's outage last? Please send us the report.", 18, $outage, $expect('reply')),
+			'past-tr' => $case('R', 'tr', 'Tesis Fabrika', 'tesis@fabrika', 'Arıza raporu', 'Geçen haftaki arıza ne kadar sürdü? Lütfen raporu gönderin.', 18, $outage, $expect('reply')),
+			'answered-de' => $case('N', 'de', 'Markt Süd', 'technik@markt-sued', 'AW: Störung Kühlraum', 'Danke, erledigt.', 19, $answered, $expect('none')),
+			'answered-en' => $case('N', 'en', 'Market South', 'tech@market-south', 'RE: Cooling room failure', 'Thanks, done.', 19, $answered, $expect('none')),
+			'answered-tr' => $case('N', 'tr', 'Market Güney', 'teknik@market-guney', 'YNT: Soğuk oda arızası', 'Teşekkürler, tamamlandı.', 19, $answered, $expect('none')),
+			// The German decoys in a personal mailbox, never checked.
+			'fixed-own' => $case('N', 'de', 'Filiale Brink', 'leitung@brink', 'Störung behoben', 'Die Störung an der Kühlanlage ist behoben, alles läuft wieder. Danke für den schnellen Einsatz.', 3, null, $expect('none'), '', 'own'),
+			'invoice-own' => $case('A', 'de', 'Kältedienst Rand', 'buchhaltung@kaeltedienst-rand', 'Rechnung Störungsdienst', 'Anbei unsere Rechnung Nr. 815 für den Störungsdienst im Dezember.', 5, null, $expect('work'), '', 'own'),
+			'promo-own' => $case('N', 'de', 'Wartung Plus', 'news@wartung-plus', 'Kein Ausfall mehr im Sommer', 'Vermeiden Sie Ausfälle Ihrer Kühlanlage mit unserem Wartungspaket. Jetzt zum Aktionspreis.', 15, null, $expect('none', false, 'none', 'news'), '', 'own'),
+			'nomore-own' => $case('N', 'de', 'Bistro Eck', 'chef@bistro-eck', 'Danke', 'Seit dem Austausch des Ventils gibt es keine Störung mehr. Vielen Dank!', 16, null, $expect('none'), '', 'own'),
+			'service-own' => $case('N', 'de', 'Notdienst Kälte', 'werbung@notdienst-kaelte', 'Unser Notdienst für Sie', 'Unser Notdienst ist rund um die Uhr erreichbar: Bei Ausfall Ihrer Anlage rufen Sie uns an.', 17, null, $expect('none', false, 'none', 'news'), '', 'own'),
+			'past-own' => $case('R', 'de', 'Facility Werk', 'leitung@werk', 'Bericht zum Ausfall', 'Wie lange dauerte der Ausfall letzte Woche? Bitte schicken Sie uns den Bericht.', 18, null, $expect('reply'), '', 'own'),
+			'answered-own' => $case('N', 'de', 'Markt Süd', 'leitung@markt-sued', 'AW: Störung Kühlraum', 'Danke, erledigt.', 19, null, $expect('none'), '', 'own'),
 		];
 	}
 }

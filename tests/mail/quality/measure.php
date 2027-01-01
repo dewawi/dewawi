@@ -55,7 +55,7 @@ final class MailQuality
 		}
 		$checked = $answers ? $this->answer($cases) : 0;
 		foreach ($cases as $key => $case) if ($case['decision'] === 'wait') $this->wait($this->ids[$key]);
-		return ['tenant' => $this->client, 'messages' => count($this->ids), 'checked' => $checked, 'answers' => count(array_filter(array_column($cases, 'hint')))];
+		return ['tenant' => $this->client, 'cases' => count($cases), 'messages' => count(array_unique($this->ids)), 'checked' => $checked, 'answers' => count(array_filter(array_column($cases, 'hint')))];
 	}
 
 	/**
@@ -129,7 +129,7 @@ final class MailQuality
 			}
 			return $behind;
 		};
-		$counter = array_filter($result, static fn(array $case) => $case['rule'] === 'N') + array_filter($result, static fn(string $key) => str_starts_with($key, 'norush-'), ARRAY_FILTER_USE_KEY);
+		$counter = array_filter($result, static fn(array $case) => $case['rule'] === 'N') + array_filter($result, static fn(string $key) => (bool)preg_match('/^(norush|invoice|past)-/', $key), ARRAY_FILTER_USE_KEY);
 		return ['hits' => ['with hint' => $hits($part(true)), 'without hint' => $hits($part(false))], 'confusion' => $confusion,
 			'order' => ['with hint' => ['first page' => $order(Mail_Model_Inbox::PAGE_SIZE, true), 'all' => $order(PHP_INT_MAX, true)],
 				'without hint' => ['first page' => $order(Mail_Model_Inbox::PAGE_SIZE, false), 'all' => $order(PHP_INT_MAX, false)]],

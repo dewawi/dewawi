@@ -11,7 +11,7 @@ set_error_handler(static function (int $severity, string $message, string $file,
 $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 $quality = new MailQuality(Mail_Model_Database::adapter());
 $made = $quality->create($now);
-if ($made['messages'] !== 102 || $made['checked'] !== $made['answers']) { echo 'FAIL: corpus not imported or answered: ' . json_encode($made) . "\n"; exit(1); }
+if ($made['messages'] !== $made['cases'] || $made['checked'] !== $made['answers']) { echo 'FAIL: corpus not imported or answered: ' . json_encode($made) . "\n"; exit(1); }
 $report = $quality->evaluate($now);
 if (getenv('QUALITY_REPORT')) file_put_contents(getenv('QUALITY_REPORT'), json_encode(['at' => $now->format(DATE_ATOM)] + $report, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
 echo MailQuality::text($report);

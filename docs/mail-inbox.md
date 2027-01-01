@@ -2433,7 +2433,9 @@ filtering and paging request no AI check and change nothing on the mail server.
      oder Handlungsbedarf erkannt*; VM-193), an open or taken request of a shared mailbox, a message marked
      important, or a certain deadline after today; also another action the AI read (*Handlung offen*, such
      as an answer only possible through a portal), still after a reply was sent, and internal work without
-     a written reply (*intern zu erledigen*). Read messages stay: reading is not finishing.
+     a written reply (*intern zu erledigen*). Read messages stay: reading is not finishing. An open request
+     of a shared mailbox stays here also with an unclear AI result or without one: it waits for the action
+     of a member, so it comes before *Zu prüfen* (7).
   5. *Wir warten* – people decided that we wait for the customer, the supplier or an internal answer,
      an answered request, or a follow-up that is not due yet, also on a deadline only the AI named that
      passed.

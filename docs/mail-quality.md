@@ -17,12 +17,14 @@ hours, optional headers (mailing list, automatic notification, spam flag) and op
 A case with an AI hint also exists as a twin without any hint (same message, never checked), so the same message is
 measured once with and once without AI. Counter-cases check that nothing is sorted too high: newsletters and
 notifications with "dringend", "urgent" or "acil" in the subject, a resolved issue, "nicht dringend", suspected spam
-and automatic messages.
+and automatic messages. Decoys check a signal without AI: words of a failure in a message from a person that reports
+it resolved or gone, names it in an invoice, advertises against it without a list header, asks about a past one, or
+answers a report of one ("AW: Störung …").
 
-The corpus holds 52 cases and 50 twins: failures and standstills (also in a personal mailbox, never checked),
+The corpus holds 80 cases and 71 twins: failures and standstills (also in a personal mailbox, never checked),
 deadlines today, past, on a certain later day, in vague words and on the weekday of the message itself, requests for
-a reply, a call back, an order and internal work, unclear content, a decision to wait, and the counter-cases. Most
-exist in German, English and Turkish. Deadlines are relative to the time of the measurement, so every day of the week
+a reply, a call back, an order and internal work, unclear content, a decision to wait, the counter-cases and the
+decoys (the German ones also in a personal mailbox, never checked). Most exist in German, English and Turkish. Deadlines are relative to the time of the measurement, so every day of the week
 gives the same labels.
 
 ## Expected values
@@ -58,6 +60,8 @@ causes a poor result. It does not relabel the case.
 - **C – to check.** A deadline without a certain day (vague words, the weekday of the message itself) until a person
   confirms it; the validity of a link or code; a pickup or delivery whose day passed without news; our own mail that
   was not delivered; content that leaves open what is wanted: group `check`.
+  Documented decision: in a shared mailbox an open request stays work also with an unclear AI result or without one
+  (mail-inbox.md, rank 4). Such a case keeps its label `check` and counts as a miss of a documented decision.
 - **R – reply.** The sender asks for a written answer (also one that sends a requested document) or a call back:
   group `reply`.
 - **A – work.** The sender asks for an action outside a reply (carry out an order, confirm in a portal, provide goods,
