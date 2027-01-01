@@ -157,7 +157,7 @@ check('Treffer: 1' in body and 'Angebot Pumpe' in body and 'Rechnung Pumpe' not 
 link = re.search(r'href="([^"]*/mail/index/message/id/%d[^"]*)"' % ids['Angebot Pumpe'], body).group(1).replace('&amp;', '&')
 check(f'folder={SENT}' in link and 'q=Pumpe' in link, 'Message link carries folder and search')
 status, body, _ = owner.get(link)
-check(status == 200 and 'Mein Postfach · Gesendet' in body and re.search(rf'href="/mail(?:/index)?\?folder={SENT}&amp;q=Pumpe">Zurück zur Liste<', body), 'Message shows its folder; back to the same list')
+check(status == 200 and 'Mein Postfach · Gesendet' in body and re.search(rf'href="/mail(?:/index)?\?folder={SENT}&amp;q=Pumpe#mail-row-{ids["Angebot Pumpe"]}">Zurück zur Liste<', body), 'Message shows its folder; back to the same list')
 check(f'name="folder" value="{SENT}"' in body and 'name="q" value="Pumpe"' in body, 'Read state forms keep the list context')
 status, _, headers = owner.post('/mail/index/unread', {'id': ids['Angebot Pumpe'], 'folder': SENT, 'q': 'Pumpe'})
 check(status == 302 and f'folder={SENT}' in headers['Location'] and 'q=Pumpe' in headers['Location'] and state(71, ids['Angebot Pumpe']) == {'seen': '0', 'serverstate': 'pending'}, 'Unread returns to the folder list')
