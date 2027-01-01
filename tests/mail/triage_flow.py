@@ -360,6 +360,15 @@ script = r'''
   check(rows.length===9&&rows[0].textContent.includes('Lieferbestätigung')&&doc().querySelector('.dw-mail-list__section th').textContent===T.due&&!overflow(),'Ranked rows');
   const notes=[...doc().querySelectorAll('.dw-mail-reason__deadline .dw-mail-muted')];
   check(notes.length>0&&notes.every(n=>frame.contentWindow.getComputedStyle(n).display==='inline'),'The source of a deadline runs on in its reason line: '+notes.length);
+  // Decisions of a row (block 2): one suggested decision stands out from the other row actions; the others open under
+  // "Nächste Handlung" in the cell, each a touch target within it.
+  const suggested=rows.map(r=>r.querySelectorAll('.dw-mail-row-action [data-mail-decision], .dw-mail-row-action[data-mail-decision]'));
+  const more=doc().querySelector('.dw-mail-row-more');const view=frame.contentWindow;
+  check(suggested.every(found=>found.length<=1)&&suggested.some(found=>found.length===1&&Number(view.getComputedStyle(found[0]).fontWeight)>=600)&&more&&tall(more.querySelector('summary')),'One suggested decision per row, the others folded');
+  more.querySelector('summary').click();
+  const cell=more.closest('td').getBoundingClientRect();const items=[...more.querySelectorAll('form button')];
+  check(more.open&&items.length>2&&items.every(b=>{const box=b.getBoundingClientRect();return tall(b)&&box.left>=cell.left-1&&box.right<=cell.right+1})&&!overflow(),'Nächste Handlung opens in its cell: '+items.length);
+  more.querySelector('summary').click();
   check(doc().body.textContent.includes(T.deadline),'Deadline in its own words');
   const link=rows[0].querySelector('a');
   await load(()=>link.click(),'message');
@@ -416,7 +425,17 @@ script = r'''
   check(deal.count()==='3'&&deal.add()==='','Unticked again: out');
   deal=await bar2('deals again');
   check(deal.all.checked&&deal.plain.every(p=>p.checked)&&deal.doubts.every(p=>!p.checked)&&deal.count()==='3'&&deal.add()==='','Shown again: all still without the candidates to check');
-  result.textContent='PASS: tabs, ranked open view, message and back, done, tidy rows and groups, Behalten, review, move bar without doubts';
+  // A decision taken in a row returns to the same list with its notice where the row was; "Rückgängig" there keeps its width
+  // beside or below the text (block 2) and takes the decision back.
+  await load(()=>frame.src='/mail/index?view=open&actor=2201&tenant=1&locale=LOCALE','open view for a decision');
+  const tomorrow=doc().querySelector('button[data-mail-decision="followup:tomorrow"]');
+  check(tomorrow,'A row offers a follow-up tomorrow');
+  await load(()=>tomorrow.form.requestSubmit(),'decision in the row');
+  const notice=doc().getElementById('mail-decided');const undo=notice&&notice.querySelector('[data-mail-decided-undo]');
+  check(notice&&undo&&tall(undo)&&undo.scrollWidth<=undo.clientWidth+1&&undo.getBoundingClientRect().height<(small?60:44)&&!overflow(),'Notice of the decision, its undo button in one line');
+  await load(()=>undo.form.requestSubmit(),'undo');
+  check(frame.contentWindow.location.search.includes('notice=decided_back'),'Taken back: '+frame.contentWindow.location.search);
+  result.textContent='PASS: tabs, ranked open view, message and back, done, tidy rows and groups, Behalten, review, move bar without doubts, a decision in a row and back';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''

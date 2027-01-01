@@ -468,7 +468,20 @@ span.dw-mail-views__item, span.dw-mail-views__item:hover { border-color: transpa
 .dw-mail-follow__body p, .dw-mail-follow__log ol { margin: 0; }
 .dw-mail-follow__log ol { padding-left: var(--dw-space-4); font-size: var(--dw-font-size-sm); }
 .dw-mail-row-action { margin: var(--dw-space-1) var(--dw-space-2) 0 0; }
-.dw-mail-row-action .dw-btn { min-height: 32px; padding: 0 var(--dw-space-2); font-size: var(--dw-font-size-sm); }
+.dw-mail-row-action .dw-btn, .dw-btn.dw-mail-row-action { min-height: 32px; padding: 0 var(--dw-space-2); font-size: var(--dw-font-size-sm); }
+/* Decisions of a row: the one its reason suggests stands out from the other row actions; the others open under "Nächste
+   Handlung" in the cell, one per line, without a script. */
+.dw-mail-row-action [data-mail-decision], .dw-mail-row-action[data-mail-decision] { border-color: var(--dw-color-primary); color: var(--dw-color-primary); font-weight: 600; }
+.dw-mail-row-more { display: inline-block; margin: var(--dw-space-1) var(--dw-space-2) 0 0; vertical-align: top; font-size: var(--dw-font-size-sm); }
+.dw-mail-row-more > summary { display: inline-flex; align-items: center; gap: var(--dw-space-1); min-height: 32px; padding: 0 var(--dw-space-2); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); background: var(--dw-color-surface); cursor: pointer; list-style: none; }
+.dw-mail-row-more > summary::-webkit-details-marker { display: none; }
+.dw-mail-row-more > summary::after { content: "\25BE"; }
+.dw-mail-row-more > summary:hover { background: var(--dw-color-surface-hover); }
+.dw-mail-row-more[open] { display: block; margin-right: 0; }
+.dw-mail-row-more[open] > summary::after { content: "\25B4"; }
+.dw-mail-row-more > form { display: block; margin-top: var(--dw-space-1); }
+.dw-mail-row-more > form .dw-btn { width: 100%; min-height: 32px; justify-content: flex-start; padding: 0 var(--dw-space-2); font-size: var(--dw-font-size-sm); text-align: left; white-space: normal; }
+.dw-mail-row-more__sep { margin: var(--dw-space-1) 0 0; border: 0; border-top: 1px solid var(--dw-color-border); }
 .dw-mail-tidy { display: flex; flex-direction: column; gap: var(--dw-space-2); }
 .dw-mail-tidy p { margin: 0; overflow-wrap: anywhere; }
 .dw-mail-tidy__title { margin: 0; font-size: var(--dw-font-size-md); }
@@ -485,7 +498,7 @@ span.dw-mail-views__item, span.dw-mail-views__item:hover { border-color: transpa
 	.dw-mail-views__item, .dw-mail-work-filter__item { flex: 0 0 auto; min-height: 44px; }
 	/* The list title that repeats the page title is left to screen readers. */
 	.dw-mail-title--page { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-	.dw-mail-row-action .dw-btn { min-height: 44px; }
+	.dw-mail-row-action .dw-btn, .dw-btn.dw-mail-row-action, .dw-mail-row-more > summary, .dw-mail-row-more > form .dw-btn { min-height: 44px; }
 	/* Antworten vorbereiten: apart from the review above, a touch target of its own. */
 	.dw-mail-triage__prepare { margin-top: var(--dw-space-2); }
 	.dw-mail-triage__prepare a { display: inline-flex; align-items: center; min-height: 44px; }
@@ -517,7 +530,10 @@ span.dw-mail-views__item, span.dw-mail-views__item:hover { border-color: transpa
 .dw-mail-pick-page { display: none; }
 .dw-mail-move-one { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2); margin: 0; }
 .dw-mail-moved p { margin: 0 0 var(--dw-space-1); overflow-wrap: anywhere; }
-.dw-mail-moved form { margin-top: var(--dw-space-1); }
+/* Its "Rückgängig" keeps its width and goes below the text when both do not fit in one line (a notice in a list row at 390 px). */
+.dw-mail-moved { flex-wrap: wrap; }
+.dw-mail-moved > p { flex: 1 1 16rem; }
+.dw-mail-moved form { flex: none; margin-top: var(--dw-space-1); }
 
 @media (max-width: 767px) {
 	.dw-mail-move__targets .dw-btn, .dw-mail-move__scope .dw-btn, .dw-mail-move-one .dw-btn, .dw-mail-moved .dw-btn, .dw-mail-release .dw-btn, .dw-mail-ai .dw-btn { min-height: 44px; }
