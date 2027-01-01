@@ -385,6 +385,9 @@
 /* Information and Erledigt in the start view are figures only, not links (no frame, no hover). */
 span.dw-mail-views__item, span.dw-mail-views__item:hover { border-color: transparent; background: none; font-weight: 400; }
 .dw-mail-views__count { font-weight: 600; }
+/* The way to the team mailboxes under an empty personal mailbox (VM-226) stays on one line with its arrow. */
+[data-mail-elsewhere] { align-items: center; }
+[data-mail-elsewhere] a { flex: none; white-space: nowrap; }
 .dw-mail-views__item--due:not(.is-active) .dw-mail-views__count, .dw-mail-views__item--urgent:not(.is-active) .dw-mail-views__count { color: var(--dw-color-danger-text); }
 .dw-mail-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--dw-space-1) var(--dw-space-3); }
 .dw-mail-section-title { margin: var(--dw-space-2) 0 var(--dw-space-1); font-size: var(--dw-font-size-sm); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dw-color-text-muted); }
@@ -697,7 +700,7 @@ a.dw-mail-badge--link:hover, a.dw-mail-badge--link:focus-visible { text-decorati
 @media (max-width: 767px) {
 	/* Phones: answering stays at hand in a bar at the bottom of the screen while the text scrolls; the other actions in even
 	   columns instead of ragged rows above the subject, a single action takes the whole width. */
-	.dw-mail-pager > a, .dw-mail-notice-next { display: inline-flex; align-items: center; gap: var(--dw-space-1); min-height: 44px; }
+	.dw-mail-pager > a, .dw-mail-notice-next, [data-mail-elsewhere] a { display: inline-flex; align-items: center; gap: var(--dw-space-1); min-height: 44px; }
 	.dw-mail-pager { width: 100%; flex-direction: column; align-items: flex-start; gap: 0; }
 	.dw-mail-pager__next { max-width: 100%; }
 	.dw-mail-toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); width: 100%; }
