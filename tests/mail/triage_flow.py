@@ -369,6 +369,12 @@ script = r'''
   const cell=more.closest('td').getBoundingClientRect();const items=[...more.querySelectorAll('form button')];
   check(more.open&&items.length>2&&items.every(b=>{const box=b.getBoundingClientRect();return tall(b)&&box.left>=cell.left-1&&box.right<=cell.right+1})&&!overflow(),'Nächste Handlung opens in its cell: '+items.length);
   more.querySelector('summary').click();
+  // The state of a shared row stays clear of its further decisions while they are open (VM-152 with block 2).
+  const team=rows.find(r=>r.querySelector('.dw-mail-list__work .dw-mail-state')&&r.querySelector('.dw-mail-row-more'));
+  team.querySelector('.dw-mail-row-more > summary').click();
+  const pill=team.querySelector('.dw-mail-list__work .dw-mail-state').getBoundingClientRect();
+  check([...team.querySelectorAll('.dw-mail-row-more form button')].every(b=>{const box=b.getBoundingClientRect();return box.bottom<=pill.top||pill.bottom<=box.top||box.right<=pill.left||pill.right<=box.left}),'The state clear of the open decisions of its row');
+  team.querySelector('.dw-mail-row-more > summary').click();
   check(doc().body.textContent.includes(T.deadline),'Deadline in its own words');
   const link=rows[0].querySelector('a');
   await load(()=>link.click(),'message');
