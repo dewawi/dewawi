@@ -440,8 +440,10 @@ script = r'''
   await load(()=>tomorrow.form.requestSubmit(),'decision in the row');
   const notice=doc().getElementById('mail-decided');const undo=notice&&notice.querySelector('[data-mail-decided-undo]');
   check(notice&&undo&&tall(undo)&&undo.scrollWidth<=undo.clientWidth+1&&undo.getBoundingClientRect().height<(small?60:44)&&!overflow(),'Notice of the decision, its undo button in one line');
+  check(frame.contentWindow.location.hash==='#mail-decided'&&notice.getBoundingClientRect().top>=48&&notice.getBoundingClientRect().bottom<=frame.contentWindow.innerHeight,'The notice jumped to with the list above it: '+Math.round(notice.getBoundingClientRect().top)+' px, scrolled '+Math.round(frame.contentWindow.scrollY));
   await load(()=>undo.form.requestSubmit(),'undo');
-  check(frame.contentWindow.location.search.includes('notice=decided_back'),'Taken back: '+frame.contentWindow.location.search);
+  const restored=doc().getElementById(frame.contentWindow.location.hash.slice(1));
+  check(frame.contentWindow.location.search.includes('notice=decided_back')&&restored&&restored.getBoundingClientRect().top>=48,'Taken back: '+frame.contentWindow.location.search+frame.contentWindow.location.hash+' at '+(restored&&Math.round(restored.getBoundingClientRect().top))+' px, scrolled '+Math.round(frame.contentWindow.scrollY));
   // On through the open view (block 3): a message names the next open one of the same list beside the way back, on one
   // line with its subject cut; the last one says that none follows; a decision on the message page offers the way on.
   await load(()=>frame.src='/mail/index?view=open&actor=2201&tenant=1&locale=LOCALE','open view for the way on');

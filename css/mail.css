@@ -534,6 +534,8 @@ span.dw-mail-views__item, span.dw-mail-views__item:hover { border-color: transpa
 .dw-mail-moved { flex-wrap: wrap; }
 .dw-mail-moved > p { flex: 1 1 16rem; }
 .dw-mail-moved form { flex: none; margin-top: var(--dw-space-1); }
+/* The notice of a decision and a row taken back are jumped to with some of the list above them, not glued to the top edge. */
+.dw-mail-list .dw-mail-moved, .dw-mail-list__need[id] { scroll-margin-top: 4rem; }
 
 @media (max-width: 767px) {
 	.dw-mail-move__targets .dw-btn, .dw-mail-move__scope .dw-btn, .dw-mail-move-one .dw-btn, .dw-mail-moved .dw-btn, .dw-mail-release .dw-btn, .dw-mail-ai .dw-btn { min-height: 44px; }
