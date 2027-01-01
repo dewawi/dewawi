@@ -331,7 +331,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 <?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_share' => 'warning', 'ai_bulk_none' => 'info', 'move_changed' => 'warning', 'move_max' => 'warning', 'move_none' => 'info', 'move_deleted' => 'warning', 'move_gone' => 'info', 'move_mixed' => 'warning', 'review_narrowed' => 'warning', 'keep_changed' => 'warning', 'keep_gone' => 'info', 'release_changed' => 'warning', 'ai_select_share' => 'warning', 'ai_select_none' => 'info', 'ai_select_all' => 'warning', 'ai_select_many' => 'warning', 'reply_open' => 'warning', 'reply_changed' => 'warning', 'reply_refused' => 'warning', 'prepare_partial' => 'warning', 'prepare_none' => 'info', 'prepare_limit' => 'warning', 'prepare_changed' => 'warning'][$this->notice] ?? 'success'; ?>" role="status" data-mail-notice="<?php echo $e($this->notice); ?>"><?php if ($this->next): ?><span><?php endif; ?><?php echo $e($this->notice === 'ai_select_many' ? sprintf($this->translate('MAIL_NOTICE_AI_SELECT_MANY'), Mail_Model_Inbox::PICKABLE) : $this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?><?php if ($this->next): ?></span><?php endif; ?>
 	<?php // Done on the page of a message opened in the open view: the way on to the open message after it (Mail_IndexController::next()). ?>
 	<?php if ($this->next): ?> <a class="dw-mail-notice-next" data-mail-next="<?php echo (int)$this->next['id']; ?>" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$this->next['id']], 'default', true)
-		. substr($url($pageState + ($placeParam ?: ['all' => '1']) + $state + ['pos' => $this->next['position']]), strlen($base))); ?>"><?php echo $e($this->translate('MAIL_NEXT_NOTICE')); ?> <span aria-hidden="true">›</span></a><?php endif; ?>
+		. substr($url($pageState + ($placeParam ?: ['all' => '1']) + $state + ($this->nextFirst ? ['view' => 'open', 'first' => '1'] : []) + ['pos' => $this->next['position']]), strlen($base))); ?>"><?php echo $e($this->translate('MAIL_NEXT_NOTICE')); ?> <span aria-hidden="true">›</span></a><?php endif; ?>
 	<?php // A move of all refused for a changed list: how many it offers now; the page keeps the rows unticked (js/mail.js). ?>
 	<?php if ($this->notice === 'move_changed' && $this->was !== null && $this->move): ?> <?php echo $e(sprintf($this->translate('MAIL_MOVE_CHANGED_COUNT'), (int)$this->move['count'], $this->was)); ?><?php endif; ?></p><?php endif; ?>
 <?php
@@ -780,8 +780,9 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 	}
 	$pickForm = $tidyPick['form'] ?? 'mail-pick';
 	// The combined list of all inboxes is marked, so the way back does not end in the folder of the message.
-	// A row of the open view carries its place, so its message names the next open one (Mail_Model_Inbox::nextOpen()).
-	$tail = substr($url($pageState + ($placeParam ?: ['all' => '1']) + $state + (isset($row['position']) ? ['pos' => $row['position']] : [])), strlen($base));
+	// A row of the open view carries its place, so its message names the next open one (Mail_Model_Inbox::nextOpen()); a first
+	// matter of the start view its place among them (first=1), so the next one follows their order.
+	$tail = substr($url($pageState + ($placeParam ?: ['all' => '1']) + $state + (isset($row['position']) ? ($filter['view'] === '' ? ['view' => 'open', 'first' => '1'] : []) + ['pos' => $row['position']] : [])), strlen($base));
 	$view = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['id']], 'default', true) . $tail;
 	$expand = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'expand', 'id' => (int)$row['id']], 'default', true) . $tail;
 	$first = $row['recipients'][0] ?? null;

@@ -1264,23 +1264,36 @@ class Mail_Model_Inbox
 	 * The open message that follows the place $position (a row's position in messages(), checked by anchor()) in the open
 	 * view of the list's place and filter, in its order, leaving out $current: so a message whose rank a decision changed
 	 * does not change which one follows the place it was opened at. One query of the sort columns alone, with the rank
-	 * computed once; null at the end of the list. Nothing is marked as read. $filter is that of an open view (filter()).
+	 * computed once; null at the end of the list. Nothing is marked as read. $filter is that of an open view (filter()); with
+	 * first (the first matters of the start view, context()) in their order and among ranks 1 to 3 only, as first() lists them.
 	 * @return ?array{id: int, subject: ?string, position: string}
 	 */
 	public function nextOpen(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, array $position, ?int $current): ?array
 	{
+		$first = !empty($filter['first']);
 		$select = $this->scoped($mailboxId, $folder, $filter, $zone, false)->columns(['m.id', 'm.subject', 'openrank' => new Zend_Db_Expr($this->rank($zone)), 'openai' => new Zend_Db_Expr('NOT ' . $this->peopleDue($zone)),
-			'opennone' => new Zend_Db_Expr('(' . self::followup() . ' IS NULL AND ' . $this->deadline($zone) . ' IS NULL)'), 'opendue' => new Zend_Db_Expr($this->due($zone)), 'sortreceived' => 'm.receivedutc'])
-			->having('openrank > 0')->having($this->beyond(['after', $position], $filter, true))->order($this->ordered(true, $filter, false))->limit(1);
+			'opennone' => new Zend_Db_Expr('(' . self::followup() . ' IS NULL AND ' . $this->deadline($zone) . ' IS NULL)'), 'opendue' => new Zend_Db_Expr($this->due($zone)), 'sortreceived' => 'm.receivedutc']
+			+ ($first ? ['openpast' => new Zend_Db_Expr($this->passed($zone))] : []))
+			->having($first ? 'openrank BETWEEN 1 AND 3' : 'openrank > 0')->having($this->beyond(['after', $position], $filter, true))->order($this->ordered(true, $filter, false))->limit(1);
 		if ($current !== null) $select->where('m.id <> ?', $current);
 		$row = $this->db->fetchRow($select);
 		return $row ? ['id' => (int)$row['id'], 'subject' => $row['subject'], 'position' => $this->pageKey($row, true, $filter)] : null;
 	}
 
-	// The anchor of a row for the neighbouring page (anchor()): digits per sort column, '-' for an empty day.
+	// The anchor of a row for the neighbouring page (anchor()): digits per sort column, '-' for an empty day. The order of the
+	// first matters (openfirst, SORT_COLUMNS) is computed from the columns it is made of, as the query computes it.
 	private function pageKey(?array $row, bool $open, array $filter): ?string
 	{
-		return $row ? implode('.', array_map(static fn($alias) => $row[$alias] === null ? '-' : preg_replace('/\D/', '', (string)$row[$alias]), array_keys($this->sortKey($open, $filter)))) : null;
+		$value = static fn(string $alias) => $alias !== 'openfirst' ? $row[$alias]
+			: match ((int)$row['openrank']) { 1 => (int)$row['openai'] ? ((int)$row['openpast'] ? 4 : 2) : 1, 2 => 3, default => 5 };
+		return $row ? implode('.', array_map(static fn($alias) => $value($alias) === null ? '-' : preg_replace('/\D/', '', (string)$value($alias)), array_keys($this->sortKey($open, $filter)))) : null;
+	}
+
+	// The first matters with the place of each in their order, which its message carries (first=1, pos) to name the next one.
+	private function placed(array $rows, array $filter): array
+	{
+		foreach ($rows as &$row) $row['position'] = $this->pageKey($row, true, $filter);
+		return $rows;
 	}
 
 	/**
@@ -1301,8 +1314,9 @@ class Mail_Model_Inbox
 	 * List context carried from the list into a message and back: place, filter and page, validated again on each use. A
 	 * place that is no longer valid (another folder, a withdrawn release) is dropped. all=1 marks the combined list of all
 	 * inboxes, which has no place of its own; it only keeps the way back and never widens what a list or an action covers.
-	 * pos is the place of the row a message was opened at in an open view, for the next open one (following()). $list receives
-	 * the place and filter as validated.
+	 * pos is the place of the row a message was opened at in an open view, for the next open one (following()); first=1 with it
+	 * names the first matters of the start view (first()), whose order and ranks 1 to 3 the next one then follows, and is
+	 * dropped without such a place. $list receives the place and filter as validated.
 	 */
 	public function context(array $values, ?array &$list = null): array
 	{
@@ -1315,13 +1329,15 @@ class Mail_Model_Inbox
 		$all = ($values['all'] ?? '') === '1' && $folder === null && $mailboxId === null && ($values['folder'] ?? '') === '' && ($values['mailbox'] ?? '') === '';
 		// The ERP object a message was opened from, shown as way back only when the user may see it, and its history page.
 		['origin' => $origin, 'back' => $back] = Mail_Service_Links::way($values);
-		$position = $filter['view'] === 'open' && $this->anchor(['after' => $values['pos'] ?? null], $filter) !== null ? (string)$values['pos'] : null;
+		$first = $filter['view'] === 'open' && ($values['first'] ?? '') === '1';
+		$position = $filter['view'] === 'open' && $this->anchor(['after' => $values['pos'] ?? null], ['first' => $first] + $filter) !== null ? (string)$values['pos'] : null;
+		if ($first && $position !== null) $filter['first'] = true;
 		$list = ['mailbox' => $folder ? null : $mailboxId, 'folder' => $folder, 'filter' => $filter];
 		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
 			'attachments' => $filter['attachments'] ? '1' : null, 'unanswered' => $filter['unanswered'] ? '1' : null, 'unlinked' => $filter['unlinked'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'],
 			'sender' => $filter['sender'], 'recipient' => $filter['recipient'], 'linked' => $filter['linked'], 'object' => $filter['object'], 'followup' => $filter['followup'] ? '1' : null,
 			'marked' => $filter['marked'] ? '1' : null, 'worker' => $filter['worker'], 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null, 'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'prepared' => $filter['prepared'] ? '1' : null, 'view' => $filter['view'],
-			'since' => $filter['since'] ? '1' : null, 'rank' => $filter['rank'], 'group' => $filter['group'], 'page' => $page, 'pos' => $position, 'origin' => $origin, 'back' => $back]
+			'first' => !empty($filter['first']) ? '1' : null, 'since' => $filter['since'] ? '1' : null, 'rank' => $filter['rank'], 'group' => $filter['group'], 'page' => $page, 'pos' => $position, 'origin' => $origin, 'back' => $back]
 			+ ($anchor !== null ? [$anchor[0] => (string)$values[$anchor[0]]] : []),
 			static fn($value) => $value !== null && $value !== '');
 	}
@@ -1476,7 +1492,7 @@ class Mail_Model_Inbox
 	{
 		$filter = ['view' => 'open', 'rank' => '', 'group' => '', 'first' => true] + $filter + self::filter([]);
 		// The rank as computed for the row: due, urgent and a reply come first.
-		return $this->rows($this->scoped($mailboxId, $folder, $filter, $zone, false)->having('openrank BETWEEN 1 AND 3'), $zone, true, $filter, self::FIRST, 0);
+		return $this->placed($this->rows($this->scoped($mailboxId, $folder, $filter, $zone, false)->having('openrank BETWEEN 1 AND 3'), $zone, true, $filter, self::FIRST, 0), $filter);
 	}
 
 	/**
@@ -1559,7 +1575,7 @@ class Mail_Model_Inbox
 		// Since the last review: the open ones of before and the newest ID over all, as triage() counts them.
 		$since = $filter['since'] ? $this->triage($mailboxId, $folder, $filter, $zone) : null;
 		return ['list' => ['rows' => $rows, 'total' => $rest, 'page' => 1, 'pages' => $pages, 'next' => $pages > 1 ? $this->pageKey(end($rows) ?: null, false, $listFilter) : null, 'previous' => null],
-			'first' => $read(['view' => 'open', 'first' => true] + $filter, $first, true, self::FIRST, false), 'tidyFirst' => $tidyRows,
+			'first' => $this->placed($read($firstFilter = ['view' => 'open', 'first' => true] + $filter, $first, true, self::FIRST, false), $firstFilter), 'tidyFirst' => $tidyRows,
 			'triage' => ['ranks' => $ranks, 'upto' => $since['upto'] ?? $upto, 'older' => $since['older'] ?? 0, 'reviewed' => $this->reviewed($mailboxId, $folder), 'unchecked' => $unread, 'information' => $information, 'done' => $done],
 			'tidy' => ['groups' => [], 'count' => $groups, 'total' => $tidy, 'more' => $groups, 'single' => $single], 'state' => $this->stateOf($total, $digest, $zone)];
 	}

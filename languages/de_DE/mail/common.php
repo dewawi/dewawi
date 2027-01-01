@@ -35,6 +35,7 @@ return [
 	'MAIL_PAGER_LABEL' => 'Weiter in der Liste',
 	'MAIL_NEXT_OPEN' => 'Nächste offene:',
 	'MAIL_NEXT_OPEN_END' => 'Keine weitere offene Nachricht',
+	'MAIL_NEXT_FIRST_END' => 'Keine weitere dringende Nachricht',
 	'MAIL_NEXT_NOTICE' => 'Weiter zur nächsten',
 	'MAIL_PAGES' => 'Seiten',
 	'MAIL_PREVIOUS' => 'Zurück',

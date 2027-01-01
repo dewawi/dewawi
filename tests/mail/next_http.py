@@ -153,7 +153,10 @@ check([row for row, _ in listed] == [M1, M2, M3, M4, M5] and all(query(href).get
       f'The open view lists 1…5 and each link carries pos: {listed}')
 check(all(re.fullmatch(r'\d+\.\d+\.\d+\.(?:\d{8}|-)\.\d{14}\.\d+', query(href)['pos'][0]) for _, href in listed), 'A place is the key of the row in the order of the list')
 start = owner.get(f'/mail/index?mailbox={own}')[1]
-check(all('pos' not in query(href) for _, href in links(start)), 'The start view carries no place: its messages name no next one')
+# Block 6: the rows of "Zuerst bearbeiten" carry the place among the first matters (tests/mail/first_http.py); no other row one.
+start_links = links(start)
+check(start_links and all(query(href).get('first') == ['1'] and query(href).get('view') == ['open'] and query(href).get('pos') if f'id="mail-row-{row}"' in start else 'pos' not in query(href) for row, href in start_links)
+      and all('first' in query(href) for _, href in start_links if 'pos' in query(href)), 'The start view: the first matters carry view=open, first=1 and pos, no row pos without first=1')
 check(all('pos' not in query(href) for _, href in links(owner.get(f'/mail/index?mailbox={own}&view=tidy')[1])), 'Nor does another view')
 
 # --- Work through five open messages: one click each, nothing else read -----------------------------------------------------

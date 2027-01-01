@@ -68,7 +68,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$tidy = $view['tidy'] ?? ($inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS : 0) : null);
 			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'pageSize' => $this->inbox()->pageSize(), 'first' => $first,
 				'listRest' => $listFilter['rest'], 'tidyFirst' => $tidyFirst, 'tidyMove' => $tidyFirst ? $this->inbox()->moveOffer($mailboxId, $folder, ['view' => 'tidy', 'group' => '', 'rank' => ''] + $filter, $this->zone()) : null, 'zone' => $this->zone(),
-				'notice' => $notice = $this->notice(), 'next' => $notice === 'work_done' ? $this->next($mailboxId, $folder, $filter, (string)$this->getRequest()->getQuery('pos', ''), null) : null, 'write' => $this->writer(), 'hints' => $hints = $this->inbox()->hints($rows), 'phones' => $this->phones($rows, $hints), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $ai = $this->inbox()->aiShown($mailboxes),
+				'notice' => $notice = $this->notice(), 'next' => $notice === 'work_done' ? $this->next($mailboxId, $folder, $onward = $this->onward($filter, $start), (string)$this->getRequest()->getQuery('pos', ''), null) : null, 'nextFirst' => !empty($onward['first']), 'write' => $this->writer(), 'hints' => $hints = $this->inbox()->hints($rows), 'phones' => $this->phones($rows, $hints), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $ai = $this->inbox()->aiShown($mailboxes),
 				'preparable' => $ai && $inbox && $this->inbox()->preparable($mailboxId),
 				'triage' => $triage = $view['triage'] ?? ($inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null),
 				'elsewhere' => $this->elsewhere($mailboxes, $mailboxId, $folder, $filter, $triage),
@@ -1252,10 +1252,12 @@ class Mail_IndexController extends Zend_Controller_Action
 		return ($message['folderid'] !== null ? ['folder' => (int)$message['folderid']] : ['mailbox' => (int)$message['mailboxid']]) + $context;
 	}
 
-	// Redirects to an action of this controller with $params as its query; $anchor is a fixed id of that page, never input.
+	// Redirects to an action of this controller with $params as its query; $anchor is a fixed id of that page, never input. A
+	// list of a message opened among the first matters (first, context()) is their start view, with their place for the next
+	// one after a request done there (onward()).
 	private function back(array $params, string $anchor = ''): void
 	{
-		$query = array_diff_key($params, ['action' => 1, 'id' => 1]);
+		$query = array_diff_key($params, ['action' => 1, 'id' => 1] + ($params['action'] === 'index' && isset($params['first']) ? ['view' => 1] : []));
 		$url = $this->view->url(['module' => 'mail', 'controller' => 'index', 'action' => $params['action']] + (isset($params['id']) ? ['id' => $params['id']] : []), 'default', true);
 		$this->_helper->redirector->gotoUrl($url . ($query ? '?' . http_build_query($query) : '') . ($anchor !== '' ? '#' . $anchor : ''), ['prependBase' => false]);
 	}
@@ -1296,6 +1298,13 @@ class Mail_IndexController extends Zend_Controller_Action
 				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', 'attachment_checked', 'decided_back', 'decided_changed', 'decided_gone', ...self::FILE_NOTICES, ...self::FOLLOW_NOTICES, ...self::SUGGEST_NOTICES, ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
 		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	// The list a message done on its page was opened from, for the next one after it (indexAction()): the first matters (first=1
+	// with their place, back()) on the start view of the list, else the list as it is.
+	private function onward(array $filter, bool $start): array
+	{
+		return $start && $this->getRequest()->getQuery('first') === '1' ? ['view' => 'open', 'rank' => '', 'first' => true] + $filter : $filter;
 	}
 
 	// The open message after the place a message was opened at in an open view (Mail_Model_Inbox::following()).

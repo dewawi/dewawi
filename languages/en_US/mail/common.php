@@ -35,6 +35,7 @@ return [
 	'MAIL_PAGER_LABEL' => 'On through the list',
 	'MAIL_NEXT_OPEN' => 'Next open:',
 	'MAIL_NEXT_OPEN_END' => 'No further open message',
+	'MAIL_NEXT_FIRST_END' => 'No further urgent message',
 	'MAIL_NEXT_NOTICE' => 'On to the next',
 	'MAIL_PAGES' => 'Pages',
 	'MAIL_PREVIOUS' => 'Previous',

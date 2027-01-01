@@ -2545,7 +2545,9 @@ filtering and paging request no AI check and change nothing on the mail server.
   (what is to do, deadline, follow-up, handing over or releasing a request), and of *Erledigt* for a request of a shared
   mailbox back in the list, adds
   *Weiter zur nächsten*. Nothing jumps by itself and nothing is marked as read but the message a user opens; the way back
-  leads to the list without the place. Messages opened elsewhere (the start view, other lists, an ERP object) name no next one.
+  leads to the list without the place. Messages opened among the first matters of the start view follow their order (*On
+  from Zuerst bearbeiten*, below); messages opened elsewhere (the rest of the start view, other lists, an ERP object) name
+  no next one.
 - **Deciding on the message page.** Above the text, after the processing state, the page of a message that is open in
   *Was ist offen?* offers exactly the decisions of its row there, with the same emphasis and the same names: both come
   from one partial (`index/decisions.phtml`) over the same row (`Mail_Model_Inbox::openRow()`: the row of the open view
@@ -2584,7 +2586,8 @@ filtering and paging request no AI check and change nothing on the mail server.
 
   *Zurück zur Liste* leads back to that list whenever the context is valid. Nothing opens by itself; drafts, read
   state, revisions and the guard against a second send are unchanged. Answers begun anywhere else (another view or
-  list, the start view, an ERP object, *Neue E-Mail*) are unchanged. Cost: the page of the attempt reads the place
+  list, the rest of the start view, an ERP object, *Neue E-Mail*) are unchanged; one begun among the first matters of the
+  start view follows them (below). Cost: the page of the attempt reads the place
   once (with the user of the model, two queries) and, for an accepted attempt, the next message: its lookup and the
   reads any ranking of the open view makes once per request (the series, the tenant's AI access, the contact
   permission, the user again), which
@@ -2594,6 +2597,21 @@ filtering and paging request no AI check and change nothing on the mail server.
   as long as the way on of the message page (181 ms against 181 ms in the same exclusive run); `tests/mail/start.php`
   bounds the reads (at most three) and, in the exclusive timing run, the time (at most a fifth above that of the
   message page, never above 250 ms).
+- **On from Zuerst bearbeiten.** The links of the first matters of the start view carry their place among them: the open
+  view (`view=open`), `first=1` and the row's key in their order (`pos`, `Mail_Model_Inbox::pageKey()` from the row's own
+  columns, no further query). The server accepts `first=1` only with an open view and a place in that form
+  (`Mail_Model_Inbox::context()`) and drops it otherwise, so it never names a message of its own. Their message then names
+  the next one in the order of the start view (openfirst: due by people, due by the AI's day, urgent, an action whose AI
+  day passed, a reply), among ranks 1 to 3 only and past the five the start view shows (`nextOpen()` with `first`); work,
+  waiting, replies to check and messages to check never come as the next one. After the last one: *Keine weitere dringende
+  Nachricht* and *Was ist offen? ›*, the whole open view of the same place; the list that was started stays the bound,
+  and nothing changes to another list by itself. *Zurück zur Liste* and every way to the list from such a message (*Erledigt*,
+  a move, a mark: `IndexController::back()` leaves out the open view) lead to the start view, at the row where it still
+  stands; after *Erledigt* of a team request its notice offers *Weiter zur nächsten* among the first matters. The
+  decisions at the top of the page (*Deciding on the message page*) and an answer sent from it (*On after replying*)
+  keep the place as they keep any other. Cost: the start view builds the links from the rows it reads; the message page
+  reads the next one as after *Was ist offen?* (`tests/mail/first_http.py`: at most three queries more than without the
+  place, measured: one).
 - **Open in the team mailboxes.** The inbox opens with the personal mailbox. When nothing is open there, its start view
   and its open view (no search, filter, rank or *Seit meiner letzten Durchsicht*) name what is open in the team mailboxes
   of the user and the way there: „In Ihren Team-Postfächern: 3 offen. *Alle Posteingänge ›*“, linked to *Was ist offen?*

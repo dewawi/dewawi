@@ -11,6 +11,12 @@
   oder unklaren Versand steht das Problem vorn, ohne Weiter; eine vorbereitete Antwort führt wie bisher zur *Nächsten
   vorbereiteten Antwort*. Versendet und gespeichert wird genau dasselbe wie bisher. Ohne Datenbank-Update.
   [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
+- E-Mail › Weiter aus *Zuerst bearbeiten*: Eine Nachricht, die auf der Startseite des Posteingangs unter *Zuerst
+  bearbeiten* geöffnet wird, nennt jetzt wie in *Was ist offen?* die nächste: *Nächste offene: <Betreff>* führt in der
+  Reihenfolge der Startseite weiter, auch über die fünf gezeigten hinaus, aber nur durch Fälliges, Dringendes und zu
+  Beantwortendes; danach stehen *Keine weitere dringende Nachricht* und der Weg zu *Was ist offen?*. *Zurück zur Liste*
+  und *Erledigt* führen zur Startseite zurück; Entscheidungen oben auf der Seite und eine dort begonnene Antwort behalten
+  den Platz. Ohne Datenbank-Update. [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - E-Mail › Posteingang: Ist im persönlichen Postfach nichts offen, in den Team-Postfächern aber schon, nennen Startansicht
   und *Was ist offen?* die Anzahl mit dem Weg dorthin („In Ihren Team-Postfächern: 3 offen. *Alle Posteingänge ›*“). Die
   Anzahl ist dieselbe wie unter *Alle Posteingänge › Was ist offen?*; die Standardauswahl bleibt das persönliche Postfach.
