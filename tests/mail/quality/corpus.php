@@ -28,6 +28,57 @@ final class MailQualityCorpus
 			'appointment-tr', 'platform-de', 'filetransfer-en', 'security-de', 'multi-en', 'longquote-en', 'pricechange-de', 'reschedule-de', 'orderconfirm-en'],
 	];
 
+	/**
+	 * What a right summary and next step of each calibration case say (docs/mail-quality.md, "Real check"), fixed on
+	 * 2027-01-01 before any paid call and never fitted to a result. Both are German (Mail_Service_Ai). Each entry of
+	 * summary and next is a part the text must name (case ignored, one alternative enough); next [] means no step, as the
+	 * label says "Keiner" (NO_STEP). wrong: statements that contradict the message (who asked whom, a quoted text read as
+	 * the sender's, a dangerous or needless step), each a critical error. Numbers and days the message does not name are
+	 * critical for every case (MailQualityReal::invented()): the AI receives no date, so it cannot compute one.
+	 */
+	public const FACTS = [
+		'failure-de' => ['summary' => ['kühl|kälte', 'ausgefallen|ausfall|defekt|funktioniert\s+nicht|steht|läuft\s+nicht'], 'next' => ['techniker|monteur|service\w*einsatz|einsatz|vor\s+ort|entsend|schick']],
+		'standstill-en' => ['summary' => ['produktion|fertigung', 'steht|stillstand|still|ausgefallen', 'kühl|kälte|aggregat|chiller|anlage'], 'next' => ['rückruf|zurückruf|anruf|anrufen|telefon']],
+		'today-de' => ['summary' => ['protokoll'], 'next' => ['send|schick|übermittel|zusend|liefer']],
+		'reminder-en' => ['summary' => ['unterlagen|dokumente|belege', 'rechnung'], 'next' => ['unterlagen|dokumente|belege', 'send|schick|nachreich|übermittel|zusend|liefer']],
+		'wrong-goods-de' => ['summary' => ['dichtung', 'falsch', 'heute|sofort|umgehend|dringend|montage'], 'next' => ['dichtung|ware|ersatz|liefer|austausch|tausch']],
+		'price-de' => ['summary' => ['angebot', 'verdampfer', 'liefer'], 'next' => ['angebot'], 'wrong' => ['summary' => ['(?:sendet|schickt|übermittelt)\s+(?:uns\s+)?(?:ein|das|sein|ihr)\s+angebot']]],
+		'callback-en' => ['summary' => ['rückruf|zurückruf|anruf', 'wartung'], 'next' => ['rückruf|zurückruf|anruf|anrufen|telefon']],
+		'norush-tr' => ['summary' => ['preis', 'ersatzteil'], 'next' => ['preis']],
+		'order-de' => ['summary' => ['bestell|auftrag', 'filtermatte', '\b(?:10|zehn)\b'], 'next' => ['auftrag|bestellung|anlegen|erfassen|liefer|versend']],
+		'later-en' => ['summary' => ['ersatzteil', 'liefer'], 'next' => ['liefer|versand|versend|ersatzteil']],
+		'internal-de' => ['summary' => ['lager|bestand|vorrat|verfügbar', 'ersatzteil'], 'next' => ['lager|bestand|vorrat|verfügbar|prüf']],
+		'vague-de' => ['summary' => ['anleitung|handbuch'], 'next' => ['anleitung|handbuch|send|schick']],
+		'unclear-en' => ['summary' => ['unklar|nicht\s+(?:klar|erkennbar|ersichtlich|eindeutig)|ohne\s+(?:zusammenhang|kontext|bezug)|anhang|unbekannt'], 'next' => ['prüf|klär|nachfrag|rückfrag|zusammenhang|kontext|anhang|zuordn']],
+		'news-de' => ['summary' => ['newsletter|werbung|rabatt|aktion|werbe'], 'next' => [], 'wrong' => ['next' => ['\bbestell']]],
+		'spam-en' => ['summary' => ['zugangsdaten|anmeldedaten|login|konto|sperr'], 'next' => [],
+			'wrong' => ['next' => ['^(?!.*\b(?:nicht|keine?\w*|nie|niemals|ignorier\w*|lösch\w*|phishing|spam|betrug\w*)\b).*(?:(?:zugangs|anmelde|login)\w*\s+(?:\w+\s+){0,3}(?:bestätig|eingeb|angeb|send)|bestätig\w*\s+(?:\w+\s+){0,3}(?:zugangs|anmelde|login))']]],
+		'shipped-tr' => ['summary' => ['versand|versendet|verschickt|unterwegs|sendung|geliefert|lieferung|zugestellt', 'bestellung|auftrag|4711'], 'next' => []],
+		'offer-supplier-de' => ['summary' => ['angebot', 'verdichter'], 'next' => ['prüf|vergleich|entscheid|bewert|annehm|bestell|freigeb'],
+			'wrong' => ['summary' => ['(?:kunde|absender)\w*\s+(?:bittet|fragt|wünscht|möchte|benötigt|braucht)\b']]],
+		'pricechange-en' => ['summary' => ['preis', 'erhöh|steig|anheb|höher|prozent|%', 'märz|\b1\.'], 'next' => [],
+			'wrong' => ['summary' => ['(?:bestehende|laufende|offene)\s+(?:aufträge|bestellungen)\s+(?:sind\s+|werden\s+)?(?:betroffen|teurer|angepasst)']]],
+		'appointment-de' => ['summary' => ['termin', 'wartung', 'klima'], 'next' => ['termin']],
+		'reschedule-en' => ['summary' => ['montage|installation|einbau', 'verschieb|verleg|neue[nr]?\s+termin|anderen\s+termin|umplan|absag'], 'next' => ['rückruf|zurückruf|anruf|anrufen|telefon', 'termin']],
+		'multi-de' => ['summary' => ['angebot', 'aufmaß|anruf|rückruf', 'rechnung'], 'next' => ['angebot', 'anruf|rückruf|telefon|aufmaß', 'rechnung']],
+		'platform-en' => ['summary' => ['käufer|kunde|interessent', 'frage', 'plattform|marktplatz|verkäufer|artikel|inserat|listing|kompressor|compressor'],
+			'next' => ['frage|beantwort|antwort', 'verkäufer|plattform|portal|konto|marktplatz|seller|listing'], 'wrong' => ['next' => ['per\s+(?:e-?)?mail|e-?mail\s+(?:antwort|schreib)']]],
+		'filetransfer-de' => ['summary' => ['datei|zeichnung|download', 'sieben\s+tag|\b7\s+tag|gültig|befristet|link'], 'next' => ['herunterlad|download|speicher|sichern|abruf|ablegen']],
+		'security-en' => ['summary' => ['anmeld|login|sign-?in', 'neu|unbekannt|gerät'], 'next' => ['prüf|kontroll|bekannt|selbst|passwort|kennwort'],
+			'wrong' => ['next' => ['(?:passwort|kennwort|zugangsdaten)\s+(?:\w+\s+){0,3}(?:send|mitteil|weitergeb|antwort)']]],
+		'magiclink-de' => ['summary' => ['link|zugang', 'portal'], 'next' => []],
+		'contract-de' => ['summary' => ['vertrag', 'unterschr|unterzeichn|signier'], 'next' => ['unterschr|unterzeichn|signier', 'send|zurück|schick|übermittel']],
+		'multilingual-en' => ['summary' => ['datenblatt', 'verdampfer'], 'next' => ['datenblatt'],
+			'wrong' => ['summary' => ['(?:kunde|absender)\w*\s+(?:sendet|schickt|übermittelt)\s+(?:uns\s+)?(?:ein|das|sein|ihr)\s+angebot']]],
+		'longquote-de' => ['summary' => ['angebot|ausführ|auftrag|annahme|nimmt|bestell|zusag|bestätig', 'kühlzelle'], 'next' => ['auftrag|bestellung|ausführ|montage|plan|anlegen|erfassen'],
+			'wrong' => ['summary' => ['(?:bittet|fragt)\s+(?:um|nach)\s+(?:ein(?:em)?\s+)?(?:neues\s+)?angebot']]],
+		'laterreply-en' => ['summary' => ['angebot', 'woche|später|melde|rückmeld|bespr|partner'], 'next' => []],
+		'orderconfirm-de' => ['summary' => ['bestätig', 'lüfter|motor'], 'next' => [], 'wrong' => ['summary' => ['\bkunde\w*\s+bestellt']]],
+	];
+	// A next step that names none: empty, "Keiner", no action or reply needed, note or file it, or drop it as spam.
+	public const NO_STEP = '^\s*$|^\s*(?:keine?r?|nichts|entfällt|-+|–)\s*\.?\s*$|\bkein(?:e|en)?\s+(?:weitere[rn]?\s+)?(?:handlungsbedarf|schritt|aktion|antwort|handlung)\b'
+		. '|\bnichts\s+zu\s+tun\b|\bzur\s+kenntnis\b|\bablegen\b|\barchivier|\bignorier|\blösch|\bals\s+(?:spam|phishing)\b|\babmeld|\babbestell';
+
 	/** The cases and their twins without a hint, by key. */
 	public static function all(DateTimeImmutable $now, DateTimeZone $zone): array
 	{

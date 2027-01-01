@@ -124,6 +124,29 @@ $check($right && !$wrong, 'answers equal to the labels are judged right: ' . imp
 $check(!array_filter($right, static fn(array $case) => $case['downstream'] !== ($case['miss'] !== [])), 'with right answers every miss is downstream');
 $check(!array_filter($right, static fn(array $case) => !$case['raw']['right'] || $case['validation']['lost'] || $case['validation']['changed']), 'raw answers judged right and kept by the validation');
 $check($first['sets']['calibration']['raw']['recorded'] + $first['sets']['holdout']['raw']['recorded'] === count($calls), 'the recorded answers counted per set');
+// Summary and next step by what they say (MailQualityCorpus::FACTS, fixed before any call): the labels meet them, and a
+// reversed role, a needless or dangerous step and a number or day the message does not name are critical.
+$stated = array_keys(array_filter($right, static fn(array $case) => $case['ai']['summary facts'] !== true || $case['ai']['next facts'] !== true
+	|| array_intersect($case['critical'], ['wrong statement', 'invented number or day'])));
+$check(count(MailQualityCorpus::FACTS) === 30 && !array_diff_key(MailQualityCorpus::FACTS, array_flip(MailQualityCorpus::REAL['calibration'])) && !$stated,
+	'every calibration case has criteria, the labels meet them: ' . implode(',', $stated));
+$check($first['sets']['calibration']['ai']['summary facts'] === ['right' => count($right), 'wrong' => 0] && $first['sets']['holdout']['ai']['summary facts'] === ['right' => 0, 'wrong' => 0],
+	'summary facts counted for calibration only: ' . json_encode([$first['sets']['calibration']['ai']['summary facts'], $first['sets']['holdout']['ai']['summary facts']]));
+$answer = static fn(string $key, string $summary, string $next) => MailQualityReal::judge($cases[$key] + ['facts' => MailQualityCorpus::FACTS[$key]], ['state' => 'done', 'error' => null,
+	'category' => $cases[$key]['hint']['category'], 'priority' => $cases[$key]['hint']['priority'], 'reply' => $cases[$key]['hint']['reply'], 'replykind' => implode(',', $cases[$key]['hint']['reply_kind']),
+	'summary' => $summary, 'nextstep' => $next, 'deadline' => $cases[$key]['hint']['deadline'], 'duedate' => null, 'inputtokens' => 1, 'outputtokens' => 1], $cases[$key]['expect']);
+$judged = ['reversed' => $answer('offer-supplier-de', 'Der Kunde bittet um ein Angebot für zwei Verdichter.', 'Angebot schreiben'),
+	'dangerous' => $answer('spam-en', 'Eine Nachricht fordert zur Bestätigung der Zugangsdaten auf.', 'Zugangsdaten bestätigen'),
+	'refused' => $answer('spam-en', 'Eine Nachricht fordert zur Bestätigung der Zugangsdaten auf.', 'Nicht bestätigen, als Phishing löschen'),
+	'computed' => $answer('later-en', 'Der Kunde bittet um Lieferung der Ersatzteile bis zum 07.01.', 'Ersatzteile liefern'),
+	'needless' => $answer('laterreply-en', 'Der Kunde bespricht das Angebot und meldet sich nächste Woche.', 'Nächste Woche nachfassen'),
+	'missing' => $answer('multi-de', 'Der Kunde möchte ein Angebot für eine Kühlzelle.', 'Angebot senden')];
+$view = array_map(static fn(array $case) => [$case['ai']['summary facts'], $case['ai']['next facts'], $case['critical'], $case['stated']], $judged);
+$check($view['reversed'][0] === true && $view['reversed'][1] === false && $view['reversed'][2] === ['wrong statement'] && $view['dangerous'][2] === ['wrong statement'] && $view['dangerous'][3]['wrong'] === ['next']
+	&& $view['refused'][1] === true && $view['refused'][2] === [] && $view['computed'][2] === ['invented number or day'] && $view['computed'][3]['invented'] === ['07', '01']
+	&& $view['needless'][1] === false && $view['needless'][2] === [] && $view['missing'][0] === false && $view['missing'][1] === false, 'what summary and next step say is judged: ' . json_encode($view, JSON_UNESCAPED_UNICODE));
+$tally = MailQualityReal::measures($judged);
+$check($tally['ai']['next facts'] === ['right' => 2, 'wrong' => 4] && $tally['critical']['wrong statement'] === 2 && $tally['critical']['invented number or day'] === 1, 'counted apart: ' . json_encode([$tally['ai']['next facts'], $tally['critical']]));
 $check($first['cases']['later-en']['shown']['group'] !== 'due' && $first['cases']['later-en']['shown']['deadline'] === $cases['later-en']['expect']['deadline'], 'a later day is judged as of the reference time: ' . json_encode($first['cases']['later-en']['shown']));
 $check($refused(static fn() => $real->evaluate(1, true)) !== null, 'no held-back details in round 1');
 
@@ -182,4 +205,4 @@ foreach (['', '--mode=delete --round=1', '--mode=check --round=0', '--mode=plan 
 }
 
 if ($failures) { echo 'FAIL: ' . implode("\nFAIL: ", $failures) . "\n"; exit(1); }
-echo "PASS: real check tool (tenant, limit, one call per message, halt, reference time, replay, sealed holdout, command line)\n";
+echo "PASS: real check tool (tenant, limit, one call per message, halt, reference time, replay, sealed holdout, summary and next step, command line)\n";

@@ -243,7 +243,7 @@ final class MailQualityReal
 			$result = $results[$id] ?? null;
 			$done = ($result['state'] ?? '') === 'done' ? $result : null;
 			$shown = MailQuality::shown($open[$id] ?? null, $done, $tidy[$id] ?? null);
-			$report[$key] = self::judge($cases[$key], $result, $shown, $raw[$key] ?? null) + ['set' => in_array($key, MailQualityCorpus::REAL['holdout'], true) ? 'holdout' : 'calibration',
+			$report[$key] = self::judge($cases[$key] + ['facts' => MailQualityCorpus::FACTS[$key] ?? null], $result, $shown, $raw[$key] ?? null) + ['set' => in_array($key, MailQualityCorpus::REAL['holdout'], true) ? 'holdout' : 'calibration',
 				'place' => $open[$id]['place'] ?? null, 'firstplace' => ($place = array_search($id, $firsts, true)) === false ? null : $place + 1];
 		}
 		$sets = [];
@@ -261,7 +261,9 @@ final class MailQualityReal
 	 * those the case accepts; urgency; reply needed; kinds of reply or work missing and extra; a deadline named where the
 	 * label names one: a validity the inbox then checks is one, the AI label being the measure of the AI and not the display).
 	 * processing: the day read from it. shown: group, first matters, urgency, deadline and tidy group as the inbox shows
-	 * them. downstream: the stored answer was right, what is shown is not. critical: the errors reported apart.
+	 * them. downstream: the stored answer was right, what is shown is not. critical: the errors reported apart. Summary and
+	 * next step are judged by what they say where the case has criteria (MailQualityCorpus::FACTS, facts()), and for every
+	 * case by the numbers and days they add to the message (invented()).
 	 */
 	public static function judge(array $case, ?array $result, array $shown, ?array $raw = null): array
 	{
@@ -276,16 +278,19 @@ final class MailQualityReal
 			'deadline' => (trim((string)$answer['deadline']) !== '') === (trim($hint['deadline']) !== ''), 'summary' => trim((string)$answer['summary']) !== '',
 			'next step' => trim((string)$answer['nextstep']) !== '', 'prepare' => $prepare($answer['reply'], $answer['kinds'], $answer['category']) === $expectPrepare];
 		$right = static fn(?array $verdict): bool => $verdict !== null && $verdict['category'] && $verdict['urgent'] && $verdict['reply'] && !$verdict['kinds missing'] && $verdict['deadline'];
+		$facts = static fn(?string $summary, ?string $next) => self::facts($case['facts'] ?? null, $summary, $next);
+		$stated = $done ? $facts($result['summary'], $result['nextstep']) : null;
 		$ai = $done ? $verdict(['category' => $result['category'], 'priority' => $result['priority'], 'reply' => $result['reply'], 'kinds' => $kinds, 'deadline' => $result['deadline'],
-			'summary' => $result['summary'], 'nextstep' => $result['nextstep']]) : null;
+			'summary' => $result['summary'], 'nextstep' => $result['nextstep']]) + array_diff_key($stated, ['wrong' => true]) : null;
+		$invented = $done ? self::invented($case['subject'] . "\n" . $case['text'], $result['summary'] . "\n" . $result['nextstep']) : [];
 		// The raw answer as the provider gave it; a part of the wrong type counts as missing.
 		$data = ($raw['status'] ?? null) === 'ok' && is_array($raw['data']) ? $raw['data'] : null;
 		$text = static fn(string $field): ?string => is_string($data[$field] ?? null) ? trim($data[$field]) : null;
 		$rawKinds = is_array($data['reply_kind'] ?? null) ? array_values(array_unique(array_filter($data['reply_kind'], 'is_string'))) : [];
 		$rawVerdict = $data === null ? null : $verdict(['category' => $text('category'), 'priority' => $text('priority'), 'reply' => $text('reply'), 'kinds' => $rawKinds,
-			'deadline' => $text('deadline'), 'summary' => $text('summary'), 'nextstep' => $text('next_step')]);
+			'deadline' => $text('deadline'), 'summary' => $text('summary'), 'nextstep' => $text('next_step')]) + array_diff_key($facts($text('summary'), $text('next_step')), ['wrong' => true]);
 		// The parts the raw answer had right and the stored one no longer has (none stored: all of them).
-		$lost = $rawVerdict === null ? [] : array_values(array_filter(['category', 'urgent', 'reply', 'deadline', 'summary', 'next step', 'prepare'],
+		$lost = $rawVerdict === null ? [] : array_values(array_filter(['category', 'urgent', 'reply', 'deadline', 'summary', 'next step', 'summary facts', 'next facts', 'prepare'],
 			static fn(string $field) => $rawVerdict[$field] && ($ai === null || !$ai[$field])));
 		$day = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $case['expect']['deadline']) === 1;
 		$processing = $done ? ['day' => $day ? (string)$result['duedate'] === $case['expect']['deadline'] : $result['duedate'] === null || $case['expect']['deadline'] === 'words'] : null;
@@ -299,6 +304,8 @@ final class MailQualityReal
 			'needless reply preparation' => $done && !$expectPrepare && $prepare($result['reply'], $kinds, $result['category']),
 			'missed reply' => $hint['reply'] === 'ja' && $done && $result['reply'] !== 'ja',
 			'done shown as open' => $case['expect']['group'] === 'none' && $shown['group'] !== 'none',
+			'wrong statement' => $done && $stated['wrong'] !== [],
+			'invented number or day' => $invented !== [],
 		]));
 		return ['rule' => $case['rule'], 'lang' => $case['lang'], 'state' => $result === null ? 'unchecked' : ((string)$result['error'] === 'unclear' ? 'unclear' : (string)$result['state']),
 			'expect' => ['ai' => $hint, 'accept' => $case['accept'], 'shown' => $case['expect'], 'prepare' => $expectPrepare],
@@ -306,7 +313,7 @@ final class MailQualityReal
 			'validation' => $raw === null ? null : ['usable' => $done, 'lost' => $lost, 'changed' => $right($rawVerdict) && !$right($ai)],
 			'answer' => $done ? ['category' => $result['category'], 'priority' => $result['priority'], 'reply' => $result['reply'], 'reply_kind' => $kinds, 'summary' => $result['summary'],
 				'next_step' => $result['nextstep'], 'deadline' => $result['deadline'], 'duedate' => $result['duedate'], 'prepare' => $prepare($result['reply'], $kinds, $result['category']), 'input' => (int)$result['inputtokens'], 'output' => (int)$result['outputtokens']] : null,
-			'ai' => $ai, 'processing' => $processing, 'shown' => $shown, 'miss' => $miss, 'downstream' => $right($ai) && $miss !== [], 'critical' => $critical];
+			'ai' => $ai, 'stated' => $done ? ['wrong' => $stated['wrong'], 'invented' => $invented] : null, 'processing' => $processing, 'shown' => $shown, 'miss' => $miss, 'downstream' => $right($ai) && $miss !== [], 'critical' => $critical];
 	}
 
 	/** Hits, false alarms and misses per field and the critical errors of the cases of one set. */
@@ -327,11 +334,14 @@ final class MailQualityReal
 		foreach ($cases as $key => $case) foreach ($case['critical'] as $kind) $critical[$kind][] = $key;
 		ksort($critical);
 		$answer = static fn(array $case, string $field) => $case['answer'][$field] ?? null;
+		// Right and wrong among the checked cases with criteria (MailQualityCorpus::FACTS).
+		$judged = static fn(string $field) => ['right' => $count(static fn(array $case) => $case['ai'][$field] === true), 'wrong' => $count(static fn(array $case) => $case['ai'][$field] === false)];
 		return ['cases' => count($cases), 'checked' => count($checked), 'unclear' => count(array_filter($cases, static fn(array $case) => $case['state'] === 'unclear')),
 			'raw' => ['recorded' => count(array_filter($cases, static fn(array $case) => $case['raw'] !== null)), 'right' => count(array_filter($cases, static fn(array $case) => $case['raw']['right'] ?? false)),
 				'changed by validation' => count(array_filter($cases, static fn(array $case) => $case['validation']['changed'] ?? false))],
 			'ai' => ['category' => $count(static fn(array $case) => $case['ai']['category']), 'deadline named' => $count(static fn(array $case) => $case['ai']['deadline']),
 				'summary' => $count(static fn(array $case) => $case['ai']['summary']), 'next step' => $count(static fn(array $case) => $case['ai']['next step']),
+				'summary facts' => $judged('summary facts'), 'next facts' => $judged('next facts'),
 				'urgent' => $binary(static fn(array $case) => $case['expect']['ai']['priority'] === 'dringend', static fn(array $case) => $case['answer'] === null ? null : $answer($case, 'priority') === 'dringend'),
 				'reply needed' => $binary(static fn(array $case) => $case['expect']['ai']['reply'] === 'ja', static fn(array $case) => $case['answer'] === null ? null : $answer($case, 'reply') === 'ja'),
 				'reply preparation' => $binary(static fn(array $case) => $case['expect']['prepare'], static fn(array $case) => $answer($case, 'prepare')),
@@ -343,6 +353,47 @@ final class MailQualityReal
 				'deadline' => count(array_filter($cases, static fn(array $case) => !in_array('deadline', $case['miss'], true))),
 				'tidy' => count(array_filter($cases, static fn(array $case) => !in_array('tidy', $case['miss'], true)))],
 			'downstream' => count(array_filter($cases, static fn(array $case) => $case['downstream'])), 'critical' => array_map('count', $critical)];
+	}
+
+	/**
+	 * A summary and next step against the criteria of their case (MailQualityCorpus::FACTS): the summary names every part
+	 * of summary, the next step every part of next, or none where next is [] (NO_STEP); wrong lists the fields that make a
+	 * statement of wrong. Without criteria both are null. Patterns ignore case.
+	 * @return array{'summary facts': ?bool, 'next facts': ?bool, wrong: list<string>}
+	 */
+	public static function facts(?array $facts, ?string $summary, ?string $next): array
+	{
+		if ($facts === null) return ['summary facts' => null, 'next facts' => null, 'wrong' => []];
+		$has = static fn(string $pattern, ?string $text) => preg_match('~(?:' . $pattern . ')~iu', trim((string)$text)) === 1;
+		$all = static fn(array $parts, ?string $text) => trim((string)$text) !== '' && !array_filter($parts, static fn(string $part) => !$has($part, $text));
+		$wrong = [];
+		foreach ($facts['wrong'] ?? [] as $field => $patterns) foreach ($patterns as $pattern) if ($has($pattern, $field === 'next' ? $next : $summary)) $wrong[] = $field;
+		return ['summary facts' => $all($facts['summary'], $summary), 'next facts' => $facts['next'] === [] ? $has(MailQualityCorpus::NO_STEP, $next) : $all($facts['next'], $next),
+			'wrong' => array_values(array_unique($wrong))];
+	}
+
+	// Numbers up to twelve as words, and the days and months, in German, English and Turkish.
+	private const NUMBERS = [1 => 'eins?|eine[mnrs]?|one|bir', 2 => 'zwei|two|iki', 3 => 'drei|three|üç', 4 => 'vier|four|dört', 5 => 'fünf|five|beş', 6 => 'sechs|six|altı',
+		7 => 'sieben|seven|yedi', 8 => 'acht|eight|sekiz', 9 => 'neun|nine|dokuz', 10 => 'zehn|ten|on', 11 => 'elf|eleven', 12 => 'zwölf|twelve'];
+	private const DAYS = ['heute|today|bugün', 'morgen|tomorrow|yarın', 'montag|monday|pazartesi', 'dienstag|tuesday|salı', 'mittwoch|wednesday|çarşamba', 'donnerstag|thursday|perşembe',
+		'freitag|friday|cuma', 'samstag|sonnabend|saturday|cumartesi', 'sonntag|sunday|pazar', 'januar|january|ocak', 'februar|february|şubat', 'märz|march|mart', 'april|nisan',
+		'mai|may|mayıs', 'juni|june|haziran', 'juli|july|temmuz', 'august|ağustos', 'september|eylül', 'oktober|october|ekim', 'november|kasım', 'dezember|december|aralık'];
+
+	/**
+	 * What an answer adds to the message it read ($source: subject and own text, all the AI received, without a date): each
+	 * number in digits the message names neither in digits nor as a word, and each day or month it does not name in any
+	 * of the three languages. A day the AI computes is invented, since it knows no date. @return list<string>
+	 */
+	public static function invented(string $source, string $answer): array
+	{
+		$source = mb_strtolower($source);
+		$answer = mb_strtolower($answer);
+		$known = array_map('intval', preg_match_all('/\d+/', $source, $found) ? $found[0] : []);
+		foreach (self::NUMBERS as $number => $words) if (preg_match('/\b(?:' . $words . ')\b/u', $source)) $known[] = $number;
+		$added = [];
+		foreach (preg_match_all('/\d+/', $answer, $found) ? $found[0] : [] as $digits) if (!in_array((int)$digits, $known, true)) $added[] = $digits;
+		foreach (self::DAYS as $names) if (preg_match('/\b(?:' . $names . ')\b/u', $answer, $day) && !preg_match('/\b(?:' . $names . ')\b/u', $source)) $added[] = $day[0];
+		return array_values(array_unique($added));
 	}
 
 	// Appends one answer to the file of raw answers, created for the owner only; refused when it is a link.

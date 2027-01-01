@@ -138,13 +138,26 @@ daily limit still counts by the real day. The browser always shows the real time
 Each case is compared per stage: the raw answer as recorded (right or wrong against the label, and which of its right
 parts the validation lost), the stored answer (category among those accepted, urgency, reply needed, kinds of reply
 missing or extra, a deadline named, summary and next step present, fit for reply preparation as `Mail_Service_Suggest`
-decides it), its processing (the day read from the deadline), and what the inbox shows (group, *Zuerst bearbeiten*,
+decides it, and what summary and next step say), its processing (the day read from the deadline), and what the inbox shows (group, *Zuerst bearbeiten*,
 urgency, deadline, tidy group, place). A right raw answer that is no longer right when stored counts as *changed by
 validation*; a right stored answer whose shown result misses counts as *downstream*. Per set the report gives hits,
 false alarms and misses of urgency, reply needed, reply preparation, *Zuerst bearbeiten* and shown urgency, never one
 overall rate, and the critical errors apart: a missed request or order, a missed deadline, business mail treated as
 advertising or offered for tidying, a wrong urgency, a needless reply preparation, a missed reply, something done shown
-as open. The report names mode, round, replay, reference time, the code (version label and a checksum of the mail
+as open, a wrong statement, a number or day the message does not name.
+
+**Summary and next step.** For each calibration case `MailQualityCorpus::FACTS`, fixed on 2027-01-01 before any paid
+call, names the parts a right German summary and next step contain (one of a few word stems each, case ignored), or for a
+case the label answers with *Keiner* that the next step names no action (empty, *Keiner*, no action needed, note, file,
+delete as spam, unsubscribe; `NO_STEP`). The report counts right and wrong per field among the checked calibration cases
+(`summary facts`, `next facts`); the held-back cases have no criteria, so their results stay sealed. Critical apart:
+*wrong statement*, where a fixed pattern of the case contradicts the message (who asked whom, a quoted offer read as
+the sender's, a step that would confirm access data or send a password, ordering from advertising, answering a platform
+question by e-mail), and for every case *invented number or day*: a number in digits the message names neither in digits
+nor as a word up to twelve, or a day, a weekday or a month it does not name in German, English or Turkish
+(`MailQualityReal::invented()`). The AI receives no date, so a day it computes is invented. Word stems cannot judge
+every wording: a right text that uses none of them counts as wrong, so a wrong result is read before it is counted as a
+cause. The report names mode, round, replay, reference time, the code (version label and a checksum of the mail
 sources), model, calls and tokens. The held-back cases appear one by one only in the evaluation of the last round
 (`--final`, from round 2); before that, and in every replay, only as sums.
 
