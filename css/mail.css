@@ -496,6 +496,22 @@ span.dw-mail-views__item, span.dw-mail-views__item:hover { border-color: transpa
 .dw-mail-row-more > form { display: block; margin-top: var(--dw-space-1); }
 .dw-mail-row-more > form .dw-btn { width: 100%; min-height: 32px; justify-content: flex-start; padding: 0 var(--dw-space-2); font-size: var(--dw-font-size-sm); text-align: left; white-space: normal; }
 .dw-mail-row-more__sep { margin: var(--dw-space-1) 0 0; border: 0; border-top: 1px solid var(--dw-color-border); }
+/* The same decisions at the top of the message page: framed like the work bar above, in the size of its buttons; the menu opens
+   beside the emphasized decision where the width allows, never wider than a column of buttons. */
+.dw-mail-decide { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--dw-space-2); padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); }
+.dw-mail-decide .dw-mail-row-action, .dw-mail-decide .dw-mail-row-more { margin: 0; }
+.dw-mail-decide > .dw-mail-row-action { flex: none; }
+/* The menu opener counts its frame into its height, so it stands as tall as the buttons beside it. */
+.dw-mail-decide .dw-mail-row-more > summary { box-sizing: border-box; }
+@media (min-width: 768px) { .dw-mail-decide { flex-wrap: nowrap; } .dw-mail-decide .dw-mail-row-action .dw-btn, .dw-mail-decide .dw-btn.dw-mail-row-action, .dw-mail-decide .dw-mail-row-more > summary { min-height: 36px; padding: 0 14px; } }
+.dw-mail-decide .dw-mail-row-more[open] { flex: 0 1 28rem; }
+/* Inside the work bar the decisions lead its actions, in one row with Erledigen where the width allows, without a frame of their own. */
+.dw-mail-work:has(> .dw-mail-work__actions > .dw-mail-decide) { align-items: flex-start; }
+.dw-mail-work:has(> .dw-mail-work__actions > .dw-mail-decide) > .dw-mail-work__state { min-height: 36px; }
+.dw-mail-work:has(> .dw-mail-work__actions > .dw-mail-decide) > .dw-mail-work__state > .dw-mail-state { margin: 0; }
+@media (min-width: 768px) { .dw-mail-work__actions:has(> .dw-mail-decide) { flex: 1 1 auto; align-items: flex-start; justify-content: flex-end; } }
+.dw-mail-work__actions > .dw-mail-decide { padding: 0; border: 0; }
+.dw-mail-detail > .dw-mail-moved { margin-bottom: 0; }
 .dw-mail-tidy { display: flex; flex-direction: column; gap: var(--dw-space-2); }
 .dw-mail-tidy p { margin: 0; overflow-wrap: anywhere; }
 .dw-mail-tidy__title { margin: 0; font-size: var(--dw-font-size-md); }
@@ -548,8 +564,8 @@ span.dw-mail-views__item, span.dw-mail-views__item:hover { border-color: transpa
 .dw-mail-moved { flex-wrap: wrap; }
 .dw-mail-moved > p { flex: 1 1 16rem; }
 .dw-mail-moved form { flex: none; margin-top: var(--dw-space-1); }
-/* The notice of a decision and a row taken back are jumped to with some of the list above them, not glued to the top edge. */
-.dw-mail-list .dw-mail-moved, .dw-mail-list__need[id] { scroll-margin-top: 4rem; }
+/* The notice of a decision and a row taken back are jumped to with some of the list or page above them, not glued to the top edge. */
+.dw-mail-moved, .dw-mail-list__need[id] { scroll-margin-top: 4rem; }
 
 @media (max-width: 767px) {
 	.dw-mail-move__targets .dw-btn, .dw-mail-move__scope .dw-btn, .dw-mail-move-one .dw-btn, .dw-mail-moved .dw-btn, .dw-mail-release .dw-btn, .dw-mail-ai .dw-btn { min-height: 44px; }

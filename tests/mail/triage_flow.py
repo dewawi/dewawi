@@ -459,9 +459,34 @@ script = r'''
     &&onward.getBoundingClientRect().right<=frame.contentWindow.innerWidth&&back2&&(!small||tall(onward)&&tall(back2))&&!overflow(),'The next open message beside the way back: '+(onward&&onward.dataset.mailNext));
   await load(()=>onward.click(),'next open message');
   check(frame.contentWindow.location.pathname.includes('/id/'+after),'On at the next open message: '+frame.contentWindow.location.pathname);
+  // The decisions of its row at the top of the message page (block 4): in the work bar of a shared mailbox, leading its actions
+  // in one row with Erledigen on the desktop, the emphasized one first, the menu opening in place beside it and never wider than
+  // a column of buttons; a decision there lands on its notice with some of the page above it, and "Rückgängig" takes it back.
+  const decide=doc().querySelector('[data-mail-decide]'),lead=decide&&decide.firstElementChild,menu=decide&&decide.querySelector('.dw-mail-row-more'),opener=menu&&menu.querySelector(':scope > summary');
+  const bar=decide&&decide.closest('.dw-mail-work'),workDone=bar&&[...bar.querySelectorAll('.dw-mail-work__actions > form:not(.dw-mail-work__assign) .dw-btn')].find(b=>!decide.contains(b));
+  const leadButton=lead&&(lead.matches('form')?lead.querySelector('.dw-btn'):lead===menu?opener:lead);
+  // Buttons side by side share top and height (also on the phone); on the desktop all three stand in one row.
+  const workRow=()=>{const boxes=[leadButton,opener,workDone].map(b=>b.getBoundingClientRect());return boxes.every(a=>boxes.every(b=>a.bottom<=b.top||b.bottom<=a.top||Math.abs(a.top-b.top)<1&&Math.abs(a.height-b.height)<1))&&(small||boxes.every(b=>Math.abs(b.top-boxes[2].top)<1));};
+  check(bar&&workDone&&parseFloat(frame.contentWindow.getComputedStyle(bar).borderTopWidth)>=1&&parseFloat(frame.contentWindow.getComputedStyle(decide).borderTopWidth)===0&&opener&&(lead===menu||lead.matches('.dw-mail-row-action'))&&tall(leadButton)&&tall(opener)
+    &&workRow()&&!overflow(),'The decisions at the top of the message page, in one row with the work actions: '+(workDone&&workDone.textContent));
+  opener.click();
+  const menuItems=[...menu.querySelectorAll(':scope > form .dw-btn')],frameBox=(bar||decide).getBoundingClientRect(),opened=menu.getBoundingClientRect(),column=28*parseFloat(frame.contentWindow.getComputedStyle(doc().documentElement).fontSize);
+  check(menu.open&&menuItems.length&&menuItems.every(b=>tall(b)&&b.getBoundingClientRect().right<=frameBox.right+1)&&opened.width<=column+1&&(small||lead===menu||Math.abs(opened.top-lead.getBoundingClientRect().top)<2&&Math.abs(workDone.getBoundingClientRect().top-lead.getBoundingClientRect().top)<2)&&!overflow(),'The menu open in place beside the decision: '+Math.round(opened.width)+' px');
+  opener.click();
+  const onPage=decide.querySelector('button[data-mail-decision="followup:tomorrow"]');
+  check(onPage,'The message page offers a follow-up tomorrow among its decisions');
+  await load(()=>onPage.form.requestSubmit(),'decision on the message page');
+  const decided=doc().getElementById('mail-decided'),undone=decided&&decided.querySelector('[data-mail-decided-undo]');
+  check(frame.contentWindow.location.pathname.includes('/id/'+after)&&frame.contentWindow.location.hash==='#mail-decided'&&undone&&decided.getBoundingClientRect().top>=48&&decided.getBoundingClientRect().bottom<=frame.contentWindow.innerHeight&&!overflow(),
+    'The notice of a decision on the message page with the page above it: '+frame.contentWindow.location.pathname+frame.contentWindow.location.hash+' at '+(decided&&Math.round(decided.getBoundingClientRect().top))+' px');
+  await load(()=>undone.form.requestSubmit(),'undo on the message page');
+  check(frame.contentWindow.location.pathname.includes('/id/'+after)&&!doc().getElementById('mail-decided'),'Taken back on the message page: '+frame.contentWindow.location.pathname);
   const removal=()=>[...doc().querySelectorAll('.dw-mail-follow__form')].find(form=>form.elements.op.value==='followup'&&form.querySelector('button[value="none"]'));
   const later=doc().querySelector('.dw-mail-follow__form button[value="tomorrow"]');
   check(later&&!removal(),'The message offers a follow-up tomorrow and has none yet');
+  const matter=later.closest('details');if(matter)matter.open=true;
+  const labels=[...doc().querySelectorAll('.dw-mail-follow__form .dw-btn')];
+  check(labels.length&&labels.every(b=>b.getBoundingClientRect().height>0&&b.scrollWidth<=b.clientWidth+1&&b.getBoundingClientRect().right<=frame.contentWindow.innerWidth)&&!overflow(),'The labels of the matter fit their buttons');
   await load(()=>later.form.requestSubmit(later),'follow-up on the message page');
   const way=doc().querySelector('.dw-alert > .dw-mail-notice-next');
   const spaced=a=>{const text=a.firstChild,range=doc().createRange();range.setStart(text,0);range.setEnd(text,text.textContent.trimEnd().length);return a.querySelector('[aria-hidden]').getBoundingClientRect().left-range.getBoundingClientRect().right>=2;};
@@ -472,7 +497,7 @@ script = r'''
   await load(()=>frame.src='/mail/index?view=open&actor=2201&tenant=1&locale=LOCALE','open view without the follow-up');
   const again=[...doc().querySelectorAll('.dw-mail-list tbody tr[data-mail-row]')];
   check(again.map(row=>row.dataset.mailRow).join()===before.join(),'Without the follow-up the open view as before: '+before.join()+' / '+again.map(row=>row.dataset.mailRow).join());
-  result.textContent='PASS: tabs, ranked open view, message and back, done, tidy rows and groups, Behalten, review, move bar without doubts, a decision in a row and back, on through the open view';
+  result.textContent='PASS: tabs, ranked open view, message and back, done, tidy rows and groups, Behalten, review, move bar without doubts, a decision in a row and back, on through the open view, the decisions at the top of the message page';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
