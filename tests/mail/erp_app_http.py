@@ -851,7 +851,7 @@ echo json_encode($out);
             contact = history_view()
             click('#emailmessages tr.dw-row--mailbox a.dw-email-subject__value')
             check('origin=contact' in url() and not re.search(r'Abstimmung|2026-11|historyq|from=|page=2', url()), f'{label}: contact message URL: {url()}')
-            click("return document.querySelector('.dw-mail-header > a')")
+            click("return document.querySelector('.dw-mail-pager__back')")
             check(re.fullmatch(r'/contacts/contact/edit/id/3001\?back=[0-9a-f]{16}', url()) and history_view() == contact and contact[1] == ['Abstimmung', '2026-11-01', '2026-11-02'] and contact[3],
                   f'{label}: contact came back to {history_view()} instead of {contact}')
             # 5. A new contact person for the second of two recipients: chosen by its place, searched by an email address,

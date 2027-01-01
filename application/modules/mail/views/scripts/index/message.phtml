@@ -9,6 +9,11 @@ $addresses = function (array $list) use ($e): string {
 };
 $self = fn(array $params) => $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$message['id']] + $params, 'default', true) . ($this->context ? '?' . http_build_query($this->context) : '');
 $subject = trim((string)$message['subject']) !== '' ? $message['subject'] : $this->translate('MAIL_NO_SUBJECT');
+// The list the way back leads to, without the place of the row (pos); the open message after that place in it, with its own.
+$listQuery = array_diff_key($this->context, ['pos' => 1]);
+$next = $this->next ?: null;
+$nextUrl = $next ? $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => $next['id']], 'default', true) . '?' . http_build_query(['pos' => $next['position']] + $this->context) : null;
+$nextSubject = $next ? (trim((string)$next['subject']) !== '' ? $next['subject'] : $this->translate('MAIL_NO_SUBJECT')) : null;
 // The list the message was opened from: folder or mailbox, search, filters and page.
 $context = '';
 foreach ($this->context as $name => $value) $context .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
@@ -96,11 +101,18 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 ?>
 <article class="dw-mail-detail dw-card<?php echo $this->answer ? ' dw-mail-detail--answer' : ''; ?>">
 	<div class="dw-mail-header">
+		<nav class="dw-mail-pager" aria-label="<?php echo $e($this->translate('MAIL_PAGER_LABEL')); ?>">
 		<?php if ($this->origin): ?>
-		<a href="<?php echo $e($targetUrl($this->origin) . (isset($this->context['back']) ? '?' . http_build_query(['back' => $this->context['back']]) : '')); ?>"><?php echo $e(sprintf($this->translate('MAIL_BACK_ORIGIN'), $target($this->origin))); ?></a>
+		<a class="dw-mail-pager__back" href="<?php echo $e($targetUrl($this->origin) . (isset($this->context['back']) ? '?' . http_build_query(['back' => $this->context['back']]) : '')); ?>"><?php echo $e(sprintf($this->translate('MAIL_BACK_ORIGIN'), $target($this->origin))); ?></a>
 		<?php else: ?>
-		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true) . ($this->context ? '?' . http_build_query($this->context) : '')); ?>"><?php echo $e($this->translate('MAIL_BACK_LIST')); ?></a>
+		<a class="dw-mail-pager__back" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true) . ($listQuery ? '?' . http_build_query($listQuery) : '')); ?>"><?php echo $e($this->translate('MAIL_BACK_LIST')); ?></a>
 		<?php endif; ?>
+		<?php if ($next): ?>
+		<a class="dw-mail-pager__next" rel="next" data-mail-next="<?php echo (int)$next['id']; ?>" href="<?php echo $e($nextUrl); ?>" title="<?php echo $e($nextSubject); ?>"><span class="dw-mail-pager__label"><?php echo $e($this->translate('MAIL_NEXT_OPEN')); ?></span> <span class="dw-mail-pager__subject"><?php echo $e($nextSubject); ?></span> <span aria-hidden="true">›</span></a>
+		<?php elseif ($this->next === false): ?>
+		<span class="dw-mail-pager__end dw-mail-muted" data-mail-next-end><?php echo $e($this->translate('MAIL_NEXT_OPEN_END')); ?></span>
+		<?php endif; ?>
+		</nav>
 		<div class="dw-mail-toolbar">
 		<?php if ($this->answer): ?>
 		<div class="dw-mail-answer">
@@ -169,7 +181,7 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 	<?php elseif ($message['serverdeleted']): ?><p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_SERVER_DELETED_NOTICE')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'rejected'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_READ_REFUSED')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'pending'): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_READ_PENDING')); ?></p><?php endif; ?>
-	<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['conflict', 'follow_date', 'suggest_sender', 'suggest_draft', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'suggest_updated', 'suggest_documents', 'suggest_documents_large', 'suggest_key', 'suggest_change', 'suggest_full', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'file_skipped'], true) ? 'warning' : (in_array($this->notice, ['link_unchanged', 'follow_unchanged', 'suggest_pending', 'suggest_colleague', 'suggest_changed', 'suggest_busy', 'file_unchanged'], true) ? 'info' : 'success'); ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+	<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['conflict', 'follow_date', 'suggest_sender', 'suggest_draft', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'suggest_updated', 'suggest_documents', 'suggest_documents_large', 'suggest_key', 'suggest_change', 'suggest_full', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'file_skipped'], true) ? 'warning' : (in_array($this->notice, ['link_unchanged', 'follow_unchanged', 'suggest_pending', 'suggest_colleague', 'suggest_changed', 'suggest_busy', 'file_unchanged'], true) ? 'info' : 'success'); ?>" role="status"><?php if ($next && in_array($this->notice, ['follow_need', 'follow_deadline', 'follow_followup', 'work_release', 'work_assign'], true)): ?><span><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></span> <a class="dw-mail-notice-next" data-mail-next="<?php echo (int)$next['id']; ?>" href="<?php echo $e($nextUrl); ?>"><?php echo $e($this->translate('MAIL_NEXT_NOTICE')); ?> <span aria-hidden="true">›</span></a><?php else: ?><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?><?php endif; ?></p><?php endif; ?>
 	<?php if ($message['parsestatus'] !== 'complete'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_PARTIAL')); ?></p><?php endif; ?>
 	<?php // A delivery report: what it says per recipient and the reported message (Mail_Model_Inbox::delivery()); a hint only. ?>
 	<?php if ($delivery = $this->delivery): ?>

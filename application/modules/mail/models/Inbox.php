@@ -112,6 +112,8 @@ class Mail_Model_Inbox
 	private ?array $requests = null;
 	/** @var ?list<int> */
 	private ?array $representatives = null;
+	/** @var array<int, bool> */
+	private array $members = [];
 	private ?Mail_Service_Links $links = null;
 	private int $pageSize = self::PAGE_SIZE;
 
@@ -273,9 +275,10 @@ class Mail_Model_Inbox
 	}
 
 	/** Whether this user is a member of the mailbox (of the selected tenant, not removed). */
+	// Once per mailbox and request: the list context and the list itself check the same membership (scoped()).
 	public function member(int $mailboxId): bool
 	{
-		return (bool)$this->db->fetchOne($this->mailboxSelect()->where('b.id = ?', $mailboxId));
+		return $this->members[$mailboxId] ??= (bool)$this->db->fetchOne($this->mailboxSelect()->where('b.id = ?', $mailboxId));
 	}
 
 	/** One folder this user may open; missing, foreign and unreleased folders are indistinguishable (404). */
@@ -1250,8 +1253,28 @@ class Mail_Model_Inbox
 			$rows = $this->rows($select, $zone, $open, $filter, $size, ($page - 1) * $size);
 			[$hasNext, $hasPrevious] = [$page < $pages, $page > 1];
 		}
+		// The place of each row of the open view, which its message carries as pos to name the next open one (nextOpen()).
+		if ($open) foreach ($rows as &$row) $row['position'] = $this->pageKey($row, true, $filter);
+		unset($row);
 		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages, 'next' => $hasNext ? $this->pageKey(end($rows) ?: null, $open, $filter) : null,
 			'previous' => $hasPrevious && $page > 2 ? $this->pageKey($rows[0] ?? null, $open, $filter) : null];
+	}
+
+	/**
+	 * The open message that follows the place $position (a row's position in messages(), checked by anchor()) in the open
+	 * view of the list's place and filter, in its order, leaving out $current: so a message whose rank a decision changed
+	 * does not change which one follows the place it was opened at. One query of the sort columns alone, with the rank
+	 * computed once; null at the end of the list. Nothing is marked as read. $filter is that of an open view (filter()).
+	 * @return ?array{id: int, subject: ?string, position: string}
+	 */
+	public function nextOpen(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, array $position, ?int $current): ?array
+	{
+		$select = $this->scoped($mailboxId, $folder, $filter, $zone, false)->columns(['m.id', 'm.subject', 'openrank' => new Zend_Db_Expr($this->rank($zone)), 'openai' => new Zend_Db_Expr('NOT ' . $this->peopleDue($zone)),
+			'opennone' => new Zend_Db_Expr('(' . self::followup() . ' IS NULL AND ' . $this->deadline($zone) . ' IS NULL)'), 'opendue' => new Zend_Db_Expr($this->due($zone)), 'sortreceived' => 'm.receivedutc'])
+			->having('openrank > 0')->having($this->beyond(['after', $position], $filter, true))->order($this->ordered(true, $filter, false))->limit(1);
+		if ($current !== null) $select->where('m.id <> ?', $current);
+		$row = $this->db->fetchRow($select);
+		return $row ? ['id' => (int)$row['id'], 'subject' => $row['subject'], 'position' => $this->pageKey($row, true, $filter)] : null;
 	}
 
 	// The anchor of a row for the neighbouring page (anchor()): digits per sort column, '-' for an empty day.

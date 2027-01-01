@@ -68,7 +68,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$tidy = $view['tidy'] ?? ($inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS : 0) : null);
 			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'pageSize' => $this->inbox()->pageSize(), 'first' => $first,
 				'listRest' => $listFilter['rest'], 'tidyFirst' => $tidyFirst, 'tidyMove' => $tidyFirst ? $this->inbox()->moveOffer($mailboxId, $folder, ['view' => 'tidy', 'group' => '', 'rank' => ''] + $filter, $this->zone()) : null, 'zone' => $this->zone(),
-				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $hints = $this->inbox()->hints($rows), 'phones' => $this->phones($rows, $hints), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $ai = $this->inbox()->aiShown($mailboxes),
+				'notice' => $notice = $this->notice(), 'next' => $notice === 'work_done' ? $this->next($mailboxId, $folder, $filter, (string)$this->getRequest()->getQuery('pos', ''), null) : null, 'write' => $this->writer(), 'hints' => $hints = $this->inbox()->hints($rows), 'phones' => $this->phones($rows, $hints), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $ai = $this->inbox()->aiShown($mailboxes),
 				'preparable' => $ai && $inbox && $this->inbox()->preparable($mailboxId),
 				'triage' => $view['triage'] ?? ($inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null),
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
@@ -158,8 +158,10 @@ class Mail_IndexController extends Zend_Controller_Action
 	 * List context carried from the list into a message and back: place, filter and page, validated again on each use. A
 	 * place that is no longer valid (another folder, a withdrawn release) is dropped. all=1 marks the combined list of all
 	 * inboxes, which has no place of its own; it only keeps the way back and never widens what a list or an action covers.
+	 * pos is the place of the row a message was opened at in an open view, for the next open one (next()). $list receives
+	 * the place and filter as validated.
 	 */
-	private function context(array $values): array
+	private function context(array $values, ?array &$list = null): array
 	{
 		try { [$mailboxId, $folder] = $this->place($values); } catch (RuntimeException $exception) { [$mailboxId, $folder] = [null, null]; }
 		if ($folder === null && $mailboxId !== null && !$this->inbox()->member($mailboxId)) $mailboxId = null;
@@ -170,11 +172,13 @@ class Mail_IndexController extends Zend_Controller_Action
 		$all = ($values['all'] ?? '') === '1' && $folder === null && $mailboxId === null && ($values['folder'] ?? '') === '' && ($values['mailbox'] ?? '') === '';
 		// The ERP object a message was opened from, shown as way back only when the user may see it, and its history page.
 		['origin' => $origin, 'back' => $back] = Mail_Service_Links::way($values);
+		$position = $filter['view'] === 'open' && $this->inbox()->anchor(['after' => $values['pos'] ?? null], $filter) !== null ? (string)$values['pos'] : null;
+		$list = ['mailbox' => $folder ? null : $mailboxId, 'folder' => $folder, 'filter' => $filter];
 		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
 			'attachments' => $filter['attachments'] ? '1' : null, 'unanswered' => $filter['unanswered'] ? '1' : null, 'unlinked' => $filter['unlinked'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'],
 			'sender' => $filter['sender'], 'recipient' => $filter['recipient'], 'linked' => $filter['linked'], 'object' => $filter['object'], 'followup' => $filter['followup'] ? '1' : null,
 			'marked' => $filter['marked'] ? '1' : null, 'worker' => $filter['worker'], 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null, 'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'prepared' => $filter['prepared'] ? '1' : null, 'view' => $filter['view'],
-			'since' => $filter['since'] ? '1' : null, 'rank' => $filter['rank'], 'group' => $filter['group'], 'page' => $page, 'origin' => $origin, 'back' => $back]
+			'since' => $filter['since'] ? '1' : null, 'rank' => $filter['rank'], 'group' => $filter['group'], 'page' => $page, 'pos' => $position, 'origin' => $origin, 'back' => $back]
 			+ ($anchor !== null ? [$anchor[0] => (string)$values[$anchor[0]]] : []),
 			static fn($value) => $value !== null && $value !== '');
 	}
@@ -1272,7 +1276,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$html = $message['bodyhtml'] !== null ? DEEC_Mail_Html::sanitize($message['bodyhtml']) : null;
 			if ($html !== null && trim(strip_tags($html['html'], '<img>')) === '') $html = null;
 			$format = $html !== null && $this->_getParam('format') !== 'text' ? 'html' : 'text';
-			$context = $this->home($message, $this->context($this->getRequest()->getQuery()));
+			$context = $this->home($message, $this->context($this->getRequest()->getQuery(), $list));
 			$notice = (string)$this->_getParam('notice', '');
 			$unverified = $this->inbox()->unverifiedAttachments($message);
 			// Attachments that may be checked locally, and a search of the company knowledge (GET, no AI call).
@@ -1288,9 +1292,21 @@ class Mail_IndexController extends Zend_Controller_Action
 				'context' => $context, 'editors' => $this->inbox()->editors($message), 'ai' => $this->inbox()->hint($message), 'moves' => $this->inbox()->moveTargets($message), 'tidy' => $this->inbox()->tidyState($message),
 				'follow' => (new Mail_Service_Follow($this->zone()))->state($message), 'suggest' => $suggestion, 'suggestBlocked' => $suggestion === null ? $suggest->blocked($message) : null,
 				'delivery' => $this->inbox()->delivery($message), 'deliveryReports' => $this->inbox()->deliveryReports($message),
+				'next' => $this->next($list['mailbox'], $list['folder'], $list['filter'], $context['pos'] ?? '', (int)$message['id']),
 				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', 'attachment_checked', ...self::FILE_NOTICES, ...self::FOLLOW_NOTICES, ...self::SUGGEST_NOTICES, ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
 		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	/**
+	 * The open message after the place a message was opened at in an open view of the list (pos, Mail_Model_Inbox::nextOpen()):
+	 * only a message of that list, as it is now; false at its end, null without such a place.
+	 * @return array{id: int, subject: ?string, position: string}|false|null
+	 */
+	private function next(?int $mailboxId, ?array $folder, array $filter, string $position, ?int $current): array|false|null
+	{
+		$anchor = $filter['view'] === 'open' ? $this->inbox()->anchor(['after' => $position], $filter) : null;
+		return $anchor !== null ? ($this->inbox()->nextOpen($mailboxId, $folder, $filter, $this->zone(), $anchor[1], $current) ?? false) : null;
 	}
 
 	private const FOLLOW_NOTICES = ['follow_need', 'follow_deadline', 'follow_followup', 'follow_unchanged', 'follow_date'];

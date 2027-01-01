@@ -447,7 +447,7 @@ detail = r"""
   const fold=doc().getElementById('mail-links-fold');
   check(!doc().querySelector('.dw-mail-recipients').open&&!fold.open,'Recipients and assignments on demand: an unknown sender is no match to decide on');
   check(doc().documentElement.scrollWidth<=frame.clientWidth+1,'Nothing wider than the page');
-  await load(()=>doc().querySelector('.dw-mail-header > a').click(),'back');
+  await load(()=>doc().querySelector('.dw-mail-pager__back').click(),'back');
   const back=doc().activeElement;check(back&&back.closest('tr[data-mail-row="REQUEST"]')&&Math.abs(back.getBoundingClientRect().top-at)<3&&(win().scrollY>0||y===0),'Back at the same place of the list, the message focused: '+(back?Math.round(back.getBoundingClientRect().top):'-')+' '+Math.round(at));
   result.textContent='PASS: actions, subject and text first, details on demand, back to the same place of the list';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }

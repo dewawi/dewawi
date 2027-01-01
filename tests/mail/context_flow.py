@@ -119,12 +119,12 @@ link = re.search(rf'href="(/mail/index/message/id/{chosen}\?[^"]+)"', listing).g
 
 # Open the message from the list and go back: the same list, not the folder of the message.
 status, body, _ = worker.get(link)
-back = re.search(r'<a href="([^"]+)">Zurück zur Liste</a>', body).group(1).replace('&amp;', '&')
+back = re.search(r'<a class="dw-mail-pager__back" href="([^"]+)">Zurück zur Liste</a>', body).group(1).replace('&amp;', '&')
 status, again, _ = worker.get(back)
 check(rows(again) == expected and selection(again) == selection(listing), 'Back from the message returns to all inboxes, search, filter and page 2: ' + back)
 # The text view keeps the way back too.
 status, text, _ = worker.get(re.search(r'href="([^"]+format/text[^"]*)"', body).group(1).replace('&amp;', '&'))
-back = re.search(r'<a href="([^"]+)">Zurück zur Liste</a>', text).group(1).replace('&amp;', '&')
+back = re.search(r'<a class="dw-mail-pager__back" href="([^"]+)">Zurück zur Liste</a>', text).group(1).replace('&amp;', '&')
 check(rows(worker.get(back)[1]) == expected, 'Back from the text view keeps the list')
 
 context = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(link).query))
@@ -137,7 +137,7 @@ check(status == 200 and rows(after) == expected and selection(after) == selectio
 revision = lambda message: int(php(f'echo json_encode($db->fetchOne("SELECT workrevision FROM mailmessage WHERE id = {int(message)}"));'))
 status, _, headers = worker.post('/mail/index/work', dict(context, id=chosen, op='take', revision=revision(chosen)))
 status, body, _ = follow(worker, headers['Location'])
-back = re.search(r'<a href="([^"]+)">Zurück zur Liste</a>', body).group(1).replace('&amp;', '&')
+back = re.search(r'<a class="dw-mail-pager__back" href="([^"]+)">Zurück zur Liste</a>', body).group(1).replace('&amp;', '&')
 status, taken, _ = worker.get(back)
 remaining = [i for i in expected if i != chosen]
 check(rows(taken)[:19] == remaining[:19] and chosen not in rows(taken) and selection(taken)['all'], 'After taking, the list keeps its selection without the taken request')
@@ -158,13 +158,13 @@ check(status == 200 and len(rows(last)) == 50 and selection(last)['page'] is Non
 
 # Single folders and direct links keep their way back.
 status, body, _ = worker.get(f'/mail/index/message/id/{personal}')
-back = re.search(r'<a href="([^"]+)">Zurück zur Liste</a>', body).group(1)
+back = re.search(r'<a class="dw-mail-pager__back" href="([^"]+)">Zurück zur Liste</a>', body).group(1)
 check(back.endswith(f'?mailbox={own}'), 'Direct link leads back to the mailbox of the message: ' + back)
 status, listing, _ = worker.get(f'/mail/index?mailbox={beta}&q=R%C3%BCckfrage')
 link = re.search(r'href="(/mail/index/message/id/[0-9]+\?[^"]+)"', listing).group(1).replace('&amp;', '&')
 check('mailbox=' + str(beta) in link and 'all=' not in link, 'Message link of a single mailbox carries that mailbox')
 status, body, _ = worker.get(link)
-check(f'mailbox={beta}' in re.search(r'<a href="([^"]+)">Zurück zur Liste</a>', body).group(1), 'Back to the single mailbox')
+check(f'mailbox={beta}' in re.search(r'<a class="dw-mail-pager__back" href="([^"]+)">Zurück zur Liste</a>', body).group(1), 'Back to the single mailbox')
 
 # Manipulated context never widens the selection or an action; a withdrawn membership is checked again.
 reader = Session(902)
@@ -174,7 +174,7 @@ status, body, _ = reader.get(f'/mail/index?all=1&mailbox={beta}')
 check(status == 404, 'all=1 does not widen to a mailbox without membership')
 mine = next(i for i in expected if mailbox_of[i] == alpha)
 status, body, _ = reader.get(f'/mail/index/message/id/{mine}?all=2&mailbox={beta}')
-back = re.search(r'<a href="([^"]+)">Zurück zur Liste</a>', body).group(1)
+back = re.search(r'<a class="dw-mail-pager__back" href="([^"]+)">Zurück zur Liste</a>', body).group(1)
 check(status == 200 and 'all=' not in back and f'mailbox={alpha}' in back, 'Invalid context falls back to the mailbox of the message')
 php(f"$db->delete('mailboxuser', ['mailboxid = ?' => {beta}, 'userid = ?' => 901]); echo 'null';")
 status, listing, _ = worker.get('/mail/index?all=1&' + urllib.parse.urlencode({'q': 'Rückfrage'}))

@@ -733,8 +733,15 @@ $start();
 $measure = ['stock' => 20000, 'new' => 400, 'stock_seconds' => $stocked, 'start_view' => $profile($start), 'open_view' => $profile(static fn() => $inbox(4401)->messages(null, 1, ['view' => 'open'], $berlin)),
 	'tidy_view' => $profile(static function () use ($inbox, $berlin): void { $model = $inbox(4401); $tidy = $model->tidy(null, null, ['view' => 'tidy'], $berlin); $model->groupMoves(null, null, $tidy['groups'], ['view' => 'tidy'], $berlin); }),
 	'page_9' => $profile(static fn() => $inbox(4401)->messages(null, 9, Mail_Model_Inbox::rest([], null), $berlin)), 'search' => $profile(static fn() => $inbox(4401)->messages(null, 1, ['q' => 'Vorgang 12345'], $berlin))];
+// The open message after the first row of the open view, as a message page opened from it names it (block 3): the reads of
+// a page of that view (series, contact permission) and one lookup.
+$openFilter = Mail_Model_Inbox::filter(['view' => 'open']);
+$openRows = $inbox(4401)->messages(null, 1, $openFilter, $berlin)['rows'];
+$position = $inbox(4401)->anchor(['after' => $openRows[0]['position']], $openFilter)[1];
+$measure['next_open'] = $profile(static function () use ($inbox, $openFilter, $berlin, $position, $openRows, &$following): void { $following = $inbox(4401)->nextOpen(null, null, $openFilter, $berlin, $position, (int)$openRows[0]['id']); });
+check(($following['id'] ?? null) === (int)$openRows[1]['id'] && $following['position'] === $openRows[1]['position'], 'The next open message after the first row is the second row of the open view');
 // Queries do not grow with the rows shown: no query per row.
-check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries'] <= 25 && $measure['open_view']['queries'] <= 3 && $measure['page_9']['queries'] <= 3, 'Bounded queries: ' . json_encode($measure));
+check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries'] <= 25 && $measure['open_view']['queries'] <= 3 && $measure['page_9']['queries'] <= 3 && $measure['next_open']['queries'] <= 3, 'Bounded queries: ' . json_encode($measure));
 if ($timed) check($measure['start_view']['ms'] < 5000 && $measure['tidy_view']['ms'] < 5000, 'The start and the tidy view on 20,400 mails are built in time: ' . json_encode($measure));
 else echo "timing: runs in tests/mail/timing.py\n";
 echo json_encode($measure) . "\n";

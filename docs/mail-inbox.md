@@ -2532,6 +2532,20 @@ filtering and paging request no AI check and change nothing on the mail server.
   written back only while the matter or request is as the decision left it; a change made since by anyone stays
   (*Nicht rückgängig gemacht*). Undoing a taking up restores the state before exactly, nobody named. An outdated row
   changes nothing and says so in the list. No AI call, nothing sent, nothing changed on the mail server.
+- **On to the next open message.** A message opened in *Was ist offen?* names beside *Zurück zur Liste* the open
+  message that followed its row in that list (*Nächste offene: <subject>*), or *Keine weitere offene Nachricht* at its
+  end. Each link of the view carries the place of its row (`pos`, the row's key in the list's order as
+  `Mail_Model_Inbox::messages()` pages by it); the server accepts it only for an open view and in the form that order
+  allows, and looks up the next message in the list of the same place and filter as it is now
+  (`Mail_Model_Inbox::nextOpen()`: the same scope, rights and ranks, the current message left out; one lookup besides the
+  two reads any ranking of the open view makes once per request, the contact permission and the series of notifications,
+  so a message page opened there costs at most three queries more, about 0.2 s on 20,400 messages). So a
+  decision on the message page that moves it elsewhere in the list does not change which message follows, and a changed
+  or forged place leads at most to another message of the user's own list. The notice of a decision there
+  (what is to do, deadline, follow-up, handing over or releasing a request), and of *Erledigt* for a request of a shared
+  mailbox back in the list, adds
+  *Weiter zur nächsten*. Nothing jumps by itself and nothing is marked as read but the message a user opens; the way back
+  leads to the list without the place. Messages opened elsewhere (the start view, other lists, an ERP object) name no next one.
 - **Start view.** The unfiltered first page of an INBOX (one mailbox or *Alle Posteingänge*) shows
   a row of numbers above the list: *Alle*, *Was ist offen?* with the number of the actual open tasks
   (ranks 1 to 4, `Mail_Model_Inbox::tasks()`; waiting and those to check are counted apart, never in

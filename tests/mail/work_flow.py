@@ -193,7 +193,7 @@ check(foreign.get('/mail/index?work=none')[0] == 200 and not rows(foreign.get('/
 check(not rows(one.get(f'/mail/index?mailbox={own}&work=none')[1]), 'Personal mailbox: nothing without a processing state')
 # Back from a message to the same selection; taken over, the message leaves it and appears in the own processing.
 status, body, _ = one.get(f'/mail/index/message/id/{LATE}?work=none&q=abgerufen')
-back = re.search(r'<a href="(/mail[^"?]*\?[^"]*)">Zurück zur Liste</a>', body)
+back = re.search(r'<a class="dw-mail-pager__back" href="(/mail[^"?]*\?[^"]*)">Zurück zur Liste</a>', body)
 check(status == 200 and back and 'work=none' in back.group(1) and 'q=abgerufen' in back.group(1) and 'name="work" value="none"' in section(body), 'Return to the selection kept')
 check(list(dict.fromkeys(rows(one.get(html.unescape(back.group(1)))[1]))) == [str(LATE)], 'Return lists the same selection')
 status, _, headers = action(one, LATE, 'take', 0, work='none')

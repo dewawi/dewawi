@@ -4,6 +4,12 @@
 
 ### Verbesserungen
 
+- E-Mail › Posteingang › *Was ist offen?*: Eine daraus geöffnete Nachricht nennt neben *Zurück zur Liste* die nächste
+  offene Nachricht der Liste (*Nächste offene: <Betreff>*) und führt mit einem Klick dorthin, ohne Umweg über die Liste;
+  am Ende steht *Keine weitere offene Nachricht*. Maßgeblich ist die Stelle, an der die Nachricht geöffnet wurde, auch
+  wenn eine Entscheidung sie in der Liste verschiebt. Nach einer Entscheidung oder *Erledigt* bietet die Meldung *Weiter
+  zur nächsten* an. Nichts springt von selbst weiter, und gelesen wird nur, was geöffnet wird.
+  [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - E-Mail › Posteingang › *Was ist offen?* und *Zuerst bearbeiten*: Die nächste Handlung lässt sich direkt in der Zeile
   festlegen, ohne die Nachricht zu öffnen. Neben *Erledigt* steht die zum Grund passende Handlung (*Wiedervorlage
   morgen* bei einer Abholung ohne Nachricht, *Frist bestätigen* bei einem Tag der KI, *Übernehmen* bei einer offenen
