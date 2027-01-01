@@ -1447,9 +1447,9 @@ $(document).on('mouseenter focusin', '.dw-nav-item', function () {
 	if (menu && menu.getBoundingClientRect().right > document.documentElement.clientWidth) $(menu).addClass('dw-nav-dropdown--end');
 });
 
-// Chrome leaves a partly visible control of a table that scrolls inside its card, or a tab or list action at the edge
-// of the tab row or action row that scrolls sideways on phones, cut off when the keyboard focuses it.
-$(document).on('focusin', '.dw-table-wrap, .dw-tabs__nav, .dw-toolbar__actions', function (event) {
+// Chrome leaves a partly visible control of a table that scrolls inside its card, or a tab, list action or mail answer at
+// the edge of the tab row, action row or answer strip that scrolls sideways on phones, cut off when the keyboard focuses it.
+$(document).on('focusin', '.dw-table-wrap, .dw-tabs__nav, .dw-toolbar__actions, .dw-mail-answers__groups', function (event) {
 	if (event.target.matches(':focus-visible')) event.target.scrollIntoView({block: 'nearest', inline: 'nearest'});
 });
 

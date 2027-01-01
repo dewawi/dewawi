@@ -387,6 +387,32 @@
 	.dw-mail-ai__facts dd { margin-bottom: var(--dw-space-2); }
 }
 
+/* At a glance (block 8): the ten questions of the inbox above its controls, over all mailboxes of the user. Each question is one
+   link to its messages (label, count, the deadline its day); an empty one stays in its place, muted. The title leads to all open
+   messages; "Rückmeldung prüfen" and "Zu prüfen" stand in the cell of their question when they hold something. Desktop: the three
+   groups (what to do, whom to answer, where it stands) as columns, the newest messages of a question under it, cut to their line. */
+.dw-mail-answers { margin: 0 0 var(--dw-space-3); padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); }
+.dw-mail-answers__title { margin: 0 0 var(--dw-space-1); font-size: var(--dw-font-size-sm); text-transform: uppercase; letter-spacing: .04em; color: var(--dw-color-text-muted); }
+.dw-mail-answers__all { color: inherit; text-decoration: none; }
+.dw-mail-answers__open { margin-left: var(--dw-space-1); font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--dw-color-primary); text-decoration: underline; }
+.dw-mail-answers__scope { margin-left: var(--dw-space-1); font-weight: normal; text-transform: none; letter-spacing: 0; }
+.dw-mail-answers__groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--dw-space-4); }
+.dw-mail-answers__group, .dw-mail-answers__entries { min-width: 0; margin: 0; padding: 0; list-style: none; }
+.dw-mail-answers__item { min-width: 0; padding: 3px 0; }
+.dw-mail-answers__link { display: flex; align-items: baseline; gap: var(--dw-space-1) var(--dw-space-2); min-width: 0; text-decoration: none; }
+.dw-mail-answers__label { font-weight: 600; text-decoration: underline; }
+.dw-mail-answers__count, .dw-mail-answers__when { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dw-mail-answers__more { display: inline-flex; align-items: baseline; gap: var(--dw-space-1); font-size: var(--dw-font-size-sm); }
+.dw-mail-answers__item[data-mail-answer-empty] > .dw-mail-answers__link :is(.dw-mail-answers__label, .dw-mail-answers__count, .dw-mail-answers__when) { font-weight: normal; color: var(--dw-color-text-muted); }
+/* What must not wait stands out: due today, urgent and the next deadline carry the colour of a due day when they hold something. */
+.dw-mail-answers__item:is([data-mail-answer="today"], [data-mail-answer="important"], [data-mail-answer="deadline"]):not([data-mail-answer-empty]) > .dw-mail-answers__link :is(.dw-mail-answers__count, .dw-mail-answers__when) { color: var(--dw-color-danger-text); }
+.dw-mail-answers__entries { font-size: var(--dw-font-size-sm); }
+.dw-mail-answers__entries > li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The messages read as a list like the inbox rows, not as a column of underlines; hover and focus show the link. */
+.dw-mail-answers__first { color: inherit; text-decoration: none; }
+.dw-mail-answers__first:is(:hover, :focus-visible) { text-decoration: underline; }
+.dw-mail-answers__subject { color: var(--dw-color-text-muted); }
+.dw-mail-answers__unchecked { margin: var(--dw-space-1) 0 0; font-size: var(--dw-font-size-sm); }
 /* Views of an INBOX (E4.2): what is open, ranked with reason and next step; tidy-up groups of mass mail. The overview
    counts each view and rank; the start view shows the first open matters above the list. */
 .dw-mail-views { display: flex; flex-wrap: wrap; gap: var(--dw-space-1); margin-bottom: var(--dw-space-3); }
@@ -766,6 +792,24 @@ a.dw-mail-badge--link:hover, a.dw-mail-badge--link:focus-visible { text-decorati
 	/* With the further decisions open, the state goes below their last one instead of over it. */
 	.dw-table.dw-mail-list tr[data-mail-row]:has(> td.dw-mail-list__work .dw-mail-state) .dw-mail-row-more[open] { padding-bottom: 2rem; }
 	/* A filter row that scrolls sideways shows a shadow at an edge while more filters follow there. */
-	.dw-mail-views, .dw-mail-work-filter { background: linear-gradient(to right, var(--dw-color-surface) 40%, transparent) left / 1.5rem 100% no-repeat local, linear-gradient(to left, var(--dw-color-surface) 40%, transparent) right / 1.5rem 100% no-repeat local,
+	.dw-mail-views, .dw-mail-work-filter, .dw-mail-answers__groups { background: linear-gradient(to right, var(--dw-color-surface) 40%, transparent) left / 1.5rem 100% no-repeat local, linear-gradient(to left, var(--dw-color-surface) 40%, transparent) right / 1.5rem 100% no-repeat local,
 		radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.2), transparent) left / .75rem 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.2), transparent) right / .75rem 100% no-repeat scroll; }
+	/* Phone (KO decision A): the first message stays in the first screen, so on the start view the ten questions form one strip of
+	   44 px cells in place of the view chips, which carry the same counts; the chips stay on every other view. What must not wait comes
+	   first, the others scroll sideways. A way in a cell is a cell of its own beside its question; the title and the unchecked line keep
+	   one line with a 24 px tap area. Their messages are one tap away in the list. */
+	.dw-mail-answers { padding: var(--dw-space-1) var(--dw-space-2) 0; }
+	/* One line: the way to all open comes first, the scope gives way. */
+	.dw-mail-answers__title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.dw-mail-answers__all, .dw-mail-answers__unchecked a { display: inline-flex; align-items: center; min-height: 24px; }
+	.dw-mail-answers__groups { display: flex; gap: 0 var(--dw-space-4); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+	/* The strip clips what stands outside it, so focus is drawn inside the cell. */
+	.dw-mail-answers__groups :focus-visible { outline-offset: calc(-1 * var(--dw-focus-width)); }
+	.dw-mail-answers__group { display: contents; }
+	.dw-mail-answers__item { display: flex; flex: none; gap: 0 var(--dw-space-3); padding: 0; }
+	.dw-mail-answers__link, .dw-mail-answers__more { align-items: center; box-sizing: border-box; min-height: 44px; white-space: nowrap; }
+	.dw-mail-answers__more { font-size: inherit; }
+	.dw-mail-answers__entries { display: none; }
+	.dw-mail-answers__unchecked { margin: 0; }
+	.dw-mail-main:has(> [data-mail-answers]) > .dw-mail-views { display: none; }
 }
