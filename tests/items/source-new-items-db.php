@@ -306,13 +306,13 @@ check($db->fetchPairs("SELECT id, sku FROM item WHERE clientid = 7 AND id IN (" 
 $series = null;
 $models = [
 	['page' => 8, 'cell' => 't5.h.c1', 'identifier' => '63', 'table' => 5, 'field' => 'model'],
-	['page' => 8, 'cell' => 't5.h.c2', 'identifier' => '80', 'table' => 5, 'field' => 'model'],
+	['page' => 8, 'cell' => 't5.h.c2', 'identifier' => '80 **', 'table' => 5, 'field' => 'model'],
 	['page' => 8, 'cell' => 't5.h.c3', 'identifier' => '100', 'table' => 5, 'field' => 'model'],
 ];
 $itemsBefore = $rows();
 $recordsBefore = count($records());
 $open = $service->preview($file, null, false, 6);
-check(array_column($open['proposals'], 'key') === ['m1', 'm2', 'm3'] && array_column($open['proposals'], 'sku') === ['', '', ''] && !$open['held'] && $open['choice'] === false && $open['summary']['proposals'] === 3,
+check(array_column($open['proposals'], 'key') === ['m1', 'm2', 'm3'] && array_column($open['proposals'], 'sku') === ['', '', ''] && array_column(array_column($open['proposals'], 'fields'), 'title') === ['63', '80', '100'] && array_column($open['proposals'], 'alias') === ['63', '80', '100'] && !$open['held'] && $open['choice'] === false && $open['summary']['proposals'] === 3,
 	'Sizes without series proposed for a number ' . json_encode($open));
 $take = ['catid' => 30, 'taxid' => 5, 'models' => [1, 2]];
 foreach ([[['m1' => 'N-63'], ['m2' => 'sku_missing'], ['m1' => 'N-63', 'm2' => '']], [[], ['m1' => 'sku_missing', 'm2' => 'sku_missing'], ['m1' => '', 'm2' => '']],
