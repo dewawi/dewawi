@@ -42,7 +42,7 @@ def quality_findings(catalogues, candidates, routes, policy):
             findings.extend(dict(row, type='unreviewed_visible_candidate') for row in rows)
         elif len(rows) != exception['occurrences']:
             findings.append({'type': 'exception_occurrence_changed', 'file': identity[0], 'text': identity[2], 'actual': len(rows), 'allowed': exception['occurrences']})
-    for identity in exceptions.keys() - grouped.keys():
+    for identity in sorted(exceptions.keys() - grouped.keys()):
         findings.append({'type': 'unused_exception', 'file': identity[0], 'text': identity[2]})
     for route in routes:
         expected = ['default'] + policy['common_domains']
