@@ -97,22 +97,6 @@
       "occurrences": 1
     },
     {
-      "file": "application/modules/admin/models/Service/ClientInitializer.php",
-      "kind": "form_label",
-      "text": "Hauptlager",
-      "classification": "business_unclear",
-      "reason": "Persisted initial warehouse name. Tenant/business naming policy required; never rename existing records.",
-      "occurrences": 1
-    },
-    {
-      "file": "application/modules/admin/models/Service/ClientInitializer.php",
-      "kind": "form_label",
-      "text": "Vorlage",
-      "classification": "business_unclear",
-      "reason": "Persisted initial template name. Decide whether seed business names should follow tenant language; never rename existing records.",
-      "occurrences": 1
-    },
-    {
       "file": "application/modules/admin/views/scripts/updates/index.phtml",
       "kind": "html_text",
       "text": "baseline/1.1.8",
