@@ -1436,8 +1436,6 @@ return [
 	'MAIL_FOLLOW_DEADLINE_PROPOSAL' => 'Vorschlag: %s – bitte bestätigen',
 	'MAIL_FOLLOW_DEADLINE_UNCLEAR' => 'Kein eindeutiges Datum – bitte selbst eintragen',
 	'MAIL_FOLLOW_DEADLINE_NONE' => 'Keine Frist bekannt',
-	'MAIL_FOLLOW_CONFIRM' => 'Bestätigen',
-	'MAIL_FOLLOW_DEADLINE_DROP' => 'Keine Frist',
 	'MAIL_FOLLOW_DEADLINE_AUTO' => 'Wieder nach KI-Hinweis',
 	'MAIL_FOLLOW_FOLLOWUP' => 'Wiedervorlage',
 	'MAIL_FOLLOW_REMINDER' => 'Nur für mich',

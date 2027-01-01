@@ -241,53 +241,14 @@ $actions = function (array $row) use ($rowForm, $filter, $e): string {
 	if ($row['mark'] !== null) $html .= $rowForm('mark', ['id' => (int)$row['id'], 'mark' => 'clear'], match ($row['mark']) { 'done' => 'MAIL_MARK_REOPEN', 'keep' => 'MAIL_MARK_UNKEEP', 'tidy' => 'MAIL_MARK_UNTIDY', default => 'MAIL_MARK_CLEAR' });
 	return $html;
 };
-// Decisions of a row of the open view and of the first matters: the one its reason suggests, emphasized, and under "Nächste
-// Handlung" the others its matter allows, each its own form (follow or work, bound to the revision the row showed) that
-// returns to this list (return=list) before the row that followed it (nextrow), where the notice with "Rückgängig" stands.
-// Only for those who may decide (as $actions). A reply prepared for this user and ready is opened at its message: nothing
-// is taken into a draft or sent from here.
+// Decisions of a row of the open view and of the first matters (index/decisions.phtml, the same as at the top of its page):
+// each returns to this list (return=list) before the row that followed it (nextrow), where the notice with "Rückgängig"
+// stands.
 $nextRow = [];
-$decide = function (array $row, string $action, array $fields, string $decision, string $label, bool $main) use ($e, $placeParam, $state, $pageState, &$nextRow): string {
+$this->render('index/decisions.phtml');
+$decisions = function (array $row, string $view) use ($placeParam, $state, $pageState, &$nextRow): array {
 	$id = (int)$row['id'];
-	$html = '<form class="dw-mail-inline' . ($main ? ' dw-mail-row-action' : '') . '" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => $action], 'default', true)) . '">';
-	foreach (['id' => $id] + $fields + ['return' => 'list'] + (isset($nextRow[$id]) ? ['nextrow' => $nextRow[$id]] : []) + ($placeParam ?: ['all' => '1']) + $state + $pageState as $name => $value)
-		$html .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
-	return $html . '<button class="dw-btn dw-btn--ghost" type="submit" data-mail-decision="' . $e($decision) . '">' . $e($this->translate($label)) . '</button></form>';
-};
-$decisions = function (array $row, string $view) use ($decide, $e, $todayStart): array {
-	$owner = $row['mailboxtype'] === 'personal' && (int)$row['owneruserid'] === (int)$this->self;
-	$editor = $row['mailboxtype'] === 'shared' && (int)$row['canwork'];
-	if (!isset($row['openrank']) || !$owner && !$editor) return ['', ''];
-	$id = (int)$row['id'];
-	$follow = fn(string $op, string $value, string $label) => fn(bool $main) => $decide($row, 'follow', ['op' => $op, 'value' => $value, 'revision' => (int)$row['followrevision']], $op . ':' . $value, $label, $main);
-	// A day the AI named that no person confirmed (emphasized from today on: confirming a passed day moves nothing), an
-	// action whose day passed without news (Ergebnis unbekannt), a request of the team nobody took up, a reply prepared for
-	// this user.
-	$unconfirmed = $row['duedate'] !== null && !(int)$row['deadlineset'];
-	$past = (int)($row['openpast'] ?? 0) && (int)($row['openai'] ?? 0);
-	$takeable = $editor && $row['workstate'] === 'open' && $row['workuserid'] === null;
-	$ready = ($this->prepared[$id] ?? null) === 'ready';
-	$need = $row['need'] === null ? 'auto' : $row['need'] . ($row['waitingon'] !== null ? '.' . $row['waitingon'] : '');
-	$groups = [
-		['take' => $takeable ? fn(bool $main) => $decide($row, 'work', ['op' => 'take', 'revision' => (int)$row['workrevision']], 'take', 'MAIL_WORK_ACTION_TAKE', $main) : null],
-		['deadline:confirm' => $unconfirmed ? fn(bool $main) => $decide($row, 'follow', ['op' => 'deadline', 'value' => (string)$row['duedate'], 'revision' => (int)$row['followrevision']], 'deadline:confirm', 'MAIL_DECIDE_CONFIRM', $main) : null,
-			'deadline:none' => $row['duedate'] !== null ? $follow('deadline', 'none', 'MAIL_DECIDE_DEADLINE_NONE') : null],
-		['followup:tomorrow' => $follow('followup', 'tomorrow', 'MAIL_DECIDE_TOMORROW'), 'followup:week' => $follow('followup', 'week', 'MAIL_DECIDE_WEEK'),
-			'followup:none' => $row['teamfollowup'] !== null ? $follow('followup', 'none', 'MAIL_DECIDE_FOLLOWUP_NONE') : null],
-		array_map(fn(string $value) => $value !== $need ? $follow('need', $value, 'MAIL_DECIDE_NEED_' . strtoupper(strtr($value, '.', '_'))) : null,
-			array_combine($values = ['reply', 'internal', 'waiting.customer', 'waiting.supplier', 'waiting.internal', 'auto'], $values)),
-	];
-	$coming = $unconfirmed && (string)$row['duedate'] >= $todayStart->format('Y-m-d');
-	$main = $ready ? 'suggestion' : ($past ? 'followup:tomorrow' : ($coming ? 'deadline:confirm' : ($takeable ? 'take' : null)));
-	$first = $main === 'suggestion' ? '<a class="dw-btn dw-btn--ghost dw-mail-row-action" href="' . $e($view . '#mail-reply-suggest') . '" data-mail-decision="suggestion">' . $e($this->translate('MAIL_DECIDE_SUGGESTION')) . '</a>' : '';
-	$more = [];
-	foreach ($groups as $group) {
-		$items = [];
-		foreach (array_filter($group) as $key => $form) if ($key === $main) $first = $form(true); else $items[] = $form(false);
-		if ($items) $more[] = implode('', $items);
-	}
-	$menu = $more ? '<details class="dw-mail-row-more"><summary>' . $e($this->translate('MAIL_DECIDE_MORE')) . '</summary>' . implode('<hr class="dw-mail-row-more__sep">', $more) . '</details>' : '';
-	return [$first, $menu];
+	return ($this->decisions)($row, $this->prepared[$id] ?? null, $view . '#mail-reply-suggest', ['return' => 'list'] + (isset($nextRow[$id]) ? ['nextrow' => $nextRow[$id]] : []) + ($placeParam ?: ['all' => '1']) + $state + $pageState);
 };
 $translate = fn(string $key) => $this->translate($key);
 // An address breaks after its @ and before the dots of its domain, not in the middle of a word.
@@ -396,21 +357,7 @@ if ($checked):
 // "Rückgängig" while it can be taken back. It stands where the row was, before the row that followed it, when that row is
 // on this page (#mail-decided), otherwise here at the top.
 $decided = $this->decided;
-$decidedNotice = function () use ($decided, $e, $placeParam, $state, $pageState): string {
-	$rank = $decided['rank'];
-	$where = $rank !== null ? sprintf($this->translate('MAIL_DECIDED_RANK'), $this->translate('MAIL_OPEN_RANK_' . strtoupper(Mail_Model_Inbox::OPEN_RANKS[$rank])))
-		: sprintf($this->translate('MAIL_DECIDED_CLOSED'), $this->translate('MAIL_VIEW_OPEN'));
-	$kind = match ($decided['notice']) { 'follow_need', 'follow_deadline', 'follow_followup', 'work_take' => 'success', 'follow_unchanged' => 'info', default => 'warning' };
-	$subject = trim($decided['subject']) !== '' ? $decided['subject'] : $this->translate('MAIL_NO_SUBJECT');
-	$html = '<div class="dw-alert dw-alert--' . $kind . ' dw-mail-moved" role="status" id="mail-decided" data-mail-decided="' . (int)$decided['id'] . '"><p><strong>' . $e($subject) . '</strong>: '
-		. $e($this->translate('MAIL_NOTICE_' . strtoupper($decided['notice']))) . ' ' . $e($where) . '</p>';
-	if ($decided['undo']) {
-		$html .= '<form class="dw-mail-inline" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'follow'], 'default', true)) . '" data-autosave="false">';
-		foreach (['id' => (int)$decided['id'], 'op' => 'undo'] + ($placeParam ?: ['all' => '1']) + $state + $pageState as $name => $value) $html .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
-		$html .= '<button class="dw-btn dw-btn--ghost" type="submit" data-mail-decided-undo>' . $e($this->translate('MAIL_ROW_KEPT_UNDO')) . '</button></form>';
-	}
-	return $html . '</div>';
-};
+$decidedNotice = fn(): string => ($this->decidedNotice)($decided, ($placeParam ?: ['all' => '1']) + $state + $pageState);
 $decidedAt = $decided && $decided['next'] !== null && in_array((int)$decided['next'], array_map(static fn(array $row) => (int)$row['id'], array_merge($this->first, $list['rows'])), true) ? (int)$decided['next'] : null;
 if ($decided && $decidedAt === null) echo $decidedNotice();
 // Outcome of the user's move: moved, waiting, left with the reason and unclear messages, and the move back.

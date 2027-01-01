@@ -119,6 +119,8 @@ foreign = Session(94, tenant=2)
 action = lambda session, message, op, revision, **extra: session.post('/mail/index/work', {'id': message, 'op': op, 'revision': revision, **extra})
 filters = lambda body: re.findall(r'class="dw-mail-work-filter__item[^"]*"[^>]*>([^<]+?)\s*<', body)
 section = lambda body: body[body.index('class="dw-mail-work"'):body.index('</section>', body.index('class="dw-mail-work"'))] if 'class="dw-mail-work"' in body else ''
+# An open request not yet taken is taken at the top of the page, as in its row of the open view (Block 4).
+decide = lambda body: body[body.index('class="dw-mail-decide"'):body.index('</section>', body.index('class="dw-mail-decide"'))] if 'class="dw-mail-decide"' in body else ''
 
 # List: quick filters with counters (open, own), state and employee responsible per row; personal mailboxes stay plain.
 status, body, _ = one.get('/mail/index')
@@ -147,7 +149,8 @@ check(state(PUMPE)['workstate'] == 'open', 'Nothing changed by manipulated value
 
 # Take over, outdated view, handover, done; every step one POST without a dialog.
 status, body, _ = one.get(f'/mail/index/message/id/{PUMPE}?work=open')
-check('Übernehmen</button>' in section(body) and 'name="revision" value="0"' in body and 'name="work" value="open"' in body, 'Take offered with the revision shown and the list context')
+check('Übernehmen</button>' in decide(body) and 'Übernehmen</button>' not in section(body) and 'name="revision" value="0"' in decide(body) and 'name="work" value="open"' in decide(body),
+      'Take offered once, at the top with the revision shown and the list context')
 status, _, headers = action(one, PUMPE, 'take', 0, work='open')
 check(status == 302 and f'/message/id/{PUMPE}' in headers['Location'] and 'work_take' in headers['Location'] and 'work=open' in headers['Location'] and state(PUMPE)['workuserid'] == '91', 'Taken, back to the message')
 status, body, _ = one.get(headers['Location'][len(address):] if headers['Location'].startswith('http') else headers['Location'])
@@ -221,7 +224,7 @@ check(status == 200 and 'Lesen und gemeinsam bearbeiten' in members and '>Lesen<
 check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'work', 'user': 93}, token=False)[0] == 403 and one.post(f'/mail/mailbox/member/id/{team}', {'op': 'work', 'user': 93})[0] in (403, 404)
       and php(f'echo json_encode($db->fetchOne("SELECT canwork FROM mailboxuser WHERE mailboxid = {team} AND userid = 93"));') == '0', 'Only administrators with the token change permissions')
 check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'work', 'user': 93})[0] == 302 and php(f'echo json_encode($db->fetchOne("SELECT canwork FROM mailboxuser WHERE mailboxid = {team} AND userid = 93"));') == '1', 'Edit permission granted')
-check('Übernehmen</button>' in section(reader.get(f'/mail/index/message/id/{VENTIL}')[1]), 'Granted permission shows the actions')
+check('Übernehmen</button>' in decide(reader.get(f'/mail/index/message/id/{VENTIL}')[1]), 'Granted permission shows the actions, taking at the top')
 check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'read', 'user': 93})[0] == 302 and action(reader, VENTIL, 'take', 0)[0] == 403, 'Withdrawn at once')
 check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'work', 'user': 94})[0] == 302 and php(f'echo json_encode($db->fetchOne("SELECT COUNT(*) FROM mailboxuser WHERE mailboxid = {team} AND userid = 94"));') == '0', 'No permission for non-members')
 # A member without access (deactivated, deleted or moved to another tenant) stays listed until removed: marked, removal only.
@@ -254,7 +257,7 @@ check(php(f'echo json_encode($db->fetchCol("SELECT userid FROM mailboxuser WHERE
 # English.
 english = Session(91, locale='en_US')
 status, body, _ = english.get(f'/mail/index/message/id/{VENTIL}')
-check(status == 200 and 'Assign to me</button>' in section(body) and 'Open' in section(body), 'English actions')
+check(status == 200 and 'Assign to me</button>' in decide(body) and 'Open' in section(body), 'English actions')
 check(filters(english.get('/mail/index')[1]) == ['All', 'Open', 'Assigned to me', 'Done', 'No processing state'], 'English quick filters')
 
 # Headless Chromium: quick filter, open the request, take it over and finish it, back in the filtered list.
@@ -274,8 +277,8 @@ script = r'''
   check(doc().querySelectorAll('tbody tr[data-mail-row]').length===3&&doc().querySelectorAll('tbody tr[data-mail-row].is-open').length===3&&!overflow(),'Open requests listed');
   const link=[...doc().querySelectorAll('tbody tr[data-mail-row] a')].find(a=>a.textContent.includes('Anfrage Ventil'));
   await load(()=>link.click(),'message');
-  const take=[...doc().querySelectorAll('.dw-mail-work button')].find(b=>b.textContent===T.take);
-  check(take&&take.classList.contains('dw-btn--primary')&&tap(take)&&!overflow(),'Take offered');
+  const take=[...doc().querySelectorAll('.dw-mail-decide button')].find(b=>b.textContent===T.take);
+  check(take&&take.closest('.dw-mail-row-action')&&tap(take)&&![...doc().querySelectorAll('.dw-mail-work button')].some(b=>b.textContent===T.take)&&!overflow(),'Take offered once, at the top');
   await load(()=>take.click(),'take');
   const work=doc().querySelector('.dw-mail-work');
   check(doc().body.textContent.includes(T.taken)&&work.textContent.includes(T.progress)&&work.textContent.includes(T.you)&&!overflow(),'Taken without a dialog');

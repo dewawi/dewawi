@@ -3,6 +3,8 @@
 // folded below a one-line summary; the history of the matter and its processing state. Editors of a shared and the owner
 // of a personal mailbox change the matter, every member of a shared mailbox may keep a private reminder. Every form
 // carries the revision shown, so an old page or a second member changes nothing unseen; an AI check never changes it.
+// An action that the decisions at the top of the page (index/decisions.phtml) also offer carries their name; the private
+// reminder is another action and keeps its own.
 $e = fn($value) => $this->escape((string)$value);
 $message = $this->message;
 $follow = $this->follow;
@@ -52,7 +54,7 @@ if (!$follow['canedit'] && !$follow['canremind'] && !$summary && !$follow['log']
 		<div class="dw-mail-follow__row">
 			<span class="dw-mail-follow__label" id="mail-follow-need"><?php echo $e($this->translate('MAIL_FOLLOW_NEED')); ?></span>
 			<?php if ($follow['canedit']): ?>
-			<?php $options = ''; foreach (['auto', 'reply', 'internal', 'waiting.customer', 'waiting.supplier', 'waiting.internal'] as $option) $options .= '<option value="' . $e($option) . '"' . ($option === $needValue ? ' selected' : '') . '>' . $e($this->translate('MAIL_FOLLOW_NEED_' . strtoupper(str_replace('.', '_', $option)))) . '</option>'; ?>
+			<?php $options = ''; foreach (['auto', 'reply', 'internal', 'waiting.customer', 'waiting.supplier', 'waiting.internal'] as $option) $options .= '<option value="' . $e($option) . '"' . ($option === $needValue ? ' selected' : '') . '>' . $e($this->translate('MAIL_DECIDE_NEED_' . strtoupper(str_replace('.', '_', $option)))) . '</option>'; ?>
 			<?php echo $form('need', '<select class="dw-select" name="value" aria-labelledby="mail-follow-need">' . $options . '</select>' . $button('MAIL_FOLLOW_APPLY')); ?>
 			<?php else: ?>
 			<span><?php echo $e($this->translate('MAIL_FOLLOW_NEED_' . strtoupper(str_replace('.', '_', $needValue)))); ?></span>
@@ -71,18 +73,18 @@ if (!$follow['canedit'] && !$follow['canremind'] && !$summary && !$follow['log']
 			<?php endif; ?>
 			</span>
 			<?php if ($follow['canedit']): ?>
-			<?php echo $form('deadline', '<input class="dw-input" type="date" name="value" value="' . $e($deadline ?? '') . '" aria-labelledby="mail-follow-deadline" required>' . $button('MAIL_FOLLOW_CONFIRM')); ?>
-			<?php if ($deadline || $follow['ai']) echo $form('deadline', $button('MAIL_FOLLOW_DEADLINE_DROP', 'none')); ?>
+			<?php echo $form('deadline', '<input class="dw-input" type="date" name="value" value="' . $e($deadline ?? '') . '" aria-labelledby="mail-follow-deadline" required>' . $button('MAIL_DECIDE_CONFIRM')); ?>
+			<?php if ($deadline || $follow['ai']) echo $form('deadline', $button('MAIL_DECIDE_DEADLINE_NONE', 'none')); ?>
 			<?php if ($matter['deadlineset'] ?? 0) echo $form('deadline', $button('MAIL_FOLLOW_DEADLINE_AUTO', 'auto')); ?>
 			<?php endif; ?>
 		</div>
-		<?php foreach (array_filter(['team' => $follow['canedit'], 'private' => $follow['canremind']]) as $scope => $allowed): $current = $followups[$scope] ?? null; ?>
+		<?php foreach (array_filter(['team' => $follow['canedit'], 'private' => $follow['canremind']]) as $scope => $allowed): $current = $followups[$scope] ?? null; $team = $scope === 'team'; ?>
 		<div class="dw-mail-follow__row" data-mail-follow-scope="<?php echo $e($scope); ?>">
 			<span class="dw-mail-follow__label" id="mail-follow-<?php echo $e($scope); ?>"><?php echo $e($this->translate($scope === 'team' ? 'MAIL_FOLLOW_FOLLOWUP' : 'MAIL_FOLLOW_REMINDER')); ?></span>
 			<?php if ($current): ?><span><?php echo $e($day($current)); ?><?php if ($current <= $follow['today']): ?> <strong><?php echo $e($this->translate($current < $follow['today'] ? 'MAIL_FOLLOW_OVERDUE' : 'MAIL_FOLLOW_TODAY')); ?></strong><?php endif; ?></span><?php endif; ?>
-			<?php echo $form('followup', $button('MAIL_FOLLOW_TOMORROW', 'tomorrow') . $button('MAIL_FOLLOW_WEEK', 'week'), $scope); ?>
+			<?php echo $form('followup', $button($team ? 'MAIL_DECIDE_TOMORROW' : 'MAIL_FOLLOW_TOMORROW', 'tomorrow') . $button($team ? 'MAIL_DECIDE_WEEK' : 'MAIL_FOLLOW_WEEK', 'week'), $scope); ?>
 			<?php echo $form('followup', '<input class="dw-input" type="date" name="value" min="' . $e($follow['today']) . '" value="' . $e($current ?? '') . '" aria-labelledby="mail-follow-' . $e($scope) . '" required>' . $button('MAIL_FOLLOW_SET'), $scope); ?>
-			<?php if ($current) echo $form('followup', $button('MAIL_FOLLOW_REMOVE', 'none'), $scope); ?>
+			<?php if ($current) echo $form('followup', $button($team ? 'MAIL_DECIDE_FOLLOWUP_NONE' : 'MAIL_FOLLOW_REMOVE', 'none'), $scope); ?>
 		</div>
 		<?php endforeach; ?>
 		<?php if ($follow['canremind']): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_FOLLOW_SHARED_NOTE')); ?></p><?php endif; ?>

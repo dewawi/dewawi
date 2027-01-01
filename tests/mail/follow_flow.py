@@ -320,9 +320,9 @@ script = r'''
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
-texts = {'de_DE': {'none': 'Nach den Hinweisen; keine Frist und keine Wiedervorlage festgelegt', 'waiting': 'Wir warten auf den Lieferanten', 'tomorrow': 'Morgen', 'followup': 'Wiedervorlage', 'remove': 'Entfernen',
+texts = {'de_DE': {'none': 'Nach den Hinweisen; keine Frist und keine Wiedervorlage festgelegt', 'waiting': 'Wir warten auf den Lieferanten', 'tomorrow': 'Wiedervorlage morgen', 'followup': 'Wiedervorlage', 'remove': 'Wiedervorlage löschen',
                    'sections': 'Bearbeiten|Wir warten'},
-         'en_US': {'none': 'As the hints say; no deadline and no follow-up set', 'waiting': 'We are waiting for the supplier', 'tomorrow': 'Tomorrow', 'followup': 'Follow-up', 'remove': 'Remove',
+         'en_US': {'none': 'As the hints say; no deadline and no follow-up set', 'waiting': 'We are waiting for the supplier', 'tomorrow': 'Follow up tomorrow', 'followup': 'Follow-up', 'remove': 'Remove follow-up',
                    'sections': 'To do|We are waiting'}}
 shots = work/'screenshots'
 shots.mkdir(exist_ok=True)

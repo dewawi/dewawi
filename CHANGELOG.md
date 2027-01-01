@@ -4,6 +4,13 @@
 
 ### Verbesserungen
 
+- E-Mail › Nachricht: Eine Nachricht, die unter *Was ist offen?* steht, bietet oben auf ihrer Seite dieselben
+  Entscheidungen wie ihre Zeile dort, mit derselben hervorgehobenen Handlung und denselben Namen (etwa *Wiedervorlage
+  morgen*, *Frist bestätigen*, *Übernehmen* und *Nächste Handlung*). Danach bleibt die Seite offen und meldet, wo die
+  Nachricht jetzt steht, mit *Rückgängig*; *Nächste offene* führt weiter wie zuvor. Unter *Vorgang* tragen dieselben
+  Handlungen jetzt dieselben Namen; die private Erinnerung *Nur für mich* behält *Morgen*, *Nächste Woche* und
+  *Entfernen*.
+  [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - E-Mail › Nachricht: *Zurück zur Liste* führt an die Zeile der Nachricht statt an den Anfang der Liste. Unter *Vorgang*
   heißt die Schaltfläche für „Was zu tun ist“ jetzt *Speichern*; *Übernehmen* steht auf der Seite nur noch für das
   Übernehmen einer Team-Anfrage.

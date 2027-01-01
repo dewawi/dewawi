@@ -1658,7 +1658,7 @@ class Mail_Model_Inbox
 	public function message(int $id): array
 	{
 		$row = $this->db->fetchRow($this->worker($this->db->select()->from(['m' => 'mailmessage'])
-			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', ['mailbox' => 'name', 'mailboxaddress' => 'address', 'mailboxtype' => 'type', 'aimode', 'aireleased' => $this->aiReleased()])
+			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', ['mailbox' => 'name', 'mailboxaddress' => 'address', 'mailboxtype' => 'type', 'owneruserid', 'aimode', 'aireleased' => $this->aiReleased()])
 			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', ['canwork'])
 			->joinLeft(['wb' => 'user'], 'wb.id = m.workby AND wb.clientid = m.clientid', ['workbyname' => 'name']))
 			->joinLeft(['f' => 'mailfolder'], 'f.clientid = m.clientid AND f.mailboxid = m.mailboxid AND f.name = m.folder', ['folderid' => 'id', 'folderrole' => 'role', 'folderspecialuse' => 'specialuse', 'folderdelimiter' => 'pathdelimiter'])
@@ -2711,6 +2711,18 @@ class Mail_Model_Inbox
 		$filter = ['view' => 'open', 'group' => '', 'rank' => ''] + self::filter([]);
 		$rank = $this->db->fetchOne($this->scoped((int)$message['mailboxid'], null, $filter, $zone, false, [(int)$message['id']])->columns(['openrank' => new Zend_Db_Expr($this->rank($zone))]));
 		return $rank !== false && (int)$rank > 0 ? (int)$rank : null;
+	}
+
+	/**
+	 * The row of a message (from message()) in the open view of the INBOX (Was ist offen?) as a page of that view reads it
+	 * (rows()), with what its decisions need (index/decisions.phtml), for those who may decide: the owner of a personal,
+	 * editors of a shared mailbox; null when it is not open there, and for readers without a query. One query.
+	 */
+	public function openRow(array $message, DateTimeZone $zone): ?array
+	{
+		if (!($message['mailboxtype'] === 'personal' ? (int)$message['owneruserid'] === $this->userId : $message['canwork'])) return null;
+		$filter = ['view' => 'open', 'group' => '', 'rank' => ''] + self::filter([]);
+		return $this->rows($this->scoped(null, null, $filter, $zone, false, [(int)$message['id']])->having('openrank > 0'), $zone, true, $filter, 1, 0)[0] ?? null;
 	}
 
 	/**

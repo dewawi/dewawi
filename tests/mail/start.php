@@ -740,8 +740,25 @@ $openRows = $inbox(4401)->messages(null, 1, $openFilter, $berlin)['rows'];
 $position = $inbox(4401)->anchor(['after' => $openRows[0]['position']], $openFilter)[1];
 $measure['next_open'] = $profile(static function () use ($inbox, $openFilter, $berlin, $position, $openRows, &$following): void { $following = $inbox(4401)->nextOpen(null, null, $openFilter, $berlin, $position, (int)$openRows[0]['id']); });
 check(($following['id'] ?? null) === (int)$openRows[1]['id'] && $following['position'] === $openRows[1]['position'], 'The next open message after the first row is the second row of the open view');
+// The decisions of a message at the top of its page (block 4): its row of the open view and its prepared reply
+// (Mail_Model_Inbox::openRow(), prepared()) opened directly, with nothing read before in the request; opened from the open
+// view, after its way on read the series; for a reader no query and no decisions.
+$decisionRow = static function (Mail_Model_Inbox $model, array $message) use ($berlin): ?array { $row = $model->openRow($message, $berlin); if ($row) $model->prepared([$row]); return $row; };
+$direct = $inbox(4401);
+$openMessage = $direct->message((int)$openRows[0]['id']);
+$measure['message_row'] = $profile(static function () use ($decisionRow, $direct, $openMessage, &$pageRow): void { $pageRow = $decisionRow($direct, $openMessage); });
+check(($pageRow['id'] ?? null) === $openRows[0]['id'] && $pageRow['openrank'] === $openRows[0]['openrank'], 'The page reads the row of its message as the open view shows it');
+$fromList = $inbox(4401);
+$fromList->nextOpen(null, null, $openFilter, $berlin, $position, (int)$openRows[0]['id']);
+$measure['message_row_listed'] = $profile(static fn() => $decisionRow($fromList, $openMessage));
+$teamRow = current(array_filter($openRows, static fn(array $row) => $row['mailboxtype'] === 'shared'));
+$reading = $inbox(4403);
+$readMessage = $reading->message((int)$teamRow['id']);
+$measure['message_row_reader'] = $profile(static function () use ($decisionRow, $reading, $readMessage, &$readerRow): void { $readerRow = $decisionRow($reading, $readMessage); });
+check($teamRow && $readerRow === null, 'A reader: no row to decide on');
 // Queries do not grow with the rows shown: no query per row.
-check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries'] <= 25 && $measure['open_view']['queries'] <= 3 && $measure['page_9']['queries'] <= 3 && $measure['next_open']['queries'] <= 3, 'Bounded queries: ' . json_encode($measure));
+check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries'] <= 25 && $measure['open_view']['queries'] <= 3 && $measure['page_9']['queries'] <= 3 && $measure['next_open']['queries'] <= 3
+	&& $measure['message_row']['queries'] <= 4 && $measure['message_row_listed']['queries'] <= 3 && $measure['message_row_reader']['queries'] === 0, 'Bounded queries: ' . json_encode($measure));
 if ($timed) check($measure['start_view']['ms'] < 5000 && $measure['tidy_view']['ms'] < 5000, 'The start and the tidy view on 20,400 mails are built in time: ' . json_encode($measure));
 else echo "timing: runs in tests/mail/timing.py\n";
 echo json_encode($measure) . "\n";

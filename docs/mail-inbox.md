@@ -2546,6 +2546,24 @@ filtering and paging request no AI check and change nothing on the mail server.
   mailbox back in the list, adds
   *Weiter zur nächsten*. Nothing jumps by itself and nothing is marked as read but the message a user opens; the way back
   leads to the list without the place. Messages opened elsewhere (the start view, other lists, an ERP object) name no next one.
+- **Deciding on the message page.** Above the text, after the processing state, the page of a message that is open in
+  *Was ist offen?* offers exactly the decisions of its row there, with the same emphasis and the same names: both come
+  from one partial (`index/decisions.phtml`) over the same row (`Mail_Model_Inbox::openRow()`: the row of the open view
+  narrowed to the message, as a page of that view reads it, and its prepared reply), whether the page was opened from the
+  open view, a search, another list or directly. A reply prepared and ready leads to the suggestion on the same page.
+  *Übernehmen* then stands there only, not a second time among the work actions. Each form returns with `return=message`
+  to the same page with the list context the server validated (`IndexController::context()`; `return` is only `list` or
+  `message`, any other value leads back to the message with the plain notice and without *Rückgängig*). The notice of the
+  row stands at the top of the page (`#mail-decided`): what was stored, where the message is now, *Rückgängig* with the
+  same rules as in the row, back to the page. *Nächste offene* stays as opened (`pos`), so a decision does not change
+  which message follows. Messages no longer open and readers show no decisions there; the matter below the text stays.
+  Cost: for whoever may decide the page reads the row, the series of notifications and the contact permission once per
+  request (those two are already read when it was opened from the open view) and, for an open message, its prepared
+  reply in two reads: measured over HTTP, a direct link to an open message costs six queries more than before, one opened
+  from the open view three, one no longer open four, a reader's page none. `tests/mail/start.php` bounds the reads of the
+  model (at most four, three after the way on, none for a reader) and `tests/mail/page_decide_http.py` the reads of the
+  prepared reply over HTTP (an open message exactly two more than one no longer open); a bound of the six against the page
+  before has no base within one run, as the permission read is shared with every page of the open view.
 - **Start view.** The unfiltered first page of an INBOX (one mailbox or *Alle Posteingänge*) shows
   a row of numbers above the list: *Alle*, *Was ist offen?* with the number of the actual open tasks
   (ranks 1 to 4, `Mail_Model_Inbox::tasks()`; waiting and those to check are counted apart, never in
@@ -2796,9 +2814,16 @@ The message page shows the matter of a message, folded below one line (*Vorgang:
 Lieferanten · Frist Do., 17.12.2026 überfällig · Wiedervorlage Sa., 19.12.2026*); it opens after a
 change. Nothing here sends, moves or closes a message, and no reminder leaves DEWAWI.
 
+- **One name per action.** An action that the decisions at the top of the page offer as well carries the same name
+  here: the choices of *Was ist zu tun?*, *Frist bestätigen*, *Keine Frist*, *Wiedervorlage morgen*, *Nächste Woche
+  vorlegen*, *Wiedervorlage löschen*. Only actions the top does not offer stay here alone: an own day, *Wieder nach
+  KI-Hinweis*, the history. The private reminder is another action and keeps its own names (*Morgen*, *Nächste Woche*,
+  *Entfernen*); an editor of a shared mailbox sees both rows, the private one as a separate action under its own heading (*Nur für
+  mich*, with the note that nobody else sees it) below *Wiedervorlage*.
+  The summary and the state a reader sees keep describing the state (*Wir warten auf den Lieferanten*).
 - **Was ist zu tun?** *Nach den Hinweisen* (the default: the AI hint and the processing state rank the
-  message), *Wir müssen antworten*, *Interne Bearbeitung*, *Wir warten auf den Kunden / den
-  Lieferanten / eine interne Rückmeldung*. While we wait, a message of the other side that refers to
+  message), *Antwort nötig* (*Wir müssen antworten*), *Intern bearbeiten* (*Interne Bearbeitung*), *Warten auf Kunden /
+  Lieferanten / intern* (*Wir warten auf den Kunden / den Lieferanten / eine interne Rückmeldung*). While we wait, a message of the other side that refers to
   the message by its full Message-ID in `In-Reply-To` or `References`, or to one of our answers to it
   (sent through DEWAWI, or from the mailbox's own address), brings it back as *Antwort nötig* with
   *Neue Nachricht im Verlauf eingegangen* – never by subject, and only when it came after the decision
@@ -2808,7 +2833,7 @@ change. Nothing here sends, moves or closes a message, and no reminder leaves DE
   only to its start) is no answer. The open view links that answer and offers to reply to it.
 - **Frist.** The AI deadline is shown in its words with the date of the message and, when it gives
   exactly one day, as a proposal to confirm (*Vorschlag: Fr., 18.12.2026 – bitte bestätigen*). A
-  person confirms or corrects the day, removes the deadline (*Keine Frist*) or returns to the AI hint.
+  person confirms or corrects the day (*Frist bestätigen*), removes the deadline (*Keine Frist*) or returns to the AI hint.
   The day of AI words is resolved when the hint is stored (`mailai.duedate`), relative to the day of
   the message in the tenant time zone: *heute*, *morgen*, *übermorgen*, a weekday (the next one after
   the message day), `2026-12-18`, `18.12.2026`, `18.12.`, *18. Dezember*, *December 18th*, in German,
@@ -2836,8 +2861,9 @@ change. Nothing here sends, moves or closes a message, and no reminder leaves DE
   listed under `left` by its ids. Keep that output as the record of the run. A second run finds nothing
   else to change; one run at a time; refused during update maintenance. Running it on a productive installation is a
   separate decision of the operator, never part of an update.
-- **Wiedervorlage.** *Morgen*, *Nächste Woche* (its Monday) or a day, in the tenant time zone; not in
-  the past, at most two years ahead; *Entfernen*. A due follow-up lists the message under
+- **Wiedervorlage.** *Wiedervorlage morgen*, *Nächste Woche vorlegen* (its Monday) or a day, in the tenant time zone;
+  not in the past, at most two years ahead; *Wiedervorlage löschen* (the private reminder *Nur für mich*: *Morgen*,
+  *Nächste Woche*, *Entfernen*). A due follow-up lists the message under
   *Überfällig oder heute fällig*. The open view names the team's follow-up of a shared mailbox
   (*Wiedervorlage (Team)*) and the user's private reminder (*Meine Erinnerung*) each with its own
   day, also when both fall on the same one.

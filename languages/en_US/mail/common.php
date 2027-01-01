@@ -1436,8 +1436,6 @@ return [
 	'MAIL_FOLLOW_DEADLINE_PROPOSAL' => 'Proposal: %s – please confirm',
 	'MAIL_FOLLOW_DEADLINE_UNCLEAR' => 'No unambiguous date – please enter it yourself',
 	'MAIL_FOLLOW_DEADLINE_NONE' => 'No deadline known',
-	'MAIL_FOLLOW_CONFIRM' => 'Confirm',
-	'MAIL_FOLLOW_DEADLINE_DROP' => 'No deadline',
 	'MAIL_FOLLOW_DEADLINE_AUTO' => 'As the AI hint says again',
 	'MAIL_FOLLOW_FOLLOWUP' => 'Follow-up',
 	'MAIL_FOLLOW_REMINDER' => 'Only for me',

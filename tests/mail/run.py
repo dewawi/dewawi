@@ -221,6 +221,8 @@ try:
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/next_http.py'), str(work), address])
         if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/page_decide_http.py'), str(work), address])
+        if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/start_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/suggest_flow.py'), str(work), address])

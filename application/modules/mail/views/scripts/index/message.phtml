@@ -17,6 +17,10 @@ $nextSubject = $next ? (trim((string)$next['subject']) !== '' ? $next['subject']
 // The list the message was opened from: folder or mailbox, search, filters and page.
 $context = '';
 foreach ($this->context as $name => $value) $context .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
+// The decisions its row in Was ist offen? offers (index/decisions.phtml), returning to this page (return=message) with the
+// outcome and "Rückgängig"; Übernehmen stands there only, not a second time among the work actions.
+$this->render('index/decisions.phtml');
+[$decision, $decisionMenu, $decisionKeys] = $this->row ? ($this->decisions)($this->row, $this->prepared[(int)$message['id']] ?? null, '#mail-reply-suggest', ['return' => 'message'] + $this->context) : ['', '', []];
 $folderLabel = $message['folder'] !== null ? Mail_Service_Folders::label(['name' => $message['folder'], 'role' => $message['folderrole'], 'specialuse' => (int)$message['folderspecialuse'],
 	'pathdelimiter' => $message['folderdelimiter']], fn(string $key) => $this->translate($key)) : null;
 // Shared processing: state and employee responsible for every member, the actions only for members who may edit and only
@@ -36,7 +40,7 @@ $tidyMark = !$tidy['markable'] ? null : match (true) {
 $mine = $work === 'progress' && (int)$message['workuserid'] === $this->self;
 $available = (bool)(int)$message['workavailable'];
 $free = $work === null || $work === 'open' || $mine || ($work === 'progress' && !$available);
-$actions = $message['canwork'] ? array_keys(array_filter(['take' => $work !== 'done' && !$mine, 'done' => $free, 'release' => $work === 'progress' && ($mine || !$available), 'reopen' => $work === 'done'])) : [];
+$actions = $message['canwork'] ? array_keys(array_filter(['take' => $work !== 'done' && !$mine && !in_array('take', $decisionKeys, true), 'done' => $free, 'release' => $work === 'progress' && ($mine || !$available), 'reopen' => $work === 'done'])) : [];
 $targets = $message['canwork'] && $free ? array_values(array_filter($this->editors, fn(array $user) => (int)$user['id'] !== $this->self && (int)$user['id'] !== (int)$message['workuserid'])) : [];
 $workForm = function (string $op, string $content, string $class = 'dw-mail-inline') use ($e, $message, $context): string {
 	return '<form class="' . $class . '" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'work'], 'default', true)) . '">'
@@ -181,7 +185,7 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 	<?php elseif ($message['serverdeleted']): ?><p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_SERVER_DELETED_NOTICE')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'rejected'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_READ_REFUSED')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'pending'): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_READ_PENDING')); ?></p><?php endif; ?>
-	<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['conflict', 'follow_date', 'suggest_sender', 'suggest_draft', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'suggest_updated', 'suggest_documents', 'suggest_documents_large', 'suggest_key', 'suggest_change', 'suggest_full', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'file_skipped'], true) ? 'warning' : (in_array($this->notice, ['link_unchanged', 'follow_unchanged', 'suggest_pending', 'suggest_colleague', 'suggest_changed', 'suggest_busy', 'file_unchanged'], true) ? 'info' : 'success'); ?>" role="status"><?php if ($next && in_array($this->notice, ['follow_need', 'follow_deadline', 'follow_followup', 'work_release', 'work_assign'], true)): ?><span><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></span> <a class="dw-mail-notice-next" data-mail-next="<?php echo (int)$next['id']; ?>" href="<?php echo $e($nextUrl); ?>"><?php echo $e($this->translate('MAIL_NEXT_NOTICE')); ?> <span aria-hidden="true">›</span></a><?php else: ?><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?><?php endif; ?></p><?php endif; ?>
+	<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['conflict', 'follow_date', 'suggest_sender', 'suggest_draft', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'suggest_updated', 'suggest_documents', 'suggest_documents_large', 'suggest_key', 'suggest_change', 'suggest_full', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'file_skipped', 'decided_changed'], true) ? 'warning' : (in_array($this->notice, ['link_unchanged', 'follow_unchanged', 'decided_gone', 'suggest_pending', 'suggest_colleague', 'suggest_changed', 'suggest_busy', 'file_unchanged'], true) ? 'info' : 'success'); ?>" role="status"><?php if ($next && in_array($this->notice, ['follow_need', 'follow_deadline', 'follow_followup', 'work_release', 'work_assign'], true)): ?><span><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></span> <a class="dw-mail-notice-next" data-mail-next="<?php echo (int)$next['id']; ?>" href="<?php echo $e($nextUrl); ?>"><?php echo $e($this->translate('MAIL_NEXT_NOTICE')); ?> <span aria-hidden="true">›</span></a><?php else: ?><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?><?php endif; ?></p><?php endif; ?>
 	<?php if ($message['parsestatus'] !== 'complete'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_PARTIAL')); ?></p><?php endif; ?>
 	<?php // A delivery report: what it says per recipient and the reported message (Mail_Model_Inbox::delivery()); a hint only. ?>
 	<?php if ($delivery = $this->delivery): ?>
@@ -222,6 +226,10 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 		</div>
 		<?php endif; ?>
 	</section>
+	<?php endif; ?>
+	<?php if ($this->decided) echo ($this->decidedNotice)($this->decided, ['return' => 'message'] + $this->context); ?>
+	<?php if ($decision !== '' || $decisionMenu !== ''): ?>
+	<section class="dw-mail-decide" aria-label="<?php echo $e($this->translate('MAIL_DECIDE_MORE')); ?>" data-mail-decide><?php echo $decision . $decisionMenu; ?></section>
 	<?php endif; ?>
 	<?php if ($hintNeed !== '' || $hintStep !== ''): ?><p class="dw-mail-hint"><?php if ($hintNeed !== ''): ?><strong><?php echo $e($hintNeed); ?></strong> <?php endif; ?><?php echo $e($hintStep); ?></p><?php endif; ?>
 	<div class="dw-mail-detail__grid<?php echo $sided ? ' dw-mail-detail__grid--side' : ''; ?>">
