@@ -95,7 +95,7 @@ final class MailDemo
 		}
 		// Messages and checks each in their own transactions (Mail_Service_Import, Mail_Model_Inbox::analyse()).
 		$ids = $this->messages($boxes, $now);
-		$checked = $this->check($ids);
+		$checked = $this->check($ids, $now);
 		$this->confirm($ids['confirmed'], $now);
 		$this->wait($ids['commitment']);
 		return ['tenant' => $this->client, 'account' => $this->user, 'mailboxes' => array_values($boxes), 'contact' => $contact, 'messages' => count($ids), 'checked' => $checked];
@@ -173,6 +173,17 @@ final class MailDemo
 	}
 
 	/**
+	 * The name of the next working day after the day $received has in $zone ("bis Freitag" a day after Thursday, "bis Montag"
+	 * after Friday): never the weekday of the message itself, which names no day (Mail_Service_Deadline::resolve()).
+	 */
+	public static function weekday(DateTimeImmutable $received, DateTimeZone $zone): string
+	{
+		$day = $received->setTimezone($zone)->modify('+1 day');
+		while ((int)$day->format('N') > 5) $day = $day->modify('+1 day');
+		return ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag'][(int)$day->format('N') - 1];
+	}
+
+	/**
 	 * The synthetic cases: mailbox, sender, subject, text, hours before $now (or a fixed time), extra headers, folder and the
 	 * AI answer of the stand-in (null: not checked). Deadlines are words of the text, as the check requires.
 	 */
@@ -208,8 +219,8 @@ final class MailDemo
 				$hint('Sonstiges', 'normal', 'nein', ['intern'], 'Intern ist zu klären, wer eine Wartung übernimmt.', 'Zuständigkeit klären')],
 			'several' => ['team', 'Bäckerei Ring', 'inhaber@baeckerei-ring.' . self::DOMAIN, 'Angebot und Termin', 'Bitte schicken Sie ein Angebot und rufen Sie mich für einen Termin an.', 10, '', 'INBOX',
 				$hint('Angebotsanfrage', 'normal', 'ja', ['rueckruf', 'schriftlich'], 'Der Kunde möchte ein Angebot und einen Anruf für einen Termin.', 'Angebot schreiben und anrufen')],
-			'weekday' => ['team', 'Architekt Feld', 'buero@feld.' . self::DOMAIN, 'Pläne zur Prüfung', 'Bitte prüfen Sie die Pläne und geben Sie uns bis Freitag Bescheid.', 3, '', 'INBOX',
-				$hint('Service', 'normal', 'ja', ['schriftlich'], 'Der Architekt bittet um Prüfung der Pläne.', 'Pläne prüfen', 'bis Freitag')],
+			'weekday' => ['team', 'Architekt Feld', 'buero@feld.' . self::DOMAIN, 'Pläne zur Prüfung', 'Bitte prüfen Sie die Pläne und geben Sie uns bis ' . ($weekday = self::weekday($now->modify('-3 hours'), $zone)) . ' Bescheid.', 3, '', 'INBOX',
+				$hint('Service', 'normal', 'ja', ['schriftlich'], 'Der Architekt bittet um Prüfung der Pläne.', 'Pläne prüfen', 'bis ' . $weekday)],
 			'vague' => ['team', 'Stadtwerke', 'kunden@stadtwerke.' . self::DOMAIN, 'Zählerstand', 'Bitte melden Sie uns zeitnah den Zählerstand.', 12, '', 'INBOX',
 				$hint('Sonstiges', 'normal', 'ja', ['schriftlich'], 'Die Stadtwerke bitten um den Zählerstand.', 'Zählerstand melden', 'zeitnah')],
 			'confirmed' => ['team', 'Hotel am See', 'technik@hotel-see.' . self::DOMAIN, 'Wartungsvertrag verlängern', 'Bitte senden Sie uns den neuen Vertrag bis zum 20. des Monats.', 20, '', 'INBOX',
@@ -279,9 +290,9 @@ final class MailDemo
 	}
 
 	/** Checks each case with an answer as the demo account would with "Jetzt prüfen", answered by the stand-in. */
-	private function check(array $ids): int
+	private function check(array $ids, DateTimeImmutable $now): int
 	{
-		$answers = array_filter(array_map(static fn(array $case) => $case[8], $this->cases(new DateTimeImmutable())));
+		$answers = array_filter(array_map(static fn(array $case) => $case[8], $this->cases($now)));
 		$this->actor();
 		$inbox = new Mail_Model_Inbox();
 		$worker = new Mail_Service_AiWorker($this->db);

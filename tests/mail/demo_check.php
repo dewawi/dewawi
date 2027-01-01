@@ -95,6 +95,12 @@ $hint = static fn(string $key) => $db->fetchRow('SELECT state, replykind, deadli
 $aiDay = static fn(string $key) => $db->fetchOne('SELECT duedate FROM mailai WHERE clientid = ? AND mailmessageid = ?', [$client, $id($key)]);
 check($aiDay('signin-link') === $day(-1) && $aiDay('pickup') === $day(-2) && $aiDay('pickup-moved') === $day(3) && $aiDay('pickup-stale') === $day(-1),
 	'The stored AI days of the cases of today (their words occur in the text): ' . json_encode(array_map($aiDay, ['signin-link', 'pickup', 'pickup-moved', 'pickup-stale'])));
+// The weekday the plans are asked for names a day whatever day of the week the message came in (the weekday of the message
+// itself would name none).
+$received = new DateTimeImmutable('2027-01-04 09:00:00', $zone);
+$named = array_map(static fn(int $days) => Mail_Service_Deadline::resolve('bis ' . MailDemo::weekday($received->modify('+' . $days . ' days'), $zone),
+	$received->modify('+' . $days . ' days')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'), $zone), range(0, 6));
+check(!in_array(null, $named, true), 'A day for "bis <weekday>" on each day of the week: ' . json_encode($named));
 $first = array_map('intval', array_column($inbox->first(null, null, [], $zone), 'id'));
 $urgentAt = array_filter(array_map(static fn(string $key) => array_search($id($key), $first, true), ['urgent', 'urgent-2', 'urgent-3', 'urgent-4', 'urgent-5']), 'is_int');
 check(in_array($id('today'), $first, true) && ($urgentAt === [] || array_search($id('today'), $first, true) < min($urgentAt)) && !array_intersect([$id('signin-link'), $id('signin-code'), $id('pickup-stale')], $first)
