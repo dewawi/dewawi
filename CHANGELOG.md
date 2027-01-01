@@ -141,6 +141,9 @@
 - Administration › Mandanten: Ein neuer Mandant erhält seine Standardvorlage und sein Hauptlager in der Sprache dessen,
   der ihn anlegt (z. B. „Template“ und „Main warehouse“ auf Englisch), wie schon den Platzhalternamen; die Sprache des
   Mandanten bleibt Deutsch, bestehende Mandanten bleiben unverändert. Ohne Datenbank-Update.
+- E-Mail › Posteingang: KI-Hinweis und Zusammenfassung stehen in einer Zeile unter einem einzigen „KI ·“
+  („KI · Angebotsanfrage: …“), höchstens zweizeilig in jeder Breite und vollständig beim Aufklappen der Zeile; die
+  Hinweise beginnen bündig unter der Vorschau. Ohne Datenbank-Update.
 
 ### Fehlerbehebungen
 

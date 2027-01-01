@@ -117,8 +117,9 @@ $filterChips = array_filter([
 ]);
 // AI hint of a listed message, shown quietly beside the subject: category, urgency and a needed reply with its kinds (a
 // result before instruction version 5 has none and says "Rückmeldung nötig"; a ranked row whose reason names the kinds,
-// as people decided nothing else, leaves them out there), nothing else; and a check that waits, runs or failed (a
-// previous result stays shown beside it).
+// as people decided nothing else, leaves them out there), nothing else; with the AI's summary in one line after the tag, under
+// one "KI ·" (not when the preview is withheld for credentials); and a check that waits, runs or failed (a previous result
+// stays shown beside it).
 $hint = function (array $row, bool $reasoned = false) use ($e): string {
 	$hint = $this->hints[(int)$row['id']] ?? null;
 	$check = $this->checks[(int)$row['id']] ?? null;
@@ -134,7 +135,10 @@ $hint = function (array $row, bool $reasoned = false) use ($e): string {
 	$urgent = $hint['priority'] === 'dringend' && !($reasoned && (int)($row['aiexpired'] ?? 0));
 	$parts = array_filter([$this->translate('MAIL_AI_CATEGORY_' . strtoupper($hint['category'])), $urgent ? $this->translate('MAIL_AI_PRIORITY_DRINGEND') : null,
 		...($hint['replykind'] ?? '') !== '' ? ($reasoned && $row['need'] === null ? [] : array_map(fn(string $kind) => $this->translate('MAIL_AI_KIND_' . strtoupper($kind)), explode(',', $hint['replykind']))) : [$hint['reply'] === 'ja' ? $this->translate('MAIL_AI_REPLY_JA') : null]]);
-	return '<span class="dw-mail-ai-tag' . ($urgent ? ' is-urgent' : '') . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . implode(' · ', $parts)) . '</span>' . $state;
+	$tag = '<span class="dw-mail-ai-tag' . ($urgent ? ' is-urgent' : '') . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . implode(' · ', $parts)) . '</span>';
+	$summary = (string)($hint['summary'] ?? '');
+	if ($summary !== '' && !($this->previews[(int)$row['id']]['secret'] ?? false)) $tag = '<p class="dw-mail-about" data-mail-summary>' . $tag . ' ' . $e($summary) . '</p>';
+	return $tag . $state;
 };
 // Why a message is open and what to do next (column "Handlungsbedarf" of the open view and the first matters): first what
 // people set and the state of the message, then what the AI read, after one "KI ·": a deadline as a day (confirmed by
@@ -706,16 +710,13 @@ $preview = function (array $row) use ($e): string {
 	if ($preview['more'] !== '') $html .= '<p class="dw-mail-peek" id="mail-peek-' . (int)$row['id'] . '" hidden>' . $e($preview['more']) . '</p>';
 	return $html;
 };
-// What a listed message is about and where it stands (VM-194): the AI's summary under the preview (not when the preview is
-// withheld for credentials), and in a row without the column "Handlungsbedarf" the same reason a ranked row names there.
+// Where a listed message stands (VM-194): in a row without the column "Handlungsbedarf" the same reason a ranked row names there.
 // A message whose content the row cannot show (only an attachment, no own text, a preview withheld) links its original
 // on the message page, prominently when it is to be checked by a person; nothing of it is sent to the AI.
 $about = function (array $row, bool $ranked, string $view) use ($e, $reason): string {
 	$id = (int)$row['id'];
 	$preview = $this->previews[$id] ?? null;
-	$summary = (string)($this->hints[$id]['summary'] ?? '');
-	$html = $summary !== '' && !($preview['secret'] ?? false) ? '<p class="dw-mail-about" data-mail-summary>' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . $summary) . '</p>' : '';
-	if (!$ranked) $html .= $reason($row);
+	$html = $ranked ? '' : $reason($row);
 	$manual = ($this->checks[$id]['state'] ?? null) === 'manual';
 	if ($manual || $preview && ($preview['secret'] || $preview['attachment'] || $preview['line'] === '')) $html .= '<a class="' . ($manual ? 'dw-btn dw-btn--control dw-mail-original' : 'dw-mail-original dw-mail-inline-text')
 		. '" href="' . $e($view) . '" data-mail-original' . ($manual ? '="manual"' : '') . '>' . $e($this->translate('MAIL_ORIGINAL_OPEN')) . '</a>';
