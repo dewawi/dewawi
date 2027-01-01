@@ -216,15 +216,20 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 	<p class="dw-alert dw-alert--<?php echo $report['report'] === 'other' ? 'info' : 'warning'; ?>" role="status" data-mail-delivery-report="<?php echo $e($report['report']); ?>"><span><?php echo $e(sprintf($this->translate('MAIL_DELIVERY_ABOUT'), $this->translate('MAIL_DELIVERY_' . strtoupper($report['report'])), $date($report['receivedutc']))); ?>
 		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => $report['id']], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_DELIVERY_SHOW')); ?></a></span></p>
 	<?php endforeach; ?>
-	<?php if ($message['mailboxtype'] === 'shared' && ($work !== null || $actions)): ?>
+	<?php // The decisions of the open view (index/decisions.phtml): in the row of the work actions when those show, else alone. ?>
+	<?php $decide = $decision !== '' || $decisionMenu !== '' ? '<section class="dw-mail-decide" aria-label="' . $e($this->translate('MAIL_DECIDE_MORE')) . '" data-mail-decide>' . $decision . $decisionMenu . '</section>' : ''; ?>
+	<?php $worked = $message['mailboxtype'] === 'shared' && ($work !== null || $actions); ?>
+	<?php if ($this->decided && $worked) echo ($this->decidedNotice)($this->decided, ['return' => 'message'] + $this->context); ?>
+	<?php if ($worked): ?>
 	<section class="dw-mail-work" aria-label="<?php echo $e($this->translate('MAIL_WORK')); ?>">
 		<p class="dw-mail-work__state">
 			<span class="dw-mail-state dw-mail-state--<?php echo $e($work ?? 'none'); ?>"><?php echo $e($this->translate('MAIL_WORK_STATE_' . strtoupper($work ?? 'none'))); ?></span>
 			<?php if ($work !== 'open' && $responsible !== null): ?><span class="dw-mail-work-user"><?php echo $e($responsible); ?><?php if (!$available): ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_WORK_UNAVAILABLE')); ?></span><?php endif; ?></span><?php endif; ?>
 			<?php if ($message['workchanged']): ?><span class="dw-mail-muted dw-mail-work__changed"><?php echo $e(sprintf($this->translate('MAIL_WORK_CHANGED'), $message['workbyname'] ?? $this->translate('MAIL_WORK_UNKNOWN'), $date($message['workchanged']))); ?></span><?php endif; ?>
 		</p>
-		<?php if ($actions || $targets): ?>
+		<?php if ($actions || $targets || $decide !== ''): ?>
 		<div class="dw-mail-work__actions">
+			<?php echo $decide; ?>
 			<?php foreach ($actions as $op): ?>
 			<?php echo $workForm($op, '<button class="dw-btn' . (($op === 'take' && !$mine && $work !== 'progress') || ($op === 'done' && $mine) || $op === 'reopen' ? ' dw-btn--primary' : '') . '" type="submit">' . $e($this->translate('MAIL_WORK_ACTION_' . strtoupper($op))) . '</button>'); ?>
 			<?php endforeach; ?>
@@ -237,10 +242,8 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 		<?php endif; ?>
 	</section>
 	<?php endif; ?>
-	<?php if ($this->decided) echo ($this->decidedNotice)($this->decided, ['return' => 'message'] + $this->context); ?>
-	<?php if ($decision !== '' || $decisionMenu !== ''): ?>
-	<section class="dw-mail-decide" aria-label="<?php echo $e($this->translate('MAIL_DECIDE_MORE')); ?>" data-mail-decide><?php echo $decision . $decisionMenu; ?></section>
-	<?php endif; ?>
+	<?php if ($this->decided && !$worked) echo ($this->decidedNotice)($this->decided, ['return' => 'message'] + $this->context); ?>
+	<?php if (!$worked) echo $decide; ?>
 	<?php if ($hintNeed !== '' || $hintStep !== ''): ?><p class="dw-mail-hint"><?php if ($hintNeed !== ''): ?><strong><?php echo $e($hintNeed); ?></strong> <?php endif; ?><?php echo $e($hintStep); ?></p><?php endif; ?>
 	<div class="dw-mail-detail__grid<?php echo $sided ? ' dw-mail-detail__grid--side' : ''; ?>">
 	<div class="dw-mail-detail__primary">

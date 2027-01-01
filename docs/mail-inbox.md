@@ -2552,7 +2552,9 @@ filtering and paging request no AI check and change nothing on the mail server.
   *Was ist offen?* offers exactly the decisions of its row there, with the same emphasis and the same names: both come
   from one partial (`index/decisions.phtml`) over the same row (`Mail_Model_Inbox::openRow()`: the row of the open view
   narrowed to the message, as a page of that view reads it, and its prepared reply), whether the page was opened from the
-  open view, a search, another list or directly. A reply prepared and ready leads to the suggestion on the same page.
+  open view, a search, another list or directly. In a team mailbox they lead the row of the processing actions
+  (*Offen*, the decision, *Nächste Handlung*, *Erledigen*), in a personal mailbox they stand alone in that place; the
+  outcome of a decision stands directly above them. A reply prepared and ready leads to the suggestion on the same page.
   *Übernehmen* then stands there only, not a second time among the work actions. Each form returns with `return=message`
   to the same page with the list context the server validated (`IndexController::context()`; `return` is only `list` or
   `message`, any other value leads back to the message with the plain notice and without *Rückgängig*). The notice of the

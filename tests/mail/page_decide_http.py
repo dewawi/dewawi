@@ -193,6 +193,10 @@ php(f"$db->query('DELETE FROM mailsuggest WHERE mailmessageid = {REPLY}'); echo 
 # Übernehmen once: at the top, not a second time among the work actions.
 request = owner.get(f'/mail/index/message/id/{REQUEST}')[1]
 check(request.count('Übernehmen</button>') == 1 and 'Übernehmen' in bar(request) and 'name="op" value="done"' in request.split('class="dw-mail-work"')[1], 'Übernehmen once, at the top; Erledigt stays with the work')
+# One row of actions: in a shared mailbox the decisions come first in the row of the work actions, in a personal one alone.
+personal = owner.get(f'/mail/index/message/id/{PAST}')[1]
+check(re.search(r'<div class="dw-mail-work__actions">\s*<section class="dw-mail-decide"', request) and request.count('data-mail-decide>') == 1
+      and 'class="dw-mail-work"' not in personal and personal.count('data-mail-decide>') == 1, 'The decisions in the row of the work actions, alone without them')
 # Opened without a list, from a search or from the tidy view: the same decisions, back to that context; no way on.
 for context in ['', '?' + urllib.parse.urlencode({'q': 'Kühlregal', 'mailbox': own}), f'?view=tidy&mailbox={own}']:
     opened = owner.get(f'/mail/index/message/id/{PAST}{context}')[1]
@@ -293,7 +297,8 @@ before_take = work_state(REQUEST)
 answer = owner.post('/mail/index/work', {'id': REQUEST, 'op': 'take', 'revision': before_take['workrevision'], 'return': 'message', 'view': 'open', 'mailbox': team})
 html, fragment = page(answer)
 check(work_state(REQUEST)['workstate'] == 'progress' and work_state(REQUEST)['workuserid'] == '3931' and fragment == 'mail-decided' and urllib.parse.urlparse(location(answer)).path == f'/mail/index/message/id/{REQUEST}'
-      and re.search(r'data-mail-decided="%d">.*?Sie bearbeiten diese Anfrage\.' % REQUEST, html, re.S) and 'Übernehmen</button>' not in html and 'name="op" value="done"' in html, f'Taken up on the page: {work_state(REQUEST)}')
+      and re.search(r'data-mail-decided="%d">.*?Sie bearbeiten diese Anfrage\.' % REQUEST, html, re.S) and 'Übernehmen</button>' not in html and 'name="op" value="done"' in html
+      and -1 < html.find('id="mail-decided"') < html.find('class="dw-mail-work"'), f'Taken up on the page: {work_state(REQUEST)}')
 check(query(location(undo(owner, REQUEST, view='open', mailbox=team)))['notice'] == ['decided_back']
       and {k: v for k, v in work_state(REQUEST).items() if k != 'workrevision'} == {k: v for k, v in before_take.items() if k != 'workrevision'}, f'Undo restores the state before: {work_state(REQUEST)}')
 check(owner.post('/mail/index/work', {'id': REQUEST, 'op': 'take', 'revision': 99, 'return': 'message', 'view': 'open'})[0] == 302 and work_state(REQUEST)['workstate'] == 'open', 'An old page: nothing taken up')

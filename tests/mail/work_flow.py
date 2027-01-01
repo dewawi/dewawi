@@ -118,7 +118,8 @@ one, two, reader, admin = Session(91), Session(92), Session(93), Session(4)
 foreign = Session(94, tenant=2)
 action = lambda session, message, op, revision, **extra: session.post('/mail/index/work', {'id': message, 'op': op, 'revision': revision, **extra})
 filters = lambda body: re.findall(r'class="dw-mail-work-filter__item[^"]*"[^>]*>([^<]+?)\s*<', body)
-section = lambda body: body[body.index('class="dw-mail-work"'):body.index('</section>', body.index('class="dw-mail-work"'))] if 'class="dw-mail-work"' in body else ''
+# The work section without the decisions that lead its row of actions (their own section, see decide below).
+section = lambda body: (lambda rest: rest[rest.index('class="dw-mail-work"'):rest.index('</section>', rest.index('class="dw-mail-work"'))] if 'class="dw-mail-work"' in rest else '')(re.sub(r'<section class="dw-mail-decide".*?</section>', '', body, flags=re.S))
 # An open request not yet taken is taken at the top of the page, as in its row of the open view (Block 4).
 decide = lambda body: body[body.index('class="dw-mail-decide"'):body.index('</section>', body.index('class="dw-mail-decide"'))] if 'class="dw-mail-decide"' in body else ''
 
@@ -278,7 +279,7 @@ script = r'''
   const link=[...doc().querySelectorAll('tbody tr[data-mail-row] a')].find(a=>a.textContent.includes('Anfrage Ventil'));
   await load(()=>link.click(),'message');
   const take=[...doc().querySelectorAll('.dw-mail-decide button')].find(b=>b.textContent===T.take);
-  check(take&&take.closest('.dw-mail-row-action')&&tap(take)&&![...doc().querySelectorAll('.dw-mail-work button')].some(b=>b.textContent===T.take)&&!overflow(),'Take offered once, at the top');
+  check(take&&take.closest('.dw-mail-row-action')&&tap(take)&&take.closest('.dw-mail-work__actions')&&![...doc().querySelectorAll('.dw-mail-work button')].some(b=>b.textContent===T.take&&!b.closest('.dw-mail-decide'))&&!overflow(),'Take offered once, at the top');
   await load(()=>take.click(),'take');
   const work=doc().querySelector('.dw-mail-work');
   check(doc().body.textContent.includes(T.taken)&&work.textContent.includes(T.progress)&&work.textContent.includes(T.you)&&!overflow(),'Taken without a dialog');
