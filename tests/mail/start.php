@@ -756,9 +756,16 @@ $reading = $inbox(4403);
 $readMessage = $reading->message((int)$teamRow['id']);
 $measure['message_row_reader'] = $profile(static function () use ($decisionRow, $reading, $readMessage, &$readerRow): void { $readerRow = $decisionRow($reading, $readMessage); });
 check($teamRow && $readerRow === null, 'A reader: no row to decide on');
+// What is open in all inboxes, as the hint of an empty personal mailbox names it (IndexController::elsewhere(), VM-226): one
+// count after the page read its own counts (triage(), which reads the series once per request), the number of the tab of all
+// inboxes.
+$hinting = $inbox(4401);
+$tab = Mail_Model_Inbox::tasks($hinting->triage(null, null, Mail_Model_Inbox::filter([]), $berlin)['ranks']);
+$measure['elsewhere'] = $profile(static function () use ($hinting, $berlin, &$elsewhere): void { $elsewhere = Mail_Model_Inbox::tasks($hinting->ranks(null, null, Mail_Model_Inbox::filter([]), $berlin)); });
+check($elsewhere > 0 && $elsewhere === $tab, 'The hint counts what the tab of all inboxes shows');
 // Queries do not grow with the rows shown: no query per row.
 check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries'] <= 25 && $measure['open_view']['queries'] <= 3 && $measure['page_9']['queries'] <= 3 && $measure['next_open']['queries'] <= 3
-	&& $measure['message_row']['queries'] <= 4 && $measure['message_row_listed']['queries'] <= 3 && $measure['message_row_reader']['queries'] === 0, 'Bounded queries: ' . json_encode($measure));
+	&& $measure['message_row']['queries'] <= 4 && $measure['message_row_listed']['queries'] <= 3 && $measure['message_row_reader']['queries'] === 0 && $measure['elsewhere']['queries'] === 1, 'Bounded queries: ' . json_encode($measure));
 if ($timed) check($measure['start_view']['ms'] < 5000 && $measure['tidy_view']['ms'] < 5000, 'The start and the tidy view on 20,400 mails are built in time: ' . json_encode($measure));
 else echo "timing: runs in tests/mail/timing.py\n";
 echo json_encode($measure) . "\n";

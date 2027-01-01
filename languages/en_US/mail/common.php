@@ -1200,6 +1200,8 @@ return [
 	'MAIL_OPEN_UNCHECKED_LINK' => 'Offer a check',
 	'MAIL_OPEN_EMPTY' => 'Nothing open. Done matters, read routine messages and mass mail do not appear here.',
 	'MAIL_OPEN_EMPTY_SINCE' => 'Nothing open has arrived since your last review.',
+	'MAIL_OPEN_ELSEWHERE' => 'In your team mailboxes: %d open.',
+	'MAIL_OPEN_ELSEWHERE_LINK' => 'All inboxes ›',
 	'MAIL_REVIEW_SINCE' => 'Since my last review',
 	'MAIL_REVIEW_LAST' => 'Last review: %s',
 	'MAIL_REVIEW_NONE' => 'No review finished yet',

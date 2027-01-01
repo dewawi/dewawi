@@ -2564,6 +2564,14 @@ filtering and paging request no AI check and change nothing on the mail server.
   model (at most four, three after the way on, none for a reader) and `tests/mail/page_decide_http.py` the reads of the
   prepared reply over HTTP (an open message exactly two more than one no longer open); a bound of the six against the page
   before has no base within one run, as the permission read is shared with every page of the open view.
+- **Open in the team mailboxes.** The inbox opens with the personal mailbox. When nothing is open there, its start view
+  and its open view (no search, filter, rank or *Seit meiner letzten Durchsicht*) name what is open in the team mailboxes
+  of the user and the way there: „In Ihren Team-Postfächern: 3 offen. *Alle Posteingänge ›*“, linked to *Was ist offen?*
+  of all inboxes. The number is the one of that tab for the same user (`IndexController::elsewhere()`: one count over the
+  same scope, `Mail_Model_Inbox::ranks()` of all inboxes). Without a team mailbox, after leaving it, with something open in
+  the personal mailbox or when the team mailboxes hold nothing open there is no hint; the default selection is unchanged.
+  Cost: one query in that case only (bounded in `tests/mail/start.php`), none otherwise; `tests/mail/elsewhere_http.py`
+  compares the number with the tab, readers and another tenant included.
 - **Start view.** The unfiltered first page of an INBOX (one mailbox or *Alle Posteingänge*) shows
   a row of numbers above the list: *Alle*, *Was ist offen?* with the number of the actual open tasks
   (ranks 1 to 4, `Mail_Model_Inbox::tasks()`; waiting and those to check are counted apart, never in

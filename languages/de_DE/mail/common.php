@@ -1200,6 +1200,8 @@ return [
 	'MAIL_OPEN_UNCHECKED_LINK' => 'Prüfung anbieten',
 	'MAIL_OPEN_EMPTY' => 'Nichts offen. Erledigte, gelesene Routinemails und Massenmails erscheinen hier nicht.',
 	'MAIL_OPEN_EMPTY_SINCE' => 'Seit Ihrer letzten Durchsicht ist nichts Offenes eingegangen.',
+	'MAIL_OPEN_ELSEWHERE' => 'In Ihren Team-Postfächern: %d offen.',
+	'MAIL_OPEN_ELSEWHERE_LINK' => 'Alle Posteingänge ›',
 	'MAIL_REVIEW_SINCE' => 'Seit meiner letzten Durchsicht',
 	'MAIL_REVIEW_LAST' => 'Letzte Durchsicht: %s',
 	'MAIL_REVIEW_NONE' => 'Noch keine Durchsicht abgeschlossen',

@@ -4,6 +4,10 @@
 
 ### Verbesserungen
 
+- E-Mail › Posteingang: Ist im persönlichen Postfach nichts offen, in den Team-Postfächern aber schon, nennen Startansicht
+  und *Was ist offen?* die Anzahl mit dem Weg dorthin („In Ihren Team-Postfächern: 3 offen. *Alle Posteingänge ›*“). Die
+  Anzahl ist dieselbe wie unter *Alle Posteingänge › Was ist offen?*; die Standardauswahl bleibt das persönliche Postfach.
+  [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - E-Mail › Nachricht: Eine Nachricht, die unter *Was ist offen?* steht, bietet oben auf ihrer Seite dieselben
   Entscheidungen wie ihre Zeile dort, mit derselben hervorgehobenen Handlung und denselben Namen (etwa *Wiedervorlage
   morgen*, *Frist bestätigen*, *Übernehmen* und *Nächste Handlung*). Danach bleibt die Seite offen und meldet, wo die

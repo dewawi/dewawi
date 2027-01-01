@@ -451,6 +451,11 @@ if ($moved):
 	<span class="dw-mail-views__item dw-mail-views__item--<?php echo $name; ?>" data-mail-settled="<?php echo $name; ?>"><?php echo $e($this->translate($key)); ?> <strong class="dw-mail-views__count"><?php echo (int)$triage[$name]; ?></strong></span>
 	<?php endforeach; ?>
 </nav>
+<?php if ($this->elsewhere): ?>
+<?php // Nothing open in the personal mailbox, but in the team mailboxes (IndexController::elsewhere()): the number and the way there. ?>
+<p class="dw-alert dw-alert--info" role="status" data-mail-elsewhere="<?php echo (int)$this->elsewhere; ?>"><?php echo $e(sprintf($this->translate('MAIL_OPEN_ELSEWHERE'), (int)$this->elsewhere)); ?>
+	<a href="<?php echo $e($url(['all' => '1', 'view' => 'open'])); ?>"><?php echo $e($this->translate('MAIL_OPEN_ELSEWHERE_LINK')); ?></a></p>
+<?php endif; ?>
 <?php endif; ?>
 <?php if ($shared && $filter['view'] === ''): ?>
 <nav class="dw-mail-work-filter" aria-label="<?php echo $e($this->translate('MAIL_WORK_FILTER')); ?>">

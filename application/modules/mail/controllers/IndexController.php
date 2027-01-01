@@ -70,7 +70,8 @@ class Mail_IndexController extends Zend_Controller_Action
 				'listRest' => $listFilter['rest'], 'tidyFirst' => $tidyFirst, 'tidyMove' => $tidyFirst ? $this->inbox()->moveOffer($mailboxId, $folder, ['view' => 'tidy', 'group' => '', 'rank' => ''] + $filter, $this->zone()) : null, 'zone' => $this->zone(),
 				'notice' => $notice = $this->notice(), 'next' => $notice === 'work_done' ? $this->next($mailboxId, $folder, $filter, (string)$this->getRequest()->getQuery('pos', ''), null) : null, 'write' => $this->writer(), 'hints' => $hints = $this->inbox()->hints($rows), 'phones' => $this->phones($rows, $hints), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $ai = $this->inbox()->aiShown($mailboxes),
 				'preparable' => $ai && $inbox && $this->inbox()->preparable($mailboxId),
-				'triage' => $view['triage'] ?? ($inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null),
+				'triage' => $triage = $view['triage'] ?? ($inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null),
+				'elsewhere' => $this->elsewhere($mailboxes, $mailboxId, $folder, $filter, $triage),
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
 				'groupKeeps' => $tidy ? $this->inbox()->groupKeeps($tidy['groups'], $filter, $this->zone()) : [], 'kept' => $this->kept(), 'decided' => $this->decision(),
 				// A group shown by itself: its messages to check only because their series is not checked yet, to release.
@@ -105,6 +106,19 @@ class Mail_IndexController extends Zend_Controller_Action
 		if ($last === 'all' || in_array($last, array_map('intval', array_column($mailboxes, 'id')), true)) return [$last === 'all' ? null : $last, null];
 		foreach ($mailboxes as $mailbox) if ($mailbox['type'] === 'personal' && (int)$mailbox['owneruserid'] === $this->view->self) return [(int)$mailbox['id'], null];
 		return [null, null];
+	}
+
+	/**
+	 * What is open in all inboxes of the user when their personal mailbox, shown with nothing open in its start or open view
+	 * without a search or filter, is not the only one: the number of "Alle Posteingänge › Was ist offen?" (one count, over
+	 * the same scope), null in every other case and then without a query.
+	 */
+	private function elsewhere(array $mailboxes, ?int $mailboxId, ?array $folder, array $filter, ?array $triage): ?int
+	{
+		$place = $mailboxId !== null && $folder === null ? current(array_filter($mailboxes, static fn(array $mailbox) => (int)$mailbox['id'] === $mailboxId)) : false;
+		if (!$place || $place['type'] !== 'personal' || !in_array($filter['view'], ['', 'open'], true) || $filter['since'] || Mail_Model_Inbox::narrowed($filter)
+			|| $triage === null || Mail_Model_Inbox::tasks($triage['ranks']) > 0 || !in_array('shared', array_column($mailboxes, 'type'), true)) return null;
+		return Mail_Model_Inbox::tasks($this->inbox()->ranks(null, null, $filter, $this->zone())) ?: null;
 	}
 
 	// Inbox last shown to this user in this tenant, for this session only.
