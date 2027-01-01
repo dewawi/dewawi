@@ -23,7 +23,8 @@ require_once $root . '/application/modules/admin/controllers/ClientController.ph
 
 // A new tenant through the real Admin > Mandanten > Neu path (addAction with its transaction and afterCreate), started
 // from the installation tenant and from another tenant: every default is created for the new tenant, text blocks
-// included; no other tenant changes, and a failure leaves nothing behind.
+// included, its template and warehouse named in the language of who creates it (VM-206); no other tenant changes, and a
+// failure leaves nothing behind.
 class ClientTestAdapter extends Zend_Db_Adapter_Pdo_Mysql
 {
     public bool $failWarehouse = false;
@@ -45,7 +46,9 @@ class ClientTestController extends Admin_ClientController
     public function init()
     {
         $this->_user = Zend_Registry::get('User');
+        // The application's view helpers, as the real views have them (translate from DEEC_Translate).
         $this->view = new Zend_View();
+        $this->view->addHelperPath(dirname(__DIR__, 2) . '/application/views/helpers', 'Zend_View_Helper');
     }
 }
 
@@ -88,6 +91,14 @@ function others(array $snapshot, int $newId): array
     }
     return $snapshot;
 }
+// The interface language of who creates the tenant, with the admin catalog the request loads.
+function locale(string $code): void
+{
+    $translate = new DEEC_Translate($code);
+    $translate->loadModule('admin');
+    Zend_Registry::set('DEEC_Translate', $translate);
+    Zend_Registry::set('Zend_Locale', new Zend_Locale($code));
+}
 function addTenant(int $current): void
 {
     Zend_Registry::set('Client', ['id' => $current]);
@@ -99,7 +110,9 @@ function addTenant(int $current): void
 
 $expected = $adapter->fetchAll("SELECT module, controller, section, ordering, text FROM textblock WHERE clientid = 1 AND id BETWEEN 1 AND 16 ORDER BY module, controller, section");
 verify(count($expected) === 16, 'The installation holds its 16 default text blocks');
-foreach ([1, 7] as $current) {
+$names = ['de_DE' => ['Neuer Mandant', 'Vorlage', 'Hauptlager'], 'en_US' => ['New tenant', 'Template', 'Main warehouse']];
+foreach ([[1, 'de_DE'], [7, 'en_US']] as [$current, $code]) {
+    locale($code);
     $before = snapshot($tables);
     $top = (int)$adapter->fetchOne('SELECT IFNULL(MAX(id), 0) FROM client');
     try {
@@ -112,6 +125,11 @@ foreach ([1, 7] as $current) {
     foreach ($tables as $table) verify((int)$adapter->fetchOne("SELECT COUNT(*) FROM `$table` WHERE clientid = ?", [$new]) > 0, "The new tenant has its $table (from tenant $current)");
     $blocks = $adapter->fetchAll('SELECT module, controller, section, ordering, text FROM textblock WHERE clientid = ? ORDER BY module, controller, section', [$new]);
     verify($blocks === $expected, "The new tenant gets the 16 default text blocks (from tenant $current, " . count($blocks) . ' found)');
+    $named = [$adapter->fetchOne('SELECT company FROM client WHERE id = ?', [$new]), ...$adapter->fetchCol('SELECT description FROM template WHERE clientid = ?', [$new])];
+    $warehouse = $adapter->fetchRow('SELECT title, description FROM warehouse WHERE clientid = ?', [$new]);
+    verify($named === array_slice($names[$code], 0, 2) && $warehouse === ['title' => $names[$code][2], 'description' => $names[$code][2]],
+        "Name, template and warehouse in $code: " . json_encode([$named, $warehouse], JSON_UNESCAPED_UNICODE));
+    verify((int)$adapter->fetchOne("SELECT COUNT(*) FROM config WHERE clientid = ? AND language = 'de_DE'", [$new]) === 1, "The tenant language stays de_DE ($code)");
     verify(others(snapshot($tables), $new) === $before, "No other tenant changed (from tenant $current)");
 }
 
@@ -127,4 +145,4 @@ try {
 $adapter->failWarehouse = false;
 verify(snapshot($tables) === $before, 'A failed creation leaves no tenant and no default behind');
 
-echo 'PASS: ' . $checks . " tenant creation checks on isolated MariaDB (defaults with text blocks, from two tenants, other tenants unchanged, rollback)\n";
+echo 'PASS: ' . $checks . " tenant creation checks on isolated MariaDB (defaults with text blocks, names in de_DE and en_US, from two tenants, other tenants unchanged, rollback)\n";

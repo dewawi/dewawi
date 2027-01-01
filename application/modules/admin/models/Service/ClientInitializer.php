@@ -2,7 +2,8 @@
 
 class Admin_Model_Service_ClientInitializer
 {
-	public function initialize(int $clientId): void
+	// $template and $warehouse: the names of the default template and warehouse, in the language of who creates the tenant.
+	public function initialize(int $clientId, string $template, string $warehouse): void
 	{
 		$this->createDefaultCategories($clientId);
 		$this->createDefaultConfig($clientId);
@@ -11,10 +12,10 @@ class Admin_Model_Service_ClientInitializer
 		$this->createDefaultIncrements($clientId);
 		$this->createDefaultLanguages($clientId);
 		$this->createDefaultTaxrates($clientId);
-		$this->createDefaultTemplate($clientId);
+		$this->createDefaultTemplate($clientId, $template);
 		$this->createDefaultTextblocks($clientId);
 		$this->createDefaultUoms($clientId);
-		$this->createDefaultWarehouse($clientId);
+		$this->createDefaultWarehouse($clientId, $warehouse);
 	}
 
 	private function createDefaultCategories(int $clientId): void
@@ -119,12 +120,12 @@ class Admin_Model_Service_ClientInitializer
 		}
 	}
 
-	private function createDefaultTemplate(int $clientId): void
+	private function createDefaultTemplate(int $clientId, string $description): void
 	{
 		$db = new Admin_Model_DbTable_Template();
 
 		$db->addTemplate([
-			'description' => 'Vorlage',
+			'description' => $description,
 			'default' => 1,
 		], $clientId);
 	}
@@ -170,15 +171,15 @@ class Admin_Model_Service_ClientInitializer
 		}
 	}
 
-	private function createDefaultWarehouse(int $clientId): void
+	private function createDefaultWarehouse(int $clientId, string $title): void
 	{
 		$db = new Admin_Model_DbTable_Warehouse();
 
 		// The active default warehouse, as a tenant from the registration gets it.
 		$db->setClientId($clientId)->create([
 			'code' => 'MAIN',
-			'title' => 'Hauptlager',
-			'description' => 'Hauptlager',
+			'title' => $title,
+			'description' => $title,
 			'default' => 1,
 			'activated' => 1,
 		]);

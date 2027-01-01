@@ -138,6 +138,9 @@
 - E-Mail › KI-Auswertung: Die Zeile *Neue Hinweise nach Anlass* und die offenen Prüfungen im KI-Status des Postfachs
   lesen sich bei jeder Anzahl richtig (etwa „1 aus vorhandenen Nachrichten“, englisch „1 on arrival“), und unter der
   Tabelle steht auf der Postfachseite derselbe Abstand wie unter *Künstliche Intelligenz*.
+- Administration › Mandanten: Ein neuer Mandant erhält seine Standardvorlage und sein Hauptlager in der Sprache dessen,
+  der ihn anlegt (z. B. „Template“ und „Main warehouse“ auf Englisch), wie schon den Platzhalternamen; die Sprache des
+  Mandanten bleibt Deutsch, bestehende Mandanten bleiben unverändert. Ohne Datenbank-Update.
 
 ### Fehlerbehebungen
 

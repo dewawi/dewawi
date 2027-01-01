@@ -592,6 +592,8 @@
 	'ADMIN_PAGES' => 'Pages',
 	'ADMIN_TAGS' => 'Tags',
 	'ADMIN_NEW_CLIENT' => 'New tenant',
+	'ADMIN_CLIENT_DEFAULT_TEMPLATE' => 'Template',
+	'ADMIN_CLIENT_DEFAULT_WAREHOUSE' => 'Main warehouse',
 	'ADMIN_NEW_MANUFACTURER' => 'New manufacturer',
 	'ADMIN_NEW_CATEGORY' => 'New category',
 	'ADMIN_NEW_PAYMENT_METHOD' => 'New payment method',

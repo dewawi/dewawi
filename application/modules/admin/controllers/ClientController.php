@@ -57,9 +57,10 @@ class Admin_ClientController extends DEEC_Controller_AdminAction
 		];
 	}
 
+	// The default template and warehouse are named in the language of who creates the tenant, as its placeholder name (VM-206).
 	protected function afterCreate(int $id, array $data): void
 	{
 		$initializer = new Admin_Model_Service_ClientInitializer();
-		$initializer->initialize($id);
+		$initializer->initialize($id, $this->view->translate('ADMIN_CLIENT_DEFAULT_TEMPLATE'), $this->view->translate('ADMIN_CLIENT_DEFAULT_WAREHOUSE'));
 	}
 }

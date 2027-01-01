@@ -419,6 +419,8 @@
 	'ADMIN_LEGACY_IMPORT_CANCEL' => 'Abbrechen',
 	//New
 	'ADMIN_NEW_CLIENT' => 'Neuer Mandant',
+	'ADMIN_CLIENT_DEFAULT_TEMPLATE' => 'Vorlage',
+	'ADMIN_CLIENT_DEFAULT_WAREHOUSE' => 'Hauptlager',
 	'ADMIN_NEW_MANUFACTURER' => 'Neuer Hersteller',
 	'ADMIN_NEW_CATEGORY' => 'Neue Kategorie',
 	'ADMIN_NEW_PAYMENT_METHOD' => 'Neue Zahlungsart',
