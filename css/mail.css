@@ -650,6 +650,17 @@ a.dw-mail-badge--link:hover, a.dw-mail-badge--link:focus-visible { text-decorati
 /* Message page: the actions in one bar, subject and sender, at most one short hint, then the text at once; the suggested
    reply beside it on wide screens and after it on narrow ones; assignments, matter, conversation and AI on demand. */
 .dw-mail-detail > .dw-mail-header { margin-bottom: 0; align-items: flex-start; }
+/* Back to the list and on to the next open message of the same list (block 3): one line on wide screens, the subject of the
+   next message cut to one line with its full text in the title. */
+.dw-mail-pager { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--dw-space-1) var(--dw-space-3); min-width: 0; max-width: 100%; }
+.dw-mail-pager__next { display: inline-flex; align-items: baseline; gap: var(--dw-space-1); min-width: 0; max-width: 28rem; }
+.dw-mail-pager__next > span { flex: none; }
+.dw-mail-pager__next > .dw-mail-pager__subject { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dw-mail-pager__end { display: inline; }
+/* The notice after a decision: "Weiter zur nächsten" keeps its width and goes below the text when both do not fit. */
+.dw-alert:has(> .dw-mail-notice-next) { flex-wrap: wrap; align-items: center; }
+.dw-alert:has(> .dw-mail-notice-next) > span { flex: 1 1 16rem; }
+.dw-mail-notice-next { flex: none; }
 .dw-mail-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--dw-space-2); }
 .dw-mail-toolbar .dw-mail-answer { margin: 0; }
 .dw-mail-toolbar .dw-mail-move-one, .dw-mail-toolbar .dw-mail-mark-one, .dw-mail-toolbar .dw-mail-read { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-1); margin: 0; }
@@ -684,7 +695,9 @@ a.dw-mail-badge--link:hover, a.dw-mail-badge--link:focus-visible { text-decorati
 @media (max-width: 767px) {
 	/* Phones: answering stays at hand in a bar at the bottom of the screen while the text scrolls; the other actions in even
 	   columns instead of ragged rows above the subject, a single action takes the whole width. */
-	.dw-mail-detail > .dw-mail-header > a { display: inline-flex; align-items: center; min-height: 44px; }
+	.dw-mail-pager > a, .dw-mail-notice-next { display: inline-flex; align-items: center; gap: var(--dw-space-1); min-height: 44px; }
+	.dw-mail-pager { width: 100%; flex-direction: column; align-items: flex-start; gap: 0; }
+	.dw-mail-pager__next { max-width: 100%; }
 	.dw-mail-toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); width: 100%; }
 	.dw-mail-toolbar .dw-mail-move-one, .dw-mail-toolbar .dw-mail-read { display: contents; }
 	.dw-mail-detail--answer { padding-bottom: calc(var(--dw-space-4) + 44px + 2 * var(--dw-space-2) + env(safe-area-inset-bottom, 0px)); }

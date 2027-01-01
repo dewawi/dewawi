@@ -5,6 +5,7 @@ same view, and refused requests (no token, GET, readers, other tenants, invalid 
 same supplier sends 22 newsletters and a changed delivery confirmation; only the newsletters are suggested together.
 No model is called and nothing is requested by showing a page: results are synthetic rows."""
 from pathlib import Path
+import base64
 import datetime
 import html
 import http.cookiejar
@@ -441,7 +442,35 @@ script = r'''
   check(notice&&undo&&tall(undo)&&undo.scrollWidth<=undo.clientWidth+1&&undo.getBoundingClientRect().height<(small?60:44)&&!overflow(),'Notice of the decision, its undo button in one line');
   await load(()=>undo.form.requestSubmit(),'undo');
   check(frame.contentWindow.location.search.includes('notice=decided_back'),'Taken back: '+frame.contentWindow.location.search);
-  result.textContent='PASS: tabs, ranked open view, message and back, done, tidy rows and groups, Behalten, review, move bar without doubts, a decision in a row and back';
+  // On through the open view (block 3): a message names the next open one of the same list beside the way back, on one
+  // line with its subject cut; the last one says that none follows; a decision on the message page offers the way on.
+  await load(()=>frame.src='/mail/index?view=open&actor=2201&tenant=1&locale=LOCALE','open view for the way on');
+  const listed=[...doc().querySelectorAll('.dw-mail-list tbody tr[data-mail-row]')];
+  await load(()=>listed[listed.length-1].querySelector('a[href*="/message/"]').click(),'last open message');
+  const end=doc().querySelector('.dw-mail-pager [data-mail-next-end]');
+  check(end&&!doc().querySelector('[data-mail-next]')&&end.getBoundingClientRect().right<=frame.contentWindow.innerWidth&&!overflow(),'The last open message: none follows');
+  await load(()=>frame.src='/mail/index?view=open&actor=2201&tenant=1&locale=LOCALE','open view again');
+  const before=[...doc().querySelectorAll('.dw-mail-list tbody tr[data-mail-row]')].map(row=>row.dataset.mailRow),after=before[1];
+  await load(()=>doc().querySelector('.dw-mail-list tbody tr[data-mail-row] a[href*="/message/"]').click(),'first open message');
+  const onward=doc().querySelector('.dw-mail-pager [data-mail-next]'),cut=onward&&onward.querySelector('.dw-mail-pager__subject'),back2=doc().querySelector('.dw-mail-pager__back');
+  check(onward&&onward.dataset.mailNext===after&&onward.title!==''&&cut&&frame.contentWindow.getComputedStyle(cut).whiteSpace==='nowrap'&&onward.getBoundingClientRect().height<(small?60:32)
+    &&onward.getBoundingClientRect().right<=frame.contentWindow.innerWidth&&back2&&(!small||tall(onward)&&tall(back2))&&!overflow(),'The next open message beside the way back: '+(onward&&onward.dataset.mailNext));
+  await load(()=>onward.click(),'next open message');
+  check(frame.contentWindow.location.pathname.includes('/id/'+after),'On at the next open message: '+frame.contentWindow.location.pathname);
+  const removal=()=>[...doc().querySelectorAll('.dw-mail-follow__form')].find(form=>form.elements.op.value==='followup'&&form.querySelector('button[value="none"]'));
+  const later=doc().querySelector('.dw-mail-follow__form button[value="tomorrow"]');
+  check(later&&!removal(),'The message offers a follow-up tomorrow and has none yet');
+  await load(()=>later.form.requestSubmit(later),'follow-up on the message page');
+  const way=doc().querySelector('.dw-alert > .dw-mail-notice-next');
+  const spaced=a=>{const text=a.firstChild,range=doc().createRange();range.setStart(text,0);range.setEnd(text,text.textContent.trimEnd().length);return a.querySelector('[aria-hidden]').getBoundingClientRect().left-range.getBoundingClientRect().right>=2;};
+  check(way&&way.dataset.mailNext!==after&&spaced(way)&&(!small||tall(way))&&way.scrollWidth<=way.clientWidth+1&&way.getBoundingClientRect().height<(small?60:32)&&!overflow(),'The notice of the decision offers the way on: '+(way&&way.dataset.mailNext));
+  // The follow-up is taken away again, so the next width and language start from the same list.
+  await load(()=>{const form=removal();form.requestSubmit(form.querySelector('button[value="none"]'));},'follow-up removed');
+  check(!removal(),'Follow-up removed again');
+  await load(()=>frame.src='/mail/index?view=open&actor=2201&tenant=1&locale=LOCALE','open view without the follow-up');
+  const again=[...doc().querySelectorAll('.dw-mail-list tbody tr[data-mail-row]')];
+  check(again.map(row=>row.dataset.mailRow).join()===before.join(),'Without the follow-up the open view as before: '+before.join()+' / '+again.map(row=>row.dataset.mailRow).join());
+  result.textContent='PASS: tabs, ranked open view, message and back, done, tidy rows and groups, Behalten, review, move bar without doubts, a decision in a row and back, on through the open view';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
@@ -459,9 +488,15 @@ def shoot(name, path, width, height=None):
     check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
 
 
+# Opening a message marks it read for its user, which can change its place in the open view; every width and language starts
+# from the read state before the first (the way on opens the last open message).
+seen = base64.b64encode(json.dumps(php(f"echo json_encode($db->fetchAll('SELECT u.* FROM mailmessageuser u JOIN mailmessage m ON m.clientid = u.clientid AND m.id = u.mailmessageid WHERE u.userid = 2201 AND m.mailboxid IN ({own}, {team})'));")).encode()).decode()
+unread = f"""$db->query('DELETE u FROM mailmessageuser u JOIN mailmessage m ON m.clientid = u.clientid AND m.id = u.mailmessageid WHERE u.userid = 2201 AND m.mailboxid IN ({own}, {team})');
+foreach (json_decode(base64_decode('{seen}'), true) as $row) $db->insert('mailmessageuser', $row); echo 'null';"""
 for locale, text in texts.items():
     for width in [1280, 390]:
         php(reset)
+        php(unread)
         lang = locale[:2]
         q = f'actor=2201&tenant=1&locale={locale}'
         shoot(f'triage-open-{lang}', f'/mail/index?view=open&{q}', width)
