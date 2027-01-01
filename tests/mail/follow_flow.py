@@ -128,7 +128,8 @@ location = lambda answer: answer[2].get('Location') or ''
 query = lambda url: urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
 page = lambda session, message=REQUEST: session.get(f'/mail/index/message/id/{message}')[1]
 section = lambda body: (re.search(r'<details class="dw-mail-follow" id="mail-follow".*?</details>\s*</div>\s*</details>', body, re.S) or re.search(r'<details class="dw-mail-follow".*', body, re.S)).group(0)
-rows = lambda body: re.findall(r'<tr class="dw-mail-list__section dw-mail-list__section--(\w+)"|/mail/index/message/id/(\d+)\?', body)
+# Only the rows of the list: links above it (the way on without a decision) name messages too.
+rows = lambda body: re.findall(r'<tr class="dw-mail-list__section dw-mail-list__section--(\w+)"|<tr [^>]*data-mail-row="(\d+)"', body)
 
 
 def order(body):
