@@ -438,7 +438,6 @@
   "tests/tags/management.py": "tests/tags/run.py",
   "tests/tags/performance.php": "tests/tags/management.py",
   "tests/tags/worker.php": "tests/tags/run.py",
-  "tests/translations/validate.py": "tests/translations/acceptance-suites.py",
   "tests/ui/apply-buttons.php": "tests/ui/apply-buttons.py",
   "tests/ui/bergcold-admin.py": "tests/items/technical-data.py",
   "tests/ui/bergcold-attributes.py": "tests/items/technical-data.py",
@@ -941,6 +940,13 @@
   "tests/translations/form-domains.php": {},
   "tests/translations/runtime.php": {},
   "tests/translations/summarize-t4.py": {},
+  "tests/translations/validate.py": {
+   "runs": [
+    [
+     "--own"
+    ]
+   ]
+  },
   "tests/translations/view-domains.php": {},
   "tests/translations/zend-forms.php": {},
   "tests/ui/admin-navigation.php": {},

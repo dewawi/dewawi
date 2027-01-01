@@ -188,7 +188,7 @@ About 250 scripts are steps of a larger suite and expect arguments such as a soc
 
 - `tests/mail/run.py`: starts all inbox, IMAP, compose and AI steps of `tests/mail` on one fixture; `--performance` runs only the worker measurement.
 - `tests/items/technical-data.py`: technical data, selection and inquiry browser steps; `--php-only`, `--selection-storage-only`, `--envelope-revisions-only`, `--bergcold-public-only`, `--bergcold-selection-only`, `--bergcold-attributes-only`, `--article-files-only` and `--inquiry-technical-only` run single parts.
-- `tests/translations/acceptance-suites.py` and `tests/ui/button-release-audit.py` repeat several existing suites.
+- `tests/translations/acceptance-suites.py` and `tests/ui/button-release-audit.py` repeat several existing suites. Stage 3 runs the two checks that only `tests/translations/validate.py` makes, its `php -l` sweep over the catalogues and the byte comparison of a repeated `audit.py`, as `validate.py --own`.
 - `tests/admin/update-worker.py` loads the other `tests/admin/update-*.py` steps (database, storage, hosting, baseline, shop integration); they are not started on their own.
 
 A step is recognisable by a guard at its start that demands a disposable socket, work directory or port from its parent (for example `/tmp/dewawi-mail-*`), or by reading `sys.argv[1]`/`$argv[1]` without a default; started alone it stops with that message or an `IndexError`. `grep -rl '<file name>' tests` finds its parent. In an acceptance, run a chain or the suites it repeats, not both: `tests/translations/acceptance-suites.py` and `tests/ui/button-release-audit.py` repeat suites that otherwise run on their own.
