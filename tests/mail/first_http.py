@@ -232,6 +232,7 @@ check(ended(body) and open_link(body) and listed(open_link(body).group(1)) and f
 check(all(seen(message) == 0 for message in chain), 'Opening and moving on store nothing: the read state stays as it was')
 english = Session(3961, locale='en_US').get(path)[1]
 check('No further urgent message' in english and 'What is open?' in english, 'English texts')
+last = path
 place = {row: flat(href) for row, href in first}
 
 # --- The message page costs at most three queries more than without the place ---------------------------------------------------
@@ -263,24 +264,36 @@ check(answer[0] == 302 and carries(location(answer), own), f'Rückgängig keeps 
 
 # --- Block 5: a reply sent from it offers the next one of the first matters ---------------------------------------------------------
 control({'op': 'configure', 'behaviour': {}})
-page = owner.get(relative(first[0][1]))[1]
-reply = answers(page)[0]
-check(carries(reply, own) and query(reply)['source'] == [str(ORDER[0])], f'Antworten carries the place: {reply}')
-editor_page = owner.get(relative(reply))[1]
-action = markup.unescape(re.search(r'<form class="dw-mail-compose" method="post" action="([^"]+)"', editor_page).group(1))
-form = re.search(r'<form class="dw-mail-compose"(.*?)</form>', editor_page, re.S).group(1)
-fields = [(n, markup.unescape(v)) for n, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', form)]
-fields += [(n, markup.unescape(v)) for n, v in re.findall(r'<input class="dw-input" id="[^"]+" name="([^"]+)"[^>]*? value="([^"]*)"', form)]
-fields += [('body', 'Danke, wir melden uns.')] + [('targets[]', markup.unescape(v)) for v in re.findall(r'<input type="checkbox" name="targets\[\]" value="([^"]+)" checked>', form)]
-check(carries(action, own), f'The editor sends with the place: {action}')
-answer = owner.post(relative(action), [(n, v) for n, v in fields if n != '_csrf'])
-check(answer[0] == 302 and re.fullmatch(r'/mail/compose/view/id/\d+', local(location(answer)).path) and carries(location(answer), own), f'Sent, to the attempt with its place: {location(answer)}')
-body = owner.get(relative(location(answer)))[1]
-result = (re.search(r'<div class="dw-alert dw-alert--\w+ dw-mail-send-result" role="status">(.*?)</div>\n</div>', body, re.S) or [None, ''])[1]
+
+
+def sent(message, path):
+    """Antworten on the message page at path, Senden in the editor: the page of the attempt and its result."""
+    reply = answers(owner.get(path)[1])[0]
+    check(carries(reply, own) and query(reply)['source'] == [str(message)], f'Antworten carries the place: {reply}')
+    editor_page = owner.get(relative(reply))[1]
+    action = markup.unescape(re.search(r'<form class="dw-mail-compose" method="post" action="([^"]+)"', editor_page).group(1))
+    form = re.search(r'<form class="dw-mail-compose"(.*?)</form>', editor_page, re.S).group(1)
+    fields = [(n, markup.unescape(v)) for n, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', form)]
+    fields += [(n, markup.unescape(v)) for n, v in re.findall(r'<input class="dw-input" id="[^"]+" name="([^"]+)"[^>]*? value="([^"]*)"', form)]
+    fields += [('body', 'Danke, wir melden uns.')] + [('targets[]', markup.unescape(v)) for v in re.findall(r'<input type="checkbox" name="targets\[\]" value="([^"]+)" checked>', form)]
+    check(carries(action, own), f'The editor sends with the place: {action}')
+    answer = owner.post(relative(action), [(n, v) for n, v in fields if n != '_csrf'])
+    check(answer[0] == 302 and re.fullmatch(r'/mail/compose/view/id/\d+', local(location(answer)).path) and carries(location(answer), own), f'Sent, to the attempt with its place: {location(answer)}')
+    body = owner.get(relative(location(answer)))[1]
+    return body, (re.search(r'<div class="dw-alert dw-alert--\w+ dw-mail-send-result" role="status">(.*?)</div>\n</div>', body, re.S) or [None, ''])[1]
+
+
+body, result = sent(ORDER[0], relative(first[0][1]))
 sent_next = re.search(r'data-mail-next="(\d+)" href="([^"]+)"', result)
 check('Vom Mailserver angenommen' in result and sent_next and int(sent_next.group(1)) == ORDER[1] and carries(sent_next.group(2), own), f'After sending: the next first matter: {result[:400]}')
 back = re.search(r'<a class="dw-btn dw-btn--ghost" href="([^"]+)" data-mail-back-list>', body)
 check(back and flat(back.group(1)) == {'mailbox': str(own)} and local(markup.unescape(back.group(1))).fragment == f'mail-row-{ORDER[0]}', 'Zurück zur Liste leads to the start view')
+# The last of the first matters answered: the page of the attempt names no next one but their end and Was ist offen?.
+body, result = sent(ORDER[-1], last)
+onward = re.search(r'<a class="dw-btn dw-btn--ghost" data-mail-next-open href="([^"]+)">([^<]+) <span aria-hidden="true">›</span></a>', result)
+check('Vom Mailserver angenommen' in result and 'data-mail-next=' not in result and 'data-mail-next-end>Keine weitere dringende Nachricht</span>' in result
+      and onward and listed(onward.group(1)) and flat(onward.group(1)) == {'mailbox': str(own), 'view': 'open'} and onward.group(2) == 'Was ist offen?',
+      f'After the last one: Keine weitere dringende Nachricht and the way to Was ist offen?: {result[:600]}')
 
 # --- Erledigt of a team request on its page: the start view with the way on among its first matters -----------------------------
 team_first = [(row, href) for row, href in links(owner.get(f'/mail/index?mailbox={team}')[1]) if 'first=1' in href]
