@@ -223,7 +223,7 @@ def carries(url, mailbox):
     """The address carries the way without a decision through the open view of the mailbox: view=open, undecided=1, a place."""
     values = query(url)
     return values.get('view') == ['open'] and values.get('undecided') == ['1'] and 'first' not in values and values.get('mailbox') == [str(mailbox)] \
-        and bool(re.fullmatch(r'\d+\.\d+\.\d+\.(?:\d{8}|-)\.\d{14}\.\d+', (values.get('pos') or [''])[0]))
+        and bool(re.fullmatch(r'\d+\.\d+\.\d+\.\d+\.(?:\d{8}|-)\.\d+\.\d{14}\.\d+', (values.get('pos') or [''])[0]))
 
 
 def walk(path, mailbox, steps=12):
@@ -386,13 +386,13 @@ for values in [{'mailbox': own, 'undecided': '1', 'pos': place[target]['pos']}, 
                {'mailbox': own, 'view': 'open', 'undecided': '1'}]:
     body = owner.get(f'/mail/index/message/id/{target}?' + urllib.parse.urlencode(values))[1]
     check(neither(body) and LABEL not in body, f'undecided=1 counts only with an open view and its place: {values}')
-for value in ['abc', '1.2', '1.0.0.-.20260101000000.5.9', "1.0.0.-.20260101000000.5'--", '<b>']:
+for value in ['abc', '1.2', '1.0.0.0.-.0.20260101000000.5.9', "1.0.0.0.-.0.20260101000000.5'--", '<b>']:
     status, body, _ = owner.get(f'/mail/index/message/id/{target}?' + urllib.parse.urlencode({'mailbox': own, 'view': 'open', 'undecided': '1', 'pos': value}))
     check(status == 200 and neither(body) and '&lt;b&gt;' not in body and LABEL not in body, f'An invalid place is no place: {value}')
 firstplace = {row: flat(href) for row, href in first}
 body = owner.get(f'/mail/index/message/id/{first[0][0]}?' + urllib.parse.urlencode({**firstplace[first[0][0]], 'undecided': '1'}))[1]
 check(next_link(body) and next_link(body).group(4) == 'Nächste offene:' and 'undecided' not in query(next_link(body).group(2)) and 'name="undecided"' not in body, 'Together with first=1 only the first matters count')
-forged = '0.0.0.-.99991231235959.9999999999'
+forged = '0.0.0.0.-.0.99991231235959.9999999999'
 body = owner.get(f'/mail/index/message/id/{ids["c1"]}?' + urllib.parse.urlencode({'mailbox': own, 'view': 'open', 'undecided': '1', 'pos': forged}))[1]
 now_first = int(entry(owner.get(f'/mail/index?mailbox={own}&view=open')[1]).group(1))
 check(next_link(body) and int(next_link(body).group(1)) == now_first and next_link(body).group(4) == LABEL, f'A place before every row leads to the first one without a decision: {next_link(body) and next_link(body).groups()}')

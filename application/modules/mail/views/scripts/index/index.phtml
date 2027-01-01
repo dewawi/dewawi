@@ -189,6 +189,8 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 	$rankName = Mail_Model_Inbox::OPEN_RANKS[(int)($row['openrank'] ?? 0)] ?? '';
 	// A known contact waited one working day without an answer and without an AI result (Mail_Model_Inbox::responseSince()).
 	if ($rankName === 'response') $parts[] = $e($this->translate('MAIL_OPEN_RESPONSE'));
+	// A failure in the words of a message without an AI result leads work with this reason (Mail_Model_Inbox::outage()).
+	if ($rankName === 'work' && (int)($row['opensign'] ?? 0)) $parts[] = $e($this->translate('MAIL_OPEN_CHECK_OUTAGE'));
 	if ($rankName === 'check') $parts[] = $e(sprintf($this->translate('MAIL_OPEN_CHECK_' . strtoupper($check = match (true) {
 		// The period the AI's deadline named ended; for a notice about an account or its security with the hint that another
 		// person may have asked for it (Mail_Model_Inbox::expired(), account()).
@@ -203,6 +205,8 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 		// A business category alone of a result since version 5 that names neither a reply nor an action (Mail_Model_Inbox::rank()).
 		$hint !== null && $hint['replykind'] !== null && in_array($hint['category'], Mail_Model_Inbox::ACTION_CATEGORIES, true) && !in_array('unklar', [$hint['priority'], $hint['reply']], true) => 'category',
 		$hint !== null => 'unclear',
+		// A failure in the words of a message without an AI result, first among those to check (Mail_Model_Inbox::outage()).
+		(int)($row['opensign'] ?? 0) === 1 => 'outage',
 		// Sent automatically or to a list by a known contact: never left out before a check (Mail_Model_Inbox::known()); named
 		// only to users who may see contacts.
 		$row['knowncontact'] === 'contact' => 'contact',

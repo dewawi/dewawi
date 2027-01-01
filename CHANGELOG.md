@@ -7,6 +7,13 @@
 - E-Mail, intern: Werkzeug und Anleitung für die bezahlte Echtprüfung der Mail-Sortierung in einer Testinstallation
   ([docs/mail-quality-pruefung.md](docs/mail-quality-pruefung.md)); die Fristen im Posteingang lesen die Zeit über
   `Mail_Service_Deadline::now()`, ohne Verhaltensänderung. <!-- intern -->
+- E-Mail › Sortierung in *Was ist offen?*: Eine Nachricht ohne KI-Prüfung, deren Betreff oder Text einen Ausfall oder
+  Stillstand mit eigenen Worten meldet (*ist ausgefallen*, *steht still*, *has failed*, *arızalandı*), steht unter
+  *Bearbeiten* und *Zu prüfen* vorn, mit *Ohne KI-Prüfung: Hinweis auf Ausfall im Text – bitte prüfen*. Sie wird dabei nicht
+  dringend und nicht in *Zuerst bearbeiten* aufgenommen, die Zahlen bleiben gleich. Massenmail, eigene Nachrichten und
+  Texte wie *behoben* oder *nicht dringend* bleiben außen vor. Am selben Fälligkeitstag steht eine von der KI als dringend
+  eingestufte Nachricht vor den anderen, auch in *Zuerst bearbeiten*. Ohne Datenbank-Update.
+  [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - E-Mail › Antworten aus *Was ist offen?*: Wer eine dort geöffnete Nachricht beantwortet oder weiterleitet, findet auf
   der Seite des Versands nach der Annahme durch den Mailserver *Nächste offene: <Betreff>* und kommt mit einem Klick zur
   nächsten offenen Nachricht der Liste, ohne Umweg über die Liste; am Ende steht *Keine weitere offene Nachricht*, dazu

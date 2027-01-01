@@ -1577,6 +1577,48 @@ foreach ($accountBoxes as $type => $accountBox) {
 		"Business mail through a list or a service is held or checked one by one, never in \"all\"; advertising stays selectable ($type): " . json_encode($places));
 }
 
+
+// --- A failure named without an AI result, and urgency on the same day (Block 8) ---------------------------------------
+// A message without an AI result whose own words name a failure or standstill leads its rank of work (shared mailbox) or
+// to check (personal) with its reason; its rank, the counts and the first matters stay as they are. The noun alone, a text
+// that says it is over, mass mail, an own message and a message with an AI result carry no sign. On the same due day the
+// message the AI rated urgent comes first, also among the first matters. Own mailboxes of 2114.
+$db->insert('user', ['id' => 2114, 'name' => 'Triage 2114', 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$signBoxes = ['personal' => $box('Meldungen', 'personal', 2114, [2114 => 0]), 'shared' => $box('Meldeteam', 'shared', null, [2114 => 1])];
+$signs = [];
+foreach ($signBoxes as $type => $signBox) {
+	$mail = static fn(string $from, string $subject, string $body, int $hours, array $headers = []) => $import($signBox, $raw($from, $subject, $date($hours), $headers, $body));
+	$signs[$type] = ['failure' => $mail('Markt Ost <technik@markt-ost.test>', 'Kühlraum', 'Die Kühlanlage ist ausgefallen. Bitte melden Sie sich.', 5),
+		'plain' => $mail('Kunde West <kunde@west.test>', 'Frage', 'Haben Sie noch Termine frei?', 1),
+		'cleared' => $mail('Markt Süd <technik@markt-sued.test>', 'Störung behoben', 'Die Anlage ist ausgefallen, die Störung ist inzwischen behoben.', 2),
+		'noun' => $mail('Kältedienst <rechnung@kaeltedienst.test>', 'Rechnung', 'Anbei die Rechnung für den Ausfall letzte Woche und den Störungsdienst.', 3),
+		'list' => $mail('Technik News <news@technik-news.test>', 'Anlage ausgefallen?', 'So steht Ihre Anlage nie still.', 4, ['List-Id: <news.technik-news.test>']),
+		'checked' => $mail('Markt Nord <technik@markt-nord.test>', 'Kühlung steht still', 'Unsere Kühlung steht still.', 6),
+		'own' => $mail(ucfirst($type === 'personal' ? 'meldungen' : 'meldeteam') . ' <' . ($type === 'personal' ? 'meldungen' : 'meldeteam') . '@triage.test>', 'Anlage ausgefallen', 'Die Anlage ist ausgefallen.', 7)];
+	$result($signs[$type]['checked'], 'Service');
+	$rows = $rowsOf(2114, $signBox, ['view' => 'open']);
+	$rank = $type === 'personal' ? 7 : 4;
+	$sign = array_map(static fn(int $id) => (int)($rows[$id]['opensign'] ?? -1), $signs[$type]);
+	check((int)$rows[$signs[$type]['failure']]['openrank'] === $rank && (int)$rows[$signs[$type]['plain']]['openrank'] === $rank
+		&& array_key_first(array_filter($rows, static fn(array $row) => (int)$row['openrank'] === $rank)) === $signs[$type]['failure'],
+		"The failure without an AI result leads its rank ($type): " . json_encode(array_map(static fn(array $row) => [(int)$row['id'], (int)$row['openrank'], (int)$row['opensign']], array_values($rows))));
+	check($sign['failure'] === 1 && $sign['plain'] === 0 && in_array($sign['cleared'], [0, -1], true) && in_array($sign['noun'], [0, -1], true) && in_array($sign['list'], [0, -1], true)
+		&& in_array($sign['checked'], [0, -1], true) && in_array($sign['own'], [0, -1], true), "Only the failure in its own words carries the sign ($type): " . json_encode($sign));
+	$counts = $inbox(2114)->start($signBox, null, Mail_Model_Inbox::filter([]), $utc);
+	check(!in_array($signs[$type]['failure'], array_map('intval', array_column($counts['first'], 'id')), true), "The sign is no first matter ($type)");
+}
+// On the same due day the urgent one first: the calm one arrived later and came first before.
+$dueBox = $signBoxes['shared'];
+$calm = $import($dueBox, $raw('Bauleitung <bau@bauleitung.test>', 'Protokoll', $date(1), [], 'Bitte senden Sie das Protokoll heute.'));
+$hasty = $import($dueBox, $raw('Werk Ost <werk@werk-ost.test>', 'Dichtungen', $date(3), [], 'Wir brauchen die Dichtungen heute, sonst steht die Montage.'));
+$result($calm, 'Service', 'normal', 'nein', 'heute');
+$result($hasty, 'Reklamation', 'dringend', 'nein', 'heute');
+$db->query('UPDATE mailai SET duedate = ? WHERE mailmessageid IN (?, ?)', [gmdate('Y-m-d'), $calm, $hasty]);
+$dueRows = array_keys(array_filter($rowsOf(2114, $dueBox, ['view' => 'open']), static fn(array $row) => (int)$row['openrank'] === 1));
+$firstIds = array_map('intval', array_column($inbox(2114)->first($dueBox, null, [], $utc), 'id'));
+$startFirst = array_map('intval', array_column($inbox(2114)->start($dueBox, null, Mail_Model_Inbox::filter([]), $utc)['first'], 'id'));
+check($dueRows === [$hasty, $calm] && array_slice($firstIds, 0, 2) === [$hasty, $calm] && array_slice($startFirst, 0, 2) === [$hasty, $calm],
+	'On the same due day the urgent one first, in the view, the first matters and the start view: ' . json_encode([$dueRows, $firstIds, $startFirst]));
 // The same at the end, in the mailboxes of the later cases (the personal mailbox of 2101 then holds 20,000 more).
 $overlap = $inBoth([2102, 2103, 2106, 2107, 2108, 2109, 2110, 2111, 2112], [$trip]);
 check(!$overlap['both'] && $overlap['open'] > 300 && $overlap['tidy'] > 200 && $overlap['check'] > 0, 'Also in the later mailboxes: ' . json_encode($overlap));

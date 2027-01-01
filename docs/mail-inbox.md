@@ -2344,8 +2344,16 @@ for one mailbox or *Alle Posteingänge* (each row then names its mailbox). They 
 filtering and paging request no AI check and change nothing on the mail server.
 
 - **Was ist offen?** ranks the messages that need work; within a rank what people set comes first
-  (a confirmed deadline or a follow-up that is due), then the earliest deadline or follow-up, then the
-  newest message. Its rows, like the first matters of the start view,
+  (a confirmed deadline or a follow-up that is due), then the earliest deadline or follow-up, on the
+  same day a message the AI rated urgent before the others, then the newest message. Under
+  *Bearbeiten* and *Zu prüfen* a message without an AI result whose subject or start of text names a
+  failure or standstill in the sender's own words (*ist ausgefallen*, *steht still*, *has failed*,
+  *arızalandı*; `Mail_Service_Language::FAILURE`) comes first, with *Ohne KI-Prüfung: Hinweis auf
+  Ausfall im Text – bitte prüfen*. The noun alone (a breakdown service, an invoice, an offer, a past
+  case) is no such sign, and neither is mass mail by its headers, an own message or a text that says
+  it is over or not urgent (*behoben*, *nicht dringend*, *resolved*, *giderildi*; `CLEARED`). The
+  sign changes no rank and no count, is never *Dringend* and never among the first matters
+  (`Mail_Model_Inbox::outage()`). Its rows, like the first matters of the start view,
   have a column *Handlungsbedarf* (on small screens a line of the card) with why the message is open
   and its actions (*Erledigt*): first what people set and the state of the message (confirmed
   deadline, follow-ups, what we wait for, an answer that arrived, a mark, why it is to be checked),
@@ -2664,7 +2672,8 @@ filtering and paging request no AI check and change nothing on the mail server.
   (*Überfällig*, *Heute fällig*, *Dringend*, *Antwort nötig*), the reason and the next step, and a
   link to the whole view: first what is due by people (a confirmed deadline, a follow-up), then what
   the AI's deadline makes due (an obligation of today or a reply or call back still owed after its
-  day comes before urgency without a day; an urgent word alone names no day), then the urgent ones,
+  day comes before urgency without a day; an urgent word alone names no day; on the same day an
+  urgent one first), then the urgent ones,
   then an action whose AI day passed while no reply is owed (a pickup, an appointment), then the
   replies, so such past days never push current deadlines, follow-ups and urgent messages out. That
   action shows *Ergebnis unbekannt: Status prüfen* beside *überfällig* instead of the stored next step, as

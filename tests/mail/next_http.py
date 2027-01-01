@@ -151,7 +151,7 @@ listing = owner.get(f'/mail/index?view=open&mailbox={own}')[1]
 listed = links(listing)
 check([row for row, _ in listed] == [M1, M2, M3, M4, M5] and all(query(href).get('pos') and query(href).get('view') == ['open'] for _, href in listed),
       f'The open view lists 1…5 and each link carries pos: {listed}')
-check(all(re.fullmatch(r'\d+\.\d+\.\d+\.(?:\d{8}|-)\.\d{14}\.\d+', query(href)['pos'][0]) for _, href in listed), 'A place is the key of the row in the order of the list')
+check(all(re.fullmatch(r'\d+\.\d+\.\d+\.\d+\.(?:\d{8}|-)\.\d+\.\d{14}\.\d+', query(href)['pos'][0]) for _, href in listed), 'A place is the key of the row in the order of the list')
 start = owner.get(f'/mail/index?mailbox={own}')[1]
 # Block 6: the rows of "Zuerst bearbeiten" carry the place among the first matters (tests/mail/first_http.py); no other row one.
 start_links = links(start)
@@ -246,13 +246,13 @@ check(answer[0] == 302 and neither(owner.get(relative(location(answer)))[1]), 'E
 
 # --- Refused or ignored ------------------------------------------------------------------------------------------------------
 check(neither(owner.get(direct)[1]) and '<nav class="dw-mail-pager"' in owner.get(direct)[1], 'No list context: only the way back')
-for value in ['abc', '1.2', '1.0.0.-.20260101000000.5.9', '1.0.0.2026-01-01.20260101000000.5', "1.0.0.-.20260101000000.5'--", '<b>', '-.-.-.-.-.-']:
+for value in ['abc', '1.2', '1.0.0.0.-.0.20260101000000.5.9', '1.0.0.0.2026-01-01.0.20260101000000.5', "1.0.0.0.-.0.20260101000000.5'--", '<b>', '-.-.-.-.-.-.-.-', '1.0.0.-.20260101000000.5']:
     status, body, _ = owner.get(f'{direct}?' + urllib.parse.urlencode({'mailbox': own, 'view': 'open', 'pos': value}))
     check(status == 200 and neither(body) and '&lt;b&gt;' not in body and 'pos=' not in pager(body), f'An invalid place is no place: {value}')
 for view in ['', 'tidy']:
     check(neither(owner.get(f'{direct}?' + urllib.parse.urlencode({'mailbox': own, 'view': view, 'pos': place(M3)['pos']}))[1]), f'Only an open view has a next one ({view!r})')
 # A forged place before every row leads to the first open message of the user's own list; a foreign mailbox in the context is dropped.
-forged = '0.0.0.-.99991231235959.9999999999'
+forged = '0.0.0.0.-.0.99991231235959.9999999999'
 body = owner.get(f'{direct}?' + urllib.parse.urlencode({'mailbox': other, 'view': 'open', 'pos': forged}))[1]
 check(next_link(body) and int(next_link(body).group(1)) in {M2, M3, T1, T2} and int(next_link(body).group(1)) != O1, 'A forged place and another user\'s mailbox: at most another message of the own lists')
 body = owner.get(f'{direct}?' + urllib.parse.urlencode({'all': '1', 'view': 'open', 'pos': forged}))[1]

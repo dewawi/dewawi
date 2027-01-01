@@ -16,8 +16,11 @@ class Mail_Model_Inbox
 	// What orders a list (sortKey()): computed values of the open view by their alias (compared in HAVING), stored columns.
 	// The first matters (first()): due by people, due by the AI's deadline alone (an obligation of today comes before urgency
 	// without a day), urgent, an action whose AI day passed on an earlier day (its outcome is unknown: passed()), a reply.
+	// A failure in the words of a message without an AI result (outage()) leads its rank of work or to check (openfront); on
+	// the same day an urgent message comes first (openhaste).
 	private const SORT_COLUMNS = ['openrank' => 'openrank', 'openai' => 'openai', 'opennone' => 'opennone', 'opendue' => 'opendue', 'sortreceived' => 'm.receivedutc', 'id' => 'm.id',
-		'openfirst' => '(CASE openrank WHEN 1 THEN IF(openai = 1, IF(openpast = 1, 4, 2), 1) WHEN 2 THEN 3 ELSE 5 END)'];
+		'openfirst' => '(CASE openrank WHEN 1 THEN IF(openai = 1, IF(openpast = 1, 4, 2), 1) WHEN 2 THEN 3 ELSE 5 END)',
+		'openfront' => '(openrank IN (4, 7) AND opensign = 1)', 'openhaste' => '(opendue IS NOT NULL AND openurgent = 1)'];
 	// Ids a move over all pages is bound to: the largest move plus the rows a page may leave out (more never fit a move).
 	public const MOVE_IDS = Mail_Service_Move::MAX + self::SHOWN;
 	// Mailboxes one move of the list of all inboxes covers at most.
@@ -1084,6 +1087,24 @@ class Mail_Model_Inbox
 		return "(NOT (m.bulkkind <=> 'spam') AND LOWER(CONCAT_WS(' ', m.subject, LEFT(m.searchtext, " . self::ACCOUNT_TEXT . '))) REGEXP ' . $this->db->quote($words) . ')';
 	}
 
+	// m names a failure or standstill in its own words (Mail_Service_Language::FAILURE) in its subject or the start of its
+	// text, and nothing that says it is over or not urgent (CLEARED): a cautious sign for a message without an AI result,
+	// never for mass mail by its headers or an own message. It only leads its rank of work or to check, with its reason
+	// (openfront); it changes no rank, is never urgent and never among the first matters.
+	private function outage(): string
+	{
+		$text = "LOWER(CONCAT_WS(' ', m.subject, LEFT(m.searchtext, " . self::ACCOUNT_TEXT . ')))';
+		$words = fn(array $table) => $this->db->quote('(*UCP)\\b(?:' . Mail_Service_Language::any($table) . ')\\b');
+		return '(NOT ' . $this->aiResult() . " AND COALESCE(m.bulkkind, '') NOT IN ('list', 'auto', 'spam') AND NOT (m.fromaddress <=> b.address)"
+			. " AND $text REGEXP " . $words(Mail_Service_Language::FAILURE) . " AND NOT $text REGEXP " . $words(Mail_Service_Language::CLEARED) . ')';
+	}
+
+	// m is urgent by its AI result: on the same day it comes first (openhaste).
+	private function urgent(): string
+	{
+		return '(' . $this->aiResult() . " AND ait.priority = 'dringend')";
+	}
+
 	/**
 	 * The first stored sign that an automatic notification or list message m may be business, which its headers never
 	 * outweigh (TIDY_DOUBTS, in order); NULL for none, for other messages and suspected spam (its senders are forged as a
@@ -1287,8 +1308,8 @@ class Mail_Model_Inbox
 	{
 		$first = !empty($filter['first']);
 		$select = $this->scoped($mailboxId, $folder, $filter, $zone, false)->columns(['m.id', 'm.subject', 'openrank' => new Zend_Db_Expr($this->rank($zone)), 'openai' => new Zend_Db_Expr('NOT ' . $this->peopleDue($zone)),
-			'opennone' => new Zend_Db_Expr('(' . self::followup() . ' IS NULL AND ' . $this->deadline($zone) . ' IS NULL)'), 'opendue' => new Zend_Db_Expr($this->due($zone)), 'sortreceived' => 'm.receivedutc']
-			+ ($first ? ['openpast' => new Zend_Db_Expr($this->passed($zone))] : []))
+			'opennone' => new Zend_Db_Expr('(' . self::followup() . ' IS NULL AND ' . $this->deadline($zone) . ' IS NULL)'), 'opendue' => new Zend_Db_Expr($this->due($zone)), 'sortreceived' => 'm.receivedutc',
+			'openurgent' => new Zend_Db_Expr($this->urgent())] + ($first ? ['openpast' => new Zend_Db_Expr($this->passed($zone))] : ['opensign' => new Zend_Db_Expr($this->outage())]))
 			->having($first ? 'openrank BETWEEN 1 AND 3' : 'openrank > 0')->order($this->ordered(true, $filter, false))->limit(1);
 		if ($position !== null) $select->having($this->beyond(['after', $position], $filter, true));
 		if (!$first && !empty($filter['undecided'])) $select->where('NOT ' . $this->decided());
@@ -1307,12 +1328,15 @@ class Mail_Model_Inbox
 		return $this->nextOpen($mailboxId, $folder, ['view' => 'open', 'first' => false, 'undecided' => true] + $filter, $zone, null, $current);
 	}
 
-	// The anchor of a row for the neighbouring page (anchor()): digits per sort column, '-' for an empty day. The order of the
-	// first matters (openfirst, SORT_COLUMNS) is computed from the columns it is made of, as the query computes it.
+	// The anchor of a row for the neighbouring page (anchor()): digits per sort column, '-' for an empty day. A computed order
+	// (openfirst, openfront, openhaste: SORT_COLUMNS) is computed from the columns it is made of, as the query computes it.
 	private function pageKey(?array $row, bool $open, array $filter): ?string
 	{
-		$value = static fn(string $alias) => $alias !== 'openfirst' ? $row[$alias]
-			: match ((int)$row['openrank']) { 1 => (int)$row['openai'] ? ((int)$row['openpast'] ? 4 : 2) : 1, 2 => 3, default => 5 };
+		$value = static fn(string $alias) => match ($alias) {
+			'openfirst' => match ((int)$row['openrank']) { 1 => (int)$row['openai'] ? ((int)$row['openpast'] ? 4 : 2) : 1, 2 => 3, default => 5 },
+			'openfront' => (int)(in_array((int)$row['openrank'], [4, 7], true) && (int)$row['opensign']),
+			'openhaste' => (int)($row['opendue'] !== null && (int)$row['openurgent']),
+			default => $row[$alias] };
 		return $row ? implode('.', array_map(static fn($alias) => $value($alias) === null ? '-' : preg_replace('/\D/', '', (string)$value($alias)), array_keys($this->sortKey($open, $filter)))) : null;
 	}
 
@@ -1416,14 +1440,16 @@ class Mail_Model_Inbox
 
 	/**
 	 * The columns that order a list, as rows() orders it, with their kind (time, day, int) and direction: the open view by rank,
-	 * due by people before due by the AI's deadline alone (openai), open day (none last) and receipt; its first matters
+	 * a failure named without an AI result first in work and to check (openfront), due by people before due by the AI's
+	 * deadline alone (openai), open day (none last), on the same day an urgent one first (openhaste) and receipt; its first matters
 	 * (first()) put the urgent ones before those due by the AI's deadline alone, so older AI deadlines never push current
 	 * deadlines, follow-ups and urgent messages out; other lists by receipt, messages without a processing state by their
 	 * ID; the ID last, so the key is unique. @return array<string, string> alias => kind (a leading '-' means descending)
 	 */
 	private function sortKey(bool $open, array $filter): array
 	{
-		if ($open) return [...(empty($filter['first']) ? ['openrank' => 'int'] : ['openfirst' => 'int']), 'openai' => 'int', 'opennone' => 'int', 'opendue' => 'day', 'sortreceived' => '-time', 'id' => '-int'];
+		if ($open) return [...(empty($filter['first']) ? ['openrank' => 'int', 'openfront' => '-int'] : ['openfirst' => 'int']), 'openai' => 'int', 'opennone' => 'int', 'opendue' => 'day', 'openhaste' => '-int',
+			'sortreceived' => '-time', 'id' => '-int'];
 		return ($filter['work'] ?? '') === 'none' ? ['id' => '-int'] : ['sortreceived' => '-time', 'id' => '-int'];
 	}
 
@@ -1556,9 +1582,9 @@ class Mail_Model_Inbox
 			'own' => new Zend_Db_Expr($own), 'openrank' => new Zend_Db_Expr('IF(COALESCE(' . $this->openable($zone) . ', 0), ' . $this->rank($zone) . ', 0)'), 'kind' => new Zend_Db_Expr($this->tidyKind()),
 			'gkey' => new Zend_Db_Expr("IF($possible, " . $this->tidyKey() . ', NULL)'), 'doubt' => new Zend_Db_Expr("IF($own OR NOT $possible, 0, " . $this->tidyDoubt() . ' IS NOT NULL)'),
 			'unchecked' => new Zend_Db_Expr($unchecked), 'digest' => new Zend_Db_Expr($this->digest()), 'openai' => new Zend_Db_Expr('NOT ' . $this->peopleDue($zone)),
-			'due' => new Zend_Db_Expr($this->due($zone)), 'past' => new Zend_Db_Expr($this->passed($zone)), 'done' => new Zend_Db_Expr($this->done())]);
+			'due' => new Zend_Db_Expr($this->due($zone)), 'past' => new Zend_Db_Expr($this->passed($zone)), 'urgent' => new Zend_Db_Expr($this->urgent()), 'done' => new Zend_Db_Expr($this->done())]);
 		$parts = $this->db->fetchAll('SELECT c.mailboxid, c.own, c.openrank, c.kind, c.done, COUNT(*) AS total, COUNT(DISTINCT c.gkey) AS `groups`, SUM(c.doubt) AS single, SUM(c.unchecked) AS unchecked,'
-			. ' MAX(c.id) AS upto, BIT_XOR(c.digest) AS digest, GROUP_CONCAT(IF(c.openrank BETWEEN 1 AND 3 AND NOT c.own, c.id, NULL) ORDER BY c.openai, c.openai AND c.past, c.due IS NULL, c.due, c.received DESC, c.id DESC LIMIT '
+			. ' MAX(c.id) AS upto, BIT_XOR(c.digest) AS digest, GROUP_CONCAT(IF(c.openrank BETWEEN 1 AND 3 AND NOT c.own, c.id, NULL) ORDER BY c.openai, c.openai AND c.past, c.due IS NULL, c.due, c.due IS NOT NULL AND c.urgent DESC, c.received DESC, c.id DESC LIMIT '
 			. self::FIRST . ') AS first FROM (' . $messages->assemble() . ') c GROUP BY c.mailboxid, c.own, c.openrank, c.kind, c.done');
 		$ranks = $unread = $first = [];
 		$rest = $tidy = $groups = $single = $total = $upto = $digest = $information = $done = 0;
@@ -1668,6 +1694,7 @@ class Mail_Model_Inbox
 			'openpast' => new Zend_Db_Expr($this->passed($zone)),
 			'openai' => new Zend_Db_Expr('NOT ' . $this->peopleDue($zone)),
 			'opennone' => new Zend_Db_Expr('(' . self::followup() . ' IS NULL AND ' . $this->deadline($zone) . ' IS NULL)'), 'sortreceived' => 'm.receivedutc',
+			'opensign' => new Zend_Db_Expr($this->outage()), 'openurgent' => new Zend_Db_Expr($this->urgent()),
 			'inreplyto' => 'm.inreplyto', 'decided' => new Zend_Db_Expr($this->decided())]);
 		// The page after (before) an anchor: the open view compares its computed order, other lists their stored columns.
 		if (!$open) $select->columns(['sortreceived' => 'm.receivedutc']);
@@ -1701,7 +1728,7 @@ class Mail_Model_Inbox
 		$parent = $this->scoped(null, null, ['view' => 'open'] + self::filter([]), $zone, false)->columns(['m.id'])->where('m.mailboxid = pg.mailboxid AND m.messageid = pg.inreplyto')
 			->where('(' . $this->rank($zone) . ') = 0 AND (' . $this->rank($zone, false) . ') IN (3, 6)')->limit(1);
 		$order = [];
-		foreach ($this->sortKey(true, $filter) as $alias => $kind) $order[] = ($alias === 'openfirst' ? self::SORT_COLUMNS[$alias] : "pg.$alias") . (str_starts_with($kind, '-') !== $reversed ? ' DESC' : ' ASC');
+		foreach ($this->sortKey(true, $filter) as $alias => $kind) $order[] = (str_starts_with(self::SORT_COLUMNS[$alias], '(') ? self::SORT_COLUMNS[$alias] : "pg.$alias") . (str_starts_with($kind, '-') !== $reversed ? ' DESC' : ' ASC');
 		// Only a row that replies to a message looks one up.
 		return "SELECT pg.*, IF(pg.inreplyto <> '', (" . $parent->assemble() . '), NULL) AS earlier FROM (' . $select->assemble() . ') pg ORDER BY ' . implode(', ', $order);
 	}

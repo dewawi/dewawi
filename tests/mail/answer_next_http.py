@@ -367,12 +367,12 @@ check('Vom Mailserver angenommen' in result(body) and f'/mail/index/message/id/{
       'A prepared reply: Nächste vorbereitete Antwort, the only way on')
 
 # --- Forged, foreign and other places widen nothing --------------------------------------------------------------------------
-forged = '0.0.0.-.99991231235959.9999999999'
+forged = '0.0.0.0.-.0.99991231235959.9999999999'
 reply = f'/mail/compose/edit?kind=reply&source={F1}&' + urllib.parse.urlencode({'mailbox': other, 'view': 'open', 'pos': forged})
 outcome, _ = send(owner, reply, subject='AW: gefälscht')
 body = owner.get(relative(outcome))[1]
 check(query(outcome).get('mailbox') is None and next_link(body) and int(next_link(body).group(1)) != X1, f'Another user\'s mailbox is dropped; the way on stays in the own lists: {outcome}')
-for value in ['abc', '1.2', "1.0.0.-.20260101000000.5'--", '<b>']:
+for value in ['abc', '1.2', "1.0.0.0.-.0.20260101000000.5'--", '<b>']:
     status, body, _ = owner.get(plain(within) + '?' + urllib.parse.urlencode({'mailbox': team, 'view': 'open', 'pos': value}))
     check(status == 200 and neither(body) and not back(body) and '&lt;b&gt;' not in body, f'An invalid place is no context: {value}')
 check(all(session.get(relative(within))[0] in (403, 404) for session in [stranger, foreign, reader]), 'Only the author sees the attempt, with or without a context')

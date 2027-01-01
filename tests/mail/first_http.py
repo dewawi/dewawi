@@ -200,7 +200,7 @@ def carries(url, mailbox):
     """The address carries the place among the first matters of the mailbox: view=open, first=1 and a key in their order."""
     values = query(url)
     return all(values.get(key) == value for key, value in PLACE.items()) and values.get('mailbox') == [str(mailbox)] \
-        and bool(re.fullmatch(r'\d+\.\d+\.\d+\.(?:\d{8}|-)\.\d{14}\.\d+', (values.get('pos') or [''])[0]))
+        and bool(re.fullmatch(r'\d+\.\d+\.\d+\.(?:\d{8}|-)\.\d+\.\d{14}\.\d+', (values.get('pos') or [''])[0]))
 
 
 # --- The first matters of the start view carry their place among them ---------------------------------------------------------
@@ -317,10 +317,10 @@ for values in [{'mailbox': own, 'first': '1', 'pos': place[target]['pos']}, {'ma
     check(neither(body) and 'first=1' not in pager(body), f'first=1 counts only with an open view and its place: {values}')
 body = owner.get(f'/mail/index/message/id/{target}?' + urllib.parse.urlencode({'mailbox': own, 'view': 'open', 'pos': place[target]['pos']}))[1]
 check('first=1' not in body and 'Keine weitere dringende' not in body, 'Without first=1 the place is one of Was ist offen?')
-for value in ['abc', '1.2', '1.0.0.-.20260101000000.5.9', "1.0.0.-.20260101000000.5'--", '<b>']:
+for value in ['abc', '1.2', '1.0.0.-.0.20260101000000.5.9', "1.0.0.-.0.20260101000000.5'--", '<b>']:
     status, body, _ = owner.get(f'/mail/index/message/id/{target}?' + urllib.parse.urlencode({'mailbox': own, 'view': 'open', 'first': '1', 'pos': value}))
     check(status == 200 and neither(body) and '&lt;b&gt;' not in body and 'first=1' not in pager(body), f'An invalid place is no place: {value}')
-forged = '0.0.0.-.99991231235959.9999999999'
+forged = '0.0.0.-.0.99991231235959.9999999999'
 body = owner.get(f'/mail/index/message/id/{target}?' + urllib.parse.urlencode({'mailbox': other, 'view': 'open', 'first': '1', 'pos': forged}))[1]
 check(next_link(body) and int(next_link(body).group(1)) in ORDER + TEAM and int(next_link(body).group(1)) != O1, 'A forged place and another user\'s mailbox: at most another first matter of the own lists')
 body = owner.get(f'/mail/index/message/id/{K1}?' + urllib.parse.urlencode({'mailbox': own, 'view': 'open', 'first': '1', 'pos': forged}))[1]

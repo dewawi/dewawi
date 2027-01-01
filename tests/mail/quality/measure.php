@@ -88,8 +88,9 @@ final class MailQuality
 			$hint = ($hints[$id]['state'] ?? '') === 'done' ? $hints[$id] : null;
 			$shown = self::shown($row, $hint, $tidy[$id] ?? null);
 			$miss = self::miss($shown, $case['expect']);
+			// The sign of a failure without AI (Mail_Model_Inbox::outage()), where the row carries it; no expected field.
 			$result[$key] = ['rule' => $case['rule'], 'lang' => $case['lang'], 'box' => $case['box'], 'hint' => $case['hint'] !== null, 'stored' => $hint !== null, 'expect' => $case['expect'],
-				'shown' => $shown, 'place' => $row['place'] ?? null, 'miss' => $miss];
+				'shown' => $shown, 'sign' => (int)($row['opensign'] ?? 0) === 1, 'place' => $row['place'] ?? null, 'miss' => $miss];
 		}
 		return ['cases' => $result, 'first' => $first, 'summary' => self::summary($result, $open, $keys)];
 	}
@@ -148,11 +149,12 @@ final class MailQuality
 		return ['hits' => ['with hint' => $hits($part(true)), 'without hint' => $hits($part(false))], 'confusion' => $confusion,
 			'order' => ['with hint' => ['first page' => $order(Mail_Model_Inbox::PAGE_SIZE, true), 'all' => $order(PHP_INT_MAX, true)],
 				'without hint' => ['first page' => $order(Mail_Model_Inbox::PAGE_SIZE, false), 'all' => $order(PHP_INT_MAX, false)]],
-			'urgent without hint' => array_map(static fn(array $case) => $case['shown']['group'] . ' @' . ($case['place'] ?? '-'),
+			'urgent without hint' => array_map(static fn(array $case) => $case['shown']['group'] . ($case['sign'] ? ' (sign)' : '') . ' @' . ($case['place'] ?? '-'),
 				array_filter($result, static fn(array $case) => $case['expect']['urgent'] && !$case['hint'])),
 			'counter' => ['false urgent' => array_keys(array_filter($result, static fn(array $case) => $case['shown']['urgent'] && !$case['expect']['urgent'])),
 				'false first' => array_keys(array_filter($result, static fn(array $case) => $case['shown']['first'] && !$case['expect']['first'])),
 				'fall out' => array_keys(array_filter($result, static fn(array $case) => $case['shown']['group'] === 'none' && $case['expect']['group'] !== 'none')),
+				'false sign' => array_keys(array_filter($result, static fn(array $case) => $case['sign'] && !$case['expect']['urgent'])),
 				'counter-cases' => count($counter)]];
 	}
 

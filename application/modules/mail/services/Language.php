@@ -90,6 +90,21 @@ final class Mail_Service_Language
 		'tr' => '[şs]ifre\p{L}*|parola\p{L}*|g[üu]venlik\s+(?:uyar[ıi]s[ıi]|bildirimi|kodu)|hesap\s+g[üu]venli[ğg]i|giri[şs]\s+(?:denemesi|ba[ğg]lant[ıi]s[ıi]|kodu)|yeni\s+giri[şs]'
 			. '|do[ğg]rulama\s+(?:kodu|ba[ğg]lant[ıi]s[ıi])|tek\s+kullan[ıi]ml[ıi]k|iki\s+ad[ıi]ml[ıi]|yetkisiz|[şs][üu]pheli',
 	];
+	/**
+	 * A failure or standstill in the sender's own words: a verb or state ("ist ausgefallen", "steht still", "has failed",
+	 * "arızalandı"), never the noun alone, which names a breakdown service, an invoice, an offer or a past case as well.
+	 * A signal without AI (Mail_Model_Inbox::outage()). CLEARED: words that say it is over, gone or not urgent.
+	 */
+	public const FAILURE = [
+		'de' => 'ausgefallen|f[äa]ll(?:t|en)\s+aus|steh(?:t|en)(?:\s+\p{L}+){0,2}\s+still|funktionier(?:t|en)\s+nicht|l[äa]uf(?:t|en)\s+nicht(?:\s+mehr)?|springt\s+nicht\s+an',
+		'en' => '(?:has|have)\s+(?:failed|broken\s+down)|(?:is|are)\s+down|(?:not|stopped)\s+working|(?:come|came)\s+to\s+a\s+standstill|at\s+a\s+standstill',
+		'tr' => 'ar[ıi]zaland[ıi]\p{L}*|durdu|[çc]al[ıi][şs]m[ıi]yor',
+	];
+	public const CLEARED = [
+		'de' => 'behoben|erledigt|nicht\s+dringend|keine\s+st[öo]rung|kein\s+ausfall|wieder\s+in\s+betrieb',
+		'en' => 'resolved|fixed|no\s+rush|not\s+urgent|no\s+(?:more\s+)?failure|back\s+(?:up|online)',
+		'tr' => 'giderildi|acil\s+de[ğg]il|ar[ıi]za\s+yok|tamamland[ıi]|d[üu]zeldi',
+	];
 
 	/** The fragments of a table (of a table of named words: their patterns) as one alternation over all languages. */
 	public static function any(array $table): string
