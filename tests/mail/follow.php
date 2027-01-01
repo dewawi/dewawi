@@ -333,6 +333,25 @@ $inbox(2901)->flag($later, 'done');
 check($rank(2901, $later) === 0, 'Done ends the matter, also with a follow-up');
 $inbox(2901)->flag($later, 'clear');
 check($rank(2901, $later) === 1, 'Reopened: the follow-up counts again');
+$inbox(2901)->flag($later, 'done');
+// A follow-up after today is a decision about a day only the AI named that passed (a pickup without news, a period that
+// ended on a result that asks something): waiting until its day, due again on it; removed, the AI day counts again.
+$pickup = $import($own, 'Abholung vereinbart');
+$result($pickup, 'Lieferung', 'normal', 'nein', 'am ' . $day(-1), $day(-1));
+$code = $import($own, 'Rückruf innerhalb einer Stunde', [], 'Kunde <kunde@kunde.test>', 'Bitte um Rückruf.', 3);
+$result($code, 'Anfrage', 'normal', 'ja', 'innerhalb von 30 Minuten');
+check($rank(2901, $pickup) === 1 && (int)$open(2901, $own)[$pickup]['openpast'] === 1 && $rank(2901, $code) === 1, 'A passed AI day of a result that asks something is due');
+check($change(2901, $pickup, 'followup', 'tomorrow', 0) === 'follow_followup' && $rank(2901, $pickup) === 5 && $change(2901, $code, 'followup', 'week', 0) === 'follow_followup' && $rank(2901, $code) === 5,
+	'Follow-up after today on a passed AI day: waiting until then');
+check((int)$open(2901, $own)[$pickup]['openpast'] === 0, 'Its status is no longer to check now: people decided when');
+check(!in_array($pickup, array_column($inbox(2901)->first($own, null, [], $berlin), 'id'), true), 'Waiting, it leaves the first matters');
+check($change(2901, $pickup, 'followup', $day(0), $revision($pickup)) === 'follow_followup' && $rank(2901, $pickup) === 1, 'On its day due again');
+check($change(2901, $pickup, 'followup', 'none', $revision($pickup)) === 'follow_followup' && $rank(2901, $pickup) === 1 && $change(2901, $code, 'followup', 'none', $revision($code)) === 'follow_followup'
+	&& $rank(2901, $code) === 1, 'Removed: the AI day counts again');
+check($change(2901, $pickup, 'need', 'waiting', $revision($pickup), 'supplier') === 'follow_need' && $change(2901, $pickup, 'followup', 'tomorrow', $revision($pickup)) === 'follow_followup'
+	&& $rank(2901, $pickup) === 5, 'Waiting decided by people stays waiting with a follow-up');
+$inbox(2901)->flag($pickup, 'done');
+$inbox(2901)->flag($code, 'done');
 
 // --- Invalid values, rights, revisions --------------------------------------------------------------------------------
 foreach ([['op', 'x'], ['need', 'waiting'], ['need', 'later'], ['deadline', '2026-02-30'], ['deadline', '18.12.2026'], ['followup', $day(-1)], ['followup', $day(800)], ['deadline', $day(-800)]] as [$op, $value]) {

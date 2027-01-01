@@ -2357,7 +2357,9 @@ filtering and paging request no AI check and change nothing on the mail server.
      A deadline only the AI named counts only while people decided nothing about the matter: once a
      person set *Wir warten …*, *Wir müssen antworten* or *Interne Bearbeitung*, that decision gives the
      rank and the AI's deadline stays a hint in the row with its day, until a person confirms it at
-     the message (`Mail_Model_Inbox::peopleDue()`).
+     the message (`Mail_Model_Inbox::peopleDue()`). A follow-up after today is such a decision too
+     (*Wiedervorlage morgen* on a pickup whose day passed without news): the message waits (rank 5)
+     until its day, and is due again on it.
   2. *Dringend* – an AI hint with urgent priority. A deadline alone is not urgent: a certain day
      after today (confirmed by a person, or named by the AI in words that give exactly one day
      relative to the message, below) is work by its day (rank 4) and becomes due on that day. The row
@@ -2433,7 +2435,8 @@ filtering and paging request no AI check and change nothing on the mail server.
      as an answer only possible through a portal), still after a reply was sent, and internal work without
      a written reply (*intern zu erledigen*). Read messages stay: reading is not finishing.
   5. *Wir warten* – people decided that we wait for the customer, the supplier or an internal answer,
-     an answered request, or a follow-up that is not due yet.
+     an answered request, or a follow-up that is not due yet, also on a deadline only the AI named that
+     passed.
   6. *Rückmeldung prüfen* – a message from a contact or contact person of the tenant (an active
      entry, exact address) or from the company of one (see *Zu prüfen* below) without an AI result that nobody answered (no answer sent through
      DEWAWI or from the mailbox's own address that refers to it or to a follow-up of it, as under 3) after one working day: 8 hours
@@ -2509,6 +2512,26 @@ filtering and paging request no AI check and change nothing on the mail server.
   *Ungeprüft* of that view: a message whose repeated check was dropped keeps its result and is not
   counted), with a link to the existing check of existing messages of that INBOX (its scope, daily room and cost note are shown there; nothing starts
   from this view).
+- **Deciding in the row.** In *Was ist offen?* and among the first matters of the start view, the column
+  *Handlungsbedarf* lets whoever may change the matter (the owner of a personal mailbox, editors of a shared one) decide
+  the next action without opening the message. One action fits the reason of the row and stands beside *Erledigt*: a
+  reply prepared for the user and ready (*Vorschlag öffnen*, the suggestion at its message; nothing is taken into a
+  draft or sent), an action whose day passed without news (*Wiedervorlage morgen*), a day the AI named that no person
+  confirmed, today or later (*Frist bestätigen*, that day), a request of a shared mailbox nobody took up (*Übernehmen*). *Nächste
+  Handlung* holds the others the matter allows: confirm or drop the deadline, follow up tomorrow or next week or remove
+  the follow-up, *Antwort nötig*, *Intern bearbeiten*, wait for the customer, the supplier or colleagues, or back to the
+  hints. Each is a form of the matter (`mail/index/follow`, `Mail_Service_Follow`) or of the processing state
+  (`mail/index/work`, take) with `return=list`, bound to the revision the row showed like the message page, with the
+  same rights and CSRF check; readers see none of it. A day is never guessed: a deadline without a certain day stays to
+  be confirmed at the message. The answer returns to the same list – its place, filter and page as the server validates
+  them for any way back (`IndexController::context()`), never an address from the request – and opens it where the row
+  was: a notice stands before the row that followed it (`nextrow`, `#mail-decided`), or at the top when that row is not
+  on the page. It names the message, what was stored and where the message is now (*Jetzt unter „Wir warten“*,
+  `Mail_Model_Inbox::rankOf()`, or *Nicht mehr unter „Was ist offen?“*). *Rückgängig* takes the decision back within
+  15 minutes: the state before it is kept in the session of the user who decided (never taken from a request) and
+  written back only while the matter or request is as the decision left it; a change made since by anyone stays
+  (*Nicht rückgängig gemacht*). Undoing a taking up restores the state before exactly, nobody named. An outdated row
+  changes nothing and says so in the list. No AI call, nothing sent, nothing changed on the mail server.
 - **Start view.** The unfiltered first page of an INBOX (one mailbox or *Alle Posteingänge*) shows
   a row of numbers above the list: *Alle*, *Was ist offen?* with the number of the actual open tasks
   (ranks 1 to 4, `Mail_Model_Inbox::tasks()`; waiting and those to check are counted apart, never in

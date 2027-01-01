@@ -72,7 +72,7 @@ class Mail_IndexController extends Zend_Controller_Action
 				'preparable' => $ai && $inbox && $this->inbox()->preparable($mailboxId),
 				'triage' => $view['triage'] ?? ($inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null),
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
-				'groupKeeps' => $tidy ? $this->inbox()->groupKeeps($tidy['groups'], $filter, $this->zone()) : [], 'kept' => $this->kept(),
+				'groupKeeps' => $tidy ? $this->inbox()->groupKeeps($tidy['groups'], $filter, $this->zone()) : [], 'kept' => $this->kept(), 'decided' => $this->decision(),
 				// A group shown by itself: its messages to check only because their series is not checked yet, to release.
 				'groupRelease' => $inbox && $filter['view'] === 'tidy' && $filter['group'] !== '' ? ($this->inbox()->groupKeeps([['id' => $filter['group'], 'mailboxid' => (int)strtok($filter['group'], '.')]], $filter, $this->zone(), 'release')[$filter['group']] ?? null) : null,
 				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
@@ -448,12 +448,20 @@ class Mail_IndexController extends Zend_Controller_Action
 			if ($revision === false) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			$target = $action === 'assign' ? $this->id('user') : null;
 			$context = $this->context($this->getRequest()->getPost());
+			// Taken up in a row of the list: the state the row showed, so undo() can restore it.
+			$list = $action === 'take' && $this->getRequest()->getPost('return') === 'list';
+			$before = $list ? array_intersect_key($this->inbox()->message($id), array_flip(['workstate', 'workuserid', 'workby', 'workchanged', 'workrevision'])) : null;
 			try {
+				if ($before !== null && (int)$before['workrevision'] !== $revision) throw new RuntimeException('MAIL_WORK_CONFLICT', 409);
 				$this->inbox()->work($id, $action, $revision, $target);
 				$notice = 'work_' . $action;
 			} catch (RuntimeException $exception) {
 				if ($exception->getCode() !== 409) throw $exception;
 				$notice = 'conflict';
+			}
+			if ($list) {
+				$message = $this->inbox()->message($id);
+				return $this->decide($message, $context, $this->getRequest()->getPost(), $notice, $notice === 'work_take' ? ['kind' => 'work', 'before' => $before, 'revision' => (int)$message['workrevision']] : null);
 			}
 			if ($notice === 'work_done') $context = $this->home($this->inbox()->message($id), $context);
 		} catch (Exception $exception) { return $this->failure($exception); }
@@ -463,7 +471,8 @@ class Mail_IndexController extends Zend_Controller_Action
 	/**
 	 * The matter of a message as people decide it and follow-ups (Mail_Service_Follow): what is to be done, the deadline,
 	 * the team's or a private follow-up. Bound to the revision of the matter the page showed; a conflict shows the message
-	 * with the current state. Back to the message.
+	 * with the current state. Back to the message, or with return=list (a decision taken in a row of the open view or of the
+	 * first matters) back to that list (decide()). op undo takes back the user's last decision of a row (undo()).
 	 */
 	public function followAction()
 	{
@@ -471,21 +480,84 @@ class Mail_IndexController extends Zend_Controller_Action
 			$this->post();
 			$post = $this->getRequest()->getPost();
 			$id = $this->id('id');
-			$revision = filter_var($post['revision'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 4294967295]]);
 			$text = static fn(string $name): string => is_string($post[$name] ?? null) ? $post[$name] : '';
+			if ($text('op') === 'undo') return $this->undo($id, $post);
+			$revision = filter_var($post['revision'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 4294967295]]);
 			if ($revision === false) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			$context = $this->context($post);
 			$message = $this->inbox()->message($id);
+			$list = $text('return') === 'list';
+			$scope = $text('scope') ?: 'team';
+			$follow = new Mail_Service_Follow($this->zone());
+			// What the team's matter held, so a decision of a row can be taken back; only while it is the state the row showed.
+			$before = $list && $scope === 'team' ? $follow->before($message, $text('op')) : null;
 			// The need comes as one choice: waiting carries with whom we wait (waiting.customer).
 			[$value, $waitingon] = $text('op') === 'need' ? array_pad(explode('.', $text('value'), 2), 2, '') : [$text('value'), ''];
 			try {
-				$notice = (new Mail_Service_Follow($this->zone()))->change($message, $text('op'), $value, $revision, $waitingon, $text('scope') ?: 'team');
+				if ($before !== null && $before['revision'] !== $revision) throw new RuntimeException('MAIL_FOLLOW_CONFLICT', 409);
+				$notice = $follow->change($message, $text('op'), $value, $revision, $waitingon, $scope);
 			} catch (RuntimeException $exception) {
 				if ($exception->getCode() !== 409 && $exception->getMessage() !== 'MAIL_FOLLOW_DATE') throw $exception;
 				$notice = $exception->getCode() === 409 ? 'conflict' : 'follow_date';
 			}
+			$undo = $before !== null && $notice === 'follow_' . $text('op') ? ['kind' => 'follow', 'op' => $text('op'), 'values' => $before['values'], 'revision' => $follow->revision($message)] : null;
 		} catch (Exception $exception) { return $this->failure($exception); }
+		if ($list) return $this->decide($message, $context, $post, $notice, $undo);
 		$this->back(['action' => 'message', 'id' => $id] + $context + ['notice' => $notice]);
+	}
+
+	/**
+	 * After a decision taken in a row: back to the same list (its place, filter and page as context() validated them), the
+	 * outcome kept in the session for indexAction() (decision()) with what undo() may take back, and the page opened where
+	 * the row was (#mail-decided: the notice stands before the row that followed it, nextrow, or at the top of the list).
+	 */
+	private function decide(array $message, array $context, array $post, string $notice, ?array $undo): void
+	{
+		$next = filter_var($post['nextrow'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]) ?: null;
+		$this->recent()->decided = ['id' => (int)$message['id'], 'notice' => $notice, 'undo' => $undo, 'next' => $next, 'at' => time()];
+		$this->back(['action' => 'index'] + $this->home($message, $context) + ['decided' => (int)$message['id']], 'mail-decided');
+	}
+
+	/**
+	 * "Rückgängig" of the notice after a decision of a row: takes back exactly what decide() recorded for this message, within
+	 * KEEP_UNDO seconds, bound to the revision the decision left, so a change made since by anyone stays (decided_changed).
+	 * The values come from the session, never from the request; the rights are checked again. Back to the list.
+	 */
+	private function undo(int $id, array $post): void
+	{
+		$decided = $this->recent()->decided;
+		$undo = is_array($decided) && $decided['id'] === $id && time() - (int)$decided['at'] <= self::KEEP_UNDO ? $decided['undo'] : null;
+		unset($this->recent()->decided);
+		$context = $this->context($post);
+		$notice = 'decided_gone';
+		if ($undo !== null) {
+			$message = $this->inbox()->message($id);
+			try {
+				if ($undo['kind'] === 'follow') (new Mail_Service_Follow($this->zone()))->restore($message, $undo['op'], $undo['values'], $undo['revision']);
+				else $this->inbox()->workBack($id, $undo['revision'], $undo['before']);
+				$notice = 'decided_back';
+			} catch (RuntimeException $exception) {
+				if ($exception->getCode() !== 409) throw $exception;
+				$notice = 'decided_changed';
+			}
+			$context = $this->home($message, $context);
+		}
+		$this->back(['action' => 'index'] + $context + ['notice' => $notice], $notice === 'decided_back' ? 'mail-row-' . $id : '');
+	}
+
+	/**
+	 * The decision of a row the list address names (decided=id), as decide() kept it in this user's session and within
+	 * KEEP_UNDO seconds: its outcome, whether it can be taken back, the row it stands before, and where the message is now
+	 * (Mail_Model_Inbox::rankOf(): its rank in Was ist offen?, null when it is not open any more).
+	 */
+	private function decision(): ?array
+	{
+		$id = filter_var($this->_getParam('decided'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		$decided = $id ? $this->recent()->decided : null;
+		if (!is_array($decided) || $decided['id'] !== $id || time() - (int)$decided['at'] > self::KEEP_UNDO) return null;
+		try { $message = $this->inbox()->message($id); } catch (RuntimeException $exception) { return null; }
+		return ['id' => $id, 'notice' => (string)$decided['notice'], 'undo' => $decided['undo'] !== null, 'next' => $decided['next'], 'subject' => (string)$message['subject'],
+			'rank' => $this->inbox()->rankOf($message, $this->zone())];
 	}
 
 	/**
@@ -1179,17 +1251,18 @@ class Mail_IndexController extends Zend_Controller_Action
 		return ($message['folderid'] !== null ? ['folder' => (int)$message['folderid']] : ['mailbox' => (int)$message['mailboxid']]) + $context;
 	}
 
-	private function back(array $params): void
+	// Redirects to an action of this controller with $params as its query; $anchor is a fixed id of that page, never input.
+	private function back(array $params, string $anchor = ''): void
 	{
 		$query = array_diff_key($params, ['action' => 1, 'id' => 1]);
 		$url = $this->view->url(['module' => 'mail', 'controller' => 'index', 'action' => $params['action']] + (isset($params['id']) ? ['id' => $params['id']] : []), 'default', true);
-		$this->_helper->redirector->gotoUrl($url . ($query ? '?' . http_build_query($query) : ''), ['prependBase' => false]);
+		$this->_helper->redirector->gotoUrl($url . ($query ? '?' . http_build_query($query) : '') . ($anchor !== '' ? '#' . $anchor : ''), ['prependBase' => false]);
 	}
 
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'keep_changed', 'keep_back', 'keep_gone', 'release_changed', 'release_back', 'move_none', 'move_back_part', 'move_deleted', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all', 'ai_select_many', 'prepare_started', 'prepare_partial', 'prepare_none', 'prepare_limit', 'prepare_changed', 'reply_done', 'reply_wait', 'reply_sent', 'reply_open', 'reply_changed', 'reply_refused'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'keep_changed', 'keep_back', 'keep_gone', 'release_changed', 'release_back', 'move_none', 'move_back_part', 'move_deleted', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all', 'ai_select_many', 'prepare_started', 'prepare_partial', 'prepare_none', 'prepare_limit', 'prepare_changed', 'reply_done', 'reply_wait', 'reply_sent', 'reply_open', 'reply_changed', 'reply_refused', 'decided_back', 'decided_changed', 'decided_gone'], true) ? $notice : null;
 	}
 
 	public function messageAction()

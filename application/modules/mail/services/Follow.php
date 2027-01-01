@@ -14,6 +14,8 @@ class Mail_Service_Follow
 	public const NEEDS = ['reply', 'internal', 'waiting'];
 	public const WAITING = ['customer', 'supplier', 'internal'];
 	public const LOG = 20;
+	// The fields of the matter each op of change() sets.
+	private const FIELDS = ['need' => ['need', 'waitingon'], 'deadline' => ['deadlineset', 'deadline'], 'followup' => ['followup']];
 
 	private Zend_Db_Adapter_Abstract $db;
 	private int $clientId;
@@ -73,12 +75,52 @@ class Mail_Service_Follow
 			'followup' => ['followup' => $this->followup($value)],
 		};
 		// The private reminder needs no revision: only its user changes it.
-		$changed = $this->store($message, $private ? $this->userId : 0, $values, $private ? null : $revision, [$op => match ($op) {
-			'need' => $values['need'] === null ? 'auto' : $values['need'] . ($values['waitingon'] !== null ? '.' . $values['waitingon'] : ''),
-			'deadline' => $values['deadlineset'] ? ($values['deadline'] ?? 'none') : 'auto',
-			'followup' => $values['followup'] ?? 'none',
-		}]);
+		$changed = $this->store($message, $private ? $this->userId : 0, $values, $private ? null : $revision, [$op => self::code($op, $values)]);
 		return $changed ? 'follow_' . $op : 'follow_unchanged';
+	}
+
+	/**
+	 * What one op of the team's matter holds now (the fields change() sets for it) and the revision of the matter, read
+	 * before a decision taken in a row of the list, so restore() can take it back.
+	 * @return array{values: array, revision: int}
+	 */
+	public function before(array $message, string $op): array
+	{
+		$fields = self::FIELDS[$op] ?? throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$row = $this->db->fetchRow('SELECT revision, ' . implode(', ', $fields) . ' FROM mailfollow WHERE clientid = ? AND mailmessageid = ? AND userid = 0', [$this->clientId, (int)$message['id']]) ?: [];
+		$values = array_map(static fn(string $field) => $row[$field] ?? ($field === 'deadlineset' ? 0 : null), array_combine($fields, $fields));
+		return ['values' => $values, 'revision' => (int)($row['revision'] ?? 0)];
+	}
+
+	/**
+	 * Takes a decision of a row back ("Rückgängig"): the values before() read for the op, bound to the revision the decision
+	 * left, so a change made since (by anyone) is never overwritten; logged like a change. The values come from the
+	 * session of the user who decided, never from a request; the editor right is checked again.
+	 * @throws RuntimeException 403 (no permission), 404 (unknown op), 409 (changed meanwhile)
+	 */
+	public function restore(array $message, string $op, array $values, int $revision): void
+	{
+		$fields = self::FIELDS[$op] ?? throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		if (!$this->editor($message)) throw new RuntimeException('MAIL_DENIED', 403);
+		$values = array_intersect_key($values, array_flip($fields));
+		if (count($values) !== count($fields)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		if (!$this->store($message, 0, $values, $revision, [$op => self::code($op, $values)])) throw new RuntimeException('MAIL_FOLLOW_CONFLICT', 409);
+	}
+
+	/** The revision of the team's matter now (0 without one). */
+	public function revision(array $message): int
+	{
+		return (int)$this->db->fetchOne('SELECT revision FROM mailfollow WHERE clientid = ? AND mailmessageid = ? AND userid = 0', [$this->clientId, (int)$message['id']]);
+	}
+
+	// The fixed code of a change for the history (mailfollowlog), as change() and restore() log it.
+	private static function code(string $op, array $values): string
+	{
+		return match ($op) {
+			'need' => $values['need'] === null ? 'auto' : $values['need'] . ($values['waitingon'] !== null ? '.' . $values['waitingon'] : ''),
+			'deadline' => (int)$values['deadlineset'] ? ($values['deadline'] ?? 'none') : 'auto',
+			'followup' => $values['followup'] ?? 'none',
+		};
 	}
 
 	/**

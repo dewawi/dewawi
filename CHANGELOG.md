@@ -4,6 +4,15 @@
 
 ### Verbesserungen
 
+- E-Mail › Posteingang › *Was ist offen?* und *Zuerst bearbeiten*: Die nächste Handlung lässt sich direkt in der Zeile
+  festlegen, ohne die Nachricht zu öffnen. Neben *Erledigt* steht die zum Grund passende Handlung (*Wiedervorlage
+  morgen* bei einer Abholung ohne Nachricht, *Frist bestätigen* bei einem Tag der KI, *Übernehmen* bei einer offenen
+  Team-Anfrage, *Vorschlag öffnen* bei einer vorbereiteten Antwort), unter *Nächste Handlung* die übrigen (Wiedervorlage,
+  warten auf Kunde, Lieferant oder intern, Antwort nötig, intern bearbeiten, keine Frist). Danach bleibt die Liste an
+  derselben Stelle; ein Hinweis nennt, wo die Nachricht jetzt steht, mit *Rückgängig*. Eine Wiedervorlage nach heute
+  gilt auch bei einem verstrichenen Tag, den nur die KI gelesen hat, als Entscheidung: Die Nachricht steht bis dahin
+  unter *Wir warten* und ist an ihrem Tag wieder fällig. Ohne KI-Aufruf, ohne Versand und ohne Datenbank-Update.
+  [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - Artikel › Import, Herstellerpreisliste und Herstellerunterlagen: Absätze in den Karten dieser Seiten stehen im
   selben Abstand wie die übrigen Teile der Karte statt mit doppeltem Abstand; der Hinweis vor *Preisliste übernehmen*
   und die Erklärungen einer Formatregel rücken so zusammen. Ohne Datenbank-Update.

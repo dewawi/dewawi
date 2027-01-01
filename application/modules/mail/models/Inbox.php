@@ -863,7 +863,7 @@ class Mail_Model_Inbox
 	 * alone never makes a reply in a conversation mere advertising): its deadline or unclear field is a doubt under
 	 * "Aufräumen" only, never a second item here. 1 due: a deadline people confirmed or a follow-up is today (tenant time
 	 * zone) or past, or the deadline only the AI named while people decided nothing about the matter (a decision such as
-	 * "Wir warten" comes before an unconfirmed AI deadline, which stays a hint; peopleDue()). What people decided comes next and is never replaced by an AI result: waiting (3 once an answer arrived, else 5), a reply (3) or
+	 * "Wir warten" or a follow-up after today comes before an unconfirmed AI deadline, which stays a hint; peopleDue()). What people decided comes next and is never replaced by an AI result: waiting (3 once an answer arrived, else 5), a reply (3) or
 	 * internal work (4). An AI deadline that ended on a result that asks nothing, or a period of a code, link or session
 	 * (expired()), is to check (7), never urgent, unless a person marked the message as important, took it up or follows it
 	 * up; one of a result that asks something (asks()) is due (1), a period by the day it ended. Otherwise 2 urgent, 7 to check: a deadline the AI named without a certain day (vague, two days,
@@ -872,7 +872,8 @@ class Mail_Model_Inbox
 	 * action, also after a reply was sent, or internal work without a written reply), by the AI category alone only for a
 	 * result before version 5, a request of a shared mailbox open or in progress, marked as important,
 	 * or a deadline whose day is certain and later (no reason to hurry before its day; the list sorts it by that day within
-	 * its rank), 5 waiting: answered (a sent reply alone closes nothing) or a follow-up later, 7 to check: a business category
+	 * its rank), 5 waiting: answered (a sent reply alone closes nothing) or a follow-up later, also one people set on a
+	 * deadline only the AI named that is due, until its day, 7 to check: a business category
 	 * alone of a result since version 5 that names neither a reply nor an action (a category is no task by itself, and
 	 * nothing silently leaves the view), 6 a response to check: a
 	 * message of a known contact without an AI result and without an answer (missingReply()) that waited one working day
@@ -913,18 +914,20 @@ class Mail_Model_Inbox
 		$urgent = "WHEN $ai AND ait.priority = 'dringend' THEN 2 WHEN " . $this->unclarified() . ' THEN 7';
 		$reply = "$ai AND ait.reply = 'ja' AND $asked AND " . $this->replied() . " = ''";
 		// The AI deadline once (window()): 1 due, its day passed while people decided nothing about the matter (a period that
-		// ended on a result that asks something ended before now); 7 to check, it ended and asks nothing (expired()), 9 the
-		// same where a person marked the message as important, took it up or follows it up (open on its arrival in a shared
-		// mailbox is nobody's action, bound()); 3 a later day; 0 none.
-		$window = $this->window($zone, "IF(NOT (m.mark <=> 'important' OR " . $this->bound()['work'] . " OR $followup IS NOT NULL), 7, 9)", 'IF(mf.need IS NULL, 1, 3)',
-			"IF(ait.duedate <= $today AND mf.need IS NULL, 1, IF(ait.duedate IS NULL, 0, 3))", '0');
+		// ended on a result that asks something ended before now), 5 the same with a follow-up people set after today (one
+		// today or past is due by peopleDue()); 7 to check, it ended and asks nothing (expired()), 9 the same where a person
+		// marked the message as important, took it up or follows it up (open on its arrival in a shared mailbox is nobody's
+		// action, bound()); 3 a later day; 0 none.
+		$passed = "IF($followup IS NULL, 1, 5)";
+		$window = $this->window($zone, "IF(NOT (m.mark <=> 'important' OR " . $this->bound()['work'] . " OR $followup IS NOT NULL), 7, 9)", "IF(mf.need IS NULL, $passed, 3)",
+			"IF(ait.duedate <= $today AND mf.need IS NULL, $passed, IF(ait.duedate IS NULL, 0, 3))", '0');
 		return '(CASE WHEN ' . $this->done() . ' OR ' . $this->tidied() . ' THEN 0'
 			. " WHEN $advert AND NOT ($people) THEN 0"
 			. ' WHEN ' . $this->peopleDue($zone) . ' THEN 1'
 			. " WHEN mf.need = 'waiting' THEN IF(" . $this->answered() . ', 3, 5)'
 			. " WHEN mf.need = 'reply' THEN 3 WHEN mf.need = 'internal' THEN 4"
 			// Then the AI deadline, urgency and what is unclear; with a later day of its own a message is work (4).
-			. " ELSE COALESCE(CASE $window WHEN 1 THEN 1 WHEN 7 THEN 7 WHEN 3 THEN (CASE $urgent WHEN $reply THEN 3 ELSE 4 END) WHEN 0 THEN (CASE $urgent END) END,"
+			. " ELSE COALESCE(CASE $window WHEN 1 THEN 1 WHEN 5 THEN 5 WHEN 7 THEN 7 WHEN 3 THEN (CASE $urgent WHEN $reply THEN 3 ELSE 4 END) WHEN 0 THEN (CASE $urgent END) END,"
 			. " CASE WHEN $reply THEN (CASE WHEN $worked OR $followup IS NOT NULL OR ait.category = 'Unklar' OR ait.priority = 'unklar' THEN 3 WHEN $followed THEN 0 ELSE 3 END)"
 			. " WHEN $worked THEN 4"
 			. " WHEN $ai AND ait.reply = 'ja' OR $followup IS NOT NULL THEN 5"
@@ -1382,11 +1385,13 @@ class Mail_Model_Inbox
 	/**
 	 * The day the AI read for an action passed before today (tenant time zone) while it asks no reply of us: whether the
 	 * pickup, appointment or other step took place is unknown, so its state is to check (the list says so instead of the
-	 * step it named) and the first matters list it after urgency. A reply or call back still owed stays overdue.
+	 * step it named) and the first matters list it after urgency. A reply or call back still owed stays overdue. A follow-up
+	 * people set after today decided when to check it (rank 5 until then, rank()).
 	 */
 	private function passed(DateTimeZone $zone): string
 	{
-		return 'COALESCE(' . $this->due($zone) . ' < ' . $this->db->quote((new DateTimeImmutable('now', $zone))->format('Y-m-d'))
+		$today = $this->db->quote((new DateTimeImmutable('now', $zone))->format('Y-m-d'));
+		return 'COALESCE(' . $this->due($zone) . " < $today AND NOT COALESCE(" . self::followup() . " > $today, 0)"
 			. " AND NOT COALESCE(ait.reply <=> 'ja' OR FIND_IN_SET('schriftlich', ait.replykind) OR FIND_IN_SET('rueckruf', ait.replykind), 0), 0)";
 	}
 
@@ -1530,6 +1535,8 @@ class Mail_Model_Inbox
 		if ($open) $select->columns(['openrank' => new Zend_Db_Expr($this->rank($zone)), 'replied' => new Zend_Db_Expr($this->replied()), 'aistate' => 'ait.state',
 			'aiexpected' => new Zend_Db_Expr($this->aiExpected()), 'aiexpired' => new Zend_Db_Expr($this->expired($zone)), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon', 'duedate' => new Zend_Db_Expr($this->deadline($zone)),
 			'deadlineset' => 'mf.deadlineset', 'followup' => new Zend_Db_Expr(self::followup()), 'teamfollowup' => 'mf.followup', 'privatefollowup' => 'mp.followup',
+			// The revision of the matter, so a decision taken in the row is bound to what the row showed (Mail_Service_Follow).
+			'followrevision' => new Zend_Db_Expr('COALESCE(mf.revision, 0)'),
 			'answered' => new Zend_Db_Expr("IF(mf.need = 'waiting', " . $this->answered() . ', 0)'), 'knowncontact' => new Zend_Db_Expr($this->known()),
 			'businesssign' => new Zend_Db_Expr($this->business()),
 			'answerid' => new Zend_Db_Expr("IF(mf.need = 'waiting' AND m.messageid IS NOT NULL AND m.messageid <> '', " . $this->answer(true) . ', NULL)'),
@@ -1858,13 +1865,31 @@ class Mail_Model_Inbox
 	public function work(int $id, string $action, int $revision, ?int $target = null): void
 	{
 		[$state, $user, $where] = $this->workChange($action, $target);
+		$this->workStore($id, $action, $revision, $where, [$state, $user, $this->userId, gmdate('Y-m-d H:i:s')], $action === 'assign' ? (string)$target : null);
+	}
+
+	/**
+	 * Takes back the user's own taking up from a row of the list ("Rückgängig"): the processing state of the message before it, from
+	 * the session of that user, bound to the revision the taking up left and to the rights and condition of releasing it
+	 * (work(): in progress by this user); logged as released. @throws RuntimeException 403, 409 (changed meanwhile)
+	 */
+	public function workBack(int $id, int $revision, array $before): void
+	{
+		[, , $where] = $this->workChange('release', null);
+		$this->workStore($id, 'release', $revision, $where, [$before['workstate'], $before['workuserid'], $before['workby'], $before['workchanged']], null);
+	}
+
+	// Sets the processing state of request $id ($values: state, responsible, actor, time) where $where allows it at $revision,
+	// with its entry in the history of the matter; 403 or 409 when it did not.
+	private function workStore(int $id, string $action, int $revision, string $where, array $values, ?string $log): void
+	{
 		$this->db->beginTransaction();
 		try {
 			$changed = $this->db->query('UPDATE mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid'
 				. ' SET m.workstate = ?, m.workuserid = ?, m.workby = ?, m.workchanged = ?, m.workrevision = m.workrevision + 1 WHERE ' . $where,
-				[$state, $user, $this->userId, gmdate('Y-m-d H:i:s'), $this->clientId, $id, $revision])->rowCount();
+				[...$values, $this->clientId, $id, $revision])->rowCount();
 			// Taking over, finishing, reopening, releasing and handing over stay traceable in the history of the matter.
-			if ($changed === 1) $this->logChange($id, $action, $action === 'assign' ? (string)$target : null);
+			if ($changed === 1) $this->logChange($id, $action, $log);
 			$this->db->commit();
 		} catch (Throwable $exception) {
 			$this->db->rollBack();
@@ -2649,6 +2674,17 @@ class Mail_Model_Inbox
 	public static function tasks(array $ranks): int
 	{
 		return array_sum(array_intersect_key($ranks, array_flip(self::TASK_RANKS)));
+	}
+
+	/**
+	 * The rank of one message of the INBOX of its mailbox in the open view (Was ist offen?), null when it is not open there:
+	 * where a decision taken in its row has put it.
+	 */
+	public function rankOf(array $message, DateTimeZone $zone): ?int
+	{
+		$filter = ['view' => 'open', 'group' => '', 'rank' => ''] + self::filter([]);
+		$rank = $this->db->fetchOne($this->scoped((int)$message['mailboxid'], null, $filter, $zone, false, [(int)$message['id']])->columns(['openrank' => new Zend_Db_Expr($this->rank($zone))]));
+		return $rank !== false && (int)$rank > 0 ? (int)$rank : null;
 	}
 
 	/**
