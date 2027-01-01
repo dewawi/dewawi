@@ -515,6 +515,12 @@ Sprachmischungen und blockierte Bestandssuiten sind mit konkreten T4-Dateien dok
 Die vollständige Einzelklassifikation der 204 Hardcode-Kandidaten steht in
 [t3-hardcodes.json](t3-hardcodes.json): 144 übersetzbare, 49 technische/interne,
 neun dynamische/bereits passende und zwei fachlich offene Fundstellen.
+Diese Datei bleibt der T3-Stand. Die laufende Prüfung `classify-hardcodes.py` bewertet seit VM-27 (30.12.2026) jeden
+Kandidaten des aktuellen `audit.py`-Scans anhand von [hardcode-review.json](hardcode-review.json). Schlüssel sind Datei,
+Art, Text und ein Fingerabdruck der Quellzeile ohne Leerraum. Sie schlägt fehl bei einem neuen Kandidaten ohne Bewertung,
+bei geänderter Zeile eines bewerteten Kandidaten und bei einer Bewertung ohne Kandidat; Änderungen an anderen Stellen
+derselben Datei zählen nicht. `--draft` gibt die zu bewertenden Einträge aus, `--json` die bewerteten Kandidaten. Stand VM-27: 67 Kandidaten, keine
+sichtbaren unübersetzten Texte; die zwei Startnamen „Vorlage“ und „Hauptlager“ bleiben fachlich offen (VM-206).
 T1-/T2-Artefakte bleiben unverändert. Die neuen Abnahmeprogramme dürfen bei bestätigten
 Restfehlern bewusst Exit 1 liefern; genaue Aufrufe und tatsächliche Ergebnisse siehe T3-Bericht.
 

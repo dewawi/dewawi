@@ -1,0 +1,493 @@
+{
+  "scope": "Reviewed classification of every hard-coded text candidate of tests/translations/audit.py (VM-27, 30.12.2026): T3 assessments carried over where file, kind, text and line are unchanged, new candidates reviewed individually with DES.",
+  "assessments": [
+    {
+      "file": "application/layouts/scripts/site.phtml",
+      "kind": "html_text",
+      "text": "dispatchSiteConversionElement(document.getElementById('site-conversion-events'));",
+      "context": "1124429f1687",
+      "classification": "technical_internal",
+      "rationale": "Inline JavaScript function call misread as HTML text; no literal UI wording."
+    },
+    {
+      "file": "application/modules/admin/models/Service/ClientInitializer.php",
+      "kind": "form_label",
+      "text": "Hauptlager",
+      "context": "2aea66193633",
+      "classification": "business_unclear",
+      "rationale": "Persisted initial warehouse name. Tenant/business naming policy required; never rename existing records."
+    },
+    {
+      "file": "application/modules/admin/models/Service/ClientInitializer.php",
+      "kind": "form_label",
+      "text": "Vorlage",
+      "context": "4e25538f7c1c",
+      "classification": "business_unclear",
+      "rationale": "Persisted initial template name. Decide whether seed business names should follow tenant language; never rename existing records."
+    },
+    {
+      "file": "application/modules/admin/views/scripts/updates/index.phtml",
+      "kind": "html_text",
+      "text": "baseline/1.1.8",
+      "context": "9c66f9a39db0",
+      "classification": "technical_internal",
+      "rationale": "Migration baseline identifier shown as code next to its translated label UPDATES_BASELINE; must not be translated."
+    },
+    {
+      "file": "application/modules/calendar/views/scripts/index/participants.phtml",
+      "kind": "html_text",
+      "text": "Deutsch",
+      "context": "ebdb3df850d3",
+      "classification": "dynamic_or_translated",
+      "rationale": "Intentional German language endonym in invitation-language selector."
+    },
+    {
+      "file": "application/modules/calendar/views/scripts/index/participants.phtml",
+      "kind": "html_text",
+      "text": "English",
+      "context": "ebdb3df850d3",
+      "classification": "dynamic_or_translated",
+      "rationale": "Intentional English language endonym in invitation-language selector."
+    },
+    {
+      "file": "application/modules/contacts/views/scripts/contact/map.phtml",
+      "kind": "html_text",
+      "text": "Geoapify",
+      "context": "603e4d12f127",
+      "classification": "technical_internal",
+      "rationale": "Geoapify service/attribution brand, not a sentence to translate."
+    },
+    {
+      "file": "application/modules/contacts/views/scripts/inquiry/technical-comparison.phtml",
+      "kind": "html_text",
+      "text": "review_required · eligible=false",
+      "context": "a6553d530f42",
+      "classification": "technical_internal",
+      "rationale": "Rendered diagnostic enum and eligibility flag; preserve machine identifiers."
+    },
+    {
+      "file": "application/modules/contacts/views/scripts/inquiry/technical.phtml",
+      "kind": "html_text",
+      "text": "review_required · eligible=false",
+      "context": "00a89a954a13",
+      "classification": "technical_internal",
+      "rationale": "Rendered diagnostic enum and eligibility flag; preserve machine identifiers."
+    },
+    {
+      "file": "application/modules/mail/services/Ai.php",
+      "kind": "form_label",
+      "text": "Arten der nötigen Rückmeldung oder Arbeit, mehrere möglich, oder leer",
+      "context": "6d0678fafbee",
+      "classification": "technical_internal",
+      "rationale": "JSON schema description sent to the AI model as an instruction for its answer; never shown to users."
+    },
+    {
+      "file": "application/modules/mail/services/Suggest.php",
+      "kind": "form_label",
+      "text": "Antworttext, Ziel höchstens 1200 Zeichen, nie mehr als 3000",
+      "context": "9ce1c36b3ca3",
+      "classification": "technical_internal",
+      "rationale": "JSON schema description sent to the AI model as an instruction for its answer; never shown to users."
+    },
+    {
+      "file": "application/modules/mail/services/Suggest.php",
+      "kind": "form_label",
+      "text": "Was noch zu ergänzen oder zu prüfen ist, höchstens 300 Zeichen, oder leer",
+      "context": "e3d36a22002a",
+      "classification": "technical_internal",
+      "rationale": "JSON schema description sent to the AI model as an instruction for its answer; never shown to users."
+    },
+    {
+      "file": "application/modules/shops/models/Search.php",
+      "kind": "html_attribute",
+      "text": "LOWER(TRIM(COALESCE(NULLIF(i.shoptitle,",
+      "context": "5293f61f0095",
+      "classification": "technical_internal",
+      "rationale": "SQL expression inside model code; scanner false positive."
+    },
+    {
+      "file": "application/modules/statistics/controllers/CustomerController.php",
+      "kind": "form_label",
+      "text": "Top",
+      "context": "c29bd0a0c953",
+      "classification": "dynamic_or_translated",
+      "rationale": "Top plus computed row limit; language-neutral ranking title, not untranslated German prose."
+    },
+    {
+      "file": "application/views/scripts/error/error.phtml",
+      "kind": "html_text",
+      "text": "Exception information:",
+      "context": "063cca559764",
+      "classification": "technical_internal",
+      "rationale": "Developer-only exception diagnostics guarded by APPLICATION_ENV=development; not public production error text."
+    },
+    {
+      "file": "application/views/scripts/error/error.phtml",
+      "kind": "html_text",
+      "text": "Message:",
+      "context": "89f6718a305d",
+      "classification": "technical_internal",
+      "rationale": "Developer-only exception diagnostics guarded by APPLICATION_ENV=development."
+    },
+    {
+      "file": "application/views/scripts/error/error.phtml",
+      "kind": "html_text",
+      "text": "Stack trace:",
+      "context": "f8d391c2d7e5",
+      "classification": "technical_internal",
+      "rationale": "Developer-only stack-trace heading guarded by APPLICATION_ENV=development."
+    },
+    {
+      "file": "install/templates/footer.php",
+      "kind": "html_text",
+      "text": "DEWAWI Open Source",
+      "context": "cfa693884493",
+      "classification": "technical_internal",
+      "rationale": "DEWAWI Open Source product/brand name in installer footer."
+    },
+    {
+      "file": "js/calendar.js",
+      "kind": "html_text",
+      "text": "').val(contact.id).text(contact.name + '",
+      "context": "e359090183c7",
+      "classification": "dynamic_or_translated",
+      "rationale": "JavaScript interpolates contact name/email; no fixed wording. Personal data must not be translated."
+    },
+    {
+      "file": "js/contacts-map.js",
+      "kind": "html_text",
+      "text": "OpenStreetMap",
+      "context": "2b1e2d454a34",
+      "classification": "technical_internal",
+      "rationale": "OpenStreetMap attribution/brand; preserve attribution."
+    },
+    {
+      "file": "js/document-import.js",
+      "kind": "html_text",
+      "text": "= 400 && xhr.status",
+      "context": "7ec751de9bc7",
+      "classification": "technical_internal",
+      "rationale": "JavaScript operator or string concatenation misread as HTML text by the scanner; no literal UI wording."
+    },
+    {
+      "file": "js/global.js",
+      "kind": "html_text",
+      "text": "' + escapeDocumentValidationText(issue.text || issue.message || '') + '",
+      "context": "99f1665a4179",
+      "classification": "dynamic_or_translated",
+      "rationale": "Escaped validation issue supplied by server; upstream message codes still require API/browser coverage."
+    },
+    {
+      "file": "js/global.js",
+      "kind": "html_text",
+      "text": "' + escapeDocumentValidationText(validation.title || '') + '",
+      "context": "b7d1bf8bf643",
+      "classification": "dynamic_or_translated",
+      "rationale": "Escaped document validation title supplied by server; no literal text at this location."
+    },
+    {
+      "file": "js/global.js",
+      "kind": "html_text",
+      "text": "' + escapeHtml(item.status) + '",
+      "context": "02db509137a6",
+      "classification": "dynamic_or_translated",
+      "rationale": "Status badge of the item autocomplete; the server translates the lifecycle label (items ItemController autocomplete) before sending it."
+    },
+    {
+      "file": "js/global.js",
+      "kind": "html_text",
+      "text": "'+shown+'",
+      "context": "9780c91d764e",
+      "classification": "dynamic_or_translated",
+      "rationale": "Auto-save interpolates response display/option text; inspect upstream translations, not this concatenation."
+    },
+    {
+      "file": "js/global.js",
+      "kind": "html_text",
+      "text": "= 200 && request.status",
+      "context": "3f6fcedbf2a2",
+      "classification": "technical_internal",
+      "rationale": "HTTP status comparison parsed as HTML text; scanner false positive."
+    },
+    {
+      "file": "js/mail.js",
+      "kind": "html_text",
+      "text": "0 && own",
+      "context": "9c29cb9ff12a",
+      "classification": "technical_internal",
+      "rationale": "JavaScript operator or string concatenation misread as HTML text by the scanner; no literal UI wording."
+    },
+    {
+      "file": "js/shops.js",
+      "kind": "html_text",
+      "text": "').append('",
+      "context": "2cda716ccb16",
+      "classification": "technical_internal",
+      "rationale": "JavaScript operator or string concatenation misread as HTML text by the scanner; no literal UI wording."
+    },
+    {
+      "file": "js/shops.js",
+      "kind": "html_text",
+      "text": "= 1 && value",
+      "context": "2f9d598cf751",
+      "classification": "technical_internal",
+      "rationale": "JavaScript operator or string concatenation misread as HTML text by the scanner; no literal UI wording."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Addresses assigned to customer master records.",
+      "context": "bf769e29aea5",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Commercial quotations issued to customers.",
+      "context": "0cc5868b7844",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Credit note containing this position.",
+      "context": "4bf23dc30146",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Customer credit notes issued in relation to previous sales transactions.",
+      "context": "5b3be9d1be88",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Customer invoices issued by the company.",
+      "context": "330bb3305be6",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Customer master records used by sales and accounting documents.",
+      "context": "18d9d17abf2e",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Customer number referenced by the credit note.",
+      "context": "ab780733bbe9",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Customer number referenced by the invoice.",
+      "context": "8f3dfd3d5e33",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Customer number referenced by the quote.",
+      "context": "5bd396d85c5b",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Customer number referenced by the sales order.",
+      "context": "0e7e7a3a7acb",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Customer orders confirmed by the company.",
+      "context": "6a42c1784621",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Customer owning this address.",
+      "context": "062b7a2baff7",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Individual goods and service positions belonging to customer invoices.",
+      "context": "28038ecd0064",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Individual goods and service positions belonging to quotations.",
+      "context": "447e44339771",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Individual goods and service positions belonging to sales orders.",
+      "context": "25e66043c1a0",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Individual positions belonging to customer credit notes.",
+      "context": "3c535945618e",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Invoice containing this position.",
+      "context": "95bc4dee01b7",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Invoice referenced by the credit note, if available.",
+      "context": "add9a8a43316",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Item description.",
+      "context": "7b23bbd61ff7",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Item master record referenced by the position, if available.",
+      "context": "1360eac9fda8",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Item master records referenced by document positions.",
+      "context": "d72712cedd89",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Payment methods configured in Dewawi.",
+      "context": "44e4a450262c",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Position description stored on the document.",
+      "context": "a8349810d803",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Preceding quote, if available.",
+      "context": "8f958a97fb00",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Preceding sales order, if available.",
+      "context": "13b99053576e",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Quote containing this position.",
+      "context": "96b7668ba504",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Sales order containing this position.",
+      "context": "e15b6357540c",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Shipping and delivery methods configured in Dewawi.",
+      "context": "a5b396d4fb9d",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Tax rate assigned to the item, if available.",
+      "context": "ada28639d38d",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Export/Gobd.php",
+      "kind": "form_label",
+      "text": "Tax rates configured in Dewawi.",
+      "context": "fa481d24a793",
+      "classification": "technical_internal",
+      "rationale": "GoBD export data-dictionary description/schema metadata, not ERP UI. Localized export specifications require a separate compatibility decision."
+    },
+    {
+      "file": "library/DEEC/Form.php",
+      "kind": "html_attribute",
+      "text": "E-Mail",
+      "context": "33dde81682ce",
+      "classification": "dynamic_or_translated",
+      "rationale": "E-Mail accessible mailto label already usable in DE/EN; optional editorial normalization only."
+    },
+    {
+      "file": "tools/release/snapshot-reference.php",
+      "kind": "form_label",
+      "text": "Fresh installation from structure.sql and data.sql; covers the listed migrations without executing them.",
+      "context": "5612e6e915de",
+      "classification": "technical_internal",
+      "rationale": "Description stored in the release snapshot reference file; release tooling metadata, no UI."
+    }
+  ]
+}
