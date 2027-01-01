@@ -561,6 +561,14 @@ try:
         checks += 2
         submit("[data-source-rules] a[href*='area=attribute']")
         loaded("!!document.querySelector('#source-rule-models')")
+        # A model row with its label (KO, P-C c): the label, here 'Modello', may name model names such as sizes too, beside item and
+        # manufacturer numbers; a row label of the attributes is offered the same, as it was offered the numbers.
+        driver.execute("document.querySelector('#source-rule-models').value = '0'; document.querySelector('#source-rule-models').form.querySelector('button[type=submit]').click();")
+        loaded("location.search.indexOf('models=0') > 0 && location.search.indexOf('models=0b') < 0 && !!document.querySelector('.dw-source-rule-heads > li')")
+        label = driver.execute("var li = [...document.querySelectorAll('.dw-source-rule-heads > li')].find(l => l.querySelector('strong').innerText === 'Modello'); return li ? {choices: [...li.querySelectorAll('select[name^=meaning] option')].map(o => o.value),"
+                               " model: (li.querySelector('select[name^=meaning] option[value=model]') || {}).innerText, errors: window.dwTestErrors} : null;")
+        verify(label is not None and label["choices"][:4] == ["", "sku", "manufacturersku", "model"] and label["model"] == "Modellnamen/Baugrößen" and not label["errors"], f"The labelled model row in the editor: {label}")
+        checks += 1
         # A model row without label (KO L2): its numbers are one entry, listed first, that offers only item and manufacturer
         # numbers and model names (P-C). Chosen for this sheet, whose heads have the label 'Modello', the label is one of the numbers and no column
         # is left for the row labels, so only that entry is listed.

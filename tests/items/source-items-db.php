@@ -700,6 +700,50 @@ $twiceModels = $takeover->newModels($twiceFile, $namedFormat);
 check(array_map(static fn(array $row): array => [$row['page'], $row['identifier'], $row['table']], $twiceModels['new']) === [[1, '18', 1], [1, '21', 1], [2, '24', 2]] && count($takeover->preview($twiceFile, $namedFormat)['held']) === 5,
 	'Each new size once, at its first place: ' . json_encode($twiceModels['new']));
 
+// A model row labelled with the name of its series over sizes (KO, P-C c): its label may name model names too, under a rule
+// with the series (number from series and size) or without one (number entered). Its sizes find items by alias only.
+$labelled = PdfTableFixtures::pdf([PdfTableFixtures::table([15, 60, 90, 120], 40, [['Serie A', '12', '18', '24'], ['Refrigerante', 'R32', 'R290', 'R744']])]);
+$db->query('INSERT INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $labelled), strlen($labelled), 'application/pdf']);
+$path = DEEC_Storage::library(7, hash('sha256', $labelled));
+if (!is_dir(dirname(BASE_PATH . '/' . $path))) mkdir(dirname(BASE_PATH . '/' . $path), 0770, true);
+file_put_contents(BASE_PATH . '/' . $path, $labelled);
+$db->insert('librarydocument', ['clientid' => 7, 'title' => 'Serie A Baugrößen', 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
+$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => 'serie-a.pdf', 'contenttype' => 'application/pdf', 'size' => strlen($labelled), 'sha256' => hash('sha256', $labelled), 'status' => 'ok',
+	'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
+$labelledFile = $source->capture($job, (int)$db->lastInsertId());
+check((new Items_Service_SourceWorker($db))->run(60)['done'] === 1, 'The worker read the labelled sizes');
+// The row the reader gives the labelled sizes: the column heads (0) or, as on a real data sheet, a row of the table.
+$read = (new Items_Service_Source())->result($labelledFile)['tables'][0];
+$labelRow = in_array('Serie A', array_column($read['columns'], 'title'), true) ? 0 : (int)array_values(array_filter($read['rows'], static fn(array $line): bool => in_array('Serie A', array_map(static fn(array $cell): string => trim((string)$cell['text']), $line['cells']), true)))[0]['row'];
+$labelRule = static fn(?int $series): array => ['columns' => ['model' => ['Serie A']], 'models' => ['row' => $labelRow]] + ($series === null ? [] : ['series' => $series]) + $attributeRule;
+check(fails(static fn() => Items_Service_SourceFormat::check($labelRule(42))) === 'none' && Items_Service_SourceFormat::check($labelRule(42))['columns'] === ['model' => ['Serie A']]
+	&& Items_Service_SourceRuleForm::rule('attribute', ['meaning' => ['model', 'attr:refrigerant'], 'unit' => ['', ''], 'condition' => ['', ''], 'models' => (string)$labelRow, 'series' => '42'] + $form, ['Serie A', 'Refrigerante'])['columns'] === ['model' => ['Serie A']]
+	&& Items_Service_SourceRuleForm::start(Items_Service_SourceFormat::check($labelRule(42)))['meanings'][Items_Service_SourceFormat::same('Serie A')] === ['model', null, null]
+	&& fails(static fn() => Items_Service_SourceFormat::check(['columns' => ['model' => ['Serie A']]] + $attributeRule)) === 'ITEMS_SOURCE_RULE'
+	&& fails(static fn() => Items_Service_SourceFormat::check(['columns' => ['model' => ['Serie A']], 'models' => ['row' => 0, 'field' => 'model']] + $attributeRule)) === 'ITEMS_SOURCE_RULE'
+	&& Items_Service_SourceFormat::check(['columns' => ['manufacturersku' => ['Modell']], 'models' => ['row' => 0]] + $attributeRule)['columns'] === ['manufacturersku' => ['Modell']],
+	'A labelled model row of model names; model names as a column only beside a labelled model row');
+$labelSeries = $formats->save(3, 'Serie A beschriftet', $labelRule(42));
+$formats->review($labelSeries);
+$labelAny = $formats->save(3, 'Baugrößen beschriftet', $labelRule(null));
+$formats->review($labelAny);
+$labelShape = static fn(array $models): array => array_map(static fn(array $row): array => [$row['page'], $row['identifier'], $row['field'], $row['table']], $models['new']);
+$seriesLabelled = $takeover->preview($labelledFile, $labelSeries);
+$anyLabelled = $takeover->preview($labelledFile, $labelAny);
+check($held($seriesLabelled) === [['18', 'missing'], ['24', 'missing']] && $labelShape($takeover->newModels($labelledFile, $labelSeries)) === [[1, '18', 'model', 1], [1, '24', 'model', 1]]
+	&& $held($anyLabelled) === [['12', 'ambiguous'], ['18', 'missing'], ['24', 'missing']] && $labelShape($takeover->newModels($labelledFile, $labelAny)) === [[1, '18', 'model', 1], [1, '24', 'model', 1]]
+	&& $attributeRows() === $after,
+	'Labelled sizes find items by alias of the series only; the new ones are offered as model names: ' . json_encode([$held($seriesLabelled), $held($anyLabelled)]));
+// New items from them: with the series the number built from series and size, without one a number to enter; both titled
+// and aliased by the size, never the bare size as item or manufacturer number.
+$fromSeries = $newItems->preview($labelledFile, null, false, $labelSeries, true);
+$fromAny = $newItems->preview($labelledFile, null, false, $labelAny, true);
+check(array_map(static fn(array $row) => [$row['sku'], $row['alias'] ?? null, $row['fields'], $row['seriesid'] ?? null, $row['enter'] ?? false], $fromSeries['proposals'])
+		=== [['Serie A-18', '18', ['title' => 'Serie A 18'], 42, false], ['Serie A-24', '24', ['title' => 'Serie A 24'], 42, false]]
+	&& array_map(static fn(array $row) => [$row['sku'], $row['alias'] ?? null, $row['fields'], $row['seriesid'] ?? null, $row['enter'] ?? false], $fromAny['proposals'])
+		=== [['', '18', ['title' => '18'], null, true], ['', '24', ['title' => '24'], null, true]],
+	'New items of labelled sizes: ' . json_encode([$fromSeries['proposals'], $fromAny['proposals']]));
+
 // Every reason and field has its text in every language.
 foreach (['de_DE', 'en_US'] as $language) {
 	$texts = require $root . '/languages/' . $language . '/items/import.php';

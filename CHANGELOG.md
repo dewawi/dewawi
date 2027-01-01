@@ -105,6 +105,11 @@
   Artikelnummer, die Sie eintragen; erst dann lässt sich die Zeile wählen. Bezeichnung und Modellname kommen aus der
   Unterlage, eine Nummer wird nie erfunden; eine vergebene, doppelte oder fehlende Nummer legt nichts an und markiert
   die Zeile. Ohne Datenbank-Update. [Details](docs/documents.md#finding-the-items-of-a-document)
+- Artikel › Herstellerunterlagen: Steht über den Baugrößen eines Datenblatts oder Katalogs eine Beschriftung, etwa der
+  Name der Baureihe, lässt sich diese Zeile in der Formatregel jetzt ebenfalls als *Modellnamen/Baugrößen* lesen. Neue
+  Geräte erhalten dann mit Baureihe auf Wunsch eine Artikelnummer aus Baureihe und Baugröße, ohne Baureihe ein Feld zum
+  Eintragen, und die Baugröße als Modellname, statt die blanke Baugröße als Artikel- und Herstellernummer. Ohne
+  Datenbank-Update.
 - E-Mail › Vorbereitete Antworten abarbeiten: Der Filter *Antwort vorbereitet* (Schnellfilter neben den übrigen
   KI-Filtern und unter *Weitere Filter*) zeigt die Nachrichten, für die eine Antwort für Sie vorbereitet und noch nicht
   übernommen ist. Nach dem Übernehmen einer solchen Antwort führen der Editor und nach dem Senden die Seite der

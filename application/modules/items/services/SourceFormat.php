@@ -72,12 +72,14 @@ final class Items_Service_SourceFormat
 	public static function check(array $rule): array
 	{
 		$area = $rule['area'] ?? null;
-		$fields = match($area) { 'pricelist' => Items_Service_PriceList::FIELDS, 'item' => Items_Service_SourceItems::FIELDS, 'attribute' => ['sku', 'manufacturersku'], 'relation' => Items_Service_SourceRelations::FIELDS, default => [] };
 		// The numbers of a model row without label stand under no column head: its field names them (KO L2).
 		$layouts = $area === 'attribute' && is_array($rule['models'] ?? null) ? self::layouts($rule['models']) : [];
 		$bare = $layouts && !array_filter($layouts, static fn($layout): bool => !is_array($layout) || !isset($layout['field']));
+		// The label of a model row may name model names such as sizes too, as the series name over them does (KO, P-C c).
+		$labelled = !$bare && $layouts;
+		$fields = match($area) { 'pricelist' => Items_Service_PriceList::FIELDS, 'item' => Items_Service_SourceItems::FIELDS, 'attribute' => $labelled ? self::BARE : ['sku', 'manufacturersku'], 'relation' => Items_Service_SourceRelations::FIELDS, default => [] };
 		$valid = $fields && !array_diff(array_keys($rule), self::KEYS[$area]) && ($rule['version'] ?? null) === self::VERSION
-			&& is_array($rule['columns'] ?? null) && !array_diff(array_keys($rule['columns']), $fields) && ($bare || isset($rule['columns']['sku']) || isset($rule['columns']['manufacturersku']))
+			&& is_array($rule['columns'] ?? null) && !array_diff(array_keys($rule['columns']), $fields) && ($bare || isset($rule['columns']['sku']) || isset($rule['columns']['manufacturersku']) || isset($rule['columns']['model']))
 			&& match($area) {
 				'item' => (bool)array_diff(array_keys($rule['columns']), ['sku', 'manufacturersku']),
 				'attribute' => is_array($rule['attributes'] ?? null) && array_is_list($rule['attributes']) && $rule['attributes'] && count($rule['attributes']) <= self::ATTRIBUTES,
