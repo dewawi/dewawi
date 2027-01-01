@@ -96,6 +96,9 @@
 
 ### Fehlerbehebungen
 
+- E-Mail › KI-Prüfung: Ist das Tageskontingent ausgeschöpft, nennt die Zeile zu den KI-Prüfungen (Posteingang und
+  Postfach) auch zwischen Mitternacht und 1 Uhr (im Sommer 2 Uhr) den richtigen Zeitpunkt, ab dem es weitergeht; bisher
+  stand dort in dieser Stunde ein Tag zu spät.
 - E-Mail › Posteingang: Woher eine Frist stammt (etwa „morgen“ in der Mail vom 28.12.) und der Hinweis, das Datum zu
   prüfen, stehen wieder in der Zeile der Frist; was folgt, etwa *Antwort erbeten*, beginnt keine eigene Zeile mehr.
 - E-Mail › Postfach: Ist der Abruf eines gemeinsamen Postfachs ausgeschaltet, zeigt ein nicht freigegebener Ordner

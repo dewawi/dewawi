@@ -2619,11 +2619,14 @@ class Mail_Model_Inbox
 			// Only ticked and existing messages wait: they keep to the share of the daily limit for them.
 			$share = !array_diff_key($status['origins'], ['select' => 0, 'bulk' => 0]) ? Mail_Service_AiWorker::delay($this->db, $this->clientId, true) : null;
 			$pause = Mail_Service_AiWorker::pauses($this->db)[$this->clientId] ?? null;
+			// The limits count per UTC day: they go on at the start of the next one. Computed from the UTC date, as
+			// strtotime('tomorrow UTC') takes "tomorrow" of the default time zone (a day late after its midnight).
+			$nextDay = gmdate('Y-m-d 00:00:00', time() + 86400);
 			[$status['wait'], $status['until']] = match (true) {
 				$worker['state'] !== 'active' => ['worker', null],
 				$pause !== null => ['paused', gmdate('Y-m-d H:i:s', $pause['until'])],
-				$daily === 'limit' => ['limit', gmdate('Y-m-d H:i:s', strtotime('tomorrow UTC'))],
-				$share === 'limit' => ['share', gmdate('Y-m-d H:i:s', strtotime('tomorrow UTC'))],
+				$daily === 'limit' => ['limit', $nextDay],
+				$share === 'limit' => ['share', $nextDay],
 				$share === 'none' => ['none', null],
 				default => [null, null] };
 		}

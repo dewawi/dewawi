@@ -834,7 +834,14 @@ $line = $inbox(1551)->aiStatus($stockBox);
 check($line['wait'] === 'worker' && $line['worker'] === $hourAgo, 'A background check that stopped an hour ago: named with its last start');
 $db->update('mailworker', ['started' => gmdate('Y-m-d H:i:s'), 'finished' => null], ['id = ?' => 2]);
 $line = $inbox(1551)->aiStatus($stockBox);
-check($line['wait'] === 'share' && $line['until'] === gmdate('Y-m-d 00:00:00', strtotime('tomorrow UTC')), 'Only existing messages wait: for the share of the next UTC day: ' . json_encode($line));
+check($line['wait'] === 'share' && $line['until'] === gmdate('Y-m-d 00:00:00', time() + 86400), 'Only existing messages wait: for the share of the next UTC day: ' . json_encode($line));
+// The next UTC day also where the default time zone already has another date (VM-224: after midnight in Berlin it was a
+// day late): a zone 14 hours ahead from noon UTC on, 12 hours behind before.
+$defaultZone = date_default_timezone_get();
+date_default_timezone_set((int)gmdate('G') >= 12 ? 'Pacific/Kiritimati' : 'Etc/GMT+12');
+$shifted = [date('Y-m-d') !== gmdate('Y-m-d'), $inbox(1551)->aiStatus($stockBox)['until']];
+date_default_timezone_set($defaultZone);
+check($shifted === [true, gmdate('Y-m-d 00:00:00', time() + 86400)], 'The next UTC day whatever date the default time zone has: ' . json_encode($shifted));
 $calls = (int)$db->fetchOne('SELECT calls FROM mailaiusage WHERE clientid = 1 AND day = ?', [gmdate('Y-m-d')]);
 $db->update('mailaiusage', ['calls' => 10], ['clientid = ?' => 1, 'day = ?' => gmdate('Y-m-d')]);
 check($inbox(1551)->aiStatus($stockBox)['wait'] === 'limit', 'Daily limit of the company reached: named as such');
