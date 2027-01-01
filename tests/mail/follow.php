@@ -438,11 +438,26 @@ check($job['state'] === 'done' && $job['deadline'] === 'bis morgen' && $job['due
 $aiDay = static fn(int $id) => $db->fetchOne('SELECT duedate FROM mailai WHERE mailmessageid = ?', [$id]);
 $maintenance = new Mail_Service_Maintenance($db, 1);
 $before = $maintenance->deadlines(false);
-[$stale, $confirmedDay, $removedDay] = array_map(static fn(int $n) => $import($own, "Teslim tarihi $n", [], 'Müşteri <musteri@kunde.test>', 'Teslim tarihini cumaya kadar onaylar mısınız?', 3), [1, 2, 3]);
+// "By <weekday>" in Turkish for the next working day after the day a message came in ("cumaya kadar" a day after Thursday,
+// "pazartesiye kadar" after Friday): never its own weekday, which names no day (Mail_Service_Deadline::resolve()).
+$byWeekday = static function (string $receivedUtc) use ($zone): string {
+	$day = (new DateTimeImmutable($receivedUtc, new DateTimeZone('UTC')))->setTimezone($zone)->modify('+1 day');
+	while ((int)$day->format('N') > 5) $day = $day->modify('+1 day');
+	return ['pazartesiye', 'salıya', 'çarşambaya', 'perşembeye', 'cumaya'][(int)$day->format('N') - 1] . ' kadar';
+};
+$receivedOf = static fn(int $id): string => (string)$db->fetchOne('SELECT receivedutc FROM mailmessage WHERE id = ?', [$id]);
+$named = array_map(static fn(int $days) => Mail_Service_Deadline::resolve($byWeekday($at = gmdate('Y-m-d H:i:s', strtotime("2027-01-04 08:00:00 UTC +$days days"))), $at, $zone), range(0, 6));
+check(!in_array(null, $named, true), 'The Turkish words of a day name one whatever day of the week the message came in: ' . json_encode($named));
+// A message asking for a confirmation by a weekday, three hours ago, and the words the AI took from it.
+$askedBy = static function (string $subject) use ($import, $own, $byWeekday, $receivedOf): array {
+	$id = $import($own, $subject, [], 'Müşteri <musteri@kunde.test>', 'Teslim tarihini ' . $byWeekday(gmdate('Y-m-d H:i:s', time() - 3 * 3600)) . ' onaylar mısınız?', 3);
+	return [$id, $byWeekday($receivedOf($id))];
+};
+[[$stale, $words], [$confirmedDay], [$removedDay]] = array_map(static fn(int $n) => $askedBy("Teslim tarihi $n"), [1, 2, 3]);
 // As the reader before Turkish stored them: the words, no day.
-foreach ([$stale, $confirmedDay, $removedDay] as $id) $result($id, 'Lieferung', 'normal', 'ja', 'cumaya kadar');
+foreach ([$stale, $confirmedDay, $removedDay] as $id) $result($id, 'Lieferung', 'normal', 'ja', $byWeekday($receivedOf($id)));
 check($change(2901, $confirmedDay, 'deadline', $day(3), 0) === 'follow_deadline' && $change(2901, $removedDay, 'deadline', 'none', 0) === 'follow_deadline', 'Deadlines decided by people');
-$friday = Mail_Service_Deadline::resolve('cumaya kadar', (string)$db->fetchOne('SELECT receivedutc FROM mailmessage WHERE id = ?', [$stale]), $zone);
+$friday = Mail_Service_Deadline::resolve($words, $receivedOf($stale), $zone);
 $calls = $db->fetchOne('SELECT SUM(calls) FROM mailaiusage');
 $dry = $maintenance->deadlines(false);
 check($friday !== null && $dry['changes'] === $before['changes'] + 1 && $dry['confirmed'] === $before['confirmed'] + 2 && !isset($dry['changed']) && $aiDay($stale) === null,
@@ -458,9 +473,9 @@ $again = $maintenance->deadlines(true);
 check($again['changes'] === 0 && $again['changed'] === [] && $db->fetchOne('SELECT SUM(calls) FROM mailaiusage') === $calls, 'A second run changes nothing; no AI call');
 // People decide between the dry run and the run with apply: the run reads again and changes only what is still the AI's.
 $jobOf = static fn(int $id) => (int)$db->fetchOne('SELECT id FROM mailai WHERE mailmessageid = ?', [$id]);
-$staleCase = static function (string $name) use ($import, $result, $own): int {
-	$id = $import($own, $name, [], 'Müşteri <musteri@kunde.test>', 'Teslim tarihini cumaya kadar onaylar mısınız?', 3);
-	$result($id, 'Lieferung', 'normal', 'ja', 'cumaya kadar');
+$staleCase = static function (string $name) use ($askedBy, $result): int {
+	[$id, $words] = $askedBy($name);
+	$result($id, 'Lieferung', 'normal', 'ja', $words);
 	return $id;
 };
 [$kept, $confirmedLater, $removedLater] = array_map($staleCase, ['Sipariş 1', 'Sipariş 2', 'Sipariş 3']);
