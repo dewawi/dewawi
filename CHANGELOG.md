@@ -4,6 +4,13 @@
 
 ### Verbesserungen
 
+- E-Mail › Antworten aus *Was ist offen?*: Wer eine dort geöffnete Nachricht beantwortet oder weiterleitet, findet auf
+  der Seite des Versands nach der Annahme durch den Mailserver *Nächste offene: <Betreff>* und kommt mit einem Klick zur
+  nächsten offenen Nachricht der Liste, ohne Umweg über die Liste; am Ende steht *Keine weitere offene Nachricht*, dazu
+  *Zurück zur Liste*. Die beantwortete Nachricht kommt dabei nie wieder. Bei einem abgelehnten, teilweise abgelehnten
+  oder unklaren Versand steht das Problem vorn, ohne Weiter; eine vorbereitete Antwort führt wie bisher zur *Nächsten
+  vorbereiteten Antwort*. Versendet und gespeichert wird genau dasselbe wie bisher. Ohne Datenbank-Update.
+  [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - E-Mail › Posteingang: Ist im persönlichen Postfach nichts offen, in den Team-Postfächern aber schon, nennen Startansicht
   und *Was ist offen?* die Anzahl mit dem Weg dorthin („In Ihren Team-Postfächern: 3 offen. *Alle Posteingänge ›*“). Die
   Anzahl ist dieselbe wie unter *Alle Posteingänge › Was ist offen?*; die Standardauswahl bleibt das persönliche Postfach.

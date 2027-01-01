@@ -12,6 +12,7 @@ class Mail_ComposeController extends Zend_Controller_Action
 
 	private ?Mail_Service_Compose $compose = null;
 	private ?Application_Service_Documents $documents = null;
+	private ?Mail_Model_Inbox $inbox = null;
 
 	public function init()
 	{
@@ -113,7 +114,7 @@ class Mail_ComposeController extends Zend_Controller_Action
 				// A suggestion taken into this draft whose sources were withdrawn or changed since: the text stays, a review is asked for.
 				'stale' => $id !== null && (new Mail_Service_Suggest($compose->db()))->stale($id),
 				// A prepared reply taken into this draft: the way to the next one (M4-3).
-				'nextPrepared' => $id !== null ? $this->nextPrepared($id) : null,
+				'nextPrepared' => $id !== null ? $this->nextPrepared($id) : null, 'carry' => $this->carried(),
 				// Documents: the choice for readers of them, and per attached document whether it can still be sent as attached.
 				'documents' => $this->documents()->reader(), 'documentStates' => $this->documentStates($draft['files']),
 				'documentLanguage' => str_starts_with((string)Zend_Registry::get('Zend_Locale'), 'en') ? 'en' : 'de']);
@@ -126,7 +127,27 @@ class Mail_ComposeController extends Zend_Controller_Action
 	{
 		$compose = $this->compose();
 		$taken = $compose->db()->fetchOne('SELECT mailmessageid FROM mailsuggest WHERE clientid = ? AND userid = ? AND draftid = ? AND origin IS NOT NULL', [$compose->clientId(), $compose->userId(), $draftId]);
-		return $taken !== false ? (new Mail_Model_Inbox())->nextPrepared((int)$taken, $this->zone()) : null;
+		return $taken !== false ? $this->inbox()->nextPrepared((int)$taken, $this->zone()) : null;
+	}
+
+	// One inbox model per request, so the place and the next message check the membership once.
+	private function inbox(): Mail_Model_Inbox
+	{
+		return $this->inbox ??= new Mail_Model_Inbox();
+	}
+
+	/**
+	 * The open view a message was answered from (reply, reply all, forward on its page opened there, with the place of its
+	 * row, pos): its context as Mail_Model_Inbox::context() validates it, from the address of each step of the editor and
+	 * of the attempt, checked again on each use and never stored. The ERP object of a message opened from there is left
+	 * out, so it never becomes a link target of the draft. Empty without such a place, and then without a query, as for
+	 * any other list. $list receives the place and filter as validated.
+	 */
+	private function carried(?array &$list = null): array
+	{
+		$query = $this->getRequest()->getQuery();
+		$context = ($query['view'] ?? null) === 'open' && isset($query['pos']) ? $this->inbox()->context($query, $list) : [];
+		return isset($context['pos']) ? array_diff_key($context, ['origin' => 1, 'back' => 1]) : [];
 	}
 
 	// Per attached document (draft file id) its state now and, when a newer version replaces it, that version.
@@ -400,7 +421,13 @@ class Mail_ComposeController extends Zend_Controller_Action
 			catch (RuntimeException $exception) { $files = null; }
 			// Opened from the history of an ERP object (contacts/email): the way back there, as for a mailbox message.
 			$way = Mail_Service_Links::way($this->getRequest()->getQuery());
-			$this->view->assign(['send' => $send, 'files' => $files, 'notice' => $this->notice(), 'zone' => $this->zone(), 'nextPrepared' => $this->nextPrepared((int)$send['draftid']),
+			// Answered from Was ist offen?: once the server accepted the message, the open one after its row there, the
+			// answered message left out; a prepared reply keeps its own way on (nextPrepared).
+			$carry = $this->carried($list);
+			$prepared = $this->nextPrepared((int)$send['draftid']);
+			$next = $carry && $send['state'] === 'accepted' && $prepared === null && $send['sourceid'] !== null
+				? $this->inbox()->following($list['mailbox'], $list['folder'], $list['filter'], $this->zone(), $carry['pos'], (int)$send['sourceid']) : null;
+			$this->view->assign(['send' => $send, 'files' => $files, 'notice' => $this->notice(), 'zone' => $this->zone(), 'nextPrepared' => $prepared, 'carry' => $carry, 'next' => $next,
 				'origin' => $way['origin'] !== null ? (new Mail_Service_Links())->origin($way['origin']) : null, 'way' => array_filter($way)]);
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
@@ -507,6 +534,8 @@ class Mail_ComposeController extends Zend_Controller_Action
 	{
 		$id = $query['id'] ?? null;
 		unset($query['id']);
+		// The list a message was answered from goes on to the editor and the attempt, checked again (carried()).
+		if ($action !== 'index') $query += $this->carried();
 		$url = $this->view->url(['module' => 'mail', 'controller' => 'compose', 'action' => $action] + ($id ? ['id' => $id] : []), 'default', true);
 		$this->_helper->redirector->gotoUrl($url . ($query ? '?' . http_build_query($query) : ''), ['prependBase' => false]);
 	}

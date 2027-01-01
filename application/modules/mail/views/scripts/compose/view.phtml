@@ -11,28 +11,38 @@ $editable = $send['draftstate'] === 'open';
 $error = $send['error'] !== null && preg_match('/^(MAIL|MESSAGES)_[A-Z_]+$/D', (string)$send['error']) ? $send['error'] : null;
 $origin = $this->origin;
 $way = $this->way ? '?' . http_build_query($this->way) : '';
+// The list the message was answered from (ComposeController::carried()): the way back to it and the open message after its row.
+$carry = $this->carry ? '?' . http_build_query($this->carry) : '';
+$self = $this->way || $this->carry ? '?' . http_build_query($this->way + $this->carry) : '';
+$listQuery = array_diff_key($this->carry, ['pos' => 1]);
+$next = $this->next ?: null;
+$nextSubject = $next ? (trim((string)$next['subject']) !== '' ? $next['subject'] : $this->translate('MAIL_NO_SUBJECT')) : null;
 ?>
 <div class="dw-mail-header">
 	<h2 class="dw-mail-title"><?php echo $e(trim((string)$send['subject']) !== '' ? $send['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></h2>
 	<div class="dw-mail-actions">
 		<?php if ($origin): ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($this->url($origin['link'], 'default', true) . (isset($this->way['back']) ? '?' . http_build_query(['back' => $this->way['back']]) : '')); ?>"><?php echo $e(sprintf($this->translate('MAIL_BACK_ORIGIN'), $this->translate('MAIL_LINK_TYPE_' . strtoupper($origin['type'])) . ($origin['number'] !== null ? ' ' . $origin['number'] : '') . ($origin['type'] === 'contactperson' && $origin['detail'] ? ' ' . $origin['detail'] : ''))); ?></a><?php endif; ?>
+		<?php if ($this->carry): ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true) . ($listQuery ? '?' . http_build_query($listQuery) : '') . ($send['sourceid'] !== null ? '#mail-row-' . (int)$send['sourceid'] : '')); ?>" data-mail-back-list><?php echo $e($this->translate('MAIL_BACK_LIST')); ?></a><?php endif; ?>
 		<a class="dw-btn dw-btn--ghost" href="<?php echo $e($url(['action' => 'index'])); ?>"><?php echo $e($this->translate('MAIL_DRAFTS')); ?></a>
 	</div>
 </div>
 <div class="dw-alert dw-alert--<?php echo $tone; ?> dw-mail-send-result" role="status">
 	<p><strong><?php echo $e($this->translate('MAIL_SEND_STATE_' . strtoupper($state))); ?></strong></p>
 	<?php if ($state !== 'accepted' && !in_array($state, Mail_Service_Send::RUNNING, true)): ?><p><?php echo $e($this->translate($state === 'blocked' && $error ? $error : 'MAIL_SEND_HELP_' . strtoupper($state))); ?></p><?php endif; ?>
-	<?php if (in_array($state, Mail_Service_Send::RUNNING, true)): ?><p><a href="<?php echo $e($url(['action' => 'view', 'id' => (int)$send['id']]) . $way); ?>"><?php echo $e($this->translate('MAIL_SEND_REFRESH')); ?></a></p><?php endif; ?>
+	<?php if (in_array($state, Mail_Service_Send::RUNNING, true)): ?><p><a href="<?php echo $e($url(['action' => 'view', 'id' => (int)$send['id']]) . $self); ?>"><?php echo $e($this->translate('MAIL_SEND_REFRESH')); ?></a></p><?php endif; ?>
 	<?php if ($send['rejected']): ?>
 	<p><?php echo $e($this->translate('MAIL_SEND_REJECTED')); ?></p>
 	<ul class="dw-mail-send-rejected"><?php foreach ($send['rejected'] as $address): ?><li><?php echo $e($address); ?></li><?php endforeach; ?></ul>
 	<?php endif; ?>
 	<div class="dw-mail-actions">
-		<?php if ($editable): ?><a class="dw-btn dw-btn--primary" href="<?php echo $e($url(['action' => 'edit', 'id' => (int)$send['draftid']])); ?>"><?php echo $e($this->translate('MAIL_SEND_EDIT')); ?></a><?php endif; ?>
+		<?php if ($editable): ?><a class="dw-btn dw-btn--primary" href="<?php echo $e($url(['action' => 'edit', 'id' => (int)$send['draftid']]) . $carry); ?>"><?php echo $e($this->translate('MAIL_SEND_EDIT')); ?></a><?php endif; ?>
 		<?php // Sent from a prepared reply: on to the next one waiting (M4-3). ?>
 		<?php if ($this->nextPrepared && in_array($state, Mail_Service_Send::SENT, true)): ?><a class="dw-btn dw-btn--primary" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$this->nextPrepared], 'default', true) . '?' . http_build_query(['all' => '1', 'view' => 'open', 'prepared' => '1'])); ?>" data-mail-next-prepared><?php echo $e($this->translate('MAIL_NEXT_PREPARED')); ?></a><?php endif; ?>
+		<?php // Answered from Was ist offen? and accepted by the server: on to the open message after its row there (only without a prepared reply). ?>
+		<?php if ($next): ?><a class="dw-btn dw-btn--primary" rel="next" data-mail-next="<?php echo (int)$next['id']; ?>" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$next['id']], 'default', true) . '?' . http_build_query(['pos' => $next['position']] + $this->carry)); ?>" title="<?php echo $e($nextSubject); ?>"><?php echo $e($this->translate('MAIL_NEXT_OPEN')); ?> <span class="dw-mail-next-subject"><?php echo $e($nextSubject); ?></span> <span aria-hidden="true">›</span></a>
+		<?php elseif ($this->next === false): ?><span class="dw-mail-muted" data-mail-next-end><?php echo $e($this->translate('MAIL_NEXT_OPEN_END')); ?></span><?php endif; ?>
 		<?php if (in_array($state, ['partial', 'unclear'], true)): ?>
-		<form class="dw-mail-inline" method="post" action="<?php echo $e($url(['action' => 'again'])); ?>">
+		<form class="dw-mail-inline" method="post" action="<?php echo $e($url(['action' => 'again']) . $carry); ?>">
 			<input type="hidden" name="id" value="<?php echo (int)$send['id']; ?>">
 			<button class="dw-btn" type="submit"><?php echo $e($this->translate($state === 'partial' ? 'MAIL_SEND_AGAIN_REJECTED' : 'MAIL_SEND_AGAIN_UNCLEAR')); ?></button>
 		</form>
@@ -44,7 +54,7 @@ $way = $this->way ? '?' . http_build_query($this->way) : '';
 	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_SENTCOPY_STATE_' . strtoupper((string)$send['copystate']))); ?></p>
 	<?php // Only a copy the mail server refused may be written again; the message itself is never sent again. ?>
 	<?php if ($send['copystate'] === 'failed'): ?>
-	<form class="dw-mail-inline" method="post" action="<?php echo $e($url(['action' => 'copy'])); ?>">
+	<form class="dw-mail-inline" method="post" action="<?php echo $e($url(['action' => 'copy']) . $carry); ?>">
 		<input type="hidden" name="id" value="<?php echo (int)$send['id']; ?>">
 		<button class="dw-btn" type="submit"><?php echo $e($this->translate('MAIL_SENTCOPY_AGAIN')); ?></button>
 	</form>

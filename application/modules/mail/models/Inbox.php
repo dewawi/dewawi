@@ -1284,6 +1284,60 @@ class Mail_Model_Inbox
 	}
 
 	/**
+	 * Selected place of a list request: a folder this user may open (which implies its mailbox), otherwise the INBOX of one
+	 * or all mailboxes; an invalid value or a folder not to be opened is not found (404).
+	 * @return array{0: ?int, 1: ?array}
+	 */
+	public function place(array $values): array
+	{
+		$valid = static fn($value) => $value === null || $value === '' ? null : (filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]) ?: false);
+		[$mailboxId, $folderId] = [$valid($values['mailbox'] ?? null), $valid($values['folder'] ?? null)];
+		if ($mailboxId === false || $folderId === false) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$folder = $folderId !== null ? $this->folder($folderId) : null;
+		return [$folder ? (int)$folder['id'] : $mailboxId, $folder];
+	}
+
+	/**
+	 * List context carried from the list into a message and back: place, filter and page, validated again on each use. A
+	 * place that is no longer valid (another folder, a withdrawn release) is dropped. all=1 marks the combined list of all
+	 * inboxes, which has no place of its own; it only keeps the way back and never widens what a list or an action covers.
+	 * pos is the place of the row a message was opened at in an open view, for the next open one (following()). $list receives
+	 * the place and filter as validated.
+	 */
+	public function context(array $values, ?array &$list = null): array
+	{
+		try { [$mailboxId, $folder] = $this->place($values); } catch (RuntimeException $exception) { [$mailboxId, $folder] = [null, null]; }
+		if ($folder === null && $mailboxId !== null && !$this->member($mailboxId)) $mailboxId = null;
+		$filter = self::filter($values);
+		$page = filter_var($values['page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 2, 'max_range' => 100000]]) ?: null;
+		// The anchor of a later page (anchor()), only in the form the list's order accepts.
+		$anchor = $page !== null ? $this->anchor($values, self::rest($filter, $folder)) : null;
+		$all = ($values['all'] ?? '') === '1' && $folder === null && $mailboxId === null && ($values['folder'] ?? '') === '' && ($values['mailbox'] ?? '') === '';
+		// The ERP object a message was opened from, shown as way back only when the user may see it, and its history page.
+		['origin' => $origin, 'back' => $back] = Mail_Service_Links::way($values);
+		$position = $filter['view'] === 'open' && $this->anchor(['after' => $values['pos'] ?? null], $filter) !== null ? (string)$values['pos'] : null;
+		$list = ['mailbox' => $folder ? null : $mailboxId, 'folder' => $folder, 'filter' => $filter];
+		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
+			'attachments' => $filter['attachments'] ? '1' : null, 'unanswered' => $filter['unanswered'] ? '1' : null, 'unlinked' => $filter['unlinked'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'],
+			'sender' => $filter['sender'], 'recipient' => $filter['recipient'], 'linked' => $filter['linked'], 'object' => $filter['object'], 'followup' => $filter['followup'] ? '1' : null,
+			'marked' => $filter['marked'] ? '1' : null, 'worker' => $filter['worker'], 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null, 'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'prepared' => $filter['prepared'] ? '1' : null, 'view' => $filter['view'],
+			'since' => $filter['since'] ? '1' : null, 'rank' => $filter['rank'], 'group' => $filter['group'], 'page' => $page, 'pos' => $position, 'origin' => $origin, 'back' => $back]
+			+ ($anchor !== null ? [$anchor[0] => (string)$values[$anchor[0]]] : []),
+			static fn($value) => $value !== null && $value !== '');
+	}
+
+	/**
+	 * The open message after the place a message was opened at in an open view of the list (pos, nextOpen()):
+	 * only a message of that list, as it is now; false at its end, null without such a place.
+	 * @return array{id: int, subject: ?string, position: string}|false|null
+	 */
+	public function following(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, string $position, ?int $current): array|false|null
+	{
+		$anchor = $filter['view'] === 'open' ? $this->anchor(['after' => $position], $filter) : null;
+		return $anchor !== null ? ($this->nextOpen($mailboxId, $folder, $filter, $zone, $anchor[1], $current) ?? false) : null;
+	}
+
+	/**
 	 * An anchor of a list request (after or before: the key of messages() next or previous), checked against the list's order:
 	 * digits per sort column, '-' for an empty day. Anything else is no anchor, and the page number counts.
 	 * @return ?array{0: string, 1: list<?string>}

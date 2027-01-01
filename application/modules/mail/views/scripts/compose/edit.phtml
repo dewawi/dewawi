@@ -6,6 +6,9 @@ $title = $this->translate('MAIL_COMPOSE_KIND_' . strtoupper($kind));
 $this->headTitle($title);
 echo $this->TinyMCE();
 $url = fn(string $action) => $this->url(['module' => 'mail', 'controller' => 'compose', 'action' => $action], 'default', true);
+// The list the message was answered from (ComposeController::carried()): every step of the editor carries it on, never the draft.
+$carry = $this->carry ? '?' . http_build_query($this->carry) : '';
+$step = fn(string $action) => $url($action) . $carry;
 $usable = array_values(array_filter($this->identities, static fn(array $identity) => $identity['problem'] === null));
 // The draft's sender; without one (not yet chosen, or no longer usable) the author chooses, nothing is preselected.
 $current = $stored = null;
@@ -38,10 +41,10 @@ $hints = function (string $field) use ($e) {
 <?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['resend', 'copied'], true) ? 'warning' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_COMPOSE_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
 <?php if ($this->error): ?><p class="dw-alert dw-alert--<?php echo str_starts_with($this->error, 'MAIL_REPLY_') ? 'warning' : 'danger'; ?>" role="alert"><?php echo $e($this->translate($this->error)); ?></p><?php endif; ?>
 <?php if ($this->stale): ?><p class="dw-alert dw-alert--warning" role="alert" data-mail-suggest-stale><?php echo $e($this->translate('MAIL_SUGGEST_STALE')); ?></p><?php endif; ?>
-<p class="dw-alert dw-alert--warning" role="alert" data-mail-conflict hidden><span data-mail-conflict-text><?php echo $e($this->translate('MAIL_DRAFT_CONFLICT')); ?></span> <a href="<?php echo $e($saved ? $this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => (int)$draft['id']], 'default', true) : $url('index')); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_RELOAD')); ?></a></p>
+<p class="dw-alert dw-alert--warning" role="alert" data-mail-conflict hidden><span data-mail-conflict-text><?php echo $e($this->translate('MAIL_DRAFT_CONFLICT')); ?></span> <a href="<?php echo $e($saved ? $this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => (int)$draft['id']], 'default', true) . $carry : $url('index')); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_RELOAD')); ?></a></p>
 <?php if ($source): ?>
 <p class="dw-mail-compose-source"><?php echo $e($this->translate($kind === 'forward' ? 'MAIL_COMPOSE_FORWARD_OF' : 'MAIL_COMPOSE_REPLY_TO')); ?>
-	<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$source['id']], 'default', true)); ?>"><?php echo $e(trim((string)$source['subject']) !== '' ? $source['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></a>
+	<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$source['id']], 'default', true) . $carry); ?>"><?php echo $e(trim((string)$source['subject']) !== '' ? $source['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></a>
 	<span class="dw-mail-muted"><?php echo $e($source['fromaddress']); ?></span></p>
 <?php foreach ($this->replies as $reply): ?>
 <p class="dw-mail-muted" role="status"><?php echo $e(sprintf($this->translate((in_array($reply['state'], Mail_Service_Send::RUNNING, true) ? 'MAIL_REPLY_STATE_RUNNING' : ($reply['state'] === 'unclear' ? 'MAIL_REPLY_STATE_UNCLEAR' : 'MAIL_REPLY_STATE_SENT')) . ((int)$reply['userid'] === (int)$this->self ? '_SELF' : '')),
@@ -57,8 +60,8 @@ $hints = function (string $field) use ($e) {
 </div></div>
 <?php endif; ?>
 <?php // One form for every step: scripts save it in the background; without scripts each button stores the shown state first. ?>
-<form class="dw-mail-compose" method="post" action="<?php echo $e($url('send')); ?>" enctype="multipart/form-data" data-autosave="false" data-mail-compose
-	data-save="<?php echo $e($url('save')); ?>" data-upload="<?php echo $e($url('upload')); ?>" data-hints="<?php echo $e($url('hints')); ?>" data-contacts="<?php echo $e($url('contacts')); ?>" data-edit="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => '__ID__'], 'default', true)); ?>"
+<form class="dw-mail-compose" method="post" action="<?php echo $e($step('send')); ?>" enctype="multipart/form-data" data-autosave="false" data-mail-compose
+	data-save="<?php echo $e($url('save')); ?>" data-upload="<?php echo $e($url('upload')); ?>" data-hints="<?php echo $e($url('hints')); ?>" data-contacts="<?php echo $e($url('contacts')); ?>" data-edit="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => '__ID__'], 'default', true) . $carry); ?>"
 	data-state-unsaved="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_UNSAVED')); ?>" data-state-saving="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_SAVING')); ?>"
 	data-state-saved="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_SAVED')); ?>" data-state-failed="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_FAILED')); ?>"
 	data-state-offline="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_OFFLINE')); ?>" data-state-step-offline="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_STEP_OFFLINE')); ?>"
@@ -126,10 +129,10 @@ $hints = function (string $field) use ($e) {
 				if ($document && $document['version']) echo $e(' · ' . $this->translate('MAIL_COMPOSE_FILE_DOCUMENT') . ($document['version']['label'] !== '' ? ' · ' . sprintf($this->translate('MAIL_COMPOSE_DOCUMENTS_VERSION'), $document['version']['label']) : '') . ($document['version']['language'] ? ' · ' . strtoupper($document['version']['language']) : ''));
 				elseif ($document) echo $e(' · ' . $this->translate('MAIL_COMPOSE_FILE_DOCUMENT')); ?></span>
 				<?php if ($problem): ?><span class="dw-mail-compose__fileproblem" role="status"><?php echo $e($this->translate('MAIL_COMPOSE_DOCUMENT_STATE_' . strtoupper($problem))); ?></span>
-				<?php if ($problem === 'superseded' && $document['replacement']): ?><button class="dw-btn dw-btn--control dw-btn--sm" type="submit" formaction="<?php echo $e($url('renew')); ?>" name="renew" value="<?php echo (int)$file['id']; ?>" data-mail-step><?php echo $e(sprintf($this->translate('MAIL_COMPOSE_FILE_USE'), $document['replacement']['label'] !== '' ? $document['replacement']['label'] : $document['replacement']['filename'])); ?></button>
-				<?php elseif ($problem === 'changed'): ?><button class="dw-btn dw-btn--control dw-btn--sm" type="submit" formaction="<?php echo $e($url('renew')); ?>" name="renew" value="<?php echo (int)$file['id']; ?>" data-mail-step><?php echo $e($this->translate('MAIL_COMPOSE_FILE_CONFIRM')); ?></button><?php endif; ?>
+				<?php if ($problem === 'superseded' && $document['replacement']): ?><button class="dw-btn dw-btn--control dw-btn--sm" type="submit" formaction="<?php echo $e($step('renew')); ?>" name="renew" value="<?php echo (int)$file['id']; ?>" data-mail-step><?php echo $e(sprintf($this->translate('MAIL_COMPOSE_FILE_USE'), $document['replacement']['label'] !== '' ? $document['replacement']['label'] : $document['replacement']['filename'])); ?></button>
+				<?php elseif ($problem === 'changed'): ?><button class="dw-btn dw-btn--control dw-btn--sm" type="submit" formaction="<?php echo $e($step('renew')); ?>" name="renew" value="<?php echo (int)$file['id']; ?>" data-mail-step><?php echo $e($this->translate('MAIL_COMPOSE_FILE_CONFIRM')); ?></button><?php endif; ?>
 				<?php endif; ?>
-				<button class="dw-btn dw-btn--control dw-btn--sm" type="submit" formaction="<?php echo $e($url('unfile')); ?>" name="remove" value="<?php echo (int)$file['id']; ?>" data-mail-step><?php echo $e($this->translate('MAIL_COMPOSE_FILE_REMOVE')); ?></button></li>
+				<button class="dw-btn dw-btn--control dw-btn--sm" type="submit" formaction="<?php echo $e($step('unfile')); ?>" name="remove" value="<?php echo (int)$file['id']; ?>" data-mail-step><?php echo $e($this->translate('MAIL_COMPOSE_FILE_REMOVE')); ?></button></li>
 			<?php endforeach; ?>
 			<?php foreach ($this->forwardable as $file): ?>
 			<li><?php echo $e($file['filename']); ?> <span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$file['size'])); ?></span></li>
@@ -142,7 +145,7 @@ $hints = function (string $field) use ($e) {
 		<?php if ($kind !== 'forward' && $source && !$draft['files']): ?><p class="dw-field__description"><?php echo $e($this->translate('MAIL_COMPOSE_REPLY_FILES')); ?></p><?php endif; ?>
 		<div class="dw-mail-compose__upload">
 			<input type="file" name="file" id="mail-file" accept=".pdf,.jpg,.jpeg,.png,.gif,.csv,.zip" data-mail-file>
-			<button class="dw-btn" type="submit" formaction="<?php echo $e($url('upload')); ?>" data-mail-step data-mail-upload><?php echo $e($this->translate('MAIL_COMPOSE_FILE_ADD')); ?></button>
+			<button class="dw-btn" type="submit" formaction="<?php echo $e($step('upload')); ?>" data-mail-step data-mail-upload><?php echo $e($this->translate('MAIL_COMPOSE_FILE_ADD')); ?></button>
 		</div>
 		<p class="dw-field__description"><?php echo $e($this->translate('MAIL_COMPOSE_FILES_HELP')); ?></p>
 		<?php if ($this->documents): ?>
@@ -174,7 +177,7 @@ $hints = function (string $field) use ($e) {
 				<div data-mail-docs-chosen hidden></div>
 				<div class="dw-mail-docs__foot">
 					<span class="dw-mail-docs__total" data-mail-docs-total aria-live="polite"></span>
-					<button class="dw-btn dw-btn--primary" type="submit" formaction="<?php echo $e($url('attach')); ?>" data-mail-step data-mail-docs-attach disabled><?php echo $e($this->translate('MAIL_COMPOSE_DOCUMENTS_ADD')); ?></button>
+					<button class="dw-btn dw-btn--primary" type="submit" formaction="<?php echo $e($step('attach')); ?>" data-mail-step data-mail-docs-attach disabled><?php echo $e($this->translate('MAIL_COMPOSE_DOCUMENTS_ADD')); ?></button>
 				</div>
 			</div>
 		</details>
@@ -196,7 +199,7 @@ $hints = function (string $field) use ($e) {
 	<?php endif; ?>
 	<div class="dw-mail-actions dw-mail-compose__actions">
 		<button class="dw-btn dw-btn--primary" type="submit" data-mail-send<?php echo $usable ? '' : ' disabled'; ?>><?php echo $e($this->translate('MAIL_COMPOSE_SEND')); ?></button>
-		<button class="dw-btn" type="submit" formaction="<?php echo $e($url('save')); ?>" data-mail-step<?php echo $usable ? '' : ' disabled'; ?>><?php echo $e($this->translate('MAIL_COMPOSE_SAVE')); ?></button>
+		<button class="dw-btn" type="submit" formaction="<?php echo $e($step('save')); ?>" data-mail-step<?php echo $usable ? '' : ' disabled'; ?>><?php echo $e($this->translate('MAIL_COMPOSE_SAVE')); ?></button>
 		<?php if ($saved): ?><button class="dw-btn dw-btn--ghost" type="submit" formaction="<?php echo $e($url('discard')); ?>" formnovalidate data-mail-step data-mail-discard><?php echo $e($this->translate('MAIL_COMPOSE_DISCARD')); ?></button>
 		<?php else: ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($source ? $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$source['id']], 'default', true) : $url('index')); ?>"><?php echo $e($this->translate('MAIL_CANCEL')); ?></a><?php endif; ?>
 	</div>

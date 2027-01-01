@@ -2564,6 +2564,36 @@ filtering and paging request no AI check and change nothing on the mail server.
   model (at most four, three after the way on, none for a reader) and `tests/mail/page_decide_http.py` the reads of the
   prepared reply over HTTP (an open message exactly two more than one no longer open); a bound of the six against the page
   before has no base within one run, as the permission read is shared with every page of the open view.
+- **On after replying.** *Antworten*, *Allen antworten* and *Weiterleiten* on a message page opened in *Was ist
+  offen?* carry its list context with the place of its row (`pos`) to the editor, and every step of the editor
+  (saving, files, documents, sending) carries it on, in the address only: it is never stored in the draft, the
+  message, the attempt or its record, and it never changes what is sent, to whom or from which sender. Sending and the
+  page of the attempt check it again as any way back does (`ComposeController::carried()` with
+  `Mail_Model_Inbox::context()`, the check of `IndexController::context()`); a place no longer valid is dropped, and
+  without a valid row place nothing is carried on. The page of the attempt offers exactly one way on:
+  - an attempt still running, failed, refused, blocked, partly refused or unclear: none; the problem and its next step
+    (*Entwurf bearbeiten*, *Neuer Entwurf an die abgelehnten Adressen*, *Geprüft: als neuen Entwurf übernehmen*) come first;
+  - a draft made from a prepared reply (M4-3): *Nächste vorbereitete Antwort*, unchanged, also when the message was
+    opened in *Was ist offen?*;
+  - otherwise, once the server accepted the message: the open message that followed its row there (*Nächste offene:
+    <subject>*, `Mail_Model_Inbox::following()` from the row's `pos`, the answered message left out, so it never comes
+    back as the next one even while it is still open), or *Keine weitere offene Nachricht* at the end of the list. It
+    follows the list as it is now, as on the message page: a sent reply moves a message that needed one to *Wir
+    warten*, so after the last message of *Antwort nötig* the way on is the first row of the next group, where
+    messages answered before stand, never the one just answered.
+
+  *Zurück zur Liste* leads back to that list whenever the context is valid. Nothing opens by itself; drafts, read
+  state, revisions and the guard against a second send are unchanged. Answers begun anywhere else (another view or
+  list, the start view, an ERP object, *Neue E-Mail*) are unchanged. Cost: the page of the attempt reads the place
+  once (with the user of the model, two queries) and, for an accepted attempt, the next message: its lookup and the
+  reads any ranking of the open view makes once per request (the series, the tenant's AI access, the contact
+  permission, the user again), which
+  the message page shares with its own ranking but the page of an attempt pays alone: at most seven queries more, none
+  for an answer begun anywhere else. The page is loaded once per send, not per row, so the limit is fixed at the
+  measured seven (`tests/mail/answer_next_http.py`, with against without the context). On 20,400 messages the model reads twice and takes
+  as long as the way on of the message page (181 ms against 181 ms in the same exclusive run); `tests/mail/start.php`
+  bounds the reads (at most three) and, in the exclusive timing run, the time (at most a fifth above that of the
+  message page, never above 250 ms).
 - **Open in the team mailboxes.** The inbox opens with the personal mailbox. When nothing is open there, its start view
   and its open view (no search, filter, rank or *Seit meiner letzten Durchsicht*) name what is open in the team mailboxes
   of the user and the way there: „In Ihren Team-Postfächern: 3 offen. *Alle Posteingänge ›*“, linked to *Was ist offen?*

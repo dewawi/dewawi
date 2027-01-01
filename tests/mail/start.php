@@ -756,6 +756,15 @@ $reading = $inbox(4403);
 $readMessage = $reading->message((int)$teamRow['id']);
 $measure['message_row_reader'] = $profile(static function () use ($decisionRow, $reading, $readMessage, &$readerRow): void { $readerRow = $decisionRow($reading, $readMessage); });
 check($teamRow && $readerRow === null, 'A reader: no row to decide on');
+// The page of an accepted attempt answered from the open view (block 5, ComposeController::carried()): its list context
+// checked again and the open message after the row, with nothing read before in the request, so the reads every ranking of
+// the open view makes once per request (the series) count here.
+$answering = $inbox(4401);
+$measure['answered_next'] = $profile(static function () use ($answering, $berlin, $openRows, &$answeredNext): void {
+	$carried = $answering->context(['view' => 'open', 'all' => '1', 'pos' => $openRows[0]['position']], $list);
+	$answeredNext = $answering->following($list['mailbox'], $list['folder'], $list['filter'], $berlin, $carried['pos'] ?? '', (int)$openRows[0]['id']);
+});
+check(($answeredNext['id'] ?? null) === (int)$openRows[1]['id'], 'After answering the first row: the second row of the open view');
 // What is open in all inboxes, as the hint of an empty personal mailbox names it (IndexController::elsewhere(), VM-226): one
 // count after the page read its own counts (triage(), which reads the series once per request), the number of the tab of all
 // inboxes.
@@ -765,8 +774,11 @@ $measure['elsewhere'] = $profile(static function () use ($hinting, $berlin, &$el
 check($elsewhere > 0 && $elsewhere === $tab, 'The hint counts what the tab of all inboxes shows');
 // Queries do not grow with the rows shown: no query per row.
 check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries'] <= 25 && $measure['open_view']['queries'] <= 3 && $measure['page_9']['queries'] <= 3 && $measure['next_open']['queries'] <= 3
-	&& $measure['message_row']['queries'] <= 4 && $measure['message_row_listed']['queries'] <= 3 && $measure['message_row_reader']['queries'] === 0 && $measure['elsewhere']['queries'] === 1, 'Bounded queries: ' . json_encode($measure));
+	&& $measure['message_row']['queries'] <= 4 && $measure['message_row_listed']['queries'] <= 3 && $measure['message_row_reader']['queries'] === 0 && $measure['elsewhere']['queries'] === 1 && $measure['answered_next']['queries'] <= 3, 'Bounded queries: ' . json_encode($measure));
 if ($timed) check($measure['start_view']['ms'] < 5000 && $measure['tidy_view']['ms'] < 5000, 'The start and the tidy view on 20,400 mails are built in time: ' . json_encode($measure));
+// The way on after answering (block 5) costs what the way on of the message page costs (block 3): at most a fifth more than
+// next_open in the same run and never above 250 ms.
+if ($timed) check($measure['answered_next']['ms'] <= 250 && $measure['answered_next']['ms'] <= 1.2 * $measure['next_open']['ms'], 'The way on after answering in time: ' . json_encode($measure));
 else echo "timing: runs in tests/mail/timing.py\n";
 echo json_encode($measure) . "\n";
 // 200 rows per page (VM-196): the same queries, the start view looking among more of the newest messages; the time against

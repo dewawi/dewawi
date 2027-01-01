@@ -14,6 +14,8 @@ $listQuery = array_diff_key($this->context, ['pos' => 1]);
 $next = $this->next ?: null;
 $nextUrl = $next ? $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => $next['id']], 'default', true) . '?' . http_build_query(['pos' => $next['position']] + $this->context) : null;
 $nextSubject = $next ? (trim((string)$next['subject']) !== '' ? $next['subject'] : $this->translate('MAIL_NO_SUBJECT')) : null;
+// Opened in Was ist offen? (pos): the list an answer leads on in after sending (ComposeController::carried()).
+$answered = isset($this->context['pos']) ? array_diff_key($this->context, ['origin' => 1, 'back' => 1]) : [];
 // The list the message was opened from: folder or mailbox, search, filters and page.
 $context = '';
 foreach ($this->context as $name => $value) $context .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
@@ -121,7 +123,7 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 		<?php if ($this->answer): ?>
 		<div class="dw-mail-answer">
 			<?php foreach ($this->answer as $index => $kind): ?>
-			<a class="dw-btn<?php echo $index === 0 ? ' dw-btn--primary' : ''; ?>" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit'], 'default', true) . '?' . http_build_query(['kind' => $kind, 'source' => (int)$message['id']])); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_' . strtoupper($kind))); ?></a>
+			<a class="dw-btn<?php echo $index === 0 ? ' dw-btn--primary' : ''; ?>" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit'], 'default', true) . '?' . http_build_query(['kind' => $kind, 'source' => (int)$message['id']] + $answered)); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_' . strtoupper($kind))); ?></a>
 			<?php endforeach; ?>
 		</div>
 		<?php endif; ?>

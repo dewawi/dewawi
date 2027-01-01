@@ -157,44 +157,16 @@ class Mail_IndexController extends Zend_Controller_Action
 		return $usable;
 	}
 
-	// Selected place of the list: a folder (which implies its mailbox), otherwise the INBOX of one or all mailboxes.
+	// Selected place of the list (Mail_Model_Inbox::place()), by default from the request.
 	private function place(?array $values = null): array
 	{
-		$values ??= $this->getRequest()->getParams();
-		$valid = static fn($value) => $value === null || $value === '' ? null : (filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]) ?: false);
-		[$mailboxId, $folderId] = [$valid($values['mailbox'] ?? null), $valid($values['folder'] ?? null)];
-		if ($mailboxId === false || $folderId === false) throw new RuntimeException('MAIL_NOT_FOUND', 404);
-		$folder = $folderId !== null ? $this->inbox()->folder($folderId) : null;
-		return [$folder ? (int)$folder['id'] : $mailboxId, $folder];
+		return $this->inbox()->place($values ?? $this->getRequest()->getParams());
 	}
 
-	/**
-	 * List context carried from the list into a message and back: place, filter and page, validated again on each use. A
-	 * place that is no longer valid (another folder, a withdrawn release) is dropped. all=1 marks the combined list of all
-	 * inboxes, which has no place of its own; it only keeps the way back and never widens what a list or an action covers.
-	 * pos is the place of the row a message was opened at in an open view, for the next open one (next()). $list receives
-	 * the place and filter as validated.
-	 */
+	// List context carried from the list into a message and back (Mail_Model_Inbox::context()).
 	private function context(array $values, ?array &$list = null): array
 	{
-		try { [$mailboxId, $folder] = $this->place($values); } catch (RuntimeException $exception) { [$mailboxId, $folder] = [null, null]; }
-		if ($folder === null && $mailboxId !== null && !$this->inbox()->member($mailboxId)) $mailboxId = null;
-		$filter = Mail_Model_Inbox::filter($values);
-		$page = filter_var($values['page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 2, 'max_range' => 100000]]) ?: null;
-		// The anchor of a later page (Mail_Model_Inbox::anchor()), only in the form the list's order accepts.
-		$anchor = $page !== null ? $this->inbox()->anchor($values, Mail_Model_Inbox::rest($filter, $folder)) : null;
-		$all = ($values['all'] ?? '') === '1' && $folder === null && $mailboxId === null && ($values['folder'] ?? '') === '' && ($values['mailbox'] ?? '') === '';
-		// The ERP object a message was opened from, shown as way back only when the user may see it, and its history page.
-		['origin' => $origin, 'back' => $back] = Mail_Service_Links::way($values);
-		$position = $filter['view'] === 'open' && $this->inbox()->anchor(['after' => $values['pos'] ?? null], $filter) !== null ? (string)$values['pos'] : null;
-		$list = ['mailbox' => $folder ? null : $mailboxId, 'folder' => $folder, 'filter' => $filter];
-		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
-			'attachments' => $filter['attachments'] ? '1' : null, 'unanswered' => $filter['unanswered'] ? '1' : null, 'unlinked' => $filter['unlinked'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'],
-			'sender' => $filter['sender'], 'recipient' => $filter['recipient'], 'linked' => $filter['linked'], 'object' => $filter['object'], 'followup' => $filter['followup'] ? '1' : null,
-			'marked' => $filter['marked'] ? '1' : null, 'worker' => $filter['worker'], 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null, 'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'prepared' => $filter['prepared'] ? '1' : null, 'view' => $filter['view'],
-			'since' => $filter['since'] ? '1' : null, 'rank' => $filter['rank'], 'group' => $filter['group'], 'page' => $page, 'pos' => $position, 'origin' => $origin, 'back' => $back]
-			+ ($anchor !== null ? [$anchor[0] => (string)$values[$anchor[0]]] : []),
-			static fn($value) => $value !== null && $value !== '');
+		return $this->inbox()->context($values, $list);
 	}
 
 	// Retrieval state of the place: the selected folder, else the INBOX of the mailbox or of every listed one (all of them
@@ -1326,15 +1298,10 @@ class Mail_IndexController extends Zend_Controller_Action
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
-	/**
-	 * The open message after the place a message was opened at in an open view of the list (pos, Mail_Model_Inbox::nextOpen()):
-	 * only a message of that list, as it is now; false at its end, null without such a place.
-	 * @return array{id: int, subject: ?string, position: string}|false|null
-	 */
+	// The open message after the place a message was opened at in an open view (Mail_Model_Inbox::following()).
 	private function next(?int $mailboxId, ?array $folder, array $filter, string $position, ?int $current): array|false|null
 	{
-		$anchor = $filter['view'] === 'open' ? $this->inbox()->anchor(['after' => $position], $filter) : null;
-		return $anchor !== null ? ($this->inbox()->nextOpen($mailboxId, $folder, $filter, $this->zone(), $anchor[1], $current) ?? false) : null;
+		return $this->inbox()->following($mailboxId, $folder, $filter, $this->zone(), $position, $current);
 	}
 
 	private const FOLLOW_NOTICES = ['follow_need', 'follow_deadline', 'follow_followup', 'follow_unchanged', 'follow_date'];

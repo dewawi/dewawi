@@ -904,7 +904,10 @@ $(function () {
 					.then(function (result) {
 						sent = true;
 						if (window.Dewawi) Dewawi.setDirty(false);
-						window.location.assign(String($compose.data('edit')).replace('__ID__', result.id) + '?notice=uploaded');
+						// The editor's address keeps the list the message was answered from (ComposeController::carried()).
+						var edit = new URL(String($compose.data('edit')).replace('__ID__', result.id), window.location.href);
+						edit.searchParams.set('notice', 'uploaded');
+						window.location.assign(edit.href);
 					}, function (xhr) {
 						uploading = false;
 						var result = xhr.responseJSON || {};
