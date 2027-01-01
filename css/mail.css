@@ -368,6 +368,8 @@
 .dw-mail-triage__undecided > a { display: inline-flex; align-items: baseline; gap: var(--dw-space-1); min-width: 0; max-width: min(100%, 28rem); }
 .dw-mail-triage__undecided > a > span { flex: none; }
 .dw-mail-triage__undecided > a > .dw-mail-next-subject { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* On the phone the entry keeps its line for the list below and still takes taps over 24 px, short of the button above. */
+@media (max-width: 767px) { .dw-mail-triage__undecided > a { padding-block: 2px; margin-block: -2px; } }
 .dw-mail-prepare ul { margin: var(--dw-space-1) 0 0; padding-left: 1.25rem; }
 .dw-mail-prepare__actions { display: flex; flex-wrap: wrap; gap: var(--dw-space-2); }
 .dw-mail-bulk__progress { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--dw-space-2); padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-left: 3px solid var(--dw-color-primary); border-radius: var(--dw-radius-sm); }
