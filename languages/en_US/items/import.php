@@ -369,6 +369,7 @@
 	'ITEMS_IMPORT_REASON_relation_duplicate' => 'The same relation (item, type and related item) is in the file more than once. Remove the duplicate row.',
 	'ITEMS_IMPORT_REASON_relation_circle' => 'This successor would close a circle with the stored successors or other successors in the file. Check the successor chain.',
 	'ITEMS_IMPORT_REASON_relation_variant' => 'A successor cannot be a variant of the item, nor the item it is a variant of.',
+	'ITEMS_EXCEL_PRICELIST_OPEN' => '%2$s, row(s) %3$s: %1$d open row(s) of the manufacturer price list without an item number are not imported. For a new item, enter your own item number in the sku column.',
 	'ITEMS_EXCEL_RELATION_APPROVAL' => '%2$s, row(s) %3$s: the value in the approved column is not imported. New relations and relations with a changed period stay unconfirmed; confirm them on the item page.',
 	'ITEMS_IMPORT_CONTEXT_function' => 'Function',
 	'ITEMS_IMPORT_CONTEXT_placeholder' => 'Placeholder',

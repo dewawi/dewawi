@@ -370,6 +370,7 @@
 	'ITEMS_IMPORT_REASON_relation_duplicate' => 'Dieselbe Beziehung (Artikel, Typ und Bezugsartikel) steht mehrfach in der Datei. Entfernen Sie die doppelte Zeile.',
 	'ITEMS_IMPORT_REASON_relation_circle' => 'Dieser Nachfolger würde mit den gespeicherten oder anderen Nachfolgern der Datei einen Kreis bilden. Prüfen Sie die Nachfolgerkette.',
 	'ITEMS_IMPORT_REASON_relation_variant' => 'Ein Nachfolger kann keine Variante des Artikels sein und auch nicht der Artikel, dessen Variante er ist.',
+	'ITEMS_EXCEL_PRICELIST_OPEN' => '%2$s, Zeile(n) %3$s: %1$d offene Zeile(n) der Herstellerpreisliste ohne Artikelnummer werden nicht importiert. Für einen neuen Artikel die eigene Artikelnummer in der Spalte sku eintragen.',
 	'ITEMS_EXCEL_RELATION_APPROVAL' => '%2$s, Zeile(n) %3$s: Die Angabe in der Spalte approved wird nicht übernommen. Neue Beziehungen und solche mit geändertem Zeitraum bleiben unbestätigt; bestätigen Sie sie auf der Artikelseite.',
 	'ITEMS_IMPORT_CONTEXT_function' => 'Funktion',
 	'ITEMS_IMPORT_CONTEXT_placeholder' => 'Platzhalter',

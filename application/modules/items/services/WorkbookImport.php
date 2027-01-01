@@ -48,6 +48,11 @@ class Items_Service_WorkbookImport
 		// Model names become aliases of the items (Items_Service_AliasImport); the item columns never see them either.
 		$aliases = new Items_Service_AliasImport($this->adapter, $this->clientId);
 		[$rows['item'], $aliasRows] = Items_Service_AliasImport::split($rows['item']);
+		// Open rows of a manufacturer price list (Items_Service_PriceList::OPEN_COLUMNS) still without an own item number stay out:
+		// the file comes back whole, and only its rows with a number are imported.
+		$open = [];
+		foreach($rows['item'] as $key => $row) if(trim((string)($row['sku'] ?? '')) === '' && trim((string)($row['pricelistline'] ?? '')) !== '') { $open[] = $row; unset($rows['item'][$key]); }
+		$rows['item'] = array_values($rows['item']);
 		$tables = array_values(array_unique(array_merge($this->items->importTables($rows['item']), ['itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'category', 'shop', 'taxrate', 'currency', 'manufacturer', 'brand', 'deliverytime', 'uom', 'warehouse'])));
 		if(in_array('ebaylisting', $tables, true)) $tables[] = 'ebayaccount';
 		if($mapping['relation'] !== '') $tables[] = 'itemrelation';
@@ -59,7 +64,7 @@ class Items_Service_WorkbookImport
 		// The documents sheet uses and publishes documents of the library; one instance stages the copies of this import.
 		// An empty sheet (as in a full export without documents) changes nothing and needs no library.
 		$documents = $mapping['document'] !== '' && $rows['document'] ? new Application_Service_DocumentList($this->adapter, $this->clientId) : null;
-		$import = function() use ($workbook, $mapping, $rows, $tables, $confirmation, $clear, $existing, $modes, $documents, $texts, $textRows, $aliases, $aliasRows) {
+		$import = function() use ($workbook, $mapping, $rows, $tables, $confirmation, $clear, $existing, $modes, $documents, $texts, $textRows, $aliases, $aliasRows, $open) {
 			// Relation and document writes lock the tenant row before items (Items_Service_ItemRelation), supplier terms before
 			// their rows: so does the import, before the state below locks the rows of the items and terms.
 			if($mapping['relation'] !== '' || $mapping['term'] !== '' || $documents) $this->adapter->fetchOne('SELECT id FROM client WHERE id = ? FOR UPDATE', [$this->clientId]);
@@ -75,6 +80,11 @@ class Items_Service_WorkbookImport
 				$sheets[$type] = $workbook['sheets'][$name];
 				$checks[$type] = ['validation' => (new Items_Service_ImportValidation())->defer(), 'skipped' => 0];
 				$checks[$type]['validation']->setRows($rows[$type], self::IDENTITY[$type]);
+				if($type === 'item' && $open) {
+					foreach($open as $row) $checks[$type]['validation']->checked($row);
+					$lines = Items_Service_ImportReport::ranges(array_column($open, '_line'));
+					$checks[$type]['validation']->notice($open[0], 'sku', 'pricelist_open', ['count' => (string)count($open), 'rows' => $lines['text'].($lines['more'] ? ' …' : '')]);
+				}
 				$byLine = array_column($rows[$type], null, '_line');
 				foreach($sheets[$type]['errors'] as $error) $checks[$type]['validation']->add(($byLine[$error['line']] ?? ['_line' => $error['line']]) + [$error['field'] => ''], $error['field'], $error['reason'], array_intersect_key($error, ['cell' => true, 'function' => true]));
 				$rows[$type] = $this->round($type, $name, $rows[$type], $sheets[$type]['numeric'], $rounded);

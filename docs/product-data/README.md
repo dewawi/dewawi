@@ -296,7 +296,7 @@ unveränderte Importe hinterlassen keinen. Der Eintrag entsteht in derselben Tra
   mehrere passende Artikel oder ein Widerspruch), gibt die Vorschau mit *Offene Zeilen herunterladen (CSV)* in den
   Spalten des Artikelimports aus, mit `pricelistline` (Zeile der Liste) und `pricelistreason` (Grund). Für Zeilen ohne
   Artikel die eigene Artikelnummer in `sku` eintragen und die Datei im Artikelimport (CSV) einlesen, dann die Liste
-  erneut lesen; mehrdeutige und widersprüchliche Zeilen an den genannten Artikeln klären, nicht neu anlegen. Der
+  erneut lesen (Zeilen ohne Artikelnummer lässt der Import mit einem Hinweis aus, die Datei muss nicht gekürzt werden); mehrdeutige und widersprüchliche Zeilen an den genannten Artikeln klären, nicht neu anlegen. Der
   Artikelimport liest `listprice…`, `pricelistline` und `pricelistreason` ohne Wirkung. Eigene Preise pflegt
   das Profil „Preise“; die Vorschau zeigt jede Preisänderung in einer eigenen Gruppe, auffällige (über 10 % oder 0)
   zuerst.

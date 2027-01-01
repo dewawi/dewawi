@@ -1319,20 +1319,30 @@ try:
     verify(list_state() == f"Liste 2027,{maker},2027-01-01,EUR,1,liste.csv,active|PL-1,105.5000,EUR,2027-01-01,PL-2,200.0000,EUR,2027-01-01" and item_state() == before, "Stored price list: " + list_state() + " " + item_state())
     verify("Die Vorschau fehlt" in request(pricelist_url, {"step": "confirm", "import_csrf": token, "confirmation": nonce}) and sql("SELECT COUNT(*) FROM pricelist") == "1", "A confirmation was used twice")
     # The file of open rows, with the own item number filled in, creates the missing item through the item import (CSV),
-    # which reads line, reason and list price without effect; the list then names no open row.
-    filled = io.StringIO()
-    csv.writer(filled, delimiter=";", lineterminator="\r\n").writerows([open_columns, ["PL-9", "Fehlt", "Preis Hersteller", "HN-9", "", "5", "EUR", "1", "2027-01-01", "4", "Kein passender Artikel."]])
+    # which reads line, reason and list price without effect; the list then names no open row. Open rows still without a
+    # number stay out with one notice, so the whole file can come back; a row without a number from elsewhere still fails.
     import_url = "/items/item/import"
     import_token = re.search(r'name="import_csrf" value="([a-f0-9]{64})"', request(import_url)).group(1)
-    boundary = "dewawi" + os.urandom(8).hex()
-    body = b"".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode() for key, value in {"step": "upload", "import_csrf": import_token, "separator": "semicolon", "delimiter": "double"}.items())
-    body += f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="pricelist-open-rows.csv"\r\nContent-Type: text/csv\r\n\r\n'.encode() + ("\ufeff" + filled.getvalue()).encode() + f"\r\n--{boundary}--\r\n".encode()
-    status, imported, _ = fetch(import_url, "POST", body, headers={"Content-Type": "multipart/form-data; boundary=" + boundary, "X-DEWAWI-CSRF": csrf_token})
-    imported = imported.decode("utf-8", "replace")
+
+    def import_rows(rows):
+        filled = io.StringIO()
+        csv.writer(filled, delimiter=";", lineterminator="\r\n").writerows([open_columns, *rows])
+        boundary = "dewawi" + os.urandom(8).hex()
+        body = b"".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode() for key, value in {"step": "upload", "import_csrf": import_token, "separator": "semicolon", "delimiter": "double"}.items())
+        body += f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="pricelist-open-rows.csv"\r\nContent-Type: text/csv\r\n\r\n'.encode() + ("\ufeff" + filled.getvalue()).encode() + f"\r\n--{boundary}--\r\n".encode()
+        status, page, _ = fetch(import_url, "POST", body, headers={"Content-Type": "multipart/form-data; boundary=" + boundary, "X-DEWAWI-CSRF": csrf_token})
+        return status, page.decode("utf-8", "replace")
+
+    status, rejected = import_rows([["", "Ohne Nummer", "Preis Hersteller", "HN-11", "", "7", "EUR", "1", "2027-01-01", "", ""]])
+    verify(status == 200 and "Der gesamte Import wurde abgelehnt" in rejected and 'name="confirmation"' not in rejected, "A row without item number and without list line was accepted: " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", rejected))[-1200:])
+    status, imported = import_rows([["PL-9", "Fehlt", "Preis Hersteller", "HN-9", "", "5", "EUR", "1", "2027-01-01", "4", "Kein passender Artikel."],
+                                    ["", "Offen", "Preis Hersteller", "HN-10", "", "7", "EUR", "1", "2027-01-01", "5", "Kein passender Artikel."]])
     confirmation = re.search(r'name="confirmation" value="([a-f0-9]{64})"', imported)
-    verify(status == 200 and confirmation and "Unbekannte Spalte" not in imported, "Item import of the open rows file: " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", imported))[-1500:])
+    verify(status == 200 and confirmation and "Unbekannte Spalte" not in imported and "Zeile(n) 3: 1 offene Zeile(n) der Herstellerpreisliste ohne Artikelnummer werden nicht importiert." in imported,
+           "Item import of the open rows file: " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", imported))[-1500:])
     done = request(import_url, {"step": "confirm", "import_csrf": import_token, "confirmation": confirmation.group(1)})
-    verify(sql("SELECT CONCAT_WS(',', title, manufacturerid, manufacturersku) FROM item WHERE sku = 'PL-9' AND deleted = 0") == f"Fehlt,{maker},HN-9" and sql("SELECT COUNT(*) FROM itemprice") == "2",
+    verify(sql("SELECT CONCAT_WS(',', title, manufacturerid, manufacturersku) FROM item WHERE sku = 'PL-9' AND deleted = 0") == f"Fehlt,{maker},HN-9" and sql("SELECT COUNT(*) FROM itemprice") == "2"
+           and sql("SELECT COUNT(*) FROM item WHERE manufacturersku IN ('HN-10', 'HN-11') OR title IN ('Offen', 'Ohne Nummer')") == "0",
            "The open row did not become an item: " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", done))[-1200:])
     again = pricelist_post(header, pricelist_csv)
     verify("1 erster Listenpreis" in again and "ohne Artikel" not in again and 'value="open"' not in again, "The list read again still leaves the created item open: " + re.sub(r"<[^>]+>", " ", again)[-1200:])

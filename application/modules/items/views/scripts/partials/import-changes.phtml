@@ -90,6 +90,9 @@ foreach($this->notices['notices'] as $notice) {
 	<?php foreach($groups['placeholder'] ?? [] as $group): $rows = Items_Service_ImportReport::ranges($group['rows']); ?>
 		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_PLACEHOLDER', [$group['placeholder'], $group['sheet'], $rows['text'].($rows['more'] ? ' …' : ''), implode(', ', array_slice(array_keys($group['identifiers']), 0, 10))])); ?></li>
 	<?php endforeach; ?>
+	<?php foreach($groups['pricelist_open'] ?? [] as $group): $notice = $group['notices'][0]; ?>
+		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_PRICELIST_OPEN', [(int)$notice['context']['count'], $group['sheet'], $notice['context']['rows']])); ?></li>
+	<?php endforeach; ?>
 	<?php foreach($groups['relation_approval'] ?? [] as $group): $rows = Items_Service_ImportReport::ranges($group['rows']); ?>
 		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_RELATION_APPROVAL', [count($group['rows']), $group['sheet'], $rows['text'].($rows['more'] ? ' …' : '')])); ?></li>
 	<?php endforeach; ?>
