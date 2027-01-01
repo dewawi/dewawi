@@ -19,7 +19,10 @@
  }
  let result=await (await fetch(api)).json();let doc=await display(result.html);
  check(doc.querySelector('input[type=file]').accept==='.xls,.xlsx,.zip','file chooser formats');
- check(doc.querySelectorAll('a').length===5&&!!doc.querySelector('a[href$="format=pricelist"]')&&!!doc.querySelector('a[href$="format=source"]'),'CSV, price list and manufacturer document navigation');
+ // The import pages as one row of tabs: Excel shown, the three CSV imports, the price list and the manufacturer documents; no other link.
+ const tabs=Array.from(doc.querySelectorAll('nav.dw-tabs > .dw-tabs__nav > .dw-tabs__item > a.dw-tabs__link')),current=tabs.filter(a=>a.getAttribute('aria-current')==='page');
+ check(tabs.length===6&&doc.querySelectorAll('a').length===6&&current.length===1&&current[0].getAttribute('href').endsWith('/items/item/import?format=excel')&&current[0].parentElement.classList.contains('is-active')
+  &&['/items/item/import','/items/attribute/import','/items/option/import','/items/item/import?format=pricelist','/items/item/import?format=source'].every(path=>tabs.some(a=>a!==current[0]&&a.getAttribute('href').endsWith(path))),'Excel, CSV, price list and manufacturer document tabs: '+tabs.map(a=>a.getAttribute('href')).join(' '));
  check(!doc.querySelector('#upload').closest('details')&&!!doc.querySelector('#upload .dw-btn--primary'),'upload open and primary without a preview');
  const bytes=await (await fetch('/workbook')).arrayBuffer();
  result=await post({step:'upload',import_csrf:result.token},bytes);doc=await display(result.html);
