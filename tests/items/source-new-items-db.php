@@ -260,6 +260,8 @@ $models = [
 	['page' => 7, 'cell' => 't4.h.c1', 'identifier' => '25', 'table' => 4, 'field' => 'model'],
 	['page' => 7, 'cell' => 't4.h.c2', 'identifier' => '32', 'table' => 4, 'field' => 'model'],
 	['page' => 7, 'cell' => 't4.h.c3', 'identifier' => '40', 'table' => 4, 'field' => 'model'],
+	// A cell of footnote stars only is no model, with or without a series.
+	['page' => 7, 'cell' => 't4.h.c4', 'identifier' => '**', 'table' => 4, 'field' => 'model'],
 ];
 $item(900, 'Kategorie 32-40');
 $item(901, 'T8-ONLY', [], 8);

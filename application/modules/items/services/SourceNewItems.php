@@ -191,9 +191,10 @@ final class Items_Service_SourceNewItems
 			$named = [];
 			foreach($rows as $row) foreach(['sku', 'manufacturersku'] as $field) if(trim((string)$row[$field]) !== '') $named[mb_strtolower(trim((string)$row[$field]))] = true;
 			foreach(array_values($models['new']) as $index => $model) {
-				// Footnote stars of the document are no part of a name or number (ItemIdentity::normal() ignores them too).
+				// Footnote stars of the document are no part of a name or number (ItemIdentity::normal() ignores them too); a
+				// cell of stars only names no model.
 				$number = preg_replace('/\s*\*+$/u', '', trim((string)$model['identifier']));
-				if(isset($named[mb_strtolower($number)])) continue;
+				if($number === '' || isset($named[mb_strtolower($number)])) continue;
 				// A model name is unique only within the series of the rule; without a series its item number is entered in the
 				// preview (enter), never made up (P-C, user decision 30.12.).
 				$built = $model['field'] === 'model' && $series !== null ? $series.'-'.$number : null;

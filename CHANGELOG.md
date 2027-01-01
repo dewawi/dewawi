@@ -188,7 +188,8 @@
 - Listen mit Beträgen (etwa Artikel, Belege, Shop-Bestellungen): Eine Zeile ohne Währung und spätere Beträge derselben
   Seite zeigten die Währung der Zeile davor; jede Zeile zeigt jetzt ihre eigene Währung. Ohne Datenbank-Update.
 - Artikel › Herstellerunterlagen: Fußnotensterne hinter einem Modellnamen oder einer Nummer der Unterlage (etwa
-  „T **“) gehen nicht mehr in Bezeichnung, Modellname oder Artikelnummer neuer Artikel ein. Ohne Datenbank-Update.
+  „T **“) gehen nicht mehr in Bezeichnung, Modellname oder Artikelnummer neuer Artikel ein; eine Zelle nur aus Sternen
+  schlägt keinen Artikel vor. Ohne Datenbank-Update.
 
 ## 1.3.3 – 31.12.2026
 
