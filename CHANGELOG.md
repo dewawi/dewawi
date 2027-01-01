@@ -4,6 +4,9 @@
 
 ### Verbesserungen
 
+- E-Mail › Nachricht: *Zurück zur Liste* führt an die Zeile der Nachricht statt an den Anfang der Liste. Unter *Vorgang*
+  heißt die Schaltfläche für „Was zu tun ist“ jetzt *Speichern*; *Übernehmen* steht auf der Seite nur noch für das
+  Übernehmen einer Team-Anfrage.
 - E-Mail › Posteingang › *Was ist offen?*: Eine daraus geöffnete Nachricht nennt neben *Zurück zur Liste* die nächste
   offene Nachricht der Liste (*Nächste offene: <Betreff>*) und führt mit einem Klick dorthin, ohne Umweg über die Liste;
   am Ende steht *Keine weitere offene Nachricht*. Maßgeblich ist die Stelle, an der die Nachricht geöffnet wurde, auch

@@ -1423,7 +1423,7 @@ return [
 	'MAIL_FOLLOW_NEED_WAITING_CUSTOMER' => 'We are waiting for the customer',
 	'MAIL_FOLLOW_NEED_WAITING_SUPPLIER' => 'We are waiting for the supplier',
 	'MAIL_FOLLOW_NEED_WAITING_INTERNAL' => 'We are waiting for an internal answer',
-	'MAIL_FOLLOW_APPLY' => 'Apply',
+	'MAIL_FOLLOW_APPLY' => 'Save',
 	'MAIL_FOLLOW_DEADLINE' => 'Deadline',
 	'MAIL_FOLLOW_DEADLINE_ON' => 'Deadline %s',
 	'MAIL_FOLLOW_OVERDUE' => 'overdue',

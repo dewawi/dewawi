@@ -105,7 +105,7 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 		<?php if ($this->origin): ?>
 		<a class="dw-mail-pager__back" href="<?php echo $e($targetUrl($this->origin) . (isset($this->context['back']) ? '?' . http_build_query(['back' => $this->context['back']]) : '')); ?>"><?php echo $e(sprintf($this->translate('MAIL_BACK_ORIGIN'), $target($this->origin))); ?></a>
 		<?php else: ?>
-		<a class="dw-mail-pager__back" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true) . ($listQuery ? '?' . http_build_query($listQuery) : '')); ?>"><?php echo $e($this->translate('MAIL_BACK_LIST')); ?></a>
+		<a class="dw-mail-pager__back" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true) . ($listQuery ? '?' . http_build_query($listQuery) : '') . '#mail-row-' . (int)$message['id']); ?>"><?php echo $e($this->translate('MAIL_BACK_LIST')); ?></a>
 		<?php endif; ?>
 		<?php if ($next): ?>
 		<a class="dw-mail-pager__next" rel="next" data-mail-next="<?php echo (int)$next['id']; ?>" href="<?php echo $e($nextUrl); ?>" title="<?php echo $e($nextSubject); ?>"><span class="dw-mail-pager__label"><?php echo $e($this->translate('MAIL_NEXT_OPEN')); ?></span> <span class="dw-mail-pager__subject"><?php echo $e($nextSubject); ?></span> <span aria-hidden="true">›</span></a>

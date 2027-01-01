@@ -159,7 +159,7 @@ check(status == 200 and len(rows(last)) == 50 and selection(last)['page'] is Non
 # Single folders and direct links keep their way back.
 status, body, _ = worker.get(f'/mail/index/message/id/{personal}')
 back = re.search(r'<a class="dw-mail-pager__back" href="([^"]+)">Zurück zur Liste</a>', body).group(1)
-check(back.endswith(f'?mailbox={own}'), 'Direct link leads back to the mailbox of the message: ' + back)
+check(back.endswith(f'?mailbox={own}#mail-row-{personal}'), 'Direct link leads back to the mailbox of the message, at its row: ' + back)
 status, listing, _ = worker.get(f'/mail/index?mailbox={beta}&q=R%C3%BCckfrage')
 link = re.search(r'href="(/mail/index/message/id/[0-9]+\?[^"]+)"', listing).group(1).replace('&amp;', '&')
 check('mailbox=' + str(beta) in link and 'all=' not in link, 'Message link of a single mailbox carries that mailbox')

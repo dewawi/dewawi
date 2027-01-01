@@ -147,7 +147,8 @@ def links(body):
 
 
 # --- The rows of the open view carry their place ------------------------------------------------------------------------
-listed = links(owner.get(f'/mail/index?view=open&mailbox={own}')[1])
+listing = owner.get(f'/mail/index?view=open&mailbox={own}')[1]
+listed = links(listing)
 check([row for row, _ in listed] == [M1, M2, M3, M4, M5] and all(query(href).get('pos') and query(href).get('view') == ['open'] for _, href in listed),
       f'The open view lists 1…5 and each link carries pos: {listed}')
 check(all(re.fullmatch(r'\d+\.\d+\.\d+\.(?:\d{8}|-)\.\d{14}\.\d+', query(href)['pos'][0]) for _, href in listed), 'A place is the key of the row in the order of the list')
@@ -178,7 +179,9 @@ link = next_link(first)
 check(link and link.group(4) == 'Nächste offene:' and link.group(5) == 'Termin Wartung' and link.group(3) == 'Termin Wartung' and int(link.group(1)) == M2
       and query(link.group(2)).get('pos') == query(listed[1][1])['pos'] and query(link.group(2)).get('mailbox') == [str(own)], 'The link names the subject and carries the place of the next row')
 back = re.search(r'<a class="dw-mail-pager__back" href="([^"]+)">Zurück zur Liste</a>', pager(first))
-check(back and 'pos' not in query(back.group(1)) and query(back.group(1)).get('view') == ['open'] and query(back.group(1)).get('mailbox') == [str(own)], 'The way back leads to the same list, without the place')
+check(back and 'pos' not in query(back.group(1)) and query(back.group(1)).get('view') == ['open'] and query(back.group(1)).get('mailbox') == [str(own)]
+      and urllib.parse.urlsplit(back.group(1)).fragment == f'mail-row-{M1}' and f'id="mail-row-{M1}"' in listing,
+      'The way back leads to the same list, without the place, to the row of the message')
 english = Session(3911, locale='en_US').get(relative(listed[0][1]))[1]
 check('<span class="dw-mail-pager__label">Next open:</span>' in english and 'aria-label="On through the list"' in english
       and 'No further open message' in Session(3911, locale='en_US').get(relative(listed[4][1]))[1], 'English texts')
@@ -224,6 +227,7 @@ team_place = lambda message: dict(urllib.parse.parse_qsl(local(dict(team_rows)[m
 revision = lambda message: php(f"echo json_encode((int)$db->fetchOne('SELECT workrevision FROM mailmessage WHERE id = {message}'));")
 page = owner.get(relative(dict(team_rows)[T1]))[1]
 check([row for row, _ in team_rows] == [T1, T2] and re.search(r'name="op" value="done"', page), 'The team request offers Erledigt on its page')
+check(page.count('Übernehmen</button>') == 1 and 'Speichern</button>' in page, 'One "Übernehmen" on the page: taking up the request; the matter\'s choice is saved with "Speichern"')
 answer = owner.post('/mail/index/work', {'id': T1, 'op': 'done', 'revision': revision(T1), **team_place(T1)})
 check(answer[0] == 302 and query(location(answer)).get('notice') == ['work_done'] and query(location(answer)).get('pos') == [team_place(T1)['pos']], f'Erledigt returns to the list: {location(answer)}')
 body = owner.get(relative(location(answer)))[1]
