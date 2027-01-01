@@ -322,6 +322,9 @@
 .dw-mail-send-result { flex-direction: column; gap: .25rem; }
 .dw-mail-send-result > p { margin: 0; }
 .dw-mail-send-result > .dw-mail-actions { margin-top: .25rem; }
+/* On to the next open message after sending (block 5): label, subject and arrow in one reading line, the subject cut. */
+.dw-mail-send-result a[data-mail-next] { gap: var(--dw-space-1); min-width: 0; max-width: min(100%, 28rem); white-space: nowrap; }
+.dw-mail-send-result a[data-mail-next] > .dw-mail-next-subject { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dw-mail-send-rejected { margin: .25rem 0 .5rem; overflow-wrap: anywhere; }
 .dw-mail-send { font-weight: 600; }
 .dw-mail-send--accepted { color: #15803d; }

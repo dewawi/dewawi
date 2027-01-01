@@ -165,6 +165,26 @@ class Session:
         return self.open(path, body, {'Content-Type': 'multipart/form-data; boundary=' + boundary})
 
 
+def shown(path, width, locale):
+    """The way on as Chromium shows it on the page of the attempt (block 5 layout): label, subject and arrow on one line in
+    the button, the subject cut with its full text in the title, inside the outcome, 44 px tall on a phone, no overflow."""
+    page = path + ('&' if '?' in path else '?') + urllib.parse.urlencode({'actor': 3951, 'tenant': 1, 'locale': locale})
+    (work/'browser.html').write_text('''<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre>
+<iframe id="f" style="width:%dpx" src="%s"></iframe><script>
+const f=document.getElementById('f');f.onload=()=>setTimeout(()=>{const d=f.contentDocument,r=document.getElementById('result');try{
+ const a=d.querySelector('.dw-mail-send-result a[data-mail-next]'),s=a.querySelector('.dw-mail-next-subject'),box=d.querySelector('.dw-mail-send-result').getBoundingClientRect(),b=a.getBoundingClientRect();
+ const range=d.createRange();range.selectNodeContents(a);const tops=[...range.getClientRects()].filter(x=>x.width>0).map(x=>x.top),flat=Math.max(...tops)-Math.min(...tops)<8;
+ const cut=getComputedStyle(s).textOverflow==='ellipsis'&&getComputedStyle(s).overflow==='hidden'&&getComputedStyle(a).whiteSpace==='nowrap';
+ const ok=flat&&a.title===s.textContent&&cut&&b.left>=box.left-1&&b.right<=box.right+1&&d.documentElement.scrollWidth<=f.clientWidth+1&&(f.clientWidth>767||b.height>=44);
+ r.textContent=(ok?'PASS ':'FAIL ')+JSON.stringify({flat,h:Math.round(b.height),w:Math.round(b.width),box:Math.round(box.width),title:a.title,shown:s.textContent,sw:s.scrollWidth,cw:s.clientWidth});
+}catch(e){r.textContent='FAIL '+e.message}},500);
+</script>''' % (width, markup.escape(page)))
+    browser = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--virtual-time-budget=20000', '--dump-dom',
+                              '--user-data-dir='+str(work/f'chromium-answer-next-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=120)
+    match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+    return markup.unescape(match.group(1)) if match else 'FAIL ' + browser.stderr[-500:]
+
+
 def editor(body):
     """The editor form's fields as the browser would post them (hidden fields, inputs, the body, checked targets)."""
     form = re.search(r'<form class="dw-mail-compose"(.*?)</form>', body, re.S).group(1)
@@ -263,6 +283,11 @@ for step in range(5):
         check(found and int(found.group(1)) == W[step + 1] and int(found.group(1)) != current and markup.unescape(found.group(4)) == php(f"echo json_encode($db->fetchOne('SELECT subject FROM mailmessage WHERE id = {W[step + 1]}'));")
               and seen(W[step + 1]) == 0 and 'data-mail-next-prepared' not in body, f'Nächste offene: the message after the row, not read yet: {found and found.groups()}')
         path = relative(found.group(2))
+        if step == 0:
+            for locale in ['de_DE', 'en_US']:
+                for width in [1280, 390]:
+                    seen_as = shown(relative(outcome), width, locale)
+                    check(seen_as.startswith('PASS'), f'The way on in one line, {locale} {width}: {seen_as}')
         check(query(path)['pos'] != carried['pos'] and {key: value for key, value in query(path).items() if key != 'pos'} == {key: value for key, value in carried.items() if key != 'pos'}, 'Its link carries its own place')
     else:
         check(found and int(found.group(1)) == Z1, 'After the five: the sixth message of the list')
