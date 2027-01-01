@@ -1,8 +1,8 @@
 """Self-test of tests/security/repo-data.py on a temporary repository with synthetic cases.
 
 Every positive value is assembled at run time, so this file holds nothing that looks like a secret, an
-address or an account. The test checks findings, exemptions, the allowlist, part B, exit codes and that
-no output ever names a value.
+address or an account. The test checks findings, exemptions, the allowlist, parts B and C, exit codes and
+that no output ever names a value. The originals of part C are synthetic files in the temporary directory.
 """
 from pathlib import Path
 import io, json, os, subprocess, sys, tempfile, zipfile
@@ -55,8 +55,9 @@ def write(repo, files):
 	subprocess.run(['git', '-C', str(repo), 'add', '-A'], check=True)
 
 
-def run(repo, *args, stdin=None, identifiers=None):
-	env = dict(os.environ, DEWAWI_REPO_DATA_LIST=str(identifiers or repo.parent / 'missing-list.txt'))
+def run(repo, *args, stdin=None, identifiers=None, originals=None, cache=None):
+	env = dict(os.environ, DEWAWI_REPO_DATA_LIST=str(identifiers or repo.parent / 'missing-list.txt'), DEWAWI_REPO_DATA_ORIGINALS=str(originals or repo.parent / 'missing-originals'),
+		DEWAWI_REPO_DATA_CACHE=str(cache or repo.parent / 'originals-cache.json'))
 	result = subprocess.run([sys.executable, str(TOOL), '--root=' + str(repo), *args], input=stdin, capture_output=True, text=True, env=env, timeout=120)
 	output = result.stdout + result.stderr
 	for value in VALUES:
@@ -198,7 +199,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-repo-data-') as work:
 	code, output = run(repo, identifiers=listed)
 	check(code == 1 and sorted(output.splitlines()[:-1]) == ['docs/b1.md:1 identifier', 'docs/b2.md:1 identifier', 'docs/b3.md:1 identifier', 'docs/b4.md:2 identifier',
 		'docs/b6.json:1 identifier', 'docs/b7.html:1 identifier', 'docs/b7.html:2 identifier', 'docs/b8.md:1 identifier', 'exports/<…> (path) identifier']
-		and output.splitlines()[-1].endswith('part B 4 identifiers'), 'Part B findings: ' + output)
+		and output.splitlines()[-1].endswith('part B 4 identifiers, part C skipped (no originals)'), 'Part B findings: ' + output)
 	for text in ['Kunde GmbH', '778812', 'Müller', '665544']:
 		check(text.lower() not in output.lower(), 'Part B output names an identifier')
 	listed.write_text(lines[0] + '\nKunde GmbH\n')
@@ -210,6 +211,44 @@ with tempfile.TemporaryDirectory(prefix='dewawi-repo-data-') as work:
 		(repo / name).unlink()
 	write(repo, {})
 	code, output = run(repo)
-	check(code == 0 and output.strip().endswith('part B skipped (no list)'), 'A missing list without --require-list: ' + output)
+	check(code == 0 and output.strip().endswith('part B skipped (no list), part C skipped (no originals)'), 'A missing list without --require-list: ' + output)
+
+	# (h) Part C: a tracked copy of an original by content, or by its file name in any case, is a finding that names only the
+	# repository path; empty files and README.md count by content only, and the cache outside the repository holds no name.
+	originals = Path(work) / 'originals'
+	(originals / 'kunde' / 'lieferung').mkdir(parents=True)
+	table = 'Artikel;Preis\nA-1;12,50\n'
+	(originals / 'kunde' / 'lieferung' / 'Preisliste-Kunde.csv').write_text(table)
+	(originals / 'kunde' / 'README.md').write_text('Herkunft der Lieferung\n')
+	(originals / 'kunde' / 'leer.txt').write_text('')
+	os.symlink(originals / 'kunde' / 'lieferung' / 'Preisliste-Kunde.csv', originals / 'verweis-ausserhalb.csv')
+	cache = Path(work) / 'cache' / 'originals.json'
+	write(repo, {
+		'tests/fixtures/prices.csv': table,
+		'docs/PREISLISTE-KUNDE.CSV': 'anderer Inhalt\n',
+		'docs/README.md': 'Eigene Dokumentation\n',
+		'docs/origin.md': 'Herkunft der Lieferung\n',
+		'docs/empty.txt': '',
+		'docs/verweis-ausserhalb.csv': 'x\n',
+	})
+	code, output = run(repo, originals=originals, cache=cache)
+	check(code == 1 and sorted(output.splitlines()[:-1]) == ['docs/PREISLISTE-KUNDE.CSV matches a test data original', 'docs/origin.md matches a test data original',
+		'tests/fixtures/prices.csv matches a test data original'] and output.splitlines()[-1].endswith('part C 3 originals'), 'Part C findings: ' + output)
+	check(str(originals) not in output and 'kunde/' not in output.lower() and 'leer.txt' not in output, 'Part C output names an original')
+	check(cache.exists() and oct(cache.stat().st_mode & 0o777) == '0o600' and 'preisliste' not in cache.read_text().lower() and 'kunde' not in cache.read_text().lower(),
+		'The part C cache is readable by others or holds a name')
+	# The cache follows a changed original, and a second directory counts too.
+	(originals / 'kunde' / 'lieferung' / 'Preisliste-Kunde.csv').write_text(table + 'A-2;9,90\n')
+	second = Path(work) / 'more-originals'
+	second.mkdir()
+	(second / 'report.json').write_text('{"ok": true}\n')
+	write(repo, {'tests/fixtures/report-copy.json': '{"ok": true}\n'})
+	code, output = run(repo, originals=str(originals) + ':' + str(second), cache=cache)
+	check(code == 1 and sorted(output.splitlines()[:-1]) == ['docs/PREISLISTE-KUNDE.CSV matches a test data original', 'docs/origin.md matches a test data original',
+		'tests/fixtures/report-copy.json matches a test data original'], 'A changed original or a second directory: ' + output)
+	code, output = run(repo, '--require-originals', originals=Path(work) / 'none', cache=cache)
+	check(code == 2 and output.startswith('ERROR: test data originals'), 'Missing originals with --require-originals: %d %s' % (code, output))
+	code, output = run(repo, originals=originals, cache=repo / 'tests' / 'cache.json')
+	check(code == 2 and 'inside the repository' in output and not (repo / 'tests' / 'cache.json').exists(), 'A cache inside the repository: %d %s' % (code, output))
 
 print('PASS: %d repository data check cases' % checks)

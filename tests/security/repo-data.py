@@ -1,6 +1,6 @@
 """Check the tracked tree for personal data, customer identifiers and secrets.
 
-Usage: python3 tests/security/repo-data.py [--require-list] [--suggest] [--root=<dir>]
+Usage: python3 tests/security/repo-data.py [--require-list] [--require-originals] [--suggest] [--root=<dir>]
        python3 tests/security/repo-data.py --hash < text
 
 Part A (repository rules, always): e-mail addresses outside reserved domains, Message-IDs in mail
@@ -21,6 +21,16 @@ prints that line. Text is normalised with NFKC and casefold and split into runs 
 n consecutive tokens with the same hash are a finding, across line breaks; the line of the first token
 is reported. Without a list part B is skipped, unless --require-list is given.
 
+Part C (local only, never in CI): no tracked file is a copy of a test data original. The originals are the files below
+/home/ai-dev/work/dewawi-testdaten and /home/ai-dev/work/dewawi-pilot-ergebnisse or the directories of
+DEWAWI_REPO_DATA_ORIGINALS (separated by ":"); symbolic links there are not followed. A tracked file is a finding if its Git
+blob hash (as git hash-object computes it, without writing an object) is that of an original, or if its file name equals
+the name of an original regardless of case; empty files and the generic name README.md count only by content. The hashes
+of the originals are cached outside the repository (DEWAWI_REPO_DATA_CACHE, by default ~/.cache/dewawi/repo-data-originals.json,
+mode 0600), keyed by a hash of the path with size and modification time, so the cache holds no file name. Without the
+directories part C is skipped, unless --require-originals is given. A hash finds only whole copies: extracts, prices and
+expected values taken from an original are left to part B.
+
 Parts A and B also check a decoded variant of each line with HTML entities, JSON \\uXXXX escapes and
 percent-encoding; a finding only there reports its line. Limits: telephone numbers only in
 international form, IBANs only in capitals; binary files (PDF, images including EXIF) are not read;
@@ -32,13 +42,18 @@ out of messages.
 
 The output names file, line and category, never a value; a finding in a path shows the path only up to
 the segment that holds it, and --suggest leaves such findings out. Exit code 0 pass, 1 findings, 2
-configuration error (invalid allowlist, unreadable or invalid list, no Git checkout).
+configuration error (invalid allowlist, unreadable or invalid list, missing originals with --require-originals, a cache
+inside the repository, no Git checkout).
 """
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import bisect, hashlib, html, io, json, multiprocessing, os, re, subprocess, sys, unicodedata, urllib.parse, zipfile
 
 DEFAULT_LIST = '/home/ai-dev/work/dewawi-coordination/repo-data-identifiers.txt'
+DEFAULT_ORIGINALS = ('/home/ai-dev/work/dewawi-testdaten', '/home/ai-dev/work/dewawi-pilot-ergebnisse')
+# Names that the originals share with the repository's own documentation; such a file is compared by content only.
+GENERIC_NAMES = ('readme.md',)
+ORIGINAL = 'matches a test data original'
 # Third-party code and package metadata: their contents are exempt from the data rules of parts A and B, never from the
 # secret rules; their paths are checked like all others.
 THIRD_PARTY = ('library/Bootstrap/', 'library/FileManager/', 'library/jQuery/', 'library/Leaflet/', 'library/ManagerAssets/',
@@ -200,10 +215,52 @@ class Identifiers:
 			yield line + 1, starts[index] if ascii else (newlines[line - 1] + 1 if line else 0)
 
 
-def texts(root, name):
+def blob(data):
+	"""The Git blob hash of some bytes, as git hash-object computes it."""
+	return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
+
+
+class Originals:
+	"""Part C: the blob hashes and file names of the test data originals."""
+
+	def __init__(self, directories, cache_path):
+		try:
+			cache = json.loads(cache_path.read_text())['entries']
+		except (OSError, ValueError, KeyError, TypeError):
+			cache = {}
+		entries, self.blobs, self.names, self.count = {}, set(), set(), 0
+		for directory in directories:
+			for folder, _, files in os.walk(directory):
+				for file in files:
+					path = os.path.join(folder, file)
+					if os.path.islink(path) or not os.path.isfile(path):
+						continue
+					stat = os.stat(path)
+					key = sha(os.path.abspath(path))
+					known = cache.get(key)
+					if not (isinstance(known, list) and known[:2] == [stat.st_size, stat.st_mtime_ns]):
+						digest = hashlib.sha1(b'blob %d\0' % stat.st_size)
+						with open(path, 'rb') as handle:
+							for chunk in iter(lambda: handle.read(1 << 20), b''):
+								digest.update(chunk)
+						known = [stat.st_size, stat.st_mtime_ns, digest.hexdigest()]
+					entries[key] = known
+					self.count += 1
+					self.blobs.add(known[2])
+					if file.casefold() not in GENERIC_NAMES:
+						self.names.add(file.casefold())
+		cache_path.parent.mkdir(parents=True, exist_ok=True)
+		temporary = cache_path.with_name(cache_path.name + '.%d.tmp' % os.getpid())
+		with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as handle:
+			json.dump({'entries': entries}, handle)
+		os.replace(temporary, cache_path)
+
+	def match(self, name, data):
+		return bool(data) and blob(data) in self.blobs or os.path.basename(name).casefold() in self.names
+
+
+def texts(root, name, data):
 	"""Yield (label, text) for a tracked file; None marks a skipped binary file."""
-	path = root / name
-	data = os.readlink(path).encode() if path.is_symlink() else path.read_bytes()
 	if name.lower().endswith(OFFICE):
 		with zipfile.ZipFile(io.BytesIO(data)) as archive:
 			for entry in archive.infolist():
@@ -218,7 +275,7 @@ def texts(root, name):
 	yield name, data.decode('utf-8', 'replace')
 
 
-IDENTIFIERS = None
+IDENTIFIERS = ORIGINALS = None
 
 
 def scan(root, names):
@@ -233,7 +290,10 @@ def scan(root, names):
 		office += name.lower().endswith(OFFICE)
 		items = [(None, name)]
 		try:
-			items += list(texts(root, name))
+			data = os.readlink(path).encode() if path.is_symlink() else path.read_bytes()
+			if ORIGINALS and ORIGINALS.match(name, data):
+				findings.append((name, name, 0, ORIGINAL, ''))
+			items += list(texts(root, name, data))
 		except (OSError, zipfile.BadZipFile) as error:
 			findings.append((name, name, 0, 'unreadable', ''))
 		for label, text in items:
@@ -281,7 +341,7 @@ def scan(root, names):
 
 
 def main(argv):
-	global IDENTIFIERS
+	global IDENTIFIERS, ORIGINALS
 	if '--hash' in argv:
 		print(list_line(sys.stdin.read()))
 		return 0
@@ -303,6 +363,21 @@ def main(argv):
 			IDENTIFIERS = Identifiers(list_path)
 		except (OSError, ValueError, UnicodeDecodeError) as error:
 			print('ERROR: identifier list: %s' % (error if isinstance(error, ValueError) else type(error).__name__))
+			return 2
+
+	directories = [d for d in (os.environ['DEWAWI_REPO_DATA_ORIGINALS'].split(':') if os.environ.get('DEWAWI_REPO_DATA_ORIGINALS') else DEFAULT_ORIGINALS) if d]
+	if '--require-originals' in argv and not all(os.path.isdir(d) for d in directories):
+		print('ERROR: test data originals: a directory is missing')
+		return 2
+	cache_path = Path(os.environ.get('DEWAWI_REPO_DATA_CACHE') or Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'dewawi/repo-data-originals.json')
+	if any(os.path.isdir(d) for d in directories):
+		if cache_path.resolve().is_relative_to(root.resolve()):
+			print('ERROR: the cache of part C lies inside the repository')
+			return 2
+		try:
+			ORIGINALS = Originals([d for d in directories if os.path.isdir(d)], cache_path)
+		except OSError as error:
+			print('ERROR: test data originals: %s' % type(error).__name__)
 			return 2
 
 	try:
@@ -329,6 +404,7 @@ def main(argv):
 		return 1 if suggested else 0
 	stale = [i for i in range(len(allow)) if i not in used]
 	part_b = 'part B %d identifiers' % IDENTIFIERS.count if IDENTIFIERS else 'part B skipped (no list)'
+	part_b += ', part C %d originals' % ORIGINALS.count if ORIGINALS else ', part C skipped (no originals)'
 	for label, line, category in sorted(findings):
 		print(('%s:%d %s' if line else '%s %s') % ((label, line, category) if line else (label, category)))
 	for index in stale:
