@@ -705,20 +705,21 @@ def fingerprint(copy, command, environment):
 
 
 def reusable(git_dir, print_, now):
-    """The last run with this fingerprint if it passed, in the last week and the same year; a later failure is never hidden."""
+    """The last run with this fingerprint if it passed, in the last week and the same year, with its run id (its line in the run
+    log, as `grep -n` counts it) as `run`; a later failure is never hidden."""
     try:
         lines = (git_dir / RUN_LOG).read_text().splitlines()
     except OSError:
         return None
-    for line in reversed(lines):
+    for number in range(len(lines), 0, -1):
         try:
-            entry = json.loads(line)
+            entry = json.loads(lines[number - 1])
         except ValueError:
             continue
         if entry.get('fingerprint') == print_ and not entry.get('reused_from'):
             ended = entry.get('ended_at', 0)
             if entry.get('status') == 'PASS' and now - ended <= REUSE_S and time.localtime(ended).tm_year == time.localtime(now).tm_year:
-                return entry
+                return dict(entry, run=number)
             return None
     return None
 
@@ -980,8 +981,8 @@ def main():
         fresh = args.fresh or args.priority == 'acceptance' or not plain_script(copy.resolve(), command) or not plain_environment(copy.resolve(), environment) or any(os.path.normpath(word).endswith(NO_REUSE) for word in command)
         earlier = None if fresh else reusable(git_dir, result['fingerprint'], time.time())
         if earlier:
-            result.update(exit=0, reused_from=earlier['began_at'], reused_commit=earlier['commit'], at=round(time.time(), 1), checks=earlier.get('checks'))
-            print(f'run: PASS taken over from the run of {time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(earlier["began_at"]))} at {earlier["commit"][:8]} with the same fingerprint {result["fingerprint"][:12]}; --fresh runs it again', file=sys.stderr, flush=True)
+            result.update(exit=0, reused_run=earlier['run'], reused_from=earlier['began_at'], reused_commit=earlier['commit'], at=round(time.time(), 1), checks=earlier.get('checks'))
+            print(f'run: PASS taken over from run {earlier["run"]} of {time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(earlier["began_at"]))} at {earlier["commit"][:8]} with the same fingerprint {result["fingerprint"][:12]}; --fresh runs it again', file=sys.stderr, flush=True)
             return 0
         waited = time.monotonic()
         if args.held is not None:
@@ -1082,7 +1083,7 @@ def main():
             # A taken over result is no run: it goes to its own log, which names the run it relies on.
             with (git_dir / REUSE_LOG).open('a') as log:
                 fcntl.flock(log, fcntl.LOCK_EX)
-                log.write(json.dumps({key: result[key] for key in ('command', 'commit', 'fingerprint', 'reused_from', 'reused_commit', 'at', 'checks', 'priority', 'pilot')}) + '\n')
+                log.write(json.dumps({key: result[key] for key in ('command', 'commit', 'fingerprint', 'reused_run', 'reused_from', 'reused_commit', 'at', 'checks', 'priority', 'pilot')}) + '\n')
         if args.report:
             with args.report.open('a') as report:
                 report.write(json.dumps(result) + '\n')
@@ -1091,7 +1092,7 @@ def main():
             with (git_dir / RUN_LOG).open('a') as log:
                 fcntl.flock(log, fcntl.LOCK_EX)
                 log.write(json.dumps({key: value for key, value in result.items() if key not in ('run_dir', 'kept', 'marks')}) + '\n')
-        summary = result['status'] + ': ' + ', '.join(f'{key} {result[key]}' for key in ('exit', 'stopped', 'lock_wait_s', 'suite_s', 'cpu_s', 'peak_pss_mb', 'peak_processes', 'processes_seen', 'written_mb', 'peak_disk_mb', 'leftover_processes', 'browser_tmp_left', 'closing', 'checks', 'mariadb') if result.get(key) is not None)
+        summary = result['status'] + ': ' + ', '.join(f'{key} {result[key]}' for key in ('exit', 'stopped', 'lock_wait_s', 'suite_s', 'cpu_s', 'peak_pss_mb', 'peak_processes', 'processes_seen', 'written_mb', 'peak_disk_mb', 'leftover_processes', 'browser_tmp_left', 'closing', 'checks', 'reused_run', 'mariadb') if result.get(key) is not None)
         print(f'run: {summary}; leftover directories {len(left)}' + (' (removed)' if left and not keep else ''), file=sys.stderr, flush=True)
     return code
 

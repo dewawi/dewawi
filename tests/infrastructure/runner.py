@@ -388,7 +388,9 @@ try:
     first = json.loads((git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()[-1])
     returned, errors, now = plain('python3', 'tests/stub.py', 'checks', copy=copy)
     taken = json.loads(reused_log.read_text().splitlines()[-1]) if reused_log.exists() else {}
-    check(returned == 0 and now == ran and 'taken over from the run of' in errors and taken.get('reused_from') == first['began_at'] and taken.get('fingerprint') == first['fingerprint'] and taken.get('checks') == 3,
+    # The takeover names the run id of the run it relies on (its line in the run log), also in the closing status line.
+    check(returned == 0 and now == ran and f'taken over from run {ran} of' in errors and re.search(rf'^run: PASS: .*reused_run {ran}\b', errors, re.M)
+          and taken.get('reused_run') == ran and taken.get('reused_from') == first['began_at'] and taken.get('fingerprint') == first['fingerprint'] and taken.get('checks') == 3,
           f'A passing run with the same fingerprint is not taken over: {returned} {errors[-500:]} {taken}')
     returned, errors, now = plain('python3', 'tests/stub.py', 'checks', options=['--fresh'], copy=copy)
     check(returned == 0 and now == ran + 1 and 'taken over' not in errors, f'--fresh did not run the suite: {errors[-300:]}')
