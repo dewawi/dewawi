@@ -4346,6 +4346,9 @@ function initDwTabs(scope) {
 
 		activateDwTab($activeLink, $hashLink.length > 0);
 		runDwTabAction($activeLink, false);
+		// In the sideways row of the phone the open tab is in view, also when it is one of the last (like a page of its own).
+		var nav = $activeLink.closest('.dw-tabs__nav')[0], link = $activeLink[0].getBoundingClientRect(), row = nav.getBoundingClientRect();
+		if (link.left < row.left || link.right > row.right) nav.scrollLeft += link.left - row.left - (row.width - link.width) / 2;
 		// The opened panel may then lead the user on, for example to the first value still to check.
 		if ($hashLink.length) $($hashLink.attr('href')).trigger('dewawi:tab-linked');
 	});
@@ -4446,9 +4449,10 @@ function reloadHistory(onSuccess, onError) {
 }
 
 $(document).on('click', '.dw-tabs__link', function (event) {
-	event.preventDefault();
-
 	var $link = $(this);
+	// A tab that is a page of its own (the item import pages) opens that page.
+	if (!$link.data('tab-target') && ($link.attr('href') || '').charAt(0) !== '#') return;
+	event.preventDefault();
 
 	activateDwTab($link, true);
 	runDwTabAction($link, true);

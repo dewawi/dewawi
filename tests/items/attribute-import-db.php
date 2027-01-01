@@ -702,7 +702,7 @@ $presentation->view->mapping = ['item' => '', 'attribute' => 'attributes.csv', '
 $presentation->view->workbookResult = ['newItems' => 0, 'changedItems' => 0, 'unchangedItems' => 0, 'attributes' => 2, 'options' => 0, 'attributeLists' => 1];
 $html = $presentation->view->render('attribute/import.phtml');
 checkImport(str_contains($html, '<p role="status">ITEMS_EXCEL_SUCCESS</p>') && str_contains($html, '<dt>ITEMS_EXCEL_COUNT_attributes</dt><dd>2</dd>') && !str_contains($html, 'ITEMS_EXCEL_COUNT_newItems') && !str_contains($html, 'ITEMS_EXCEL_COUNT_options'), 'Committed import result is missing or shows areas that were not imported');
-checkImport(str_contains($html, '<strong aria-current="page">ITEMS_IMPORT_ATTRIBUTE (CSV)</strong>') && str_contains($html, 'accept=".csv"') && str_contains($html, 'name="separator"'), 'CSV import page lost its area navigation or CSV settings');
+checkImport(str_contains($html, 'aria-current="page">ITEMS_IMPORT_ATTRIBUTE (CSV)</a>') && str_contains($html, 'accept=".csv"') && str_contains($html, 'name="separator"'), 'CSV import page lost its area navigation or CSV settings');
 // The latest imports: escaped account names, unnamed accounts of other clients, only the writing counters; none without a log.
 // The page loaded the (empty) log of the tenant; without loaded entries nothing is shown.
 checkImport($presentation->view->importLog === [] && str_contains($html, '<details id="import-log">'), 'Import page without the log of the tenant: '.json_encode($presentation->view->importLog));

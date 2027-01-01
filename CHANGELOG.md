@@ -49,6 +49,10 @@
 - Artikel › Import, Herstellerpreisliste und Herstellerunterlagen: Absätze in den Karten dieser Seiten stehen im
   selben Abstand wie die übrigen Teile der Karte statt mit doppeltem Abstand; der Hinweis vor *Preisliste übernehmen*
   und die Erklärungen einer Formatregel rücken so zusammen. Ohne Datenbank-Update.
+- Artikel › Import: Die Importseiten (Excel-Gesamtimport, die CSV-Importe je Bereich, Herstellerpreisliste und
+  Herstellerunterlagen) stehen als Reiter über der Seite statt als Linkzeile; der gezeigte ist hervorgehoben und bleibt
+  auf dem Smartphone in der seitlich verschiebbaren Reiterzeile sichtbar. Die Herstellerpreisliste führt jetzt auch
+  zu den Herstellerunterlagen. Ohne Datenbank-Update.
 - E-Mail auf dem Smartphone: Die Schaltflächen oben auf den Mail-Seiten (etwa *Meine Entwürfe* im Editor) und unter dem
   Ergebnis eines Versands sind so hoch wie die übrigen Bedienelemente des Posteingangs und lassen sich leichter tippen.
 - E-Mail › Posteingang auf dem Smartphone: Der Bearbeitungsstand einer Nachricht eines Teampostfachs (*Offen*, *In

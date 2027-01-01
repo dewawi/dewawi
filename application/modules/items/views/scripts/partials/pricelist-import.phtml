@@ -5,13 +5,8 @@ $this->headTitle($this->title);
 echo $this->Messages();
 $e = fn($value): string => $this->escape((string)$value);
 $form = $this->form;
-$pages = ['' => 'ITEMS_EXCEL_IMPORT', 'item' => 'ITEMS_IMPORT_ITEM', 'attribute' => 'ITEMS_IMPORT_ATTRIBUTE', 'option' => 'ITEMS_IMPORT_OPTION'];
 ?>
-<p>
-	<?php $links = []; foreach($pages as $page => $label):
-	$links[] = '<a href="'.$this->url(['module' => 'items', 'controller' => $page === '' ? 'item' : $page, 'action' => 'import'], null, true).($page === '' ? '?format=excel' : '').'">'.$e($this->translate($label).($page === '' ? '' : ' (CSV)')).'</a>';
-	endforeach; $links[] = '<strong aria-current="page">'.$e($this->title).'</strong>'; echo implode(' | ', $links); ?>
-</p>
+<?php $this->importNav = 'pricelist'; echo $this->render('partials/import-nav.phtml'); ?>
 <?php if($this->importValidation): echo $this->render('partials/import-validation.phtml'); ?>
 <?php elseif($this->importError): ?>
 <p role="alert"><?php echo $e($this->translate($this->importError)); ?></p>

@@ -8,15 +8,8 @@ $this->headScript()->appendFile($this->baseUrl('/js/item-sources.js') . '?v=' . 
 echo $this->Messages();
 $e = fn($value): string => $this->escape((string)$value);
 $base = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'import'], null, true);
-$pages = ['' => 'ITEMS_EXCEL_IMPORT', 'item' => 'ITEMS_IMPORT_ITEM', 'attribute' => 'ITEMS_IMPORT_ATTRIBUTE', 'option' => 'ITEMS_IMPORT_OPTION'];
 ?>
-<p>
-	<?php $links = []; foreach($pages as $page => $label):
-	$links[] = '<a href="'.$this->url(['module' => 'items', 'controller' => $page === '' ? 'item' : $page, 'action' => 'import'], null, true).($page === '' ? '?format=excel' : '').'">'.$e($this->translate($label).($page === '' ? '' : ' (CSV)')).'</a>';
-	endforeach;
-	if(Items_Service_PriceList::allowed()) $links[] = '<a href="'.$base.'?format=pricelist">'.$e($this->translate('ITEMS_PRICELIST_IMPORT')).'</a>';
-	$links[] = '<strong aria-current="page">'.$e($this->title).'</strong>'; echo implode(' | ', $links); ?>
-</p>
+<?php $this->importNav = 'source'; echo $this->render('partials/import-nav.phtml'); ?>
 <?php if($this->importError): ?><p role="alert" class="dw-alert dw-alert--danger"><?php echo $e($this->translate($this->importError)); ?></p><?php return; endif; ?>
 <?php if($this->sourceTakeover): echo '<div class="dw-source-takeover">'.$this->render('partials/source-file.phtml').'</div>'; return; endif; ?>
 <p><?php echo $this->translate('ITEMS_SOURCE_INTRO'); ?></p>

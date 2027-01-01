@@ -1,0 +1,20 @@
+<?php
+// The pages of the item import as tabs: the Excel workbook, the CSV imports of one area, and the price list and manufacturer
+// documents for those who may use them. Each tab is a page of its own; the one shown is marked. $this->importNav names it
+// ('' Excel, item, attribute, option, pricelist, source). A page that already decided on the price list and source links
+// (after a failed import without further lookups) passes them as priceListLink and sourceLink.
+$current = (string)$this->importNav;
+$base = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'import'], null, true);
+$tabs = ['' => [$base.'?format=excel', $this->translate('ITEMS_EXCEL_IMPORT')]];
+foreach(['item' => 'ITEMS_IMPORT_ITEM', 'attribute' => 'ITEMS_IMPORT_ATTRIBUTE', 'option' => 'ITEMS_IMPORT_OPTION'] as $area => $label)
+	$tabs[$area] = [$this->url(['module' => 'items', 'controller' => $area, 'action' => 'import'], null, true), $this->translate($label).' (CSV)'];
+if($current === 'pricelist' || ($this->priceListLink ?? Items_Service_PriceList::allowed())) $tabs['pricelist'] = [$base.'?format=pricelist', $this->translate('ITEMS_PRICELIST_IMPORT')];
+if($current === 'source' || ($this->sourceLink ?? Items_Service_Source::allowed())) $tabs['source'] = [$base.'?format=source', $this->translate('ITEMS_SOURCE_HEADING')];
+?>
+<nav class="dw-tabs" aria-label="<?php echo $this->escape($this->translate('IMPORT')); ?>">
+	<ul class="dw-tabs__nav">
+		<?php foreach($tabs as $key => [$href, $label]): $shown = (string)$key === $current; ?>
+		<li class="dw-tabs__item<?php echo $shown ? ' is-active' : ''; ?>"><a class="dw-tabs__link" href="<?php echo $this->escape($href); ?>"<?php echo $shown ? ' aria-current="page"' : ''; ?>><?php echo $this->escape($label); ?></a></li>
+		<?php endforeach; ?>
+	</ul>
+</nav>
