@@ -275,7 +275,9 @@ class Mail_Model_Inbox
 	}
 
 	/** Whether this user is a member of the mailbox (of the selected tenant, not removed). */
-	// Once per mailbox and request: the list context and the list itself check the same membership (scoped()).
+	// Once per mailbox and request: the list context and the list itself check the same membership (scoped()). A second
+	// call reads nothing again, so a write path that must check again under a lock reads the rights itself (as the callbacks
+	// of moveLocked() do with Mail_Service_Move::allowed()), never through member().
 	public function member(int $mailboxId): bool
 	{
 		return $this->members[$mailboxId] ??= (bool)$this->db->fetchOne($this->mailboxSelect()->where('b.id = ?', $mailboxId));
