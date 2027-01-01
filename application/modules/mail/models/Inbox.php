@@ -770,12 +770,15 @@ class Mail_Model_Inbox
 	 */
 	private function superseded(): string
 	{
-		$own = "SELECT s.messageid FROM mailsend s WHERE s.clientid = m.clientid AND s.sourceid = m.id AND s.state IN ('accepted', 'partial') AND s.messageid <> ''"
-			. " UNION ALL SELECT o.messageid FROM mailmessage o WHERE o.clientid = m.clientid AND o.mailboxid = m.mailboxid AND o.inreplyto = m.messageid AND o.fromaddress <=> b.address AND o.messageid <> ''";
-		return "COALESCE(m.messageid <> '' AND EXISTS (SELECT 1 FROM mailmessage n JOIN mailai na ON na.clientid = n.clientid AND na.mailmessageid = n.id"
-			. ' WHERE n.clientid = m.clientid AND n.mailboxid = m.mailboxid AND n.id <> m.id AND NOT (n.fromaddress <=> b.address) AND n.receivedutc > m.receivedutc'
-			. ' AND n.serverremoved IS NULL AND n.serverdeleted IS NULL AND ' . $this->visible('n')
-			. " AND na.checked IS NOT NULL AND na.duedate IS NOT NULL AND (n.inreplyto = m.messageid OR n.inreplyto IN ($own))), 0)";
+		// Each way of linking reads the replies by their In-Reply-To key (mailbox_inreplyto) instead of the whole mailbox
+		// per message (VM-227): one lookup finds a reply to the message and our own answer to it, a second our answer sent
+		// through DEWAWI; a message without a Message-ID has none.
+		$later = fn(string $n): string => "$n.clientid = m.clientid AND $n.mailboxid = m.mailboxid AND $n.id <> m.id AND NOT ($n.fromaddress <=> b.address)"
+			. " AND $n.receivedutc > m.receivedutc AND $n.serverremoved IS NULL AND $n.serverdeleted IS NULL AND " . $this->visible($n)
+			. " AND EXISTS (SELECT 1 FROM mailai na WHERE na.clientid = $n.clientid AND na.mailmessageid = $n.id AND na.checked IS NOT NULL AND na.duedate IS NOT NULL)";
+		return "IF(COALESCE(m.messageid, '') = '', 0, EXISTS (SELECT 1 FROM mailmessage x WHERE x.clientid = m.clientid AND x.mailboxid = m.mailboxid AND x.inreplyto = m.messageid"
+			. ' AND (' . $later('x') . " OR x.fromaddress <=> b.address AND x.messageid <> '' AND EXISTS (SELECT 1 FROM mailmessage n WHERE n.inreplyto = x.messageid AND " . $later('n') . ')))'
+			. " OR EXISTS (SELECT 1 FROM mailsend s JOIN mailmessage n ON n.inreplyto = s.messageid WHERE s.clientid = m.clientid AND s.sourceid = m.id AND s.state IN ('accepted', 'partial') AND s.messageid <> '' AND " . $later('n') . '))';
 	}
 
 	/**

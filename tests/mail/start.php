@@ -302,6 +302,31 @@ $db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $team7, 'name' => 'Sp
 $rows7 = $open7();
 check($hidden === [[1, 0, $day(-2)], [1, 0, $day(-2)]] && ($rows7[$teamPickup]['duedate'] ?? null) === null,
 	'A deleted reply or one in a folder not released takes no day away; a released one does: ' . json_encode([$hidden, $stateIn($rows7, $teamPickup)]));
+// The reply may also answer our answer: one sent through DEWAWI (accepted; a failed send links nothing) or our own answer
+// found in the mailbox from its address. Its new day takes the place of the earlier one as well (each link, VM-227).
+$answered = $drafts = [];
+foreach (['sent' => 'accepted', 'failed' => 'failed', 'found' => null] as $way => $sendState) {
+	$asked = $import($today7, 'Spedition <dispo@heute-spedition.test>', "Abholung Palette $way", 4 * 1440, [], 'Abholung am Montag.');
+	$result($asked, 'Lieferung', 'normal', 'nein', 'Abholung ' . (new DateTimeImmutable($day(-2)))->format('d.m.'), $day(-2));
+	$kinds($asked, 'handlung');
+	if ($sendState !== null) {
+		$db->insert('maildraft', ['clientid' => 1, 'userid' => 4407, 'mailboxid' => $today7, 'kind' => 'reply', 'sourceid' => $asked, 'state' => 'sent', 'created' => $now, 'modified' => $now]);
+		$drafts[] = (int)$db->lastInsertId();
+		$db->insert('mailsend', ['clientid' => 1, 'userid' => 4407, 'draftid' => end($drafts), 'revision' => 1, 'fingerprint' => str_repeat('b', 64), 'mailboxid' => $today7, 'kind' => 'reply', 'sourceid' => $asked,
+			'state' => $sendState, 'messageid' => "answer-$way@start.test", 'created' => gmdate('Y-m-d H:i:s', time() - 3 * 86400), 'finished' => gmdate('Y-m-d H:i:s', time() - 3 * 86400)]);
+		$ours = "answer-$way@start.test";
+	} else $ours = trim((string)$midOf($import($today7, 'Heute <heute@start.test>', "AW: Abholung Palette $way", 3 * 1440, ['In-Reply-To: <' . trim((string)$midOf($asked), '<>') . '>'], 'Wir holen am Montag ab.', true)), '<>');
+	$reply = $import($today7, 'Spedition <dispo@heute-spedition.test>', "AW: AW: Abholung Palette $way", 2 * 1440, ["In-Reply-To: <$ours>"], 'Die Abholung verschieben wir.');
+	$result($reply, 'Lieferung', 'normal', 'nein', 'neuer Termin ' . (new DateTimeImmutable($day(3)))->format('d.m.'), $day(3));
+	$answered[$way] = $asked;
+}
+$rows7 = $open7();
+check(isset($rows7[$answered['sent']], $rows7[$answered['found']]) && $rows7[$answered['sent']]['duedate'] === null && $rows7[$answered['found']]['duedate'] === null
+	&& (int)$rows7[$answered['sent']]['openrank'] !== 1 && (int)$rows7[$answered['found']]['openrank'] !== 1 && $stateIn($rows7, $answered['failed']) === [1, 0, $day(-2)],
+	'A new day in the reply to our answer takes the place of the earlier one; after a failed send it does not: ' . json_encode(array_map(static fn(int $id) => $stateIn($rows7, $id), $answered)));
+// The compose flows expect no drafts of their own client: the sent ones of this case go again.
+$db->delete('mailsend', 'draftid IN (' . implode(',', $drafts) . ')');
+$db->delete('maildraft', 'id IN (' . implode(',', $drafts) . ')');
 // In a shared mailbox a sign-in notice whose link ended is to be checked as in a personal one: open on its arrival is
 // nobody's action; once a person takes it up, it is their work. Done with afterwards.
 $teamLink = $import($team7, 'Portal <noreply@heute-portal.test>', 'Ihr Anmeldelink', 1500, [], 'Ihr Anmeldelink ist gültig bis gestern 10:15 Uhr.');

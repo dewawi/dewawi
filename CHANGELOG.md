@@ -150,6 +150,9 @@
 
 ### Fehlerbehebungen
 
+- E-Mail › Start: In sehr großen Postfächern (etwa 120.000 Nachrichten) baut sich die Startansicht wieder so schnell
+  auf wie in 1.3.3; die Prüfung, ob eine spätere Antwort mit eigenem Termin den früheren ersetzt, brauchte seit den
+  neuen Ansichten nach 1.3.3 dort mehrere Minuten. <!-- intern -->
 - E-Mail › KI-Prüfung: Ist das Tageskontingent ausgeschöpft, nennt die Zeile zu den KI-Prüfungen (Posteingang und
   Postfach) auch zwischen Mitternacht und 1 Uhr (im Sommer 2 Uhr) den richtigen Zeitpunkt, ab dem es weitergeht; bisher
   stand dort in dieser Stunde ein Tag zu spät.
