@@ -590,7 +590,7 @@ class Mail_Model_Inbox
 	private function response(DateTimeZone $zone, bool $answered = true): string
 	{
 		if (!$this->links()->allowed('contact')) return '0';
-		return '(NOT ' . $this->aiResult() . ' AND m.receivedutc <= ' . $this->db->quote(self::responseSince(new DateTimeImmutable('now'), $zone))
+		return '(NOT ' . $this->aiResult() . ' AND m.receivedutc <= ' . $this->db->quote(self::responseSince(Mail_Service_Deadline::now(), $zone))
 			. ' AND ' . $this->answerable() . ' AND (' . $this->knownSender() . ' OR ' . $this->companySender() . ')' . ($answered ? ' AND ' . $this->replied() . " = ''" : '') . ')';
 	}
 
@@ -736,7 +736,7 @@ class Mail_Model_Inbox
 		$days = $this->db->quote('(*UCP)(?<!\p{L})(?:' . implode('|', array_map([$language, 'any'], [$language::TOMORROW, $language::AFTER_TOMORROW, $language::WEEKDAYS, $language::MONTHS])) . ')(?!\p{L})');
 		$hours = $this->db->quote('(*UCP)(?<!\p{L})(?:' . $language::any($language::HOURS) . ')\.?(?!\p{L})');
 		$minutes = "CAST(COALESCE(NULLIF(REGEXP_SUBSTR($text, '[0-9]+'), ''), '1') AS UNSIGNED) * IF($text REGEXP $hours, 60, 1)";
-		return ["COALESCE(ait.deadline <> '' AND $text REGEXP $period AND NOT $text REGEXP $days AND m.receivedutc + INTERVAL $minutes MINUTE < " . $this->db->quote(gmdate('Y-m-d H:i:s')) . ', 0)', $minutes];
+		return ["COALESCE(ait.deadline <> '' AND $text REGEXP $period AND NOT $text REGEXP $days AND m.receivedutc + INTERVAL $minutes MINUTE < " . $this->db->quote(Mail_Service_Deadline::now()->format('Y-m-d H:i:s')) . ', 0)', $minutes];
 	}
 
 	/**
@@ -754,7 +754,7 @@ class Mail_Model_Inbox
 	private function window(DateTimeZone $zone, string $expired, string $period, string $day, string $none): string
 	{
 		[$ended] = $this->period();
-		$today = $this->db->quote((new DateTimeImmutable('now', $zone))->format('Y-m-d'));
+		$today = $this->db->quote(Mail_Service_Deadline::now()->setTimezone($zone)->format('Y-m-d'));
 		$asks = $this->asks();
 		return 'IF(NOT (mf.deadlineset <=> 1) AND ' . $this->aiResult() . ' AND NOT ' . $this->superseded() . ", CASE $ended WHEN 1 THEN IF(COALESCE(NOT ($asks AND NOT COALESCE(m.bulkkind, '') IN ('auto', 'list', 'spam') AND NOT "
 			. $this->account() . "), 0), $expired, $period) ELSE IF(COALESCE(ait.duedate < $today AND NOT $asks OR ait.duedate <= $today AND " . $this->account() . ", 0), $expired, $day) END, $none)";
@@ -804,7 +804,7 @@ class Mail_Model_Inbox
 	// Message m is due by what people set: a deadline they confirmed or a follow-up today (tenant time zone) or past.
 	private function peopleDue(DateTimeZone $zone): string
 	{
-		$today = $this->db->quote((new DateTimeImmutable('now', $zone))->format('Y-m-d'));
+		$today = $this->db->quote(Mail_Service_Deadline::now()->setTimezone($zone)->format('Y-m-d'));
 		return "COALESCE(mf.deadlineset <=> 1 AND mf.deadline <= $today OR " . self::followup() . " <= $today, 0)";
 	}
 
@@ -904,7 +904,7 @@ class Mail_Model_Inbox
 		$ai = $this->aiResult();
 		// Its need of a reply is listed with a later message of the other side that asks one (followed()), unless it has more.
 		$followed = $fold ? $this->followed() : '0 = 1';
-		$today = $this->db->quote((new DateTimeImmutable('now', $zone))->format('Y-m-d'));
+		$today = $this->db->quote(Mail_Service_Deadline::now()->setTimezone($zone)->format('Y-m-d'));
 		$action = $this->db->quoteInto('ait.category IN (?)', self::ACTION_CATEGORIES);
 		$unread = 'COALESCE(r.seen, m.seenatimport) = 0';
 		$standing = ($reps = $this->representatives()) ? $this->db->quoteInto('m.id IN (?)', $reps) : '0 = 1';
@@ -967,7 +967,7 @@ class Mail_Model_Inbox
 	private function representatives(): array
 	{
 		if ($this->representatives !== null) return $this->representatives;
-		$since = $this->db->quote(gmdate('Y-m-d H:i:s', time() - self::ROUTINE_DAYS * 86400));
+		$since = $this->db->quote(gmdate('Y-m-d H:i:s', Mail_Service_Deadline::now()->getTimestamp() - self::ROUTINE_DAYS * 86400));
 		$action = $this->db->quoteInto('a.category IN (?)', self::ACTION_CATEGORIES);
 		// Kept ("Behalten"): a person decided a message of the series is no mass mail.
 		$led = "(COALESCE(m.mark, '') IN ('important', 'keep') OR m.workby IS NOT NULL OR EXISTS (SELECT 1 FROM mailfollow f WHERE f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid IN (0, " . $this->userId . '))'
@@ -1176,7 +1176,7 @@ class Mail_Model_Inbox
 	// their messages of the last ROUTINE_DAYS read. One that led to something is named before (ledSeries()).
 	private function routineSeries(): string
 	{
-		$since = $this->db->quote(gmdate('Y-m-d H:i:s', time() - self::ROUTINE_DAYS * 86400));
+		$since = $this->db->quote(gmdate('Y-m-d H:i:s', Mail_Service_Deadline::now()->getTimestamp() - self::ROUTINE_DAYS * 86400));
 		return 'SELECT CONVERT(' . self::series() . ' USING utf8mb4) FROM ' . $this->mine('m', 'LEFT JOIN mailmessageuser r ON r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ' . (int)$this->userId)
 			. " AND m.bulkkind IN ('auto', 'list') AND m.receivedutc >= $since AND COALESCE(r.seen, m.seenatimport) = 1 AND " . $this->visible()
 			. ' GROUP BY ' . self::series() . ' HAVING COUNT(*) >= ' . self::ROUTINE_SEEN;
@@ -1489,7 +1489,7 @@ class Mail_Model_Inbox
 
 	private function stateOf(int $total, int $digest, DateTimeZone $zone): string
 	{
-		return implode(':', [$this->userId, $this->clientId, $total, $digest, (new DateTimeImmutable('now', $zone))->format('Y-m-d H')]);
+		return implode(':', [$this->userId, $this->clientId, $total, $digest, Mail_Service_Deadline::now()->setTimezone($zone)->format('Y-m-d H')]);
 	}
 
 	private function count(Zend_Db_Select $select): int
@@ -1509,7 +1509,7 @@ class Mail_Model_Inbox
 	 */
 	private function passed(DateTimeZone $zone): string
 	{
-		$today = $this->db->quote((new DateTimeImmutable('now', $zone))->format('Y-m-d'));
+		$today = $this->db->quote(Mail_Service_Deadline::now()->setTimezone($zone)->format('Y-m-d'));
 		return 'COALESCE(' . $this->due($zone) . " < $today AND NOT COALESCE(" . self::followup() . " > $today, 0)"
 			. " AND NOT COALESCE(ait.reply <=> 'ja' OR FIND_IN_SET('schriftlich', ait.replykind) OR FIND_IN_SET('rueckruf', ait.replykind), 0), 0)";
 	}

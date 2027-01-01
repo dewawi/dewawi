@@ -6,9 +6,9 @@ measurement and are never fitted to a result. Only synthetic data is used: no or
 real addresses.
 
 What is measured is what DEWAWI makes of a message and of a given AI hint: the group in *Was ist offen?*, whether it is
-among *Zuerst bearbeiten*, the order, the deadline shown and the tidy group. The AI's own classification is not measured
-here. In the test the stand-in answers with the hint the case gives. Measuring the real model takes real, paid calls and
-is a separate decision of the user.
+among *Zuerst bearbeiten*, the order, the deadline shown and the tidy group. In the test the stand-in answers with the
+hint the case gives, so the AI's own classification is not measured there. The real model is measured only in the real
+check below, with paid calls the user makes in an isolated test installation.
 
 ## Cases
 
@@ -21,11 +21,17 @@ and automatic messages. Decoys check a signal without AI: words of a failure in 
 it resolved or gone, names it in an invoice, advertises against it without a list header, asks about a past one, or
 answers a report of one ("AW: Störung …").
 
-The corpus holds 80 cases and 71 twins: failures and standstills (also in a personal mailbox, never checked),
+The corpus holds 104 cases and 95 twins: failures and standstills (also in a personal mailbox, never checked),
 deadlines today, past, on a certain later day, in vague words and on the weekday of the message itself, requests for
 a reply, a call back, an order and internal work, unclear content, a decision to wait, the counter-cases and the
-decoys (the German ones also in a personal mailbox, never checked). Most exist in German, English and Turkish. Deadlines are relative to the time of the measurement, so every day of the week
-gives the same labels.
+decoys (the German ones also in a personal mailbox, never checked). Further cases are a supplier's offer to check, a
+price change and an order confirmation that only inform, an appointment and its move, a message with several requests
+(a reply, a call back and an action), a platform asking for a confirmation by a later day, file transfers, security
+codes and a sign-in link (to check), a contract to return by a later day,
+a message in two languages, a reply above a long quote, a "reply later" and an order confirmation. Most exist in German,
+English and Turkish. Deadlines are relative to the time of the measurement, so every day of the week gives the same
+labels. Where the rules leave the AI category open (an offer may be filed as an offer request, an order or an invoice),
+the case lists the categories it accepts; group, urgency, deadline and tidy group stay fixed.
 
 ## Expected values
 
@@ -94,3 +100,52 @@ writes the hints through the real check with a stand-in, and sets the decisions 
 them with the expected values. It prints one line per case with a miss, then the measures. With
 `QUALITY_REPORT=<file>` it also writes the report as JSON. Misses are the result, not a failure: the script fails only
 when the corpus cannot be imported or answered.
+
+## Real check
+
+The real check measures the real model on 50 of the cases (`MailQualityCorpus::REAL`): 30 for calibration, whose
+results are read one by one to find causes, and 20 held back, which round 1 reports only as sums, so no fix is fitted to
+them. The labels above are fixed and committed before the first call. The user runs it in an isolated test installation
+with the AI key stored there, following [mail-quality-pruefung.md](mail-quality-pruefung.md) (German); the user approved
+at most 120 paid calls, retries included: round 1 with 50 before the fixes, round 2 with the same 50 after them, at most
+20 in reserve.
+
+`tests/mail/quality/real.php` runs on the command line only (`--mode=prepare|plan|check|evaluate|replay --round=N`):
+
+- *prepare* creates a synthetic tenant of its own (refused when it exists) with the administrator `ki-pruefung` and a
+  one-time password, and per round a shared mailbox with manual checks and the 50 messages (`*.quality.invalid`). No
+  call, no AI access, no limit.
+- *plan* shows the messages not yet checked, the access, the daily limit, today's calls and all calls of the tenant.
+- *check* checks each message not yet checked once, as "Jetzt prüfen" does (`Mail_Model_Inbox::analyse()`,
+  `Mail_Service_AiWorker::now()`), with the providers of the installation narrowed to that tenant: the daily limit,
+  pauses, the operator stop and the rule never to repeat an unclear call apply unchanged. It stops at the limit, at a
+  pause or stop and after a retryable error, which only the cron retries, as everywhere. The provider of the tenant is
+  wrapped so that each answer it returns (status, data, usage; nothing of the request) is kept in
+  `logs/mail-quality-rohantworten.jsonl`, for the owner only.
+- *evaluate* reads only and writes `logs/mail-quality-runde-N.json`.
+- *replay* makes no call and builds no provider: it imports the same messages into a mailbox of its own and runs the
+  recorded raw answers of round N through today's validation (`Mail_Service_Ai::validate()`) and processing
+  (`Mail_Service_AiWorker::columns()`), then evaluates (`logs/mail-quality-runde-N-wiederholung-K.json`). The answers of
+  round N stay untouched. A change of DEWAWI's own processing is measured this way for free; a new paid round is needed
+  only after a change of the instruction or of what the AI receives.
+
+**Reference time.** Every round and replay is dated and judged as of the moment round 1 was prepared (the creation time
+of its mailbox): the messages carry the same dates, and the inbox reads "today" for deadlines, follow-ups and waiting
+times from `Mail_Service_Deadline::now()`, which the tool fixes on the command line only
+(`Mail_Service_Deadline::reference()`). A later day therefore changes no verdict. The AI input holds no date, and the
+daily limit still counts by the real day. The browser always shows the real time.
+
+Each case is compared per stage: the raw answer as recorded (right or wrong against the label, and which of its right
+parts the validation lost), the stored answer (category among those accepted, urgency, reply needed, kinds of reply
+missing or extra, a deadline named, summary and next step present, fit for reply preparation as `Mail_Service_Suggest`
+decides it), its processing (the day read from the deadline), and what the inbox shows (group, *Zuerst bearbeiten*,
+urgency, deadline, tidy group, place). A right raw answer that is no longer right when stored counts as *changed by
+validation*; a right stored answer whose shown result misses counts as *downstream*. Per set the report gives hits,
+false alarms and misses of urgency, reply needed, reply preparation, *Zuerst bearbeiten* and shown urgency, never one
+overall rate, and the critical errors apart: a missed request or order, a missed deadline, business mail treated as
+advertising or offered for tidying, a wrong urgency, a needless reply preparation, a missed reply, something done shown
+as open. The report names mode, round, replay, reference time, the code (version label and a checksum of the mail
+sources), model, calls and tokens. The held-back cases appear one by one only in the evaluation of the last round
+(`--final`, from round 2); before that, and in every replay, only as sums.
+
+`tests/mail/quality_real.php` checks the tool in the mail test fixture with a stand-in instead of the provider.

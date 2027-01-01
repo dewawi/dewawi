@@ -86,18 +86,33 @@ final class MailQuality
 			$id = $this->ids[$key];
 			$row = $open[$id] ?? null;
 			$hint = ($hints[$id]['state'] ?? '') === 'done' ? $hints[$id] : null;
-			$rank = (int)($row['openrank'] ?? 0);
-			$day = $row['duedate'] ?? $hint['duedate'] ?? null;
-			$shown = ['group' => self::RANKS[$rank] ?? 'none', 'first' => $rank >= 1 && $rank <= 3,
-				'urgent' => ($hint['priority'] ?? '') === 'dringend' && (int)($row['aiexpired'] ?? 0) === 0,
-				'deadline' => $day !== null ? (string)$day : (trim((string)($hint['deadline'] ?? '')) !== '' ? 'words' : 'none'),
-				'tidy' => isset($tidy[$id]) ? (string)($tidy[$id]['tidykind'] ?? 'none') . ($tidy[$id]['tidydoubt'] !== null ? ' (doubt)' : '') : 'none'];
-			$miss = array_keys(array_filter(['group' => $shown['group'] !== $case['expect']['group'], 'first' => $shown['first'] !== $case['expect']['first'],
-				'urgent' => $shown['urgent'] !== $case['expect']['urgent'], 'deadline' => $shown['deadline'] !== $case['expect']['deadline'], 'tidy' => $shown['tidy'] !== $case['expect']['tidy']]));
+			$shown = self::shown($row, $hint, $tidy[$id] ?? null);
+			$miss = self::miss($shown, $case['expect']);
 			$result[$key] = ['rule' => $case['rule'], 'lang' => $case['lang'], 'box' => $case['box'], 'hint' => $case['hint'] !== null, 'stored' => $hint !== null, 'expect' => $case['expect'],
 				'shown' => $shown, 'place' => $row['place'] ?? null, 'miss' => $miss];
 		}
 		return ['cases' => $result, 'first' => $first, 'summary' => self::summary($result, $open, $keys)];
+	}
+
+	/**
+	 * What the inbox shows for one message: its row of the open view ($row, null when not open), its AI result when done
+	 * ($hint) and its row of the tidy view ($tidy, null when not there).
+	 * @return array{group: string, first: bool, urgent: bool, deadline: string, tidy: string}
+	 */
+	public static function shown(?array $row, ?array $hint, ?array $tidy): array
+	{
+		$rank = (int)($row['openrank'] ?? 0);
+		$day = $row['duedate'] ?? $hint['duedate'] ?? null;
+		return ['group' => self::RANKS[$rank] ?? 'none', 'first' => $rank >= 1 && $rank <= 3,
+			'urgent' => ($hint['priority'] ?? '') === 'dringend' && (int)($row['aiexpired'] ?? 0) === 0,
+			'deadline' => $day !== null ? (string)$day : (trim((string)($hint['deadline'] ?? '')) !== '' ? 'words' : 'none'),
+			'tidy' => $tidy !== null ? (string)($tidy['tidykind'] ?? 'none') . ($tidy['tidydoubt'] !== null ? ' (doubt)' : '') : 'none'];
+	}
+
+	/** The fields of what is shown that differ from what is expected. @return list<string> */
+	public static function miss(array $shown, array $expect): array
+	{
+		return array_keys(array_filter(array_map(static fn(string $field) => $shown[$field] !== $expect[$field], array_combine(['group', 'first', 'urgent', 'deadline', 'tidy'], ['group', 'first', 'urgent', 'deadline', 'tidy']))));
 	}
 
 	/** The measures: hits per field, confusions per group, order, the urgent ones without a hint and the counter-cases. */

@@ -298,6 +298,9 @@ try:
         if result.returncode:
             print('\n'.join(line for line in (work/'http.log').read_text().splitlines() if not any(noise in line for noise in ['Accepted', 'Closing'])))
             raise SystemExit(result.returncode)
+    # The tool of the paid real check with a stand-in (docs/mail-quality.md, Real check). Last on the fixture database: it
+    # adds a tenant of its own that no earlier check counts.
+    subprocess.run(['php', str(root/'tests/mail/quality_real.php')], check=True, env=env)
     # Checks with their own disposable servers: the real application pages (Apache, Chromium) and the upgrade, backup and
     # restore of a filled installation, and the AI hints across the update 018 -> 019/020, backup and restore.
     subprocess.run(['python3', '-B', str(root/'tests/mail/erp_app_http.py')], check=True)

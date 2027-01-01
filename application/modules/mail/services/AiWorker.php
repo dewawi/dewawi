@@ -236,13 +236,9 @@ final class Mail_Service_AiWorker
 		if ($status === 'ok') {
 			// The result replaces an earlier one only now; a repeated check that fails or is dropped leaves it as it was.
 			$skipped = $this->refused($job, 'running', $access);
-			$kept = $skipped === null && $this->finish($job, 'running', ['state' => 'done', 'error' => null, 'nextattempt' => null, 'checked' => gmdate('Y-m-d H:i:s'),
-				'category' => $hint['category'], 'priority' => $hint['priority'],
-				'reply' => $hint['reply'], 'replykind' => $hint['replykind'], 'summary' => $hint['summary'], 'nextstep' => $hint['nextstep'], 'deadline' => $hint['deadline'] !== '' ? $hint['deadline'] : null,
-				'omitted' => $hint['omitted'] ? implode(',', $hint['omitted']) : null,
-				'duedate' => $hint['deadline'] !== '' ? Mail_Service_Deadline::resolve($hint['deadline'], (string)$message['receivedutc'], Mail_Service_Deadline::zone($this->db, $client)) : null,
-				'truncated' => $input['truncated'] ? 1 : 0, 'model' => $provider->model(), 'version' => Mail_Service_Ai::VERSION,
-				'inputtokens' => $usage['input'] ?? null, 'outputtokens' => $usage['output'] ?? null]);
+			$kept = $skipped === null && $this->finish($job, 'running', ['state' => 'done', 'error' => null, 'nextattempt' => null, 'checked' => gmdate('Y-m-d H:i:s')]
+				+ self::columns($hint, (string)$message['receivedutc'], Mail_Service_Deadline::zone($this->db, $client))
+				+ ['truncated' => $input['truncated'] ? 1 : 0, 'model' => $provider->model(), 'version' => Mail_Service_Ai::VERSION, 'inputtokens' => $usage['input'] ?? null, 'outputtokens' => $usage['output'] ?? null]);
 			if ($kept) return 'done';
 			return $this->finish($job, 'running', ['state' => 'discarded', 'error' => $skipped]) ? 'discarded' : 'kept';
 		}
@@ -253,6 +249,18 @@ final class Mail_Service_AiWorker
 			return 'waiting';
 		}
 		return $this->finish($job, 'running', ['state' => 'failed', 'error' => $status, 'detail' => $detail]) ? 'failed' : 'kept';
+	}
+
+	/**
+	 * The stored columns of a usable answer $hint (Mail_Service_Ai::validate()) of a message received at $receivedUtc: the
+	 * hint and the day its deadline names in the tenant time zone $zone. Also for the replay of stored answers of the real
+	 * check of the mail sorting quality (tests/mail/quality/real-check.php), which runs them through today's processing.
+	 */
+	public static function columns(array $hint, string $receivedUtc, DateTimeZone $zone): array
+	{
+		return ['category' => $hint['category'], 'priority' => $hint['priority'], 'reply' => $hint['reply'], 'replykind' => $hint['replykind'], 'summary' => $hint['summary'],
+			'nextstep' => $hint['nextstep'], 'deadline' => $hint['deadline'] !== '' ? $hint['deadline'] : null, 'omitted' => $hint['omitted'] ? implode(',', $hint['omitted']) : null,
+			'duedate' => $hint['deadline'] !== '' ? Mail_Service_Deadline::resolve($hint['deadline'], $receivedUtc, $zone) : null];
 	}
 
 	/**

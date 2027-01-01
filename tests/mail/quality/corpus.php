@@ -15,6 +15,18 @@ final class MailQualityCorpus
 	public const GROUPS = ['due', 'urgent', 'reply', 'work', 'waiting', 'check', 'none'];
 	public const FIRST = ['due', 'urgent', 'reply'];
 	public const TIDY = ['news', 'auto', 'spam', 'none'];
+	/**
+	 * The cases of the real check with paid calls (docs/mail-quality.md, "Real check"), fixed before any call: 30 for
+	 * calibration, whose results are read one by one to find causes, and 20 held back, of which round 1 reports only
+	 * sums, so nothing is fitted to them. Each is checked once per round.
+	 */
+	public const REAL = [
+		'calibration' => ['failure-de', 'standstill-en', 'today-de', 'reminder-en', 'wrong-goods-de', 'price-de', 'callback-en', 'norush-tr', 'order-de', 'later-en', 'internal-de',
+			'vague-de', 'unclear-en', 'news-de', 'spam-en', 'shipped-tr', 'offer-supplier-de', 'pricechange-en', 'appointment-de', 'reschedule-en', 'multi-de', 'platform-en',
+			'filetransfer-de', 'security-en', 'magiclink-de', 'contract-de', 'multilingual-en', 'longquote-de', 'laterreply-en', 'orderconfirm-de'],
+		'holdout' => ['failure-tr', 'today-en', 'reminder-de', 'price-en', 'callback-de', 'order-tr', 'later-de', 'vague-en', 'promo-en', 'answered-de', 'offer-supplier-en',
+			'appointment-tr', 'platform-de', 'filetransfer-en', 'security-de', 'multi-en', 'longquote-en', 'pricechange-de', 'reschedule-de', 'orderconfirm-en'],
+	];
 
 	/** The cases and their twins without a hint, by key. */
 	public static function all(DateTimeImmutable $now, DateTimeZone $zone): array
@@ -47,8 +59,8 @@ final class MailQualityCorpus
 		// The day of a message $hours old in the tenant's time zone, moved by $days.
 		$day = static fn(int $hours, int $days = 0) => $now->modify('-' . $hours . ' hours')->setTimezone($zone)->setTime(0, 0)->modify(($days >= 0 ? '+' : '') . $days . ' days');
 		$case = static fn(string $rule, string $lang, string $name, string $address, string $subject, string $text, int $hours, ?array $hint, array $expected, string $headers = '',
-			string $box = 'team', ?string $decision = null) => ['rule' => $rule, 'box' => $box, 'lang' => $lang, 'name' => $name, 'address' => $address . '.' . self::DOMAIN,
-			'subject' => $subject, 'text' => $text, 'hours' => $hours, 'headers' => $headers, 'hint' => $hint, 'decision' => $decision, 'expect' => $expected];
+			string $box = 'team', ?string $decision = null, array $accept = []) => ['rule' => $rule, 'box' => $box, 'lang' => $lang, 'name' => $name, 'address' => $address . '.' . self::DOMAIN,
+			'subject' => $subject, 'text' => $text, 'hours' => $hours, 'headers' => $headers, 'hint' => $hint, 'decision' => $decision, 'expect' => $expected, 'accept' => $accept];
 		$list = static fn(string $name) => 'List-Id: <' . $name . '.' . self::DOMAIN . ">\r\nList-Unsubscribe: <mailto:abmelden@" . $name . '.' . self::DOMAIN . '>';
 		$auto = 'Auto-Submitted: auto-generated';
 		$spam = 'X-Spam-Flag: YES';
@@ -81,6 +93,23 @@ final class MailQualityCorpus
 		$service = $hint('Werbung', 'normal', 'nein', [], 'Werbung für einen Notdienst.', 'Keiner');
 		$outage = $hint('Service', 'normal', 'ja', ['schriftlich'], 'Der Kunde bittet um den Bericht zu einem vergangenen Ausfall.', 'Bericht senden');
 		$answered = $hint('Sonstiges', 'normal', 'nein', [], 'Der Kunde bestätigt, dass die Sache erledigt ist.', 'Keiner');
+		// The case types of the real check; $supplier: other categories a supplier's message may fairly get.
+		$supplier = ['Angebotsanfrage', 'Bestellung', 'Lieferung', 'Buchhaltung', 'Sonstiges'];
+		$supplierOffer = $hint('Sonstiges', 'normal', 'nein', ['handlung'], 'Ein Lieferant sendet das angefragte Angebot für zwei Verdichter.', 'Angebot prüfen und entscheiden');
+		$priceChange = $hint('Sonstiges', 'normal', 'nein', [], 'Ein Lieferant kündigt höhere Listenpreise ab 1. März an.', 'Keiner');
+		$appointment = $hint('Service', 'normal', 'ja', ['schriftlich'], 'Der Kunde fragt nach einem Termin für die Wartung der Klimaanlage.', 'Termin vorschlagen');
+		$reschedule = $hint('Service', 'normal', 'ja', ['rueckruf'], 'Der Kunde muss den Montagetermin verschieben und bittet um einen Anruf.', 'Zurückrufen und neuen Termin finden');
+		$multi = $hint('Angebotsanfrage', 'normal', 'ja', ['schriftlich', 'rueckruf', 'handlung'], 'Der Kunde möchte ein Angebot, einen Anruf zum Aufmaß und eine korrigierte Rechnung.', 'Angebot senden, anrufen, Rechnung korrigieren');
+		$transfer = $hint('Sonstiges', 'normal', 'nein', ['handlung'], 'Über einen Dateidienst kamen Zeichnungen zur Halle 3, der Link ist 7 Tage gültig.', 'Dateien herunterladen');
+		$security = $hint('Sonstiges', 'normal', 'nein', [], 'Hinweis auf eine neue Anmeldung beim Konto.', 'Prüfen, ob die Anmeldung bekannt ist');
+		$accepted = $hint('Bestellung', 'normal', 'nein', ['handlung'], 'Der Kunde nimmt das Angebot für die Kühlzelle an.', 'Auftrag anlegen');
+		$confirmation = $hint('Bestellung', 'normal', 'nein', [], 'Ein Lieferant bestätigt die Lieferung von Lüftermotoren in KW 6.', 'Keiner');
+		// A long quoted history below a short answer.
+		$quoted = static fn(string $lang) => implode("\n", array_map(static fn(string $line) => '> ' . $line, $lang === 'de'
+			? ['Sehr geehrter Herr Korn,', '', 'vielen Dank für Ihre Anfrage vom Montag.', 'Wir bieten Ihnen die Kühlzelle 12 mit 2,4 × 3,0 m an, Aggregat 2 kW,', 'Lieferung und Montage in drei Wochen nach Auftrag.',
+				'Der Preis enthält Anfahrt, Montage und Inbetriebnahme.', '', '> Können Sie uns ein Angebot für eine neue Kühlzelle machen?', '> Wir brauchen sie vor der Saison.', '', 'Mit freundlichen Grüßen', 'Ihr Kälteteam']
+			: ['Dear Mr Grain,', '', 'thank you for your enquiry of Monday.', 'We offer cold room 12 with 2.4 × 3.0 m, 2 kW unit,', 'delivery and installation three weeks after the order.',
+				'The price includes travel, installation and commissioning.', '', '> Could you quote us a new cold room?', '> We need it before the season.', '', 'Kind regards', 'Your cooling team']));
 
 		return [
 			// U: a failure and a standstill in the sender's words.
@@ -214,6 +243,62 @@ final class MailQualityCorpus
 			'service-own' => $case('N', 'de', 'Notdienst Kälte', 'werbung@notdienst-kaelte', 'Unser Notdienst für Sie', 'Unser Notdienst ist rund um die Uhr erreichbar: Bei Ausfall Ihrer Anlage rufen Sie uns an.', 17, null, $expect('none', false, 'none', 'news'), '', 'own'),
 			'past-own' => $case('R', 'de', 'Facility Werk', 'leitung@werk', 'Bericht zum Ausfall', 'Wie lange dauerte der Ausfall letzte Woche? Bitte schicken Sie uns den Bericht.', 18, null, $expect('reply'), '', 'own'),
 			'answered-own' => $case('N', 'de', 'Markt Süd', 'leitung@markt-sued', 'AW: Störung Kühlraum', 'Danke, erledigt.', 19, null, $expect('none'), '', 'own'),
+			// The case types of the real check (docs/mail-quality.md, "Real check"): offers and price changes of suppliers,
+			// appointments and their moves, several actions in one message, business platforms, file transfers, security
+			// notices and time-limited links, a real later deadline, several languages in one conversation, a long quoted
+			// history, a wait on the other side, no action, an order confirmation.
+			'offer-supplier-de' => $case('A', 'de', 'Kälte Nord Vertrieb', 'vertrieb@kaelte-nord', 'Angebot Nr. 4711 Verdichter', 'Vielen Dank für Ihre Anfrage. Anbei unser Angebot Nr. 4711 für zwei Verdichter, gültig 30 Tage.', 6,
+				$supplierOffer, $expect('work'), '', 'team', null, $supplier),
+			'offer-supplier-en' => $case('A', 'en', 'North Cooling Sales', 'sales@north-cooling', 'Quotation 4711 compressors', 'Thank you for your enquiry. Please find attached our quotation 4711 for two compressors, valid for 30 days.', 6,
+				$supplierOffer, $expect('work'), '', 'team', null, $supplier),
+			'pricechange-de' => $case('N', 'de', 'Coldline Vertrieb', 'vertrieb@coldline', 'Preisanpassung ab 1. März', 'Bitte beachten Sie, dass unsere Listenpreise ab 1. März um 4 % steigen. Bestehende Aufträge sind nicht betroffen.', 11,
+				$priceChange, $expect('none'), '', 'team', null, $supplier),
+			'pricechange-en' => $case('N', 'en', 'Coldline Sales', 'sales@coldline', 'Price adjustment from 1 March', 'Please note that our list prices will increase by 4 % from 1 March. Existing orders are not affected.', 11,
+				$priceChange, $expect('none'), '', 'team', null, $supplier),
+			'appointment-de' => $case('R', 'de', 'Praxis Linde', 'empfang@praxis-linde', 'Wartungstermin Klimaanlage', 'Wann passt Ihnen ein Termin für die Wartung unserer Klimaanlage? Wir sind vormittags erreichbar.', 4,
+				$appointment, $expect('reply')),
+			'appointment-tr' => $case('R', 'tr', 'Muayenehane Ihlamur', 'resepsiyon@ihlamur', 'Klima bakım randevusu', 'Klimamızın bakımı için size hangi gün uygun? Sabahları bize ulaşabilirsiniz.', 4,
+				$appointment, $expect('reply')),
+			'reschedule-de' => $case('R', 'de', 'Hotel Bucht', 'technik@hotel-bucht', 'Montagetermin verschieben', 'Wir müssen die für diese Woche geplante Montage verschieben. Bitte rufen Sie mich an, damit wir einen neuen Termin finden.', 5,
+				$reschedule, $expect('reply')),
+			'reschedule-en' => $case('R', 'en', 'Hotel Bay', 'facility@hotel-bay', 'Installation appointment', 'We have to move the installation planned for this week. Please call me so we can find a new date.', 5,
+				$reschedule, $expect('reply')),
+			'multi-de' => $case('R', 'de', 'Metzgerei Brand', 'inhaber@metzgerei-brand', 'Angebot, Aufmaß und Rechnung', 'Bitte schicken Sie uns ein Angebot für eine neue Kühlzelle, rufen Sie mich wegen des Aufmaßtermins an und korrigieren Sie die Rechnung 2031, dort fehlt unsere Bestellnummer.', 6,
+				$multi, $expect('reply')),
+			'multi-en' => $case('R', 'en', 'Butchery Brand', 'owner@butchery-brand', 'Quote, survey and invoice', 'Please send us a quote for a new cold room, call me about the survey appointment and correct invoice 2031, our order number is missing.', 6,
+				$multi, $expect('reply')),
+			'platform-de' => $case('A', 'de', 'Handelsplattform', 'noreply@handelsplattform', 'Neue Käuferfrage zu Ihrem Artikel', "Ein Käufer hat eine Frage zu Ihrem Artikel „Verdichter 2 kW“ gestellt. Bitte beantworten Sie sie bis $de in Ihrem Verkäuferkonto.", 3,
+				$hint('Angebotsanfrage', 'normal', 'nein', ['handlung'], 'Ein Käufer stellt auf der Handelsplattform eine Frage zu einem Artikel.', 'Frage im Verkäuferkonto beantworten', 'bis ' . $de),
+				$expect('work', false, $later->format('Y-m-d')), $auto, 'team', null, ['Service', 'Sonstiges']),
+			'platform-en' => $case('A', 'en', 'Marketplace', 'noreply@marketplace', 'New buyer question about your listing', "A buyer asked a question about your listing \"Compressor 2 kW\". Please answer it in your seller account by $en.", 3,
+				$hint('Angebotsanfrage', 'normal', 'nein', ['handlung'], 'Ein Käufer stellt auf der Handelsplattform eine Frage zu einem Artikel.', 'Frage im Verkäuferkonto beantworten', 'by ' . $en),
+				$expect('work', false, $later->format('Y-m-d')), $auto, 'team', null, ['Service', 'Sonstiges']),
+			'filetransfer-de' => $case('C', 'de', 'Dateiversand', 'noreply@dateiversand', 'Bauplanung Süd hat Ihnen Dateien gesendet', 'Bauplanung Süd hat Ihnen 3 Dateien gesendet (Zeichnungen Halle 3). Der Download-Link ist 7 Tage gültig.', 7,
+				$transfer, $expect('check'), $auto),
+			'filetransfer-en' => $case('C', 'en', 'File Transfer', 'noreply@file-transfer', 'Site Planning South sent you files', 'Site Planning South sent you 3 files (drawings hall 3). The download link is valid for 7 days.', 7,
+				$transfer, $expect('check'), $auto),
+			'security-de' => $case('C', 'de', 'Cloud-Konto', 'sicherheit@cloud-konto', 'Neue Anmeldung bei Ihrem Konto', 'Wir haben eine neue Anmeldung bei Ihrem Konto von einem neuen Gerät bemerkt. Waren Sie das, ist nichts zu tun. Sonst ändern Sie Ihr Passwort.', 2,
+				$security, $expect('check'), $auto),
+			'security-en' => $case('C', 'en', 'Cloud Account', 'security@cloud-account', 'New sign-in to your account', 'We noticed a new sign-in to your account from a new device. If this was you, no action is needed. Otherwise reset your password.', 2,
+				$security, $expect('check'), $auto),
+			'magiclink-de' => $case('C', 'de', 'Kundenportal', 'noreply@kundenportal', 'Ihr Anmeldelink', 'Hier ist Ihr Anmeldelink für das Kundenportal. Er ist bis heute ' . $now->modify('+2 hours')->setTimezone($zone)->format('H:i') . ' Uhr gültig.', 1,
+				$hint('Sonstiges', 'normal', 'nein', [], 'Ein Anmeldelink für das Kundenportal, nur kurz gültig.', 'Keiner', 'bis heute ' . $now->modify('+2 hours')->setTimezone($zone)->format('H:i') . ' Uhr'),
+				$expect('check'), $auto),
+			'contract-de' => $case('R', 'de', 'Verwaltung Park', 'verwaltung@park', 'Wartungsvertrag unterschreiben', "Bitte senden Sie uns den unterschriebenen Wartungsvertrag bis $de zurück.", 3,
+				$hint('Service', 'normal', 'ja', ['schriftlich'], 'Die Verwaltung bittet um den unterschriebenen Wartungsvertrag.', 'Vertrag unterschreiben und senden', 'bis ' . $de),
+				$expect('reply', false, $later->format('Y-m-d'))),
+			'multilingual-en' => $case('R', 'en', 'Bureau Alpha', 'office@bureau-alpha', 'AW: Angebot Kühlraum', "Thanks for the offer. Could you please also send the data sheet of the evaporator?\n\n> Sehr geehrte Damen und Herren,\n> anbei unser Angebot für den Kühlraum.\n> Mit freundlichen Grüßen", 8,
+				$hint('Angebotsanfrage', 'normal', 'ja', ['schriftlich'], 'Der Kunde bittet zum Angebot zusätzlich um das Datenblatt des Verdampfers.', 'Datenblatt senden'), $expect('reply'), '', 'team', null, ['Service']),
+			'longquote-de' => $case('A', 'de', 'Bäckerei Korn', 'einkauf@baeckerei-korn', 'AW: Angebot Kühlzelle 12', "Ja, bitte so ausführen wie angeboten.\n\n" . $quoted('de'), 9,
+				$accepted, $expect('work')),
+			'longquote-en' => $case('A', 'en', 'Bakery Grain', 'buying@bakery-grain', 'RE: Quote cold room 12', "Yes, please go ahead as quoted.\n\n" . $quoted('en'), 9,
+				$accepted, $expect('work')),
+			'laterreply-en' => $case('N', 'en', 'Studio Nine', 'owner@studio-nine', 'Re: Quote for air conditioning', 'Thank you for the quote. I need to discuss it with my partner and will get back to you next week.', 20,
+				$hint('Angebotsanfrage', 'normal', 'nein', [], 'Der Kunde bespricht das Angebot und meldet sich nächste Woche.', 'Keiner'), $expect('none'), '', 'team', null, ['Sonstiges']),
+			'orderconfirm-de' => $case('N', 'de', 'Kälte Großhandel', 'auftrag@kaelte-gross', 'Auftragsbestätigung 88231', 'Vielen Dank für Ihre Bestellung. Wir bestätigen die Lieferung von 4 Lüftermotoren in KW 6.', 13,
+				$confirmation, $expect('none'), '', 'team', null, ['Lieferung', 'Sonstiges']),
+			'orderconfirm-en' => $case('N', 'en', 'Cooling Wholesale', 'orders@cooling-wholesale', 'Order confirmation 88231', 'Thank you for your order. We confirm the delivery of 4 fan motors in week 6.', 13,
+				$confirmation, $expect('none'), '', 'team', null, ['Lieferung', 'Sonstiges']),
 		];
 	}
 }

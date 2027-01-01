@@ -4,6 +4,9 @@
 
 ### Verbesserungen
 
+- E-Mail, intern: Werkzeug und Anleitung für die bezahlte Echtprüfung der Mail-Sortierung in einer Testinstallation
+  ([docs/mail-quality-pruefung.md](docs/mail-quality-pruefung.md)); die Fristen im Posteingang lesen die Zeit über
+  `Mail_Service_Deadline::now()`, ohne Verhaltensänderung. <!-- intern -->
 - E-Mail › Antworten aus *Was ist offen?*: Wer eine dort geöffnete Nachricht beantwortet oder weiterleitet, findet auf
   der Seite des Versands nach der Annahme durch den Mailserver *Nächste offene: <Betreff>* und kommt mit einem Klick zur
   nächsten offenen Nachricht der Liste, ohne Umweg über die Liste; am Ende steht *Keine weitere offene Nachricht*, dazu

@@ -17,6 +17,24 @@ class Mail_Service_Deadline
 	/** Days before the message within which a passed day still counts, and after it within which a date without year before the message day counts in the next year. */
 	private const NEAR = 92;
 
+	private static ?DateTimeImmutable $reference = null;
+
+	/**
+	 * The time the inbox judges deadlines, follow-ups and waiting times by: now, or the reference time the real check of the
+	 * mail sorting quality fixed on the command line (reference()), so each of its rounds is judged as of the same moment.
+	 */
+	public static function now(): DateTimeImmutable { return self::$reference ?? new DateTimeImmutable('now', new DateTimeZone('UTC')); }
+
+	/**
+	 * Fixes the time of now() for this process (tests/mail/quality/real.php), null for the real time again. Never in a web
+	 * request: the inbox in the browser always runs on the real time. @throws LogicException outside the command line
+	 */
+	public static function reference(?DateTimeImmutable $at): void
+	{
+		if (PHP_SAPI !== 'cli') throw new LogicException('The reference time is for the command line only.');
+		self::$reference = $at?->setTimezone(new DateTimeZone('UTC'));
+	}
+
 	/** The time zone of the tenant, in which a deadline counts. */
 	public static function zone(Zend_Db_Adapter_Abstract $db, int $client): DateTimeZone
 	{
