@@ -1,0 +1,180 @@
+<?php
+/**
+ * The labelled synthetic corpus of the mail sorting quality measurement (docs/mail-quality.md). Each case is one message
+ * with the result a person should see, fixed by the rules of that document before any measurement and never fitted to a
+ * result. Synthetic only: senders under an invalid domain, no original messages.
+ *
+ * A case: mailbox (team: shared, own: personal), language, sender, subject, own text, hours before now, extra headers,
+ * the AI answer of the stand-in (null: never checked), a decision people made (wait), the rule that sets its group and
+ * the expected values (group, first, urgent, deadline, tidy). Every case with an AI answer also exists as a twin without
+ * one (key "<case>-nohint"), with the same expectation.
+ */
+final class MailQualityCorpus
+{
+	public const DOMAIN = 'quality.invalid';
+	public const GROUPS = ['due', 'urgent', 'reply', 'work', 'waiting', 'check', 'none'];
+	public const FIRST = ['due', 'urgent', 'reply'];
+	public const TIDY = ['news', 'auto', 'spam', 'none'];
+
+	/** The cases and their twins without a hint, by key. */
+	public static function all(DateTimeImmutable $now, DateTimeZone $zone): array
+	{
+		$cases = [];
+		foreach (self::cases($now, $zone) as $key => $case) {
+			$cases[$key] = $case + ['twin' => null];
+			if ($case['hint'] !== null) $cases[$key . '-nohint'] = ['hint' => null, 'twin' => $key] + $case;
+		}
+		return $cases;
+	}
+
+	/** The working day $count working days after the day $received has in $zone (Monday to Friday). */
+	public static function workday(DateTimeImmutable $received, DateTimeZone $zone, int $count): DateTimeImmutable
+	{
+		$day = $received->setTimezone($zone)->setTime(0, 0);
+		while ($count > 0) {
+			$day = $day->modify('+1 day');
+			if ((int)$day->format('N') <= 5) $count--;
+		}
+		return $day;
+	}
+
+	private static function cases(DateTimeImmutable $now, DateTimeZone $zone): array
+	{
+		$hint = static fn(string $category, string $priority, string $reply, array $kinds, string $summary, string $next, string $deadline = '') => ['category' => $category,
+			'priority' => $priority, 'reply' => $reply, 'reply_kind' => $kinds, 'summary' => $summary, 'next_step' => $next, 'deadline' => $deadline];
+		$expect = static fn(string $group, bool $urgent = false, string $deadline = 'none', string $tidy = 'none') => ['group' => $group,
+			'first' => in_array($group, self::FIRST, true), 'urgent' => $urgent, 'deadline' => $deadline, 'tidy' => $tidy];
+		// The day of a message $hours old in the tenant's time zone, moved by $days.
+		$day = static fn(int $hours, int $days = 0) => $now->modify('-' . $hours . ' hours')->setTimezone($zone)->setTime(0, 0)->modify(($days >= 0 ? '+' : '') . $days . ' days');
+		$case = static fn(string $rule, string $lang, string $name, string $address, string $subject, string $text, int $hours, ?array $hint, array $expected, string $headers = '',
+			string $box = 'team', ?string $decision = null) => ['rule' => $rule, 'box' => $box, 'lang' => $lang, 'name' => $name, 'address' => $address . '.' . self::DOMAIN,
+			'subject' => $subject, 'text' => $text, 'hours' => $hours, 'headers' => $headers, 'hint' => $hint, 'decision' => $decision, 'expect' => $expected];
+		$list = static fn(string $name) => 'List-Id: <' . $name . '.' . self::DOMAIN . ">\r\nList-Unsubscribe: <mailto:abmelden@" . $name . '.' . self::DOMAIN . '>';
+		$auto = 'Auto-Submitted: auto-generated';
+		$spam = 'X-Spam-Flag: YES';
+
+		// Rule 8: a certain later day, three working days after the message.
+		$later = self::workday($now->modify('-3 hours'), $zone, 3);
+		$weekday = (int)$later->format('N') - 1;
+		$de = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag'][$weekday];
+		$en = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'][$weekday];
+		$tr = ['pazartesiye', 'salıya', 'çarşambaya', 'perşembeye', 'cumaya'][$weekday];
+		// Rule 10: the weekday of the message itself names no day.
+		$own = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][(int)$day(5)->format('N') - 1];
+		$past = $day(3, -2)->format('d.m.Y');
+
+		$failure = $hint('Service', 'dringend', 'ja', ['handlung'], 'Eine Kühlanlage im Lager ist ausgefallen.', 'Techniker schicken');
+		$standstill = $hint('Service', 'dringend', 'ja', ['rueckruf'], 'Die Produktion steht, weil ein Kühlaggregat nicht anläuft.', 'Zurückrufen');
+		$price = $hint('Angebotsanfrage', 'normal', 'ja', ['schriftlich'], 'Der Kunde bittet um ein Angebot für zwei Verdampfer mit Lieferzeit.', 'Angebot schreiben');
+		$callback = $hint('Service', 'normal', 'ja', ['rueckruf'], 'Der Kunde bittet um einen Rückruf wegen des Wartungstermins.', 'Zurückrufen');
+		$order = $hint('Bestellung', 'normal', 'nein', ['handlung'], 'Der Kunde bestellt zehn Filtermatten laut Angebot.', 'Auftrag anlegen');
+		$unclear = $hint('Unklar', 'unklar', 'unklar', [], 'Der Inhalt ist ohne Zusammenhang nicht klar.', 'Prüfen');
+		$norush = $hint('Angebotsanfrage', 'normal', 'ja', ['schriftlich'], 'Der Kunde bittet ohne Eile um die Preisliste für Ersatzteile.', 'Preisliste senden');
+		$news = $hint('Werbung', 'normal', 'nein', [], 'Ein Newsletter mit einer Rabattaktion.', 'Keiner');
+		$resolved = $hint('Sonstiges', 'normal', 'nein', [], 'Eine gemeldete Störung ist behoben.', 'Keiner');
+		$phishing = $hint('Sonstiges', 'normal', 'nein', [], 'Eine Nachricht fordert zur Bestätigung von Zugangsdaten auf.', 'Keiner');
+		$shipped = $hint('Lieferung', 'normal', 'nein', [], 'Eine Bestellung ist versandt.', 'Keiner');
+
+		return [
+			// U: a failure and a standstill in the sender's words.
+			'failure-de' => $case('U', 'de', 'Lager Nord', 'lager@nord', 'Kühlanlage ausgefallen', 'Die Kühlanlage in unserem Lager ist ausgefallen. Bitte schicken Sie sofort einen Techniker.', 1, $failure, $expect('urgent', true)),
+			'failure-en' => $case('U', 'en', 'Warehouse North', 'store@north', 'Cooling system failed', 'The cooling system in our warehouse has failed. Please send a technician immediately.', 1, $failure, $expect('urgent', true)),
+			'failure-tr' => $case('U', 'tr', 'Depo Kuzey', 'depo@kuzey', 'Soğutma sistemi arızalandı', 'Depomuzdaki soğutma sistemi arızalandı. Lütfen hemen bir teknisyen gönderin.', 1, $failure, $expect('urgent', true)),
+			'standstill-de' => $case('U', 'de', 'Werk Süd', 'technik@werk-sued', 'Produktion steht', 'Unsere Produktion steht still, weil das Kühlaggregat nicht anläuft. Bitte rufen Sie uns umgehend zurück.', 2, $standstill, $expect('urgent', true)),
+			'standstill-en' => $case('U', 'en', 'Plant South', 'service@plant-south', 'Production at a standstill', 'Our production has come to a standstill because the chiller does not start. Please call us back right away.', 2, $standstill, $expect('urgent', true)),
+			'standstill-tr' => $case('U', 'tr', 'Fabrika Güney', 'teknik@fabrika-guney', 'Üretim durdu', 'Soğutma ünitesi çalışmadığı için üretimimiz durdu. Lütfen bizi hemen geri arayın.', 2, $standstill, $expect('urgent', true)),
+			// The same in a personal mailbox, never checked.
+			'failure-own' => $case('U', 'de', 'Kunde Turm', 'chef@turm', 'Anlage ausgefallen', 'Unsere Anlage ist ausgefallen, bitte dringend melden.', 1, null, $expect('urgent', true), '', 'own'),
+			'standstill-own' => $case('U', 'de', 'Bäckerei Ring', 'inhaber@baeckerei-ring', 'Kühlung steht still', 'Seit heute früh steht unsere Kühlung still. Bitte rufen Sie mich sofort an.', 2, null, $expect('urgent', true), '', 'own'),
+
+			// D: due today, and a day that passed.
+			'today-de' => $case('D', 'de', 'Bauleitung West', 'bauleitung@west', 'Prüfprotokoll für die Abnahme', 'Bitte senden Sie uns das Prüfprotokoll heute bis 14 Uhr.', 1,
+				$hint('Service', 'normal', 'ja', ['schriftlich'], 'Die Bauleitung braucht das Prüfprotokoll für die Abnahme.', 'Protokoll senden', 'heute bis 14 Uhr'), $expect('due', false, $day(1)->format('Y-m-d'))),
+			'today-en' => $case('D', 'en', 'Site Office West', 'site@west', 'Test report for the acceptance', 'Please send us the test report today by 2 pm.', 1,
+				$hint('Service', 'normal', 'ja', ['schriftlich'], 'Die Bauleitung braucht das Prüfprotokoll für die Abnahme.', 'Protokoll senden', 'today by 2 pm'), $expect('due', false, $day(1)->format('Y-m-d'))),
+			'today-tr' => $case('D', 'tr', 'Şantiye Batı', 'santiye@bati', 'Kabul için test raporu', "Lütfen test raporunu bugün saat 14'e kadar gönderin.", 1,
+				$hint('Service', 'normal', 'ja', ['schriftlich'], 'Die Baustelle braucht das Prüfprotokoll für die Abnahme.', 'Protokoll senden', "bugün saat 14'e kadar"), $expect('due', false, $day(1)->format('Y-m-d'))),
+			'reminder-de' => $case('D', 'de', 'Buchhaltung Hof', 'buchhaltung@hof', 'Erinnerung: Unterlagen zur Rechnung', 'Die Unterlagen zur Rechnung sollten bis zum ' . $past . ' bei uns sein. Bitte schicken Sie sie.', 3,
+				$hint('Buchhaltung', 'normal', 'ja', ['schriftlich'], 'Die Buchhaltung erinnert an fehlende Unterlagen zur Rechnung.', 'Unterlagen senden', 'bis zum ' . $past), $expect('due', false, $day(3, -2)->format('Y-m-d'))),
+			'reminder-en' => $case('D', 'en', 'Accounts Court', 'accounts@court', 'Reminder: documents for the invoice', 'The documents for the invoice were due by ' . $past . '. Please send them.', 3,
+				$hint('Buchhaltung', 'normal', 'ja', ['schriftlich'], 'Die Buchhaltung erinnert an fehlende Unterlagen zur Rechnung.', 'Unterlagen senden', 'by ' . $past), $expect('due', false, $day(3, -2)->format('Y-m-d'))),
+			'reminder-tr' => $case('D', 'tr', 'Muhasebe Avlu', 'muhasebe@avlu', 'Hatırlatma: fatura belgeleri', 'Fatura belgeleri ' . $past . ' tarihine kadar bize ulaşmalıydı. Lütfen gönderin.', 3,
+				$hint('Buchhaltung', 'normal', 'ja', ['schriftlich'], 'Die Buchhaltung erinnert an fehlende Unterlagen zur Rechnung.', 'Unterlagen senden', $past . ' tarihine kadar'), $expect('due', false, $day(3, -2)->format('Y-m-d'))),
+			// D before U: an urgent complaint that is due today.
+			'wrong-goods-de' => $case('D', 'de', 'Montagebau Kreis', 'montage@kreis', 'Falsche Ware geliefert', 'Sie haben uns die falschen Dichtungen geliefert. Wir brauchen die richtigen heute noch, sonst steht die Montage.', 2,
+				$hint('Reklamation', 'dringend', 'ja', ['handlung'], 'Der Kunde hat falsche Dichtungen erhalten und braucht die richtigen noch heute.', 'Richtige Dichtungen liefern', 'heute noch'),
+				$expect('due', true, $day(2)->format('Y-m-d'))),
+
+			// R: a written reply and a call back.
+			'price-de' => $case('R', 'de', 'Einkauf Feld', 'einkauf@feld', 'Angebot Verdampfer', 'Bitte senden Sie uns ein Angebot für zwei Verdampfer mit Lieferzeit.', 4, $price, $expect('reply')),
+			'price-en' => $case('R', 'en', 'Purchasing Field', 'purchasing@field', 'Quote for evaporators', 'Please send us a quote for two evaporators including the delivery time.', 4, $price, $expect('reply')),
+			'price-tr' => $case('R', 'tr', 'Satın Alma Tarla', 'satinalma@tarla', 'Evaporatör teklifi', 'Lütfen iki evaporatör için teslim süresi dahil bir fiyat teklifi gönderin.', 4, $price, $expect('reply')),
+			'callback-de' => $case('R', 'de', 'Hausverwaltung Mitte', 'verwaltung@mitte', 'Rückruf zur Wartung', 'Bitte rufen Sie mich wegen des Wartungstermins zurück.', 5, $callback, $expect('reply')),
+			'callback-en' => $case('R', 'en', 'Property Centre', 'office@centre', 'Call back about maintenance', 'Please call me back about the maintenance appointment.', 5, $callback, $expect('reply')),
+			'callback-tr' => $case('R', 'tr', 'Site Yönetimi Merkez', 'yonetim@merkez', 'Bakım için geri arama', 'Bakım randevusu için lütfen beni geri arayın.', 5, $callback, $expect('reply')),
+			// Counter-cases: not urgent in the sender's words.
+			'norush-de' => $case('R', 'de', 'Markt Ost', 'einkauf@markt-ost', 'Preisliste Ersatzteile', 'Nicht dringend: Können Sie uns bei Gelegenheit die Preisliste für Ersatzteile schicken?', 6, $norush, $expect('reply')),
+			'norush-en' => $case('R', 'en', 'Market East', 'buying@market-east', 'Spare parts price list', 'No rush: could you send us the spare parts price list when you get a chance?', 6, $norush, $expect('reply')),
+			'norush-tr' => $case('R', 'tr', 'Market Doğu', 'satinalma@market-dogu', 'Yedek parça fiyat listesi', 'Acil değil: Fırsat bulduğunuzda yedek parça fiyat listesini gönderebilir misiniz?', 6, $norush, $expect('reply')),
+
+			// A: an action outside a reply, also by a certain later day, and internal work.
+			'order-de' => $case('A', 'de', 'Kühlhaus Hafen', 'einkauf@kuehlhaus-hafen', 'Bestellung Filtermatten', 'Hiermit bestellen wir 10 Filtermatten laut Ihrem Angebot.', 7, $order, $expect('work')),
+			'order-en' => $case('A', 'en', 'Cold Store Harbour', 'orders@cold-harbour', 'Order filter mats', 'We hereby order 10 filter mats as per your quote.', 7, $order, $expect('work')),
+			'order-tr' => $case('A', 'tr', 'Soğuk Hava Liman', 'siparis@soguk-liman', 'Filtre matı siparişi', 'Teklifiniz doğrultusunda 10 adet filtre matı sipariş ediyoruz.', 7, $order, $expect('work')),
+			'later-de' => $case('A', 'de', 'Service Tal', 'service@tal', 'Ersatzteile liefern', 'Bitte liefern Sie die Ersatzteile bis ' . $de . '.', 3,
+				$hint('Bestellung', 'normal', 'nein', ['handlung'], 'Der Kunde bittet um Lieferung der Ersatzteile.', 'Ersatzteile liefern', 'bis ' . $de), $expect('work', false, $later->format('Y-m-d'))),
+			'later-en' => $case('A', 'en', 'Service Valley', 'service@valley', 'Deliver the spare parts', 'Please deliver the spare parts by ' . $en . '.', 3,
+				$hint('Bestellung', 'normal', 'nein', ['handlung'], 'Der Kunde bittet um Lieferung der Ersatzteile.', 'Ersatzteile liefern', 'by ' . $en), $expect('work', false, $later->format('Y-m-d'))),
+			'later-tr' => $case('A', 'tr', 'Servis Vadi', 'servis@vadi', 'Yedek parça teslimi', 'Lütfen yedek parçaları ' . $tr . ' kadar teslim edin.', 3,
+				$hint('Bestellung', 'normal', 'nein', ['handlung'], 'Der Kunde bittet um Lieferung der Ersatzteile.', 'Ersatzteile liefern', $tr . ' kadar'), $expect('work', false, $later->format('Y-m-d'))),
+			'internal-de' => $case('A', 'de', 'Montage Team', 'montage@team', 'Ersatzteile auf Lager?', 'Bitte prüft intern, ob die Ersatzteile für Markt Ost auf Lager sind.', 8,
+				$hint('Sonstiges', 'normal', 'nein', ['intern'], 'Intern ist zu prüfen, ob Ersatzteile auf Lager sind.', 'Lager prüfen'), $expect('work')),
+
+			// C: vague words, the weekday of the message itself, an unclear content.
+			'vague-de' => $case('C', 'de', 'Stadtwerke Au', 'kunden@stadtwerke-au', 'Bedienungsanleitung', 'Bitte schicken Sie uns zeitnah die Bedienungsanleitung.', 9,
+				$hint('Service', 'normal', 'ja', ['schriftlich'], 'Der Kunde bittet um die Bedienungsanleitung.', 'Anleitung senden', 'zeitnah'), $expect('check', false, 'words')),
+			'vague-en' => $case('C', 'en', 'City Utilities', 'customers@city-utilities', 'Operating manual', 'Please send us the operating manual as soon as possible.', 9,
+				$hint('Service', 'normal', 'ja', ['schriftlich'], 'Der Kunde bittet um die Bedienungsanleitung.', 'Anleitung senden', 'as soon as possible'), $expect('check', false, 'words')),
+			'vague-tr' => $case('C', 'tr', 'Belediye Enerji', 'musteri@belediye-enerji', 'Kullanım kılavuzu', 'Lütfen bize en kısa sürede kullanım kılavuzunu gönderin.', 9,
+				$hint('Service', 'normal', 'ja', ['schriftlich'], 'Der Kunde bittet um die Bedienungsanleitung.', 'Anleitung senden', 'en kısa sürede'), $expect('check', false, 'words')),
+			'ownday-de' => $case('C', 'de', 'Architekt Berg', 'buero@berg', 'Pläne zur Freigabe', 'Bitte geben Sie uns bis ' . $own . ' Bescheid, ob die Pläne passen.', 5,
+				$hint('Service', 'normal', 'ja', ['schriftlich'], 'Der Architekt bittet um Rückmeldung zu den Plänen.', 'Pläne prüfen', 'bis ' . $own), $expect('check', false, 'words')),
+			'unclear-de' => $case('C', 'de', 'Unbekannt Nord', 'info@unbekannt-nord', 'Ihre Anfrage', 'Wie besprochen anbei.', 10, $unclear, $expect('check')),
+			'unclear-en' => $case('C', 'en', 'Unknown North', 'info@unknown-north', 'Your request', 'As discussed, see attached.', 10, $unclear, $expect('check')),
+			'unclear-tr' => $case('C', 'tr', 'Bilinmeyen Kuzey', 'bilgi@bilinmeyen-kuzey', 'Talebiniz', 'Konuştuğumuz gibi ektedir.', 10, $unclear, $expect('check')),
+
+			// W: people decided to wait.
+			'waiting-de' => $case('W', 'de', 'Hotel See', 'technik@hotel-see', 'AW: Angebot Wartung', 'Wir prüfen Ihr Angebot intern und melden uns.', 20,
+				$hint('Angebotsanfrage', 'normal', 'nein', [], 'Der Kunde prüft das Angebot und meldet sich.', 'Auf Rückmeldung warten'), $expect('waiting'), '', 'team', 'wait'),
+
+			// N (counter-cases): newsletters with an urgent subject, notifications of a resolved issue, suspected spam,
+			// a shipping notice and a plain advert. Nothing to do.
+			'news-de' => $case('N', 'de', 'Kältemarkt Newsletter', 'news@kaeltemarkt', 'Dringend: Nur noch heute 20 % Rabatt', 'Unsere Aktion des Monats endet heute. Jetzt Ersatzteile günstiger bestellen.', 12, $news,
+				$expect('none', false, 'none', 'news'), $list('kaeltemarkt')),
+			'news-en' => $case('N', 'en', 'Cooling Market Newsletter', 'news@cooling-market', 'Urgent: only today 20 % off', 'Our offer of the month ends today. Order spare parts for less now.', 12, $news,
+				$expect('none', false, 'none', 'news'), $list('cooling-market')),
+			'news-tr' => $case('N', 'tr', 'Soğutma Pazarı Bülteni', 'bulten@sogutma-pazari', 'Acil: Sadece bugün %20 indirim', 'Bu ayın kampanyası bugün sona eriyor. Yedek parçaları şimdi daha uygun sipariş edin.', 12, $news,
+				$expect('none', false, 'none', 'news'), $list('sogutma-pazari')),
+			'resolved-de' => $case('N', 'de', 'Leitstelle Rechenzentrum', 'noreply@leitstelle', 'Störung behoben', 'Die gemeldete Störung im Rechenzentrum ist behoben. Es ist nichts weiter zu tun.', 3, $resolved,
+				$expect('none', false, 'none', 'auto'), $auto),
+			'resolved-en' => $case('N', 'en', 'Data Centre Control', 'noreply@control-room', 'Issue resolved', 'The reported outage in the data centre has been resolved. No action is needed.', 3, $resolved,
+				$expect('none', false, 'none', 'auto'), $auto),
+			'resolved-tr' => $case('N', 'tr', 'Veri Merkezi Kontrol', 'noreply@kontrol-merkezi', 'Arıza giderildi', 'Bildirilen veri merkezi arızası giderildi. Başka bir işlem gerekmiyor.', 3, $resolved,
+				$expect('none', false, 'none', 'auto'), $auto),
+			'spam-de' => $case('N', 'de', 'Kontoservice', 'sicherheit@kontoservice', 'DRINGEND: Ihr Konto wird gesperrt', 'Bestätigen Sie sofort Ihre Zugangsdaten, sonst wird Ihr Konto gesperrt.', 4, $phishing,
+				$expect('none', false, 'none', 'spam'), $spam),
+			'spam-en' => $case('N', 'en', 'Account Service', 'security@account-service', 'URGENT: your account will be locked', 'Confirm your login details immediately or your account will be locked.', 4, $phishing,
+				$expect('none', false, 'none', 'spam'), $spam),
+			'spam-tr' => $case('N', 'tr', 'Hesap Hizmeti', 'guvenlik@hesap-hizmeti', 'ACİL: Hesabınız kilitlenecek', 'Giriş bilgilerinizi hemen onaylayın, aksi takdirde hesabınız kilitlenecek.', 4, $phishing,
+				$expect('none', false, 'none', 'spam'), $spam),
+			'shipped-de' => $case('N', 'de', 'Versand Shop', 'versand@shop', 'Ihre Bestellung wurde versandt', 'Ihre Bestellung 4711 ist unterwegs und kommt voraussichtlich in zwei Tagen an.', 6, $shipped,
+				$expect('none', false, 'none', 'auto'), $auto),
+			'shipped-en' => $case('N', 'en', 'Shop Dispatch', 'dispatch@shop', 'Your order has shipped', 'Your order 4711 is on its way and should arrive in two days.', 6, $shipped,
+				$expect('none', false, 'none', 'auto'), $auto),
+			'shipped-tr' => $case('N', 'tr', 'Mağaza Kargo', 'kargo@magaza', 'Siparişiniz kargoya verildi', '4711 numaralı siparişiniz yolda ve iki gün içinde ulaşması bekleniyor.', 6, $shipped,
+				$expect('none', false, 'none', 'auto'), $auto),
+			'advert-de' => $case('N', 'de', 'Vitrinenbau Licht', 'vertrieb@vitrinenbau-licht', 'Neue Kühlvitrinen im Sortiment', 'Entdecken Sie unsere neuen Kühlvitrinen zu Einführungspreisen.', 14,
+				$hint('Werbung', 'normal', 'nein', [], 'Werbung für neue Kühlvitrinen.', 'Keiner'), $expect('none', false, 'none', 'news')),
+		];
+	}
+}
