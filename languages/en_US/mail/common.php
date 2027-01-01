@@ -1187,6 +1187,7 @@ return [
 	'MAIL_OPEN_CHECK_EXPIRED' => 'Deadline “%s” passed (message of %s) – check whether anything is left to do',
 	'MAIL_OPEN_CHECK_EXPIRED_ACCOUNT' => 'Validity “%s” expired (message of %s) – if you did not ask for it, check the access',
 	'MAIL_OPEN_CHECK_UNCHECKED' => 'Not checked with AI yet',
+	'MAIL_OPEN_CHECK_SECURITY' => 'Security notice about an account – check in the account itself, not through links in the message, whether it was you',
 	'MAIL_OPEN_CHECK_OUTAGE' => 'Not checked with AI: the text points to a failure – please check',
 	'MAIL_OPEN_CHECK_UNREAD' => 'Unread',
 	'MAIL_OPEN_RESPONSE' => 'No answer for more than one working day',

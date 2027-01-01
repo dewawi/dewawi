@@ -202,6 +202,8 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 		// reply to an own message also when the AI read advertising (the AI tag names that), and a delivery report of a
 		// failure or delay (the badge beside the subject names which).
 		in_array($row['businesssign'] ?? null, ['delivery', 'case', 'answer', 'correspondence', 'company', 'series'], true) => $row['businesssign'],
+		// A security event of an account, unread: whether the sign-in or change was ours (Mail_Model_Inbox::security()).
+		(int)($row['opensecurity'] ?? 0) === 1 => 'security',
 		// A business category alone of a result since version 5 that names neither a reply nor an action (Mail_Model_Inbox::rank()).
 		$hint !== null && $hint['replykind'] !== null && in_array($hint['category'], Mail_Model_Inbox::ACTION_CATEGORIES, true) && !in_array('unklar', [$hint['priority'], $hint['reply']], true) => 'category',
 		$hint !== null => 'unclear',

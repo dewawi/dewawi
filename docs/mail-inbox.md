@@ -2489,6 +2489,16 @@ filtering and paging request no AI check and change nothing on the mail server.
      gearbeitet wurde …*, each ending in *– kurz prüfen, ob etwas zu tun ist*. Unread it is listed here only, not under
      *Aufräumen*; once read it leaves *Was ist offen?* and is to check under *Aufräumen*. An AI result that found no advertising is a
      reason to check before tidying up only, not an open matter.
+     An unread notice about a security event of an account (the subject or the first 1,500 characters
+     name a new sign-in or sign-in attempt, a security warning, a locked, hacked or changed access or
+     password, unauthorized or suspicious access, in German, English or Turkish;
+     `Mail_Service_Language::SECURITY`, a part of `ACCOUNT`) is listed here on its own, also as an earlier
+     message of its series and after any AI result: *Sicherheitshinweis zum Konto – direkt im Konto
+     prüfen, nicht über Links der Nachricht, ob Sie es waren*; only a person knows whether it was ours, and a phishing
+     mail that imitates such a notice gets the same reason, so the check is done in the account itself. A code or link the
+     user asked for (*Ihr Anmeldecode*, *Anmeldelink*) is no such notice and follows the rules above,
+     and suspected spam stays out (`Mail_Model_Inbox::security()`). Once read it leaves *Was ist offen?*
+     and stays a doubt under *Aufräumen › Zu prüfen*.
   What people decided at the message (*Vorgang*, below) wins over the AI hint: a later AI check never
   changes it, and the AI's reply note gives way to it.
   Advertising the AI asks nothing for (category Werbung without a reply asked for and not urgent,

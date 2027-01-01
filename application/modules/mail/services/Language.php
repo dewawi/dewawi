@@ -91,6 +91,18 @@ final class Mail_Service_Language
 			. '|do[ğg]rulama\s+(?:kodu|ba[ğg]lant[ıi]s[ıi])|tek\s+kullan[ıi]ml[ıi]k|iki\s+ad[ıi]ml[ıi]|yetkisiz|[şs][üu]pheli',
 	];
 	/**
+	 * A security event of an account within ACCOUNT, never a code or link the reader asked for: a new sign-in or attempt,
+	 * a security warning, a locked, taken-over or changed access, something unauthorized or suspicious. Such a notice is to
+	 * check while unread, whatever the AI read (Mail_Model_Inbox::security()).
+	 */
+	public const SECURITY = [
+		'de' => 'neue\s+anmeldung|anmeldeversuch\p{L}*|sicherheits(?:hinweis|warnung|meldung|benachrichtigung)\p{L}*|konto(?:sicherheit|zugriff|sperre|sperrung|übernahme)'
+			. '|konto\s+(?:gesperrt|gehackt)|(?:passwort|kennwort)\p{L}*[^.!?\n]{0,40}\bgeändert|unbefugt\p{L}*|unberechtigt\p{L}*|verdächtig\p{L}*',
+		'en' => 'new\s+(?:sign|log)[- ]?in|(?:sign|log)[- ]?in\s+(?:attempt|alert)s?|security\s+(?:alert|notice|notification|warning)s?'
+			. '|account\s+(?:security|access|locked|suspended|compromised)|password[^.!?\n]{0,40}\bchanged|unauthori[sz]ed|suspicious',
+		'tr' => 'yeni\s+giri[şs]|giri[şs]\s+denemesi|g[üu]venlik\s+(?:uyar[ıi]s[ıi]|bildirimi)|hesap\s+g[üu]venli[ğg]i|[şs]ifre\p{L}*[^.!?\n]{0,40}de[ğg]i[şs]tirildi|yetkisiz|[şs][üu]pheli',
+	];
+	/**
 	 * A failure or standstill in the sender's own words: a verb or state ("ist ausgefallen", "steht still", "has failed",
 	 * "arızalandı"), never the noun alone, which names a breakdown service, an invoice, an offer or a past case as well.
 	 * A signal without AI (Mail_Model_Inbox::outage()). CLEARED: words that say it is over, gone or not urgent.

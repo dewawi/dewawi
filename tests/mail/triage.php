@@ -1619,6 +1619,29 @@ $firstIds = array_map('intval', array_column($inbox(2114)->first($dueBox, null, 
 $startFirst = array_map('intval', array_column($inbox(2114)->start($dueBox, null, Mail_Model_Inbox::filter([]), $utc)['first'], 'id'));
 check($dueRows === [$hasty, $calm] && array_slice($firstIds, 0, 2) === [$hasty, $calm] && array_slice($startFirst, 0, 2) === [$hasty, $calm],
 	'On the same due day the urgent one first, in the view, the first matters and the start view: ' . json_encode([$dueRows, $firstIds, $startFirst]));
+// A security notice about an account (a new sign-in, a changed password), unread, is to check with its reason, also where
+// it is no longer the newest of its series and after an AI result that found nothing to do; a code or link asked for, a
+// notice read already and suspected spam carry no such sign, and the notice is in no tidy group as safe (Block 8).
+$keyBox = $box('Sicherheitspost', 'personal', 2114, [2114 => 0]);
+$key = static fn(string $subject, string $body, int $hours, array $headers = ['Auto-Submitted: auto-generated'], bool $seen = false, string $from = 'Portal <konto@portal.test>')
+	=> $import($keyBox, $raw($from, $subject, $date($hours), $headers, $body), $seen);
+$keys = ['code' => $key('Ihr Anmeldecode', 'Ihr Code lautet 482913. Er ist zehn Minuten gültig.', 1),
+	'link' => $key('Ihr Anmeldelink', 'Mit diesem Link melden Sie sich an. Er ist 15 Minuten gültig.', 2),
+	'alert' => $key('Neue Anmeldung bei Ihrem Konto', 'Wir haben eine neue Anmeldung von einem unbekannten Gerät festgestellt.', 3),
+	'alertEn' => $key('Security alert', 'We noticed a new sign-in to your account from a new device.', 4),
+	'changed' => $key('Kontoänderung', 'Das Passwort für Ihr Konto wurde geändert.', 5),
+	'read' => $key('Neue Anmeldung bei Ihrem Konto', 'Wir haben eine neue Anmeldung festgestellt.', 6, ['Auto-Submitted: auto-generated'], true),
+	'spam' => $key('Sicherheitswarnung: Konto gesperrt', 'Bestätigen Sie sofort Ihre Daten.', 7, ['X-Spam-Flag: YES'], false, 'Bank <info@bank-konto.test>')];
+$result($keys['changed'], 'Sonstiges');
+$keyRows = $rowsOf(2114, $keyBox, ['view' => 'open']);
+$keyRank = array_map(static fn(int $id) => (int)($keyRows[$id]['openrank'] ?? -1), $keys);
+$keySign = array_map(static fn(int $id) => (int)($keyRows[$id]['opensecurity'] ?? -1), $keys);
+check($keyRank['alert'] === 7 && $keyRank['alertEn'] === 7 && $keyRank['changed'] === 7 && in_array($keyRank['link'], [0, -1], true) && in_array($keyRank['read'], [0, -1], true) && in_array($keyRank['spam'], [0, -1], true),
+	'A security notice, unread, is to check; a link asked for and a read notice are not: ' . json_encode($keyRank));
+check($keySign['alert'] === 1 && $keySign['alertEn'] === 1 && $keySign['changed'] === 1 && $keySign['code'] === 0 && in_array($keySign['link'], [0, -1], true)
+	&& in_array($keySign['read'], [0, -1], true) && in_array($keySign['spam'], [0, -1], true), 'Only the security notices carry their reason: ' . json_encode($keySign));
+$keyTidy = $allPages(2114, $keyBox, ['view' => 'tidy']);
+check(!array_intersect([$keys['alert'], $keys['alertEn'], $keys['changed']], $keyTidy), 'No unread security notice is offered to tidy: ' . json_encode($keyTidy));
 // The same at the end, in the mailboxes of the later cases (the personal mailbox of 2101 then holds 20,000 more).
 $overlap = $inBoth([2102, 2103, 2106, 2107, 2108, 2109, 2110, 2111, 2112], [$trip]);
 check(!$overlap['both'] && $overlap['open'] > 300 && $overlap['tidy'] > 200 && $overlap['check'] > 0, 'Also in the later mailboxes: ' . json_encode($overlap));

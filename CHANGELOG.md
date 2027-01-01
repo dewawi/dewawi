@@ -14,6 +14,12 @@
   Texte wie *behoben* oder *nicht dringend* bleiben außen vor. Am selben Fälligkeitstag steht eine von der KI als dringend
   eingestufte Nachricht vor den anderen, auch in *Zuerst bearbeiten*. Ohne Datenbank-Update.
   [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
+- E-Mail › Sortierung in *Was ist offen?*: Ein ungelesener Sicherheitshinweis zu einem Konto (neue Anmeldung,
+  Anmeldeversuch, Sicherheitswarnung, gesperrter oder geänderter Zugang) steht unter *Zu prüfen*, mit *Sicherheitshinweis
+  zum Konto – direkt im Konto prüfen, nicht über Links der Nachricht, ob Sie es waren*, auch nach einer KI-Prüfung ohne
+  Handlungsbedarf und wenn er nicht die neueste Nachricht seiner Reihe ist. Angeforderte Anmeldecodes und -links sowie
+  Spamverdacht bleiben wie bisher. Wirkt sofort, ohne neue KI-Prüfung und ohne Datenbank-Update.
+  [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - E-Mail › Antworten aus *Was ist offen?*: Wer eine dort geöffnete Nachricht beantwortet oder weiterleitet, findet auf
   der Seite des Versands nach der Annahme durch den Mailserver *Nächste offene: <Betreff>* und kommt mit einem Klick zur
   nächsten offenen Nachricht der Liste, ohne Umweg über die Liste; am Ende steht *Keine weitere offene Nachricht*, dazu

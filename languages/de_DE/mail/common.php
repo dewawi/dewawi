@@ -1187,6 +1187,7 @@ return [
 	'MAIL_OPEN_CHECK_EXPIRED' => 'Frist „%s“ abgelaufen (Mail vom %s) – prüfen, ob noch etwas zu tun ist',
 	'MAIL_OPEN_CHECK_EXPIRED_ACCOUNT' => 'Gültigkeit „%s“ abgelaufen (Mail vom %s) – kam die Anfrage nicht von Ihnen, den Zugang prüfen',
 	'MAIL_OPEN_CHECK_UNCHECKED' => 'Noch nicht mit KI geprüft',
+	'MAIL_OPEN_CHECK_SECURITY' => 'Sicherheitshinweis zum Konto – direkt im Konto prüfen, nicht über Links der Nachricht, ob Sie es waren',
 	'MAIL_OPEN_CHECK_OUTAGE' => 'Ohne KI-Prüfung: Hinweis auf Ausfall im Text – bitte prüfen',
 	'MAIL_OPEN_CHECK_UNREAD' => 'Ungelesen',
 	'MAIL_OPEN_RESPONSE' => 'Seit mehr als einem Arbeitstag ohne Antwort',

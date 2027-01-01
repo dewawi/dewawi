@@ -902,7 +902,8 @@ class Mail_Model_Inbox
 	 * result, an unread message without a result: also an automatic notification or a mailing list without attachments
 	 * (headers never prove that nothing is to be done), except suspected spam, a routine series and earlier unread ones of a
 	 * series (representatives()); and an unread notification or list message that answers an own message, comes from a
-	 * sender the mailbox answered or from a known contact (business()), also after a result that found nothing to do, or is
+	 * sender the mailbox answered or from a known contact (business()), and an unread notice of a security event of an
+	 * account (security(): a new sign-in, a warning, a locked or changed access; never a code or link asked for), also after a result that found nothing to do, or is
 	 * advertising by the AI that answers an own message; the other signs only keep it out of "all" when tidying up. Mass mail is never ranked lower only because no check exists.
 	 */
 	private function rank(DateTimeZone $zone, bool $fold = true): string
@@ -956,7 +957,7 @@ class Mail_Model_Inbox
 			. ' WHEN ' . $this->response($zone) . " THEN IF($followed, 0, 6)"
 			. ' WHEN ' . $this->aiExpected() . " AND ait.state IN ('failed', 'manual') AND ait.checked IS NULL THEN 7"
 			. " WHEN $ai AND (ait.category = 'Unklar' OR ait.priority = 'unklar' OR ait.reply = 'unklar') THEN 7"
-			. " WHEN $unread AND NOT (m.bulkkind <=> 'spam' AND $files = 0) AND (" . $this->business() . " IN ('delivery', 'case', 'answer', 'correspondence', 'contact', 'company')"
+			. " WHEN $unread AND NOT (m.bulkkind <=> 'spam' AND $files = 0) AND (" . $this->business() . " IN ('delivery', 'case', 'answer', 'correspondence', 'contact', 'company') OR " . $this->security()
 			. " OR NOT $ai AND NOT (COALESCE(m.bulkkind, '') IN ('auto', 'list') AND $files = 0 AND NOT $standing)) THEN 7 ELSE 0 END) END)";
 	}
 
@@ -1084,6 +1085,15 @@ class Mail_Model_Inbox
 	private function account(): string
 	{
 		$words = '(*UCP)\\b(?:' . Mail_Service_Language::any(Mail_Service_Language::ACCOUNT) . ')\\b';
+		return "(NOT (m.bulkkind <=> 'spam') AND LOWER(CONCAT_WS(' ', m.subject, LEFT(m.searchtext, " . self::ACCOUNT_TEXT . '))) REGEXP ' . $this->db->quote($words) . ')';
+	}
+
+	// m names a security event of an account (Mail_Service_Language::SECURITY: a new sign-in, a warning, a locked or changed
+	// access), never a code or link asked for, in its subject or the start of its text; not for suspected spam. Unread, it
+	// is to check whatever the AI read (rank()): whether the sign-in or change was ours only a person knows.
+	private function security(): string
+	{
+		$words = '(*UCP)\\b(?:' . Mail_Service_Language::any(Mail_Service_Language::SECURITY) . ')\\b';
 		return "(NOT (m.bulkkind <=> 'spam') AND LOWER(CONCAT_WS(' ', m.subject, LEFT(m.searchtext, " . self::ACCOUNT_TEXT . '))) REGEXP ' . $this->db->quote($words) . ')';
 	}
 
@@ -1694,7 +1704,7 @@ class Mail_Model_Inbox
 			'openpast' => new Zend_Db_Expr($this->passed($zone)),
 			'openai' => new Zend_Db_Expr('NOT ' . $this->peopleDue($zone)),
 			'opennone' => new Zend_Db_Expr('(' . self::followup() . ' IS NULL AND ' . $this->deadline($zone) . ' IS NULL)'), 'sortreceived' => 'm.receivedutc',
-			'opensign' => new Zend_Db_Expr($this->outage()), 'openurgent' => new Zend_Db_Expr($this->urgent()),
+			'opensign' => new Zend_Db_Expr($this->outage()), 'openurgent' => new Zend_Db_Expr($this->urgent()), 'opensecurity' => new Zend_Db_Expr($this->security()),
 			'inreplyto' => 'm.inreplyto', 'decided' => new Zend_Db_Expr($this->decided())]);
 		// The page after (before) an anchor: the open view compares its computed order, other lists their stored columns.
 		if (!$open) $select->columns(['sortreceived' => 'm.receivedutc']);
