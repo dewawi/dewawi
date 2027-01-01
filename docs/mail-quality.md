@@ -78,3 +78,15 @@ weekday of the message itself give `words`. A message without deadline words, an
 - **Without a hint:** where each message lands that is urgent by rule U but has no hint, and at which position.
 - **Counter-cases:** the number of false urgencies, false entries in *Zuerst bearbeiten* and messages that fall out of
   the open view.
+
+## Running the measurement
+
+`tests/mail/quality.php` runs in the mail test fixture of `tests/mail/run.py`, after `inbox.php`; it is a measurement,
+not one of the acceptance suites of `run.py`. It
+creates a tenant of its own with a shared and a personal mailbox for the cases with a hint and one of each for their
+twins, so a series or a conversation of one never hides the other. It imports the corpus through the real import,
+writes the hints through the real check with a stand-in, and sets the decisions through the follow-up service. Then
+`MailQuality::evaluate()` reads the open view, *Zuerst bearbeiten*, the tidy view and the stored hints, and compares
+them with the expected values. It prints one line per case with a miss, then the measures. With
+`QUALITY_REPORT=<file>` it also writes the report as JSON. Misses are the result, not a failure: the script fails only
+when the corpus cannot be imported or answered.
