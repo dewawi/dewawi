@@ -59,7 +59,9 @@ class Mail_IndexController extends Zend_Controller_Action
 			// with their groups. None of it requests an AI check.
 			$inbox = $folder === null || $folder['folder'] === Mail_Service_Folders::INBOX;
 			$view = $inbox && $filter['view'] === '' && $page === 1 && !Mail_Model_Inbox::narrowed($filter) ? $this->inbox()->start($mailboxId, $folder, $filter, $this->zone()) : null;
-			$list = $view['list'] ?? $this->inbox()->messages($mailboxId, $page, $listFilter, $this->zone(), $folder, $anchor);
+			// The later pages of the start view's list leave out its first matters as its first page does (messages()).
+			$without = $inbox && $filter['view'] === '' && $page > 1 && !Mail_Model_Inbox::narrowed($filter) ? array_map(static fn(array $row) => (int)$row['id'], $this->inbox()->first($mailboxId, $folder, $filter, $this->zone())) : [];
+			$list = $view['list'] ?? $this->inbox()->messages($mailboxId, $page, $listFilter, $this->zone(), $folder, $anchor, $without);
 			$folders = $this->inbox()->folders($mailboxes);
 			$start = $inbox && $filter['view'] === '' && $list['page'] === 1 && !Mail_Model_Inbox::narrowed($filter);
 			$first = $view['first'] ?? ($start ? $this->inbox()->first($mailboxId, $folder, $filter, $this->zone()) : []);

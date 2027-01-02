@@ -713,10 +713,10 @@ if ($moved):
 <?php endif; ?>
 <?php endif; ?>
 <?php
-// The first matters of the start view (Mail_Model_Inbox::first()) above the list; on its page the list does not repeat them.
+// The first matters of the start view (Mail_Model_Inbox::first()) above the list; no page of the list repeats them (messages()).
 $first = $this->first;
 $firstIds = array_map(static fn(array $row) => (int)$row['id'], $first);
-$rows = $firstIds ? array_values(array_filter($list['rows'], static fn(array $row) => !in_array((int)$row['id'], $firstIds, true))) : $list['rows'];
+$rows = $list['rows'];
 $listed = array_merge($first, $rows);
 // The row that follows each row in its table, where the notice of a decision taken in the row will stand.
 foreach ([$first, $rows] as $table) foreach (array_values($table) as $i => $row) if (isset($table[$i + 1])) $nextRow[(int)$row['id']] = (int)array_values($table)[$i + 1]['id'];
@@ -1050,13 +1050,13 @@ if ($tidyFirst): ?>
 	<?php endif; ?>
 </section>
 <?php endif; ?>
-<?php if (!$list['rows']): if (!$overview): ?>
+<?php if (!$list['rows'] && !$first): if (!$overview): ?>
 	<p class="dw-alert dw-alert--info" role="status" data-mail-empty><?php echo $e($this->translate($filter['view'] === 'open' && array_diff_key($state, $views + ['since' => 1]) === [] ? ($filter['since'] ? 'MAIL_OPEN_EMPTY_SINCE' : 'MAIL_OPEN_EMPTY') : ($filter['work'] !== '' && array_keys($state) === ['work'] ? 'MAIL_WORK_EMPTY_' . strtoupper($filter['work'])
 		: ($filtered ? 'MAIL_NOTHING_FOUND' : ($folder && ($selected['role'] ?? null) !== 'inbox' ? 'MAIL_FOLDER_EMPTY' : 'MAIL_EMPTY'))))); ?>
 		<?php if ($filtered): ?><a href="<?php echo $e($url($placeParam + $views)); ?>" data-mail-filter-reset><?php echo $e($this->translate('MAIL_FILTER_RESET')); ?></a><?php endif; ?></p>
 <?php endif; else: ?>
 	<?php if ($rows): ?>
-	<?php if ($first || $tidyFirst): ?><h3 class="dw-mail-section-title"><?php echo $e($this->translate('MAIL_FIRST_MORE')); ?> <span class="dw-mail-open-count"><?php echo (int)$list['total']; ?></span></h3><?php echo $pickPage; ?><?php endif; ?>
+	<?php if ($first || $tidyFirst): ?><h3 class="dw-mail-section-title"><?php echo $e($this->translate('MAIL_FIRST_MORE')); ?> <span class="dw-mail-open-count"><?php echo (int)$list['total'] - (int)$list['above']; ?></span></h3><?php echo $pickPage; ?><?php endif; ?>
 	<div class="dw-table-wrap">
 		<table class="dw-table dw-mail-list">
 <?php $head(null, 'mail-pick', $filter['view'] === 'open'); ?>

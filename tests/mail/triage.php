@@ -641,14 +641,16 @@ foreach ([[2108, $tray, 'rest', Mail_Model_Inbox::rest([], null)], [2108, $tray,
 	}
 }
 check(count($sizes['rest'][200]) > 1, 'The further messages of the tray have more than one page of 200: ' . json_encode($sizes));
-// The start view shows a full page of the chosen size; its next page continues where it ends.
+// The start view shows a full page of the chosen size without the first matters above it; its next page continues where it
+// ends and leaves them out too.
 foreach (Mail_Model_Inbox::PAGE_SIZES as $size) {
 	$model = $inbox(2108);
 	$model->pageSize($size);
 	$view = $model->start($tray, null, Mail_Model_Inbox::filter([]), $utc);
 	$restFilter = Mail_Model_Inbox::rest(Mail_Model_Inbox::filter([]), null);
-	$second = $model->messages($tray, 2, $restFilter, $utc, null, $model->anchor(['after' => $view['list']['next']], $restFilter));
-	$listed = $allPages(2108, $tray, $restFilter);
+	$above = array_map(static fn(array $row) => (int)$row['id'], $view['first']);
+	$second = $model->messages($tray, 2, $restFilter, $utc, null, $model->anchor(['after' => $view['list']['next']], $restFilter), $above);
+	$listed = array_values(array_diff($allPages(2108, $tray, $restFilter), $above));
 	check(array_map('intval', array_column($view['list']['rows'], 'id')) === array_slice($listed, 0, $size) && array_map('intval', array_column($second['rows'], 'id')) === array_slice($listed, $size, $size)
 		&& $view['list']['pages'] === (int)ceil(count($listed) / $size) && $view['list']['pages'] > 1, "Start view with $size rows per page and its next page");
 }

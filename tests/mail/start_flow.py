@@ -317,6 +317,29 @@ check(status == 200 and ids['overdue'] not in rowids(readerbody) and rowids(sect
 status, foreignbody, _ = foreign.get('/mail/index')
 check(status == 200 and not set(rowids(foreignbody)) & set(ids['news'] + [ids['overdue'], ids['urgent']]) and 'data-mail-first' not in foreignbody, 'Another tenant: nothing')
 
+# Each message once over the pages (P5): a first matter older than every row of the first page stands above the list and on
+# no page of it, following "Weiter" over all inboxes, one mailbox, its INBOX folder and the shared mailbox; "Weitere
+# Nachrichten" counts the list without the first matters, the number of the inbox stays.
+received = php(f"echo json_encode($db->fetchOne('SELECT receivedutc FROM mailmessage WHERE id = {ids['overdue']}'));")
+php(f"$db->update('mailmessage', ['receivedutc' => gmdate('Y-m-d H:i:s', time() - 10000 * 60)], ['id = ?' => {ids['overdue']}]); echo 1;")
+inboxFolder = php(f"echo json_encode((int)$db->fetchOne(\"SELECT id FROM mailfolder WHERE mailboxid = {sales} AND name = 'INBOX'\"));")
+held = lambda boxes: sorted(php(f"echo json_encode(array_map('intval', $db->fetchCol(\"SELECT id FROM mailmessage WHERE mailboxid IN ({boxes}) AND folder = 'INBOX'\")));"))
+part = lambda body, name: (re.search(r'<section class="dw-mail-%s"[^>]*>(.*?)</section>' % name, body, re.S) or [None, ''])[1]
+for place, boxes, paged in [('', f'{sales}, {team}', True), (f'mailbox={sales}', str(sales), True), (f'folder={inboxFolder}', str(sales), True), (f'mailbox={team}', str(team), False)]:
+    body = start = owner.get('/mail/index?' + place)[1]
+    above, tidied = rowids(part(body, 'first')), rowids(part(body, 'groups'))
+    more = re.search(r'Weitere Nachrichten <span class="dw-mail-open-count">(\d+)</span>', body)
+    total = int(re.search(r'data-mail-total="[^"]*">[^<0-9]*(\d+)', body).group(1))
+    pages = [[i for i in rowids(body) if i not in above and i not in tidied]]
+    while (onward := re.search(r'<a class="dw-btn" href="([^"]+)" rel="next"', body)) and len(pages) < 5:
+        body = owner.get(html.unescape(onward.group(1)))[1]
+        pages.append(rowids(body))
+    shown, inbox = above + tidied + sum(pages, []), held(boxes)
+    check(len(shown) == len(set(shown)) and sorted(shown) == inbox and total == len(inbox) and (len(pages) == 2 and ids['overdue'] in above if paged else len(pages) == 1)
+          and (int(more.group(1)) == len(sum(pages, [])) if more else not sum(pages, [])) and 'data-mail-empty' not in start,
+          f'Each message once over the pages of {place or "all inboxes"}: {len(shown)} shown, {len(set(shown))} different, {len(inbox)} in the inbox, number {total}; pages {[len(p) for p in pages]}, first {above}, more {more and more.group(1)}')
+php(f"$db->update('mailmessage', ['receivedutc' => json_decode({json.dumps(json.dumps(received))})], ['id = ?' => {ids['overdue']}]); echo 1;")
+
 # --- Headless Chromium ---------------------------------------------------------------------------------------------
 script = r'''
 (async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;

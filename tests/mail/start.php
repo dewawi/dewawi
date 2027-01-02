@@ -794,7 +794,9 @@ $start = static function (int $size = Mail_Model_Inbox::PAGE_SIZE) use ($inbox, 
 };
 // The start view as the separate queries build it, which start() builds in one pass; the state without its hour.
 $separate = static function (Mail_Model_Inbox $model, ?int $mailbox) use ($berlin): array {
-	return ['list' => $model->messages($mailbox, 1, Mail_Model_Inbox::rest([], null), $berlin), 'first' => $model->first($mailbox, null, [], $berlin), 'tidyFirst' => $model->tidyFirst($mailbox, null, [], $berlin),
+	// The list leaves out the first matters shown above it, on every page (messages()).
+	$first = $model->first($mailbox, null, [], $berlin);
+	return ['list' => $model->messages($mailbox, 1, Mail_Model_Inbox::rest([], null), $berlin, null, null, array_map(static fn(array $row) => (int)$row['id'], $first)), 'first' => $first, 'tidyFirst' => $model->tidyFirst($mailbox, null, [], $berlin),
 		'triage' => $model->triage($mailbox, null, [], $berlin) + $model->settled($mailbox, null, [], $berlin), 'tidy' => $model->tidy($mailbox, null, [], $berlin, 0), 'state' => substr($model->state($mailbox, null, [], $berlin), 0, -14)];
 };
 // The answers at a glance have no separate query; they are checked on their own ("At a glance").

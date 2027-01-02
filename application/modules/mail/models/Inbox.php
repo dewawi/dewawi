@@ -1292,15 +1292,19 @@ class Mail_Model_Inbox
 	 * for the page before) the page continues exactly there, so messages that arrived or left meanwhile (a move of single rows
 	 * without reload) neither repeat nor skip a row; the page number is then only its label. Without one, or when nothing
 	 * follows the anchor any more, the page number counts. next and previous are the anchors of the neighbouring pages.
+	 * $without are the first matters the start view shows above its list (first()): they stay in its number (total) but no
+	 * page lists them (above: how many), so each message stands once over the pages.
 	 * @param ?array{0: string, 1: list<?string>} $anchor ['after'|'before', key values]
-	 * @return array{rows: list<array>, total: int, page: int, pages: int, next: ?string, previous: ?string}
+	 * @param list<int> $without
+	 * @return array{rows: list<array>, total: int, above: int, page: int, pages: int, next: ?string, previous: ?string}
 	 */
-	public function messages(?int $mailboxId, int $page, array $filter = [], ?DateTimeZone $zone = null, ?array $folder = null, ?array $anchor = null): array
+	public function messages(?int $mailboxId, int $page, array $filter = [], ?DateTimeZone $zone = null, ?array $folder = null, ?array $anchor = null, array $without = []): array
 	{
 		$select = $this->scoped($mailboxId, $folder, $filter, $zone ??= new DateTimeZone('UTC'));
 		$total = $this->count($select);
+		if ($without) $select->where('m.id NOT IN (?)', array_map('intval', $without));
 		$size = $this->pageSize;
-		$pages = max(1, (int)ceil($total / $size));
+		$pages = max(1, (int)ceil(max(0, $total - count($without)) / $size));
 		$page = min(max(1, $page), $pages);
 		$open = ($filter['view'] ?? '') === 'open';
 		$rows = $anchor !== null && $page > 1 ? $this->rows(clone $select, $zone, $open, $filter, $size + 1, 0, $anchor) : [];
@@ -1316,7 +1320,7 @@ class Mail_Model_Inbox
 		// The place of each row of the open view, which its message carries as pos to name the next open one (nextOpen()).
 		if ($open) foreach ($rows as &$row) $row['position'] = $this->pageKey($row, true, $filter);
 		unset($row);
-		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages, 'next' => $hasNext ? $this->pageKey(end($rows) ?: null, $open, $filter) : null,
+		return ['rows' => $rows, 'total' => $total, 'above' => count($without), 'page' => $page, 'pages' => $pages, 'next' => $hasNext ? $this->pageKey(end($rows) ?: null, $open, $filter) : null,
 			'previous' => $hasPrevious && $page > 2 ? $this->pageKey($rows[0] ?? null, $open, $filter) : null];
 	}
 
@@ -1659,15 +1663,18 @@ class Mail_Model_Inbox
 		// first few hundred; when the newest belong mostly to the other part, the separate queries list them.
 		$newest = array_map('intval', $this->db->fetchCol($this->scoped($mailboxId, $folder, ['rest' => false] + $filter, $zone)->columns('m.id')
 			->order(['m.receivedutc DESC', 'm.id DESC'])->limit($newestLimit)));
-		$rows = $read($listFilter, $newest, false, $this->pageSize);
+		// The first matters stand above the list and on none of its pages (messages()).
+		$firstRows = $this->placed($read($firstFilter = ['view' => 'open', 'first' => true] + $filter, $first, true, self::FIRST, false), $firstFilter);
+		$above = array_map(static fn(array $row) => (int)$row['id'], $firstRows);
+		$rows = $read($listFilter, array_values(array_diff($newest, $above)), false, $this->pageSize);
 		$tidyRows = $read($tidyFilter, $newest, false, self::TIDY_FIRST);
-		if (count($newest) === $newestLimit && count($rows) < min($this->pageSize, $rest)) $rows = $this->messages($mailboxId, 1, $listFilter, $zone, $folder)['rows'];
+		if (count($newest) === $newestLimit && count($rows) < min($this->pageSize, $rest - count($above))) $rows = $this->messages($mailboxId, 1, $listFilter, $zone, $folder, null, $above)['rows'];
 		if (count($newest) === $newestLimit && count($tidyRows) < min(self::TIDY_FIRST, $tidy)) $tidyRows = $this->tidyFirst($mailboxId, $folder, $filter, $zone);
-		$pages = max(1, (int)ceil($rest / $this->pageSize));
+		$pages = max(1, (int)ceil(max(0, $rest - count($above)) / $this->pageSize));
 		// Since the last review: the open ones of before and the newest ID over all, as triage() counts them.
 		$since = $filter['since'] ? $this->triage($mailboxId, $folder, $filter, $zone) : null;
-		return ['list' => ['rows' => $rows, 'total' => $rest, 'page' => 1, 'pages' => $pages, 'next' => $pages > 1 ? $this->pageKey(end($rows) ?: null, false, $listFilter) : null, 'previous' => null],
-			'first' => $this->placed($read($firstFilter = ['view' => 'open', 'first' => true] + $filter, $first, true, self::FIRST, false), $firstFilter), 'tidyFirst' => $tidyRows,
+		return ['list' => ['rows' => $rows, 'total' => $rest, 'above' => count($above), 'page' => 1, 'pages' => $pages, 'next' => $pages > 1 ? $this->pageKey(end($rows) ?: null, false, $listFilter) : null, 'previous' => null],
+			'first' => $firstRows, 'tidyFirst' => $tidyRows,
 			'triage' => ['ranks' => $ranks, 'upto' => $since['upto'] ?? $upto, 'older' => $since['older'] ?? 0, 'reviewed' => $this->reviewed($mailboxId, $folder), 'unchecked' => $unread, 'information' => $information, 'done' => $done],
 			'tidy' => ['groups' => [], 'count' => $groups, 'total' => $tidy, 'more' => $groups, 'single' => $single], 'state' => $this->stateOf($total, $digest, $zone), 'answers' => $answers];
 	}
