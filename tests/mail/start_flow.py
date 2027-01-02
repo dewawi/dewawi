@@ -394,6 +394,20 @@ script = r'''
   check(visible(bar)&&bar.querySelector('[data-mail-move-count]').textContent==='1'&&[...bar.querySelectorAll('button[name=target]')].every(tall)&&!overflow(),'The bar appears with the tick');
   pick.click();
   check(!visible(bar),'And goes with the last one');
+  // P5: the tick of the list below the first matters ticks that list only, as many as its label says; the first matters have
+  // a tick of their own, and the bar counts what is ticked.
+  const firstPicks=[...doc().querySelectorAll('[data-mail-first] input[name="pick[]"]')],listPicks=[...doc().querySelectorAll('input[name="pick[]"][form="mail-pick"]')].filter(p=>!p.closest('[data-mail-first]'));
+  const listTick=[...doc().querySelectorAll('[data-mail-pick-all="mail-pick"]')].find(t=>visible(t)&&!t.closest('[data-mail-first]')),firstTick=doc().querySelector('[data-mail-first] [data-mail-pick-all="mail-pick"]');
+  const label=doc().querySelector('.dw-mail-pick-page > [data-mail-pick-all="mail-pick"]'),said=label&&parseInt(label.parentNode.textContent.match(/\d+/)[0],10);
+  listTick.click();
+  check(listPicks.length>1&&listPicks.every(p=>p.checked)&&!firstPicks.some(p=>p.checked)&&said===listPicks.length&&bar.querySelector('[data-mail-move-count]').textContent===String(listPicks.length)&&visible(bar)&&!overflow(),
+   'The tick of the list: '+said+' said, '+listPicks.filter(p=>p.checked).length+' of '+listPicks.length+' ticked, first matters '+firstPicks.filter(p=>p.checked).length);
+  firstTick.click();
+  check(firstPicks.length>1&&firstPicks.every(p=>p.checked)&&firstTick.checked&&listTick.checked&&bar.querySelector('[data-mail-move-count]').textContent===String(listPicks.length+firstPicks.length),'The first matters by their own tick');
+  firstPicks[0].click();
+  check(firstTick.indeterminate&&listTick.checked&&!listTick.indeterminate,'Partly ticked, each tick for its own part');
+  firstPicks[0].click();firstTick.click();listTick.click();
+  check(![...firstPicks,...listPicks].some(p=>p.checked)&&!visible(bar),'All unticked');
   if(answers){await tabsOpen();chips=[...doc().querySelectorAll('.dw-mail-views__item')];}
   chips[0].focus();
   check(doc().activeElement===chips[0],'Keyboard reaches the numbers');

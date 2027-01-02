@@ -436,6 +436,9 @@ script = r'''
   check(deal.form&&deal.all&&deal.doubts.length===2&&deal.plain.length===3&&!doc().body.textContent.includes('Angebot dringend')&&!overflow(),'Deals: three clear, two to check, the urgent one not offered');
   deal.page.click();
   check(deal.plain.every(p=>p.checked)&&deal.doubts.every(p=>!p.checked)&&deal.count()==='3','The tick of the page leaves the two to check unticked');
+  // Its label counts what it ticks and names those to check apart (P5).
+  const said=(deal.page.closest('label')||{textContent:''}).textContent.match(/\d+/g)||[],apart=deal.page.closest('label')&&deal.page.closest('label').querySelector('[data-mail-pick-doubts]');
+  check(said[0]==='3'&&said[1]==='2'&&apart&&apart.textContent.includes('2'),'The label of the page tick: 3, and 2 to check apart: '+said);
   deal.page.click();
   deal.all.click();
   check(deal.all.checked&&deal.plain.every(p=>p.checked)&&deal.doubts.every(p=>!p.checked)&&deal.count()==='3'&&deal.add()==='','All: the clear ones, no candidate to check');

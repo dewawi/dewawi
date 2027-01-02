@@ -739,6 +739,12 @@ $pickable = fn(array $row) => in_array((int)$row['id'], $shown, true) || isset($
 $why = fn(array $row): ?string => $pickable($row) ? null : match ($this->checkable[(int)$row['id']]['kind'] ?? null) { 'pending' => 'pending', 'none' => 'manual', default => $this->uncheckable[(int)$row['id']] ?? null };
 $excluded = array_count_values(array_filter(array_map($why, $listed)));
 $pickCount = count(array_filter($listed, $pickable));
+// The tick above a list takes the rows of that list that offer one, without those to check first, which a person adds one
+// by one (data-mail-doubt, js/mail.js); its label names both numbers.
+$doubtIn = static fn(array $rows, array $ids): int => count(array_filter($rows, static fn(array $row) => ($row['tidydoubt'] ?? null) !== null && in_array((int)$row['id'], $ids, true)));
+$pickLabel = fn(string $key, int $count, int $doubts): string => '<span>' . $e(sprintf($this->translate($key), $count)) . ($doubts ? ' <span class="dw-mail-muted dw-mail-inline-text" data-mail-pick-doubts>· ' . $e(sprintf($this->translate('MAIL_PICK_DOUBTS'), $doubts)) . '</span>' : '') . '</span>';
+$pageDoubts = $picking ? $doubtIn($rows, $shown) : 0;
+$pagePick = count(array_filter($rows, $pickable)) - $pageDoubts;
 // The open view adds the column "Handlungsbedarf" (its rows are ranked), as the first matters do.
 $columns = 3 + ($picking ? 1 : 0) + ($shared ? 1 : 0) + ($filter['view'] === 'open' ? 1 : 0);
 // The tick of the column head selects every row of the page that offers one (not those of other pages); it appears with scripts.
@@ -915,7 +921,7 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 	<?php if ($excluded && ($picking || array_diff_key($excluded, ['off' => 1]))): ?><span class="dw-mail-muted dw-mail-summary__excluded" data-mail-pick-excluded><?php echo $e(sprintf($this->translate($picking ? 'MAIL_PICK_EXCLUDED' : 'MAIL_PICK_NONE'),
 		implode(' · ', array_map(fn(string $reason, int $count) => sprintf($this->translate('MAIL_PICK_COUNT_' . strtoupper($reason)), $count), array_keys($excluded), $excluded)))); ?></span><?php endif; ?>
 	<?php // On narrow screens the list's choice of the whole page stands right above the list: below the start view's sections. ?>
-	<?php $pickPage = $picking && $pickCount > 1 ? '<label class="dw-mail-check dw-mail-pick-page" hidden><input type="checkbox" data-mail-pick-all="mail-pick"> ' . $e(sprintf($this->translate('MAIL_PICK_PAGE'), $pickCount)) . '</label>' : ''; ?>
+	<?php $pickPage = $picking && $pagePick > 1 ? '<label class="dw-mail-check dw-mail-pick-page" hidden><input type="checkbox" data-mail-pick-all="mail-pick"> ' . $pickLabel($this->first || $this->tidyFirst ? 'MAIL_PICK_MORE' : 'MAIL_PICK_PAGE', $pagePick, $pageDoubts) . '</label>' : ''; ?>
 	<?php if (!$this->first && !$this->tidyFirst) echo $pickPage; ?>
 	<?php if ($unread > 0 && $list['total'] > 0): ?>
 	<form class="dw-mail-inline" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'readall'], 'default', true)); ?>">
@@ -1027,7 +1033,7 @@ if ($tidyFirst): ?>
 		<h3 class="dw-mail-section-title" id="mail-groups-title"><?php echo $e($this->translate('MAIL_GROUPS')); ?> <span class="dw-mail-open-count" data-mail-tidy-count><?php echo (int)$tidy['total']; ?></span></h3>
 		<a href="<?php echo $e($url($placeParam + ['view' => 'tidy'])); ?>" data-mail-tidy-all><?php echo $e($tidy['total'] > count($tidyFirst) ? sprintf($this->translate('MAIL_TIDY_SHOW'), (int)$tidy['total']) : $this->translate('MAIL_GROUPS_ALL')); ?></a>
 	</div>
-	<?php if (count($tidyIds) > 1): ?><label class="dw-mail-check dw-mail-pick-page" hidden><input type="checkbox" data-mail-pick-all="mail-pick-tidy"> <?php echo $e(sprintf($this->translate('MAIL_TIDY_PICK_PAGE'), count($tidyIds))); ?></label><?php endif; ?>
+	<?php $tidyDoubts = $doubtIn($tidyFirst, $tidyIds); if (count($tidyIds) - $tidyDoubts > 1): ?><label class="dw-mail-check dw-mail-pick-page" hidden><input type="checkbox" data-mail-pick-all="mail-pick-tidy"> <?php echo $pickLabel('MAIL_TIDY_PICK_PAGE', count($tidyIds) - $tidyDoubts, $tidyDoubts); ?></label><?php endif; ?>
 	<div class="dw-table-wrap">
 		<table class="dw-table dw-mail-list dw-mail-list--tidy">
 <?php $head((bool)$tidyIds, 'mail-pick-tidy'); ?>

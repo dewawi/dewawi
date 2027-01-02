@@ -54,8 +54,9 @@ $(function () {
 	// only ticked rows that may be checked (never "all"), new ones and results checked again counted apart with the note on
 	// cost; ticked rows that may only be checked are no part of a move and not counted for it (without scripts the server
 	// refuses such a mixed move). A request is sent once (the server also ignores a repetition). The bar appears once a row
-	// is ticked. The tick of the column head (on narrow screens the one above the list) ticks every row of this page that
-	// offers a tick, never other pages; it is partly ticked while only some are. Each list of the page ticks into its own
+	// is ticked. The tick of the column head (on narrow screens the one above the list) ticks every row of its part of this
+	// page that offers a tick (the first matters, the messages to tidy up or the list below them), never another part or
+	// page, and never one to check first; it is partly ticked while only some are. Each list of the page ticks into its own
 	// form (the start view's messages to tidy up apart from the rest). It runs again for a list shown by the quick filter.
 	// "All" over all pages is kept for this tab with the rows unticked and the candidates ticked on any page (sessionStorage,
 	// bound to the form and the digest of the selection, so a changed list starts anew); the page sends them along (except,
@@ -74,6 +75,8 @@ $(function () {
 			$doubt = $movable.filter('[data-mail-doubt]');
 		};
 		collect();
+		var parts = '[data-mail-first], [data-mail-groups]';
+		var part = function (tick) { var section = $(tick).closest(parts)[0]; return $rows.filter(function () { return section ? section.contains(this) : !$(this).closest(parts).length; }).not('[data-mail-doubt]'); };
 		var $main = $('.dw-mail-main'), $digest = $form.find('input[name=digest]'), key = 'dewawi-mail-all:' + id + ':' + $digest.val(), carry = 'dewawi-mail-carry:' + id, except = [], added = [];
 		var $except = $('<input type="hidden" name="except">').appendTo($form), $add = $('<input type="hidden" name="add">').appendTo($form);
 		var $left = $('<span data-mail-move-except hidden>'), $clear = $('<button type="button" class="dw-btn dw-btn--ghost" data-mail-move-clear hidden>').text($main.attr('data-label-move-clear') || '');
@@ -103,8 +106,8 @@ $(function () {
 		};
 		var update = function () {
 			var $ticked = $rows.filter(':checked'), moving = $ticked.filter('[data-mail-move]').length, all = $all.prop('checked');
-			var $own = $rows.not('[data-mail-doubt]'), own = $own.filter(':checked').length, chosen = all ? total - except.length + added.length : moving;
-			$page.prop({ checked: own > 0 && own === $own.length, indeterminate: own > 0 && own < $own.length });
+			var chosen = all ? total - except.length + added.length : moving;
+			$page.each(function () { var $own = part(this), own = $own.filter(':checked').length; $(this).prop({ checked: own > 0 && own === $own.length, indeterminate: own > 0 && own < $own.length }); });
 			$form.find('[data-mail-pick-count]').text($ticked.length);
 			var fresh = $ticked.filter('[data-mail-ai-kind=new]').length, again = $ticked.filter('[data-mail-ai-kind=repeat]').length;
 			$count.text(chosen);
@@ -146,7 +149,7 @@ $(function () {
 		});
 		$clear.on('click', function () { except = []; added = []; $all.prop('checked', false); $rows.prop('checked', false); store(); update(); });
 		$page.prop('hidden', false).closest('.dw-mail-pick-page').prop('hidden', false);
-		$page.on('change', function () { $rows.not('[data-mail-doubt]').prop('checked', this.checked); sync(); update(); });
+		$page.on('change', function () { part(this).prop('checked', this.checked); sync(); update(); });
 		$rows.on('change', function () { sync(); update(); });
 		$buttons.on('click', function () { moving = true; });
 		$check.on('click', function () { moving = false; });

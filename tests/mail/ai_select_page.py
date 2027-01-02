@@ -230,9 +230,13 @@ script = r'''
   await load(()=>frame.src='/mail/index?mailbox=BOX&actor=4701&tenant=1&locale=LOCALE','start');
   const rows=[...doc().querySelectorAll('input[name="pick[]"]')];
   check(rows.length===55&&doc().querySelectorAll('input[name="pick[]"][data-mail-ai-kind]').length===52,'55 rows to tick on the start view: '+rows.length);
-  const all=[...doc().querySelectorAll('[data-mail-pick-all]')].find(visible);
-  check(all&&!all.checked,'Page tick shown');
-  all.click();
+  // Each part has its own tick (the first matters, the list below them); a first matter without a visible tick of its
+  // part (on a phone) is ticked by itself.
+  const alls=[...doc().querySelectorAll('[data-mail-pick-all]')].filter(visible);
+  check(alls.length&&alls.every(a=>!a.checked),'Page ticks shown: '+alls.length);
+  alls.forEach(a=>a.click());
+  check(rows.filter(r=>!r.closest('[data-mail-first]')).every(r=>r.checked),'The tick of the list ticks its rows');
+  rows.filter(r=>!r.checked).forEach(r=>r.click());
   check(rows.every(r=>r.checked)&&button().textContent===T.button+' (52)'&&!button().disabled&&visible(button())&&!overflow(),'Whole page ticked, the button counts 52: '+button().textContent);
   await load(()=>button().click(),'check');
   const outcome=doc().querySelector('[data-mail-ai-checked]');
@@ -266,7 +270,8 @@ sizes = r'''
   const many=doc().querySelector('[data-mail-ai-many]');
   const page=[...doc().querySelectorAll('input[name="pick[]"]')];
   check(!p.nav&&p.select&&p.select.value==='100'&&page.length===60&&many&&!visible(many)&&doc().cookie.includes('mail-limit=100')&&!overflow(),'100 chosen: 60 rows on one page: '+page.length+' '+doc().cookie);
-  [...doc().querySelectorAll('[data-mail-pick-all]')].find(visible).click();
+  [...doc().querySelectorAll('[data-mail-pick-all]')].filter(visible).forEach(a=>a.click());
+  page.filter(r=>!r.checked).forEach(r=>r.click());
   check(button().textContent===T.button+' (57)'&&button().disabled&&visible(many)&&many.textContent.includes(T.many)&&!overflow(),'57 to check: the button waits, the bar says why: '+button().textContent);
   page.filter(r=>r.dataset.mailAiKind==='new').slice(-2).forEach(r=>r.click());
   check(button().textContent===T.button+' (55)'&&!button().disabled&&!visible(many),'55 to check: the button is ready: '+button().textContent);

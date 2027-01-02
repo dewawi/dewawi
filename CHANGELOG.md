@@ -197,6 +197,9 @@
 
 ### Fehlerbehebungen
 
+- E-Mail › Auswahl einer ganzen Seite: Der Haken über einer Liste wählt nur deren Nachrichten aus (*Zuerst bearbeiten*,
+  *Zum Aufräumen* und *Weitere Nachrichten* je für sich) und nennt genau so viele, wie er auswählt. Nachrichten *Zu prüfen*
+  nennt er gesondert („1 zu prüfen: einzeln ankreuzen“); sie gehen wie bisher nur einzeln angekreuzt mit.
 - E-Mail › Startseite des Posteingangs beim Blättern: Die Nachrichten unter *Zuerst bearbeiten* stehen auf keiner Seite der
   Liste darunter noch einmal; bisher kehrten die älteren unter ihnen auf einer späteren Seite zurück. *Weitere Nachrichten*
   und die Seitenzahl zählen die Liste ohne sie, die Gesamtzahl des Posteingangs bleibt. Ohne Datenbank-Update.
