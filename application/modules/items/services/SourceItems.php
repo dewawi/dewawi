@@ -108,7 +108,7 @@ final class Items_Service_SourceItems
 		[$lines, $tables] = Items_Service_SourceFormat::lines($document['tables'], $format['rule'], static fn(array $columns) => array_intersect_key($columns, array_flip(self::IDENTIFIERS)) && array_diff_key($columns, array_flip(self::IDENTIFIERS)));
 		if(!$lines) throw new DomainException('ITEMS_SOURCE_NO_TABLE');
 		$columns = Items_Service_CsvImport::columns($this->db, 'item');
-		$held = []; $entries = []; $sources = [];
+		$held = []; $entries = []; $sources = []; $open = [];
 		foreach($lines as $line) {
 			$sources[$line['line']] = ['page' => $line['page'], 'table' => $line['table'], 'row' => $line['row']];
 			$values = array_map('trim', $line['values']);
@@ -120,8 +120,12 @@ final class Items_Service_SourceItems
 				if($value === '') continue;
 				[$fields[$field], $reason] = self::value($field, $value, $format['rule'], $columns[$field], $line['line']);
 			}
-			if($reason === null && !$fields) continue;
 			$row = ['line' => $line['line'], 'page' => $line['page'], 'identifier' => mb_substr($identifier, 0, self::LENGTH)];
+			// A row with a number that gives nothing to take over, no other field or an unclear cell or value, may still be a part
+			// without an item: it is named among the new items with its reason, never proposed (DAT HWA1).
+			if($identifier !== '' && ($reason === null && !$fields || $reason !== null && $reason !== 'identifier'))
+				$open[] = $row + ['sku' => $values['sku'] ?? '', 'manufacturersku' => $values['manufacturersku'] ?? '', 'gtin' => '', 'reason' => $reason === null ? 'title' : ($reason === 'unclear' ? 'unclear' : 'value')];
+			if($reason === null && !$fields) continue;
 			if($reason !== null) { $held[] = $row + ['reason' => $reason]; continue; }
 			$entries[] = $row + ['sku' => $values['sku'] ?? '', 'manufacturersku' => $values['manufacturersku'] ?? '', 'gtin' => $fields['gtin'] ?? '', 'values' => $fields];
 		}
@@ -170,14 +174,17 @@ final class Items_Service_SourceItems
 		$summary['missing'] = count(array_filter($held, static fn(array $row) => $row['reason'] === 'missing'));
 		$summary['check'] = $summary['missing'] > 0 && 2 * $summary['missing'] > count($entries);
 		$elsewhere = $numbers ? $identity->elsewhere($numbers, $format['manufacturerid']) : [];
+		// Of those only the rows without an item of the manufacturer are open new items.
+		$opened = $open ? $identity->resolve($open, $format['manufacturerid'], $lock) : ['results' => [], 'keys' => []];
+		$open = array_values(array_map(static fn(array $row) => array_intersect_key($row, array_flip(['line', 'page', 'identifier', 'reason'])), array_filter($open, static fn(array $row, int $index) => $opened['results'][$index]['state'] === 'new', ARRAY_FILTER_USE_BOTH)));
 		foreach($plan as $entry) if(count($changes) < self::SHOWN && ($entry['duplicates'] || array_filter($entry['fields'], static fn(array $field) => $field['state'] !== 'same' || $field['hint'] !== null))) $changes[] = $entry;
 		ksort($items);
 		ksort($last);
 		$context = ['format' => [$format['id'], $format['sha256']], 'version' => $document['versionid'], 'file' => $document['fileid'], 'partial' => $document['partial']];
-		$fingerprint = hash('sha256', json_encode([$context, $plan, $held, $proposals, $tables, $sources, $summary, $items, $last, ...$keys], JSON_THROW_ON_ERROR));
+		$fingerprint = hash('sha256', json_encode([$context, $plan, $held, $proposals, $tables, $sources, $summary, $items, $last, ...$keys, ...($open ? [$open, ...$opened['keys']] : [])], JSON_THROW_ON_ERROR));
 		return ['summary' => $summary, 'changes' => $changes, 'held' => array_slice($held, 0, self::SHOWN), 'heldcount' => count($held), 'elsewhere' => $elsewhere, 'tables' => $tables, 'sources' => $sources,
 			'partial' => $document['partial'], 'rule' => ['id' => $format['id'], 'name' => $format['name'], 'revision' => $format['revision']], 'fingerprint' => $fingerprint, 'entries' => $plan, 'document' => $document,
-			'new' => ['new' => $proposals, 'manufacturerid' => (int)$format['manufacturerid'], 'context' => $context]];
+			'new' => ['new' => $proposals, 'open' => $open, 'manufacturerid' => (int)$format['manufacturerid'], 'context' => $context]];
 	}
 
 	// The value of a field as it would be stored (canonical()), or the reason it cannot be: [value, null] or [null, reason].

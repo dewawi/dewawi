@@ -117,7 +117,7 @@ check($preview['proposals'][0]['fields'] === ['length' => '120.5000', 'manufactu
 check($reasons === [3 => 'nosku', 4 => 'title', 5 => 'sku_taken', 6 => 'sku_taken', 7 => 'gtin_taken', 10 => 'duplicate_identity', 11 => 'duplicate_identity', 12 => 'nosku', 13 => 'nosku'], 'The rows held back ' . json_encode($reasons));
 $held = array_column($preview['held'], null, 'line');
 check($held[5]['items'] === [['id' => 3, 'sku' => 'A-3']] && $held[6]['items'] === [['id' => 3, 'sku' => 'A-3']] && $held[7]['items'] === [['id' => 2, 'sku' => 'A-2']] && $held[10]['lines'] === [11], 'The items and lines named with a held row ' . json_encode($held));
-check($preview['choice'] === true && $preview['usemanufacturersku'] === false && $preview['summary'] === ['rows' => 12, 'proposals' => 2, 'held' => 9, 'nosku' => 3, 'title' => 1, 'sku_taken' => 2, 'gtin_taken' => 1, 'duplicate_identity' => 2], 'The summary ' . json_encode($preview['summary']));
+check($preview['choice'] === true && $preview['usemanufacturersku'] === false && $preview['summary'] === ['rows' => 12, 'proposals' => 2, 'held' => 9, 'nosku' => 3, 'title' => 1, 'unclear' => 0, 'value' => 0, 'sku_taken' => 2, 'gtin_taken' => 1, 'duplicate_identity' => 2], 'The summary ' . json_encode($preview['summary']));
 check($preview['categories'] === ['30' => 'Kategorie 30'] && $preview['techgroups'] === [33 => 'Kategorie 33'] && array_keys($preview['taxrates']) === [5, 6] && $preview['taxrates'][5] === 'MwSt. (19 %)', 'Only the active item categories, technical groups and the tax rates of the tenant ' . json_encode([$preview['categories'], $preview['techgroups'], $preview['taxrates']]));
 check($rows() === $before && $records() === [], 'The preview wrote data');
 

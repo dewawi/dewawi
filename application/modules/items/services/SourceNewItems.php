@@ -26,7 +26,7 @@
 final class Items_Service_SourceNewItems
 {
 	// Why a row gets no proposal; each has its text ITEMS_SOURCE_NEW_REASON_<reason>.
-	public const REASONS = ['nosku', 'title', 'sku_taken', 'gtin_taken', 'duplicate_identity'];
+	public const REASONS = ['nosku', 'title', 'unclear', 'value', 'sku_taken', 'gtin_taken', 'duplicate_identity'];
 	public const SHOWN = 200;
 	private const TABLES = ['client', 'item', 'itemalias', 'sourcejobvalue', 'category', 'taxrate', 'productimportlog', 'productimportitem'];
 	private const CHUNK = 500;
@@ -177,7 +177,7 @@ final class Items_Service_SourceNewItems
 		return $this->models ? ($this->models)($fileId, $formatId, $lock) : (new Items_Service_SourceAttributeImport())->newModels($fileId, $formatId, $lock);
 	}
 
-	// $source: new (line, page, sku, manufacturersku, gtin, values), manufacturerid, document and context of the reading of
+	// $source: new (line, page, sku, manufacturersku, gtin, values), open (line, page, identifier, reason), manufacturerid, document and context of the reading of
 	// the item rule; $models: new (page, cell, identifier, table, field), manufacturerid, series, document and context of the
 	// attribute rule. Each model becomes a row of its number, titled with the series and the number; one a row names too is left
 	// to that row.
@@ -241,11 +241,17 @@ final class Items_Service_SourceNewItems
 				+ ['duplicates' => array_column(array_slice($group, 1), 'line')];
 		}
 		foreach($enter as $row) $proposals[] = ['key' => 'm'.$row['model']] + array_intersect_key($row, array_flip(['line', 'page', 'model', 'cell', 'sku', 'fields', 'manufacturerid', 'alias', 'enter'])) + ['duplicates' => []];
+		// A row with a number but nothing to take over, no description or an unclear cell or value, is named with its reason,
+		// unless another row proposes its number; it is never proposed, no title is made up (DAT HWA1).
+		$proposed = [];
+		foreach($rows as $row) foreach(['sku', 'manufacturersku'] as $field) if(trim((string)($row[$field] ?? '')) !== '') $proposed[Items_Service_ItemIdentity::normal((string)$row[$field])] = true;
+		$open = array_values(array_filter($source['open'] ?? [], static fn(array $row) => !isset($proposed[Items_Service_ItemIdentity::normal((string)$row['identifier'])])));
+		foreach($open as $row) $held[] = ['line' => (int)$row['line'], 'page' => (int)$row['page'], 'identifier' => (string)$row['identifier'], 'reason' => $row['reason']];
 		// Rows by their line, then the models in the order of the document.
 		$order = static fn(array $a, array $b) => [isset($a['model']), $a['line'], $a['model'] ?? 0] <=> [isset($b['model']), $b['line'], $b['model'] ?? 0];
 		usort($held, $order);
 		usort($proposals, $order);
-		$summary = ['rows' => count($rows), 'proposals' => count($proposals), 'held' => count($held)];
+		$summary = ['rows' => count($rows) + count($open), 'proposals' => count($proposals), 'held' => count($held)];
 		foreach(self::REASONS as $reason) $summary[$reason] = count(array_filter($held, static fn(array $row) => $row['reason'] === $reason));
 		$fingerprint = hash('sha256', json_encode([$source === null ? null : [$source['context'], $source['manufacturerid']], $models === null ? null : [$models['context'], $models['manufacturerid'], $models['series']],
 			$useManufacturerSku, $buildSku, $proposals, $held, $taken], JSON_THROW_ON_ERROR));

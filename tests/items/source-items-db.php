@@ -744,6 +744,32 @@ check(array_map(static fn(array $row) => [$row['sku'], $row['alias'] ?? null, $r
 		=== [['', '18', ['title' => '18'], null, true], ['', '24', ['title' => '24'], null, true]],
 	'New items of labelled sizes: ' . json_encode([$fromSeries['proposals'], $fromAny['proposals']]));
 
+// A part row with a number that gives nothing to take over (DAT HWA1, HP.04): no description, an unclear cell or a value not
+// readable. Without an item it is named under the new items with its reason, never proposed and never titled by its number; a
+// row of an item and one whose number another row proposes are not named. (A row of one cell below the last full row is
+// a note of the reader, not a line.)
+$parts = PdfTableFixtures::pdf([array_merge(PdfTableFixtures::table([20, 60, 110, 150], 40, [['Codice', 'Descrizione', 'Peso g', 'Lunghezza mm'], ['MX-40', null, null, null], ['MX-41', 'Kuehler 41', '-3', null], ['MX-42', null, null, null],
+	['MX-43', 'Kuehler 43', '10', null], ['MX-10', null, null, null], ['MX-43', null, null, null], ['MX-44', 'Kuehler 44', '20', null]]), [[60, 61, 'Kuehler 42 Sonderausfuehrung mit verlaengerter Lieferzeit']])]);
+$db->query('INSERT INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $parts), strlen($parts), 'application/pdf']);
+$path = DEEC_Storage::library(7, hash('sha256', $parts));
+if (!is_dir(dirname(BASE_PATH . '/' . $path))) mkdir(dirname(BASE_PATH . '/' . $path), 0770, true);
+file_put_contents(BASE_PATH . '/' . $path, $parts);
+$db->insert('librarydocument', ['clientid' => 7, 'title' => 'Ricambi HWA1', 'created' => '2026-01-01 10:00:00', 'createdby' => 71]);
+$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => 'ricambi-hwa1.pdf', 'contenttype' => 'application/pdf', 'size' => strlen($parts), 'sha256' => hash('sha256', $parts), 'status' => 'ok',
+	'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
+$partsFile = $source->capture($job, (int)$db->lastInsertId());
+check((new Items_Service_SourceWorker($db))->run(60)['done'] === 1, 'The worker read the part rows');
+$count = count($rows());
+$opened = $sources->newRows($partsFile, $first);
+$partsNew = $newItems->preview($partsFile, $first, true);
+check(array_column($opened['new'], 'manufacturersku') === ['MX-43', 'MX-44'] && array_map(static fn(array $row): array => [$row['line'], $row['page'], $row['identifier'], $row['reason']], $opened['open']) === [[1, 1, 'MX-40', 'title'], [2, 1, 'MX-41', 'value'], [3, 1, 'MX-42', 'unclear'], [6, 1, 'MX-43', 'title']]
+	&& array_column($partsNew['proposals'], 'sku') === ['MX-43', 'MX-44'] && array_map(static fn(array $row): array => [$row['line'], $row['identifier'], $row['reason']], $partsNew['held']) === [[1, 'MX-40', 'title'], [2, 'MX-41', 'value'], [3, 'MX-42', 'unclear']]
+	&& $partsNew['summary'] === ['rows' => 5, 'proposals' => 2, 'held' => 3, 'nosku' => 0, 'title' => 1, 'unclear' => 1, 'value' => 1, 'sku_taken' => 0, 'gtin_taken' => 0, 'duplicate_identity' => 0] && count($rows()) === $count,
+	'Part rows without anything to take over are named with their reason: ' . json_encode([$opened['open'], $partsNew['held'], $partsNew['summary']]));
+$made = $newItems->create($partsFile, $first, ['catid' => 41, 'taxid' => 5, 'usemanufacturersku' => 1, 'take' => [4]], $partsNew['fingerprint']);
+check(array_diff_key($made, ['log' => true]) === ['created' => 1, 'skipped' => 1, 'held' => 3] && count($rows()) === $count + 1 && $db->fetchCol("SELECT sku FROM item WHERE clientid = 7 AND sku IN ('MX-40', 'MX-41', 'MX-42', 'MX-43', 'MX-44')") === ['MX-43'],
+	'Only the proposed row becomes an item: ' . json_encode($made));
+
 // Every reason and field has its text in every language.
 foreach (['de_DE', 'en_US'] as $language) {
 	$texts = require $root . '/languages/' . $language . '/items/import.php';
@@ -752,6 +778,9 @@ foreach (['de_DE', 'en_US'] as $language) {
 		...array_map(static fn($reason) => 'ITEMS_SOURCE_ATTRIBUTE_REASON_' . $reason, Items_Service_SourceAttributeImport::REASONS), ...array_map(static fn($state) => 'ITEMS_SOURCE_ATTRIBUTE_STATE_' . $state, Items_Service_SourceAttributeImport::STATES),
 		...array_map(static fn($conflict) => 'ITEMS_SOURCE_ATTRIBUTE_CONFLICT_' . $conflict, Items_Service_SourceAttributeImport::CONFLICTS)];
 	check(!array_diff($keys, array_keys($texts)), "Texts missing in $language: " . implode(', ', array_diff($keys, array_keys($texts))));
+	$itemTexts = require $root . '/languages/' . $language . '/items/item.php';
+	$newKeys = array_map(static fn($reason) => 'ITEMS_SOURCE_NEW_REASON_' . $reason, Items_Service_SourceNewItems::REASONS);
+	check(!array_diff($newKeys, array_keys($itemTexts)), "New item reasons missing in $language: " . implode(', ', array_diff($newKeys, array_keys($itemTexts))));
 }
 
 echo 'PASS: ' . $checks . " source item checks on isolated MariaDB (rule and units, rights, tables, held rows, preview, R9 corrections and conflicts, saving, public item, E-2, technical attributes)\n";

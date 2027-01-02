@@ -503,6 +503,8 @@
 	'ITEMS_SOURCE_NEW_REQUIRED' => 'Please choose a category and a tax rate for the new items.',
 	'ITEMS_SOURCE_NEW_REASON_nosku' => 'No item number',
 	'ITEMS_SOURCE_NEW_REASON_title' => 'No description',
+	'ITEMS_SOURCE_NEW_REASON_unclear' => 'Unclear cell',
+	'ITEMS_SOURCE_NEW_REASON_value' => 'Value not readable',
 	'ITEMS_SOURCE_NEW_REASON_sku_taken' => 'Item number already in use',
 	'ITEMS_SOURCE_NEW_REASON_gtin_taken' => 'GTIN already on another item',
 	'ITEMS_SOURCE_NEW_REASON_duplicate_identity' => 'Several rows with this item number and different details',

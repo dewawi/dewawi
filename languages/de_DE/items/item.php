@@ -501,6 +501,8 @@
 	'ITEMS_SOURCE_NEW_REQUIRED' => 'Für neue Artikel bitte Kategorie und Steuersatz wählen.',
 	'ITEMS_SOURCE_NEW_REASON_nosku' => 'Ohne Artikelnummer',
 	'ITEMS_SOURCE_NEW_REASON_title' => 'Ohne Bezeichnung',
+	'ITEMS_SOURCE_NEW_REASON_unclear' => 'Zelle unklar',
+	'ITEMS_SOURCE_NEW_REASON_value' => 'Angabe nicht lesbar',
 	'ITEMS_SOURCE_NEW_REASON_sku_taken' => 'Artikelnummer schon vergeben',
 	'ITEMS_SOURCE_NEW_REASON_gtin_taken' => 'GTIN schon an einem anderen Artikel',
 	'ITEMS_SOURCE_NEW_REASON_duplicate_identity' => 'Mehrere Zeilen mit dieser Artikelnummer und abweichenden Angaben',
