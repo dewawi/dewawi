@@ -191,6 +191,9 @@
   wie das Gerät gelesen wurde; Zweifelsfälle bleiben mit Grund zurückgestellt, übernommen wird erst nach Bestätigung.
   Bestehende Regeln lesen wie bisher. Ohne Datenbank-Update.
   [Details](docs/documents.md#limits-of-the-take-over)
+- Artikel › Import › Herstellerunterlagen: Der Tabellenleser nennt zu jeder Zeile einer Ersatzteilliste die
+  Abschnittsüberschrift darüber (etwa „3.2 Verdichter“), auch über einen Seitenwechsel hinweg; Grundlage dafür, dass
+  eine Regel die Zuordnung einer Zeile aus ihrem Abschnitt ableiten kann. <!-- intern -->
 
 ### Fehlerbehebungen
 

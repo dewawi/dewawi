@@ -19,8 +19,8 @@
  * pages than PAGES), scan (no page has text), protected, defect (not a readable PDF), limit (too large, too much output,
  * too many words or cells, too slow), unavailable (no reader) or failed (the bytes are not the expected ones, or the
  * reader failed); pages with their state ok, ocr or unclear; tables with their columns (box, header levels top to bottom
- * and joined) and numbered rows of cells, each with an id (t1.r2.c0), column, text, page, box and state ok or unclear;
- * sha256 of the result.
+ * and joined) and numbered rows of cells, each with an id (t1.r2.c0), column, text, page, box and state ok or unclear,
+ * a row below a section title with that title as its heading (text and page); sha256 of the result.
  */
 final class DEEC_Pdf_Tables
 {
@@ -587,18 +587,33 @@ final class DEEC_Pdf_Tables
 			$result[] = $table;
 		}
 		// Numbers for the source of a value: table, row and cell id (t1.r2.c0; an unclear cell u and its place in the row).
+		// A row below a section title of its table (heading()) names that title as its heading, across pages, until the next.
 		foreach ($result as $index => &$table) {
 			$table = ['table' => $index + 1] + $table;
 			unset($table['page']);
+			$heading = null;
 			foreach ($table['rows'] as $number => &$row) {
 				$row = ['row' => $number + 1] + $row;
 				foreach ($row['cells'] as $place => &$cell) $cell = ['id' => 't' . ($index + 1) . '.r' . ($number + 1) . '.' . ($cell['column'] === null ? 'u' . $place : 'c' . $cell['column'])] + $cell;
 				unset($cell);
+				if (($title = self::heading($row['cells'])) !== null) $heading = ['text' => $title, 'page' => $row['page']];
+				elseif ($heading !== null) $row['heading'] = $heading;
 			}
 			unset($row);
 		}
 		unset($table);
 		return $result;
+	}
+
+	/**
+	 * The section title a row is, as "number text" of at most 255 characters: two cells, a dotted number read clearly in
+	 * the first column ("3.2", "1.1.1") and a text that starts with a letter; else null. A fact of the layout, no word list.
+	 */
+	private static function heading(array $cells): ?string
+	{
+		if (count($cells) !== 2 || $cells[0]['column'] !== 0 || $cells[0]['state'] !== 'ok' || !preg_match('/^\d+(?:\.\d+)+\.?$/u', $cells[0]['text'])
+			|| $cells[1]['column'] === 0 || !preg_match('/^\p{L}/u', $cells[1]['text'])) return null;
+		return mb_substr($cells[0]['text'] . ' ' . $cells[1]['text'], 0, 255);
 	}
 
 	private static function same(array $a, array $b): bool

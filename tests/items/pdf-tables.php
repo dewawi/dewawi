@@ -208,6 +208,17 @@ check(count($bare['tables']) === 1 && $bare['tables'][0]['pages'] === [1, 2] && 
 $other = $read(PdfTableFixtures::pdf([$first, PdfTableFixtures::table([20, 100], 30, [['Teil', 'Preis'], ['Z-1', '45,00'], ['Z-2', '12,50']])]));
 check(count($other['tables']) === 2 && $other['tables'][1]['pages'] === [2] && !$other['tables'][1]['continued'], 'A table with other columns on the next page is a table of its own');
 
+// The heading of a row (decision 14, form C): the nearest section title above it in its table, a dotted number and a
+// text, carried over a page break into the continued table until the next title; a title row has none, a new table starts
+// without one.
+$sectioned = [['Pos.', 'Code', 'Beschreibung'], ['1.1', 'Lüftergruppe'], ['1', 'AB-0024', 'Lüfter'], ['1.1.1', 'Lüfter 800 (Mod. 0140-0147)'], ['2', 'AB-0025', 'Träger']];
+$headings = $read(PdfTableFixtures::pdf([PdfTableFixtures::table([20, 45, 105], 30, $sectioned), PdfTableFixtures::table([20, 45, 105], 30, [['3', 'AB-0026', 'Düse'], ['1.2', 'Pumpengruppe'], ['4', 'AB-0030', 'Pumpe']]),
+	array_merge([[20, 20, 'Zubehör der Baureihe mit eigener Tabelle und anderen Spalten.']], PdfTableFixtures::table([20, 100], 40, [['Teil', 'Preis'], ['Z-1', '45,00']]))]));
+$headingOf = static fn(array $table): array => array_map(static fn(array $row) => $row['heading'] ?? null, $table['rows']);
+check(count($headings['tables']) === 2 && $headings['tables'][0]['pages'] === [1, 2] && $headingOf($headings['tables'][0]) === [null, ['text' => '1.1 Lüftergruppe', 'page' => 1], null,
+	['text' => '1.1.1 Lüfter 800 (Mod. 0140-0147)', 'page' => 1], ['text' => '1.1.1 Lüfter 800 (Mod. 0140-0147)', 'page' => 1], null, ['text' => '1.2 Pumpengruppe', 'page' => 2]] && $headingOf($headings['tables'][1]) === [null],
+	'Each row names the section title above it: ' . json_encode(array_map($headingOf, $headings['tables']), JSON_UNESCAPED_UNICODE));
+
 // --- Pages without text, scans ----------------------------------------------------------------------------------------------
 $scan = $read(PdfTableFixtures::scan());
 check($scan['status'] === 'scan' && $scan['tables'] === [] && $scan['pages'][0]['state'] === 'ocr', 'A scan needs OCR and is not read: ' . json_encode($scan['status']));
