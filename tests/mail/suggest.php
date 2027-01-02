@@ -1109,9 +1109,10 @@ check($listed3(3201) === [$dated] && $next(3201, $oldest) !== null, 'Hints on ag
 $db->query('UPDATE mailaiusage SET calls = 0 WHERE clientid = 1');
 $shown = $offer(3201, $team);
 check($shown['ids'] === [$oldest] && ($shown['excluded']['requested'] ?? 0) === 1 && $start(3201, $team, $shown) === '{"queued":1,"dropped":0}', 'The rest later; the one written counts as requested');
-// The last hour of the previous UTC day (the day of the daily limit), from the UTC date: strtotime('yesterday 23:00 UTC')
-// takes "yesterday" of the default time zone, today in UTC after midnight in Berlin (VM-224).
-$db->update('mailsuggest', ['requested' => gmdate('Y-m-d 23:00:00', time() - 86400)], ['mailmessageid = ?' => $oldest]);
+// The last second of the previous UTC day (the day of the daily limit), from the UTC date: strtotime('yesterday 23:00 UTC')
+// takes "yesterday" of the default time zone, today in UTC after midnight in Berlin (VM-224). It is less than a day ago at
+// any time of day; 23:00 is more than a day ago after 23:00 UTC, where the one-day expiry discards it first (VM-229).
+$db->update('mailsuggest', ['requested' => gmdate('Y-m-d 23:59:59', time() - 86400)], ['mailmessageid = ?' => $oldest]);
 $count = count($provider->sent);
 check($prepare()['calls'] === 0 && $row($oldest)['state'] === 'discarded' && $row($oldest)['error'] === 'day' && count($provider->sent) === $count && $why(3201, $oldest) === 'old'
 	&& $offer(3201, $team)['ids'] === [] && ($offer(3201, $team)['excluded']['requested'] ?? 0) === 2,
