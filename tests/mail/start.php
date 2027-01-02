@@ -441,7 +441,9 @@ check(count($seen) === count(array_unique($seen)) && !array_diff($new, $seen), '
 $reader = $inbox(4403)->triage(null, null, [], $berlin);
 $readerOpen = array_map('intval', array_column($inbox(4403)->messages(null, 1, ['view' => 'open'], $berlin)['rows'], 'id'));
 $readerRanks = array_map('intval', array_column($inbox(4403)->messages(null, 1, ['view' => 'open'], $berlin)['rows'], 'openrank', 'id'));
-check(!in_array($overdue, $readerOpen, true) && ($readerRanks[$reminded] ?? 0) === 4 && in_array($urgent, $readerOpen, true) && in_array($dueToday, $readerOpen, true)
+// The reminder is 4401's own: for the reader the message is as it arrived, and the AI read nothing to do (Block 8 (a)), so
+// it is information, not open, exactly as without the reminder.
+check(!in_array($overdue, $readerOpen, true) && !isset($readerRanks[$reminded]) && in_array($urgent, $readerOpen, true) && in_array($dueToday, $readerOpen, true)
 	&& !array_intersect(array_map('intval', array_column($inbox(4403)->first(null, null, [], $berlin), 'id')), [$overdue, $replyToday]),
 	'A reader of the team sees its matters, never the personal mailbox; another user\'s private reminder makes nothing due for the reader');
 check((int)($inbox(4402)->triage(null, null, [], $berlin)['ranks'][1] ?? 0) === 1, 'A colleague: only the team follow-up is due, not 4401\'s private reminder');

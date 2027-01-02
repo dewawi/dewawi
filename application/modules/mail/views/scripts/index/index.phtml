@@ -187,6 +187,8 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 	if (($row['earlier'] ?? null) !== null) $parts[] = '<a class="dw-mail-reason__earlier" href="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['earlier']], 'default', true))
 		. '" data-mail-earlier="' . (int)$row['earlier'] . '">' . $e($this->translate('MAIL_OPEN_EARLIER')) . '</a>';
 	$rankName = Mail_Model_Inbox::OPEN_RANKS[(int)($row['openrank'] ?? 0)] ?? '';
+	// Open as it arrived in a shared mailbox, but the AI read nothing to do: no work, and why it is not (Mail_Model_Inbox::idle()).
+	if ($rankName === '' && !empty($row['aiidle'])) $parts[] = '<span class="dw-mail-muted dw-mail-inline-text" data-mail-idle>' . $e($this->translate('MAIL_OPEN_AI_IDLE')) . '</span>';
 	// A known contact waited one working day without an answer and without an AI result (Mail_Model_Inbox::responseSince()).
 	if ($rankName === 'response') $parts[] = $e($this->translate('MAIL_OPEN_RESPONSE'));
 	// A failure in the words of a message without an AI result leads work with this reason (Mail_Model_Inbox::outage()).

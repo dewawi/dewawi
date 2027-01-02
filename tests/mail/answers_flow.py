@@ -106,6 +106,8 @@ $add($own, 'info', 'Preisliste zur Kenntnis', 20, ['category' => 'Sonstiges', 'r
 $add($own, 'news', 'Newsletter Januar', 22, ['category' => 'Werbung', 'reply' => 'nein'], null, null, true, 'list');
 $add($own, 'done', 'Danke für die Lieferung', 24, ['category' => 'Sonstiges', 'reply' => 'nein'], null, 'done', true);
 $add($team, 'teamreply', 'Anfrage Team', 10);
+// Open as it arrived in the team mailbox, the AI read nothing to do: information with its reason, no work (Block 8 a).
+$db->update('mailmessage', ['workstate' => 'open', 'workby' => null], ['id = ?' => $add($team, 'teamidle', 'Preisänderung zur Kenntnis', 30, ['category' => 'Sonstiges', 'reply' => 'nein'], null, null, true)]);
 // A known contact waiting for an answer for more than a working day, without an AI result: "Rückmeldung prüfen".
 $contact = $row('contact', ['catid' => 0, 'clientid' => 1, 'contactid' => 93991, 'name1' => 'Rückmeldung Kunde GmbH', 'deleted' => 0]);
 $row('email', ['module' => 'contacts', 'controller' => 'contact', 'parentid' => $contact, 'email' => 'kunde@rueckmeldung-a.test', 'password' => 'fixture', 'clientid' => 1, 'deleted' => 0]);
@@ -296,6 +298,16 @@ check(ids['unchecked'] not in sum((first(name) for name in ORDER), []) and (seed
 links = {name: dict(urllib.parse.parse_qsl(urllib.parse.urlparse(shown['items'][name]['href']).query)) for name in ORDER}
 check(links['today'] == {'all': '1', 'view': 'open', 'rank': 'due'} and links['important']['rank'] == 'urgent' and links['reply']['rank'] == 'reply' and links['internal']['rank'] == 'work'
       and links['waiting']['rank'] == 'waiting' and links['tidy'] == {'all': '1', 'view': 'tidy'} and links['info'] == {'all': '1'}, f'Each question links to its list over all mailboxes: {links}')
+# Open on arrival in the team mailbox with nothing to do for the AI: not in the open view, among the information, its row
+# in the list of the mailbox names why.
+def row(body, message):
+    found = re.search(r'<tr[^>]* data-mail-row="%d"[^>]*>(.*?)</tr>' % message, body, re.S)
+    return found.group(1) if found else None
+open_rows = re.findall(r'<tr[^>]* data-mail-row="(\d+)"', owner.get('/mail/index?all=1&view=open')[1])
+team_list = owner.get(f'/mail/index?mailbox={team}')[1]
+idle_row = row(team_list, ids['teamidle'])
+check(str(ids['teamidle']) not in open_rows and str(ids['internal']) in open_rows and idle_row is not None and 'data-mail-idle' in idle_row and 'KI: nichts zu tun' in idle_row
+      and 'data-mail-idle' not in (row(team_list, ids['internal']) or 'data-mail-idle'), f'Nothing to do for the AI, open on arrival: information with its reason: {bool(idle_row)}')
 # The three ways carry the numbers of their tabs on the open view of all inboxes.
 listed = tabs(owner.get('/mail/index?all=1&view=open')[1])
 check(seed['owner']['open'] == listed['open'] and seed['owner']['response'] == listed.get('response', 0) == 1 and seed['owner']['check'] == listed.get('check', 0) and seed['owner']['check'] > 0,

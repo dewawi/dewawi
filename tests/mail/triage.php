@@ -382,20 +382,35 @@ $measure['limits'] = ['500_with_350_used' => ['bulk' => $sentBulk, 'all' => $sen
 
 // No message shown twice (E1): over all pages, for each user, each of their mailboxes and all inboxes together, a message
 // of "Was ist offen?" is never one of "Aufräumen", without exception; an unread one to check (rank 7) is open only. The
-// views are counted, and the unread ones to check too, so an empty view proves nothing.
-$inBoth = static function (array $users, array $skip = []) use ($inbox, $utc, $db): array {
+// views are counted, and the unread ones to check too, so an empty view proves nothing; so are the messages open as they
+// arrived in a shared mailbox that the AI read as nothing to do (Block 8 (a)), which are information and never open: exactly
+// as many as the fixture's own columns give (fits(), not the model), so none of the open ones may turn into one unnoticed.
+$fits = static function (int $user, ?int $box) use ($db): int {
+	return (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid AND b.type = 'shared' AND b.aimode <> 'off' AND b.deleted = 0"
+		. ' JOIN mailboxuser mu ON mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid AND mu.userid = ? JOIN mailai a ON a.clientid = m.clientid AND a.mailmessageid = m.id'
+		. " WHERE m.clientid = 1 AND (m.folder = 'INBOX' OR m.folder IS NULL) AND m.serverremoved IS NULL AND m.serverdeleted IS NULL AND m.workstate = 'open' AND m.workby IS NULL"
+		. " AND m.mark IS NULL AND COALESCE(m.bulkkind, '') = '' AND COALESCE(m.inreplyto, '') = '' AND COALESCE(m.threadreferences, '') = '' AND a.checked IS NOT NULL AND a.reply = 'nein'"
+		. " AND COALESCE(a.replykind, '') = '' AND a.priority = 'normal' AND a.category NOT IN ('Unklar', 'Werbung', 'Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation')"
+		. " AND COALESCE(a.deadline, '') = '' AND a.duedate IS NULL AND NOT EXISTS (SELECT 1 FROM mailfollow f WHERE f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid IN (0, ?))"
+		. ($box !== null ? ' AND m.mailboxid = ' . $box : ''), [$user, $user]);
+};
+$inBoth = static function (array $users, array $skip = []) use ($inbox, $utc, $db, $fits): array {
 	$pages = static function (int $user, ?int $box, array $filter) use ($inbox, $utc): array {
 		$rows = [];
 		for ($page = 1, $last = 1; $page <= $last; $page++) { $chunk = $inbox($user)->messages($box, $page, $filter, $utc); $last = $chunk['pages']; foreach ($chunk['rows'] as $row) $rows[(int)$row['id']] = $row; }
 		return $rows;
 	};
-	$found = ['places' => 0, 'open' => 0, 'tidy' => 0, 'check' => 0, 'both' => []];
+	$found = ['places' => 0, 'open' => 0, 'tidy' => 0, 'check' => 0, 'idle' => 0, 'fits' => 0, 'both' => [], 'idleopen' => []];
 	foreach ($users as $user) {
 		$boxes = array_map('intval', $db->fetchCol('SELECT mailboxid FROM mailboxuser WHERE clientid = 1 AND userid = ?', [$user]));
 		foreach (array_intersect($boxes, $skip) ? array_diff($boxes, $skip) : [null, ...$boxes] as $box) {
 			$open = $pages($user, $box, ['view' => 'open']);
 			$tidy = $pages($user, $box, ['view' => 'tidy']);
 			$unread = $pages($user, $box, Mail_Model_Inbox::filter(['view' => 'open', 'unread' => '1']));
+			$idle = array_filter($pages($user, $box, Mail_Model_Inbox::rest([], null)), static fn(array $row) => !empty($row['aiidle']));
+			$found['idle'] += count($idle);
+			$found['fits'] += $fits($user, $box);
+			foreach (array_keys(array_intersect_key($open, $idle)) as $id) $found['idleopen'][] = [$user, $box, $id];
 			$found['places']++;
 			$found['open'] += count($open);
 			$found['tidy'] += count($tidy);
@@ -406,7 +421,8 @@ $inBoth = static function (array $users, array $skip = []) use ($inbox, $utc, $d
 	return $found;
 };
 $overlap = $inBoth([2101, 2102, 2103, 2106]);
-check(!$overlap['both'] && $overlap['places'] === 10 && $overlap['open'] > 450 && $overlap['tidy'] > 500 && $overlap['check'] > 0,
+check(!$overlap['both'] && !$overlap['idleopen'] && $overlap['places'] === 10 && $overlap['idle'] === $overlap['fits'] && $overlap['fits'] > 0 && $overlap['open'] > 450 - $overlap['fits']
+	&& $overlap['tidy'] > 500 && $overlap['check'] > 0,
 	'No message in both views, an unread one to check open only: ' . json_encode($overlap));
 // --- A larger stock: 20,000 older read messages in the personal mailbox ----------------------------------------------
 $db->query("INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, folder, fromname, fromaddress, subject, receivedutc, bodytext, searchtext, parsestatus, rawpath, rawsize, rawsha256, seenatimport, bulkkind, bulkkey, created)"
@@ -996,6 +1012,36 @@ $datedRanks = array_map(static fn(array $row) => (int)$row['openrank'], $rowsOf(
 $datedSeen = array_map(static fn(int $id) => $datedRanks[$id] ?? 0, ['today advert' => $todayAdvert, 'today other' => $todayOther, 'important' => $importantAdvert, 'team' => $teamAdvert, 'taken' => $takenAdvert]);
 check($datedSeen === ['today advert' => 0, 'today other' => 1, 'important' => 4, 'team' => 0, 'taken' => 4],
 	'Advertising with the AI day today is not due, another message is; important and taken advertising stays open: ' . json_encode($datedSeen));
+// Block 8 (a): open as it arrived in a shared mailbox (workby empty) is no work where the AI read nothing to do (no reply,
+// no kinds, normal, not unclear); a person's decision always is (taken up, reopened, a confirmed deadline, important), and
+// a reply asked for, an unclear result, a request category alone and a message in a conversation (an answer) keep their
+// ranks; another category with nothing to do (a delivery notice) is information, as in a personal mailbox.
+$quiet = $box('Teamruhe', 'shared', null, [2112 => 1]);
+$quietIds = [];
+foreach (['idle', 'reopened', 'taken', 'deadline', 'important', 'reply', 'unclear', 'category', 'none', 'info'] as $n => $name) $quietIds[$name] = $import($quiet, $raw('Partner <info@ruhe.test>', 'Ruhe ' . $name, $date(3 + $n)));
+$quietIds['threaded'] = $import($quiet, $raw('Partner <info@ruhe.test>', 'AW: Ruhe none', $date(2), ['In-Reply-To: <' . $db->fetchOne('SELECT messageid FROM mailmessage WHERE id = ?', [$quietIds['none']]) . '>']));
+foreach (['idle', 'reopened', 'taken', 'deadline', 'important', 'threaded'] as $name) $result($quietIds[$name], 'Sonstiges');
+$result($quietIds['reply'], 'Sonstiges', 'normal', 'ja');
+$result($quietIds['unclear'], 'Sonstiges', 'unklar');
+$result($quietIds['category'], 'Bestellung');
+$result($quietIds['info'], 'Lieferung');
+$db->update('mailmessage', ['workstate' => 'open', 'workuserid' => null, 'workby' => null], ['id IN (?)' => array_values($quietIds)]);
+$db->update('mailmessage', ['workby' => 2112, 'workchanged' => $now], ['id = ?' => $quietIds['reopened']]);
+$db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 2112, 'workby' => 2112, 'workchanged' => $now], ['id = ?' => $quietIds['taken']]);
+$db->update('mailmessage', ['mark' => 'important', 'markby' => 2112, 'marked' => $now], ['id = ?' => $quietIds['important']]);
+$db->update('mailai', ['replykind' => ''], ['mailmessageid IN (?)' => [$quietIds['idle'], $quietIds['category'], $quietIds['threaded'], $quietIds['info']]]);
+$db->insert('mailfollow', ['clientid' => 1, 'mailboxid' => $quiet, 'mailmessageid' => $quietIds['deadline'], 'userid' => 0, 'deadlineset' => 1, 'deadline' => gmdate('Y-m-d', time() + 5 * 86400), 'revision' => 1, 'changedby' => 2112, 'changed' => $now]);
+$quietRanks = array_map(static fn(array $row) => (int)$row['openrank'], $rowsOf(2112, $quiet, ['view' => 'open']));
+$quietSeen = array_map(static fn(int $id) => $quietRanks[$id] ?? 0, $quietIds);
+check($quietSeen['idle'] === 0 && $quietSeen['none'] > 0 && $quietSeen['reopened'] === 4 && $quietSeen['taken'] === 4 && $quietSeen['deadline'] > 0 && $quietSeen['important'] === 4 && $quietSeen['reply'] === 3
+	&& $quietSeen['unclear'] > 0 && $quietSeen['category'] === 7 && $quietSeen['threaded'] === 4 && $quietSeen['info'] === 0, 'Open on arrival with nothing to do for the AI is no work; every decision of a person and every other reading keeps its rank: ' . json_encode($quietSeen));
+$quietStart = $inbox(2112)->start($quiet, null, [], $utc);
+$quietTriage = $inbox(2112)->triage($quiet, null, [], $utc);
+$quietIdle = array_keys(array_filter($rowsOf(2112, $quiet, Mail_Model_Inbox::rest([], null)), static fn(array $row) => !empty($row['aiidle'])));
+sort($quietIdle);
+check($quietStart['triage']['ranks'] === $quietTriage['ranks'] && array_sum($quietTriage['ranks']) === count(array_filter($quietSeen)) && $quietStart['triage']['information'] >= 1
+	&& $quietIdle === [$quietIds['idle'], $quietIds['info']], 'Counted as ranked: the idle one with the information, not among the tasks, and the list names it alone: '
+	. json_encode([$quietTriage['ranks'], $quietStart['triage']['information'], $quietIdle]));
 // Stored results of the instruction version 3 (release 1.3.2, kept and never asked again) count like current ones: the
 // same doubt, hold and open rank from their stored fields as checked above, without a new AI request or a change to them.
 $stored = [...array_values($matrix), $listOther, $listAdvert, $todayAdvert, $todayOther, $importantAdvert, $teamAdvert, $takenAdvert];
@@ -1644,7 +1690,8 @@ $keyTidy = $allPages(2114, $keyBox, ['view' => 'tidy']);
 check(!array_intersect([$keys['alert'], $keys['alertEn'], $keys['changed']], $keyTidy), 'No unread security notice is offered to tidy: ' . json_encode($keyTidy));
 // The same at the end, in the mailboxes of the later cases (the personal mailbox of 2101 then holds 20,000 more).
 $overlap = $inBoth([2102, 2103, 2106, 2107, 2108, 2109, 2110, 2111, 2112], [$trip]);
-check(!$overlap['both'] && $overlap['open'] > 300 && $overlap['tidy'] > 200 && $overlap['check'] > 0, 'Also in the later mailboxes: ' . json_encode($overlap));
+check(!$overlap['both'] && !$overlap['idleopen'] && $overlap['idle'] === $overlap['fits'] && $overlap['fits'] > 0 && $overlap['open'] > 300 - $overlap['fits'] && $overlap['tidy'] > 200
+	&& $overlap['check'] > 0, 'Also in the later mailboxes: ' . json_encode($overlap));
 // Clean up: work items, usage, the access and the settings as found; messages and mailboxes stay as fixtures, their AI
 // hints off, so later checks of the tenant's setup see no released mailbox.
 foreach (['mailai', 'mailaibulk', 'mailaiusage', 'mailaiaccess'] as $table) $db->query("DELETE FROM $table");

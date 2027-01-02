@@ -652,6 +652,18 @@ class Mail_Model_Inbox
 		return "(m.mark <=> 'tidy' AND NOT (" . implode(' OR ', $this->bound()) . '))';
 	}
 
+	/**
+	 * The AI read that nothing is to be done about message m, which starts no conversation: a result that asks no reply, names
+	 * no kind of response, is of normal priority and not unclear, of a message without In-Reply-To or References (a reply, as
+	 * an answer to a matter we wait on, stays what it was). Open on its arrival in a shared mailbox it is then no work
+	 * (rank()); the INBOX list names the reason (stated(), MAIL_OPEN_AI_IDLE).
+	 */
+	private function idle(): string
+	{
+		return '(' . $this->aiResult() . " AND ait.reply = 'nein' AND COALESCE(ait.replykind, '') = '' AND ait.priority = 'normal' AND ait.category <> 'Unklar'"
+			. " AND COALESCE(m.inreplyto, '') = '' AND COALESCE(m.threadreferences, '') = '')";
+	}
+
 	// The stored AI result of message m (alias ait) is shown to this user: tenant enabled, hints of the mailbox shown and
 	// released; also while a repeated check of it waits, runs or failed.
 	private function aiResult(): string
@@ -921,6 +933,7 @@ class Mail_Model_Inbox
 		// Mass mail is no request of a shared mailbox merely because it arrived there (open without anybody's action).
 		$mass = "($declared OR $advert)";
 		$people = "m.mark <=> 'keep' OR m.mark <=> 'important' OR " . implode(' OR ', $this->bound());
+		$idle = $this->idle();
 		// The kinds of the response the AI read (since instruction version 5; none, as before it, ranks as before): a written
 		// reply or a call back waits for us (3); another action, or internal work without a written reply, is work (4), also
 		// after a reply was sent, which closes no action.
@@ -930,7 +943,9 @@ class Mail_Model_Inbox
 		$followup = self::followup();
 		// Work by the kinds, by the AI category alone before version 5, a team request, the mark important or a deadline people
 		// confirmed (4); an AI deadline by its window.
-		$worked = "($ai AND ($action AND ait.replykind IS NULL OR $work) OR b.type = 'shared' AND m.workstate IN ('open', 'progress') AND NOT ($mass AND m.workby IS NULL) OR m.mark = 'important'"
+		// Open on its arrival in a shared mailbox (nobody set it, workby empty) is no request where the AI read that nothing is
+		// to be done (idle()); a person's decision (taken up, reopened, released, a deadline, important) always is.
+		$worked = "($ai AND ($action AND ait.replykind IS NULL OR $work) OR b.type = 'shared' AND m.workstate IN ('open', 'progress') AND NOT (($mass OR $idle) AND m.workby IS NULL) OR m.mark = 'important'"
 			. ' OR mf.deadlineset <=> 1 AND mf.deadline IS NOT NULL)';
 		$urgent = "WHEN $ai AND ait.priority = 'dringend' THEN 2 WHEN " . $this->unclarified() . ' THEN 7';
 		$reply = "$ai AND ait.reply = 'ja' AND $asked AND " . $this->replied() . " = ''";
@@ -1849,6 +1864,9 @@ class Mail_Model_Inbox
 			->columns(['replied' => new Zend_Db_Expr('IF(' . $this->aiResult() . " AND ait.reply = 'ja' AND (mf.need IS NULL OR mf.need = 'reply'), " . $this->replied() . ", '')"), 'aiexpired' => new Zend_Db_Expr($this->expired($zone)), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon',
 				'duedate' => new Zend_Db_Expr($this->deadline($zone)), 'deadlineset' => 'mf.deadlineset', 'teamfollowup' => 'mf.followup', 'privatefollowup' => 'mp.followup',
 				'answerid' => new Zend_Db_Expr("IF(mf.need = 'waiting' AND m.messageid IS NOT NULL AND m.messageid <> '', " . $this->answer(true) . ', NULL)')]);
+		// In the INBOX list below the start view (rest(), which ranks already): open as it arrived in a shared mailbox and
+		// nothing to do for the AI made it information (no rank, where no other reason keeps it open); the row says why.
+		if (!empty($filter['rest'])) $state->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), [])->columns(['aiidle' => new Zend_Db_Expr("IF(b.type = 'shared' AND m.workstate = 'open' AND m.workby IS NULL AND " . $this->idle() . ', (' . $this->rank($zone) . ') = 0, 0)')]);
 		foreach ($this->sortKey(false, $filter) as $alias => $kind) $state->order(new Zend_Db_Expr("pg.$alias" . (str_starts_with($kind, '-') !== $reversed ? ' DESC' : ' ASC')));
 		return $state->assemble();
 	}

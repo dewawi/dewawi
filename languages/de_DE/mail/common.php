@@ -1205,6 +1205,7 @@ return [
 	'MAIL_OPEN_CHECK_SECURITY' => 'Sicherheitshinweis zum Konto – direkt im Konto prüfen, nicht über Links der Nachricht, ob Sie es waren',
 	'MAIL_OPEN_CHECK_OUTAGE' => 'Ohne KI-Prüfung: Hinweis auf Ausfall im Text – bitte prüfen',
 	'MAIL_OPEN_CHECK_UNREAD' => 'Ungelesen',
+	'MAIL_OPEN_AI_IDLE' => 'KI: nichts zu tun',
 	'MAIL_OPEN_RESPONSE' => 'Seit mehr als einem Arbeitstag ohne Antwort',
 	'MAIL_OPEN_CHECK_AUTOMATIC' => 'Automatisch versandt – kurz prüfen, ob etwas zu tun ist',
 	'MAIL_OPEN_CHECK_CONTACT' => 'Von einem bekannten Kontakt, automatisch oder über eine Liste versandt – kurz prüfen, ob etwas zu tun ist',

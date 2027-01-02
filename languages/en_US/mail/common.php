@@ -1205,6 +1205,7 @@ return [
 	'MAIL_OPEN_CHECK_SECURITY' => 'Security notice about an account – check in the account itself, not through links in the message, whether it was you',
 	'MAIL_OPEN_CHECK_OUTAGE' => 'Not checked with AI: the text points to a failure – please check',
 	'MAIL_OPEN_CHECK_UNREAD' => 'Unread',
+	'MAIL_OPEN_AI_IDLE' => 'AI: nothing to do',
 	'MAIL_OPEN_RESPONSE' => 'No answer for more than one working day',
 	'MAIL_OPEN_CHECK_AUTOMATIC' => 'Sent automatically – check briefly whether anything is to be done',
 	'MAIL_OPEN_CHECK_CONTACT' => 'From a known contact, sent automatically or through a list – check briefly whether anything is to be done',

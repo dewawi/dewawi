@@ -2444,6 +2444,15 @@ filtering and paging request no AI check and change nothing on the mail server.
      a written reply (*intern zu erledigen*). Read messages stay: reading is not finishing. An open request
      of a shared mailbox stays here also with an unclear AI result or without one: it waits for the action
      of a member, so it comes before *Zu prüfen* (7).
+     A request that is open only because it arrived so (nobody set the state, `workby` empty) is no work
+     where the AI read that nothing is to be done: no reply, no kind of response, normal priority, not
+     unclear, and the message starts no conversation (no In-Reply-To or References; an answer, also to
+     a matter we wait on, stays). It counts as information, not among the tasks or the answers at a
+     glance, and the INBOX list below the start view names it *KI: nichts zu tun* (a search list does
+     not). Every decision of a person keeps it here: taken up, reopened, released, a confirmed deadline
+     or *Wichtig*; so do a reply asked for, an unclear result, a deadline of the AI and a request
+     category alone (*Zu prüfen*). The rule applies at the next page load from the stored results;
+     nothing is recomputed and no AI is asked (Block 8 (a)).
   5. *Wir warten* – people decided that we wait for the customer, the supplier or an internal answer,
      an answered request, or a follow-up that is not due yet, also on a deadline only the AI named that
      passed.
