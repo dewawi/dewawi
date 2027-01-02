@@ -108,14 +108,15 @@
 	$check(!empty($issued['quoteid']) && (int)$issued['state'] === 105 && str_contains($originalText,'35.477,40') && str_contains($originalText,'500,00') && str_contains($originalText,'Premium-Paket') && substr_count($originalText,'auf Anfrage') === 1 && $offers($finalSections[1] ?? '','IBN')
 		&& !str_contains($originalText,$hint) && array_keys($finalSections) === [1] && $offers($finalSections[1],'SD') && !$offers($finalSections[1],'MAG') && !$offers($finalSections[1],'P2'),'Finalized quote print: '.$originalText);
 	$machinePrice = $db->fetchOne('SELECT price FROM item WHERE clientid = ? AND sku = ?',[500,$m]); $setTitle = $db->fetchOne('SELECT title FROM itemoptset WHERE id = ?',[$option('P2')['optsetid']]);
-	// Today's option titles, group titles and prices and the machine price do not change the reprint.
-	$db->update('itemopt',['title' => 'Premium-Paket 2027','price' => '16990.0000'],['clientid = ?' => 500,'sku = ?' => 'PREM','id = ?' => $option('PREM')['id']]);
+	// Today's option titles, group titles and prices and the machine price do not change the reprint; the changed titles
+	// carry a token no print has (QX7), not a year, which the print date may contain (VM-230).
+	$db->update('itemopt',['title' => 'Premium-Paket QX7-neu','price' => '16990.0000'],['clientid = ?' => 500,'sku = ?' => 'PREM','id = ?' => $option('PREM')['id']]);
 	$db->update('itemopt',['title' => 'Pumpe P2 neu','price' => '1290.0000'],['id = ?' => $option('P2')['id']]);
-	$db->update('itemoptset',['title' => 'Kreislaufpumpen 2027'],['id = ?' => $option('P2')['optsetid']]);
+	$db->update('itemoptset',['title' => 'Kreislaufpumpen QX7-neu'],['id = ?' => $option('P2')['optsetid']]);
 	$db->update('item',['price' => '13100.0000'],['clientid = ?' => 500,'sku = ?' => $m]);
 	$reprint = (new DEEC_Pdf())->generate(['module' => 'sales','controller' => 'quote','documentId' => $quoteId,'output' => 'file']);
 	$check($reprint['path'] === $original['path'] && file_get_contents($reprint['path']) === $bytes && shell_exec('pdftotext -layout '.escapeshellarg($reprint['path']).' - 2>/dev/null') === $originalText
-		&& !str_contains($originalText,'2027') && !str_contains($originalText,'Pumpe P2 neu'),'Reprint changed with master data');
+		&& !str_contains($originalText,'QX7') && !str_contains($originalText,'Pumpe P2 neu'),'Reprint changed with master data');
 	// Restore list 09 and the machine price; remove the test quote, its file and any counters created here.
 	$db->update('itemoptset',['title' => $setTitle],['id = ?' => $option('P2')['optsetid']]); $db->update('item',['price' => $machinePrice],['clientid = ?' => 500,'sku = ?' => $m]); $import($rows);
 
