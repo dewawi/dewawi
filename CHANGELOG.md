@@ -208,6 +208,8 @@
 - Artikel › Herstellerunterlagen: Fußnotensterne hinter einem Modellnamen oder einer Nummer der Unterlage (etwa
   „T **“) gehen nicht mehr in Bezeichnung, Modellname oder Artikelnummer neuer Artikel ein; eine Zelle nur aus Sternen
   schlägt keinen Artikel vor. Ohne Datenbank-Update.
+- Artikel › Artikellisten › PDF: In der Matrix der Ausstattungsoptionen stehen *auf Anfrage* und *STD* im englischen
+  PDF jetzt auf Englisch (*on request*, *std.*) statt fest auf Deutsch. Ohne Datenbank-Update.
 
 ## 1.3.3 – 31.12.2026
 

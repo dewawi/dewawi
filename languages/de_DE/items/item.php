@@ -172,6 +172,8 @@
 	'ITEMS_CATALOG_DISCLAIMER' => '* Alle Angaben sind ohne Gewähr, Änderungen bleiben %s vorbehalten.',
 	'ITEMS_CATALOG_TERMS' => 'Unsere AGB finden Sie auf %s',
 	'ITEMS_CATALOG_ON_REQUEST' => 'Auf Anfrage',
+	'ITEMS_CATALOG_OPTION_ON_REQUEST' => 'auf Anfrage',
+	'ITEMS_CATALOG_OPTION_STANDARD' => 'STD',
 	'ITEMS_DATA_SHEET' => 'Datenblatt',
 	'ITEMS_TECHNICAL_DATA' => 'Technische Daten',
 	'ITEMS_VARIANT_OPTIONS_SAVE' => 'Variantenoptionen speichern',

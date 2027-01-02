@@ -211,7 +211,7 @@ class DEEC_Pdf_ItemRenderer extends DEEC_Pdf_Renderer
 				foreach ($options as $itemOptions) {
 					if (!isset($itemOptions[$i])) { $cells[] = ''; continue; }
 					$price = floor((int)$itemOptions[$i]['price']);
-					$cells[] = $price === -1.0 ? '-' : ($price === -2.0 ? 'auf Anfrage' : ($price === 0.0 ? 'STD' : (string)$price));
+					$cells[] = $price === -1.0 ? '-' : ($price === -2.0 ? $this->label('ITEMS_CATALOG_OPTION_ON_REQUEST') : ($price === 0.0 ? $this->label('ITEMS_CATALOG_OPTION_STANDARD') : (string)$price));
 				}
 				$this->row($cells,$widths,7);
 			}

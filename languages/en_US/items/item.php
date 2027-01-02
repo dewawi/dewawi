@@ -174,6 +174,8 @@
 	'ITEMS_CATALOG_DISCLAIMER' => '* All information without guarantee; %s reserves the right to make changes.',
 	'ITEMS_CATALOG_TERMS' => 'Our terms and conditions: %s',
 	'ITEMS_CATALOG_ON_REQUEST' => 'On request',
+	'ITEMS_CATALOG_OPTION_ON_REQUEST' => 'on request',
+	'ITEMS_CATALOG_OPTION_STANDARD' => 'std.',
 	'ITEMS_DATA_SHEET' => 'Data sheet',
 	'ITEMS_TECHNICAL_DATA' => 'Technical data',
 	'ITEMS_VARIANT_OPTIONS_SAVE' => 'Save variant options',

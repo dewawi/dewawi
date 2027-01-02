@@ -71,7 +71,7 @@ foreach (['de_DE','en_US'] as $locale) {
         $view->action='preview'; $preview=$view->render('itemlist/pdf.phtml');
         if (!str_contains($preview,'/erp/cache/itemlist/7/42/preview.pdf') || !is_file($output.'/cache/itemlist/7/42/preview.pdf')) throw new RuntimeException('Catalog preview storage changed');
         $view->action='download';
-        $manifest[]=['file'=>$file,'tokens'=>array_merge(['ITEM-1','ITEM-57','SYNTHETIC PRICE LIST'], $recursive ? ['Equipment matrix','OPTION-1','OPTION-40','STD','auf Anfrage'] : [$locale === 'de_DE' ? 'Auf Anfrage' : 'On request']),'images'=>2];
+        $manifest[]=['file'=>$file,'tokens'=>array_merge(['ITEM-1','ITEM-57','SYNTHETIC PRICE LIST'], $recursive ? array_merge(['Equipment matrix','OPTION-1','OPTION-40'], $locale === 'de_DE' ? ['STD','auf Anfrage'] : ['std.','on request']) : [$locale === 'de_DE' ? 'Auf Anfrage' : 'On request']),'images'=>2];
     }
 }
 file_put_contents($output.'/manifest.json',json_encode($manifest,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)."\n");
