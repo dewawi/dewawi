@@ -167,6 +167,8 @@
   "tests/translations/acceptance-mail.php": "helper",
   "tests/translations/acceptance-router.php": "helper",
   "tests/translations/inspect.php": "tool",
+  "tests/ui/button-inventory.php": "report",
+  "tests/ui/button-inventory.py": "report",
   "tests/ui/fixtures/list-density.php": "helper",
   "tests/ui/fixtures/quote-monitoring.php": "helper",
   "tests/ui/inquiry-resume.py": "module"
@@ -218,6 +220,7 @@
   "tests/deletion/cascades.php": "tests/deletion/database.py",
   "tests/deletion/database.php": "tests/deletion/database.py",
   "tests/deletion/inquiries-db.php": "tests/deletion/database.py",
+  "tests/deletion/inventory.php": "tests/deletion/coverage.php",
   "tests/deletion/special-files.php": "tests/deletion/database.py",
   "tests/documents/calculation-db.php": "tests/documents/calculation-db.py",
   "tests/documents/document-archive-completeness.php": "tests/documents/document-archive-completeness.py",
@@ -522,7 +525,6 @@
   "tests/deletion/deliveryorders.php": {},
   "tests/deletion/initialization.php": {},
   "tests/deletion/inquiries.php": {},
-  "tests/deletion/inventory.php": {},
   "tests/deletion/item-tags.php": {},
   "tests/deletion/module-permissions.php": {},
   "tests/deletion/pipeline.php": {},
@@ -954,8 +956,6 @@
   "tests/ui/admin-navigation.py": {},
   "tests/ui/apply-buttons.py": {},
   "tests/ui/button-icons.php": {},
-  "tests/ui/button-inventory.php": {},
-  "tests/ui/button-inventory.py": {},
   "tests/ui/button-page-integration.py": {
    "runs": [
     [],
