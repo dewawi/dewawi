@@ -185,7 +185,10 @@ check('In diesem Ordner sind keine Nachrichten vorhanden.' in empty and 'In dies
 
 # Shared mailbox: members see the INBOX and released folders only; administrators release and withdraw.
 status, body, _ = member.get('/mail/index')
-check(status == 200 and 'Team Ordner' in body and 'Mein Postfach' not in body and 'Projekte' in body and 'Intern' not in body, 'Member sees released folders only')
+# The answers at a glance name "Intern erledigen" as a question, never a folder: the rest of the page names no folder Intern.
+rest = re.sub(r'<section class="dw-mail-answers".*?</section>', '', body, flags=re.S)
+check(status == 200 and 'Team Ordner' in body and 'Mein Postfach' not in body and 'Projekte' in body and 'Intern' not in rest and 'Team Intern' not in body
+      and f'folder={TEAM_INTERN}' not in body, 'Member sees released folders only')
 check(member.get(f'/mail/index?folder={TEAM_PROJECTS}')[0] == 200 and 'Team Projekt' in member.get(f'/mail/index?folder={TEAM_PROJECTS}')[1], 'Released folder opens')
 for path in [f'/mail/index?folder={TEAM_INTERN}', f'/mail/index?folder={SENT}', f'/mail/index?folder={PROJECTS}', '/mail/index?folder=abc', '/mail/index?folder=999999', f'/mail/index/message/id/{ids["Team Intern"]}',
              f'/mail/index/message/id/{ids["Angebot Pumpe"]}']:

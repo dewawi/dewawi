@@ -346,8 +346,23 @@ script = r'''
    check(visible(doc().querySelector('.dw-mail-filter__main input[name=unanswered]').closest('label'))&&!visible(doc().querySelector('.dw-mail-filter__main input[name=unread]').closest('label')),'A set tick stays in view');
    await load(()=>frame.src='/mail/index?mailbox=SALES&actor=4501&tenant=1&locale=LOCALE','start');
   }
-  const chips=[...doc().querySelectorAll('.dw-mail-views__item')];
-  check(chips.length>=6&&chips.every(tall)&&!overflow(),'Numbers as buttons');
+  // The phone start view shows the answers at a glance in place of the tabs: each question, the ways to responses and to
+  // those to check are full targets, the title to all open and the unchecked line a line each; the tabs stay on the open view.
+  const answers=small&&doc().querySelector('[data-mail-answers]');
+  const tabsOpen=()=>load(()=>frame.src='/mail/index?mailbox=SALES&view=open&actor=4501&tenant=1&locale=LOCALE','tabs');
+  if(answers){
+   const ways=[...answers.querySelectorAll('.dw-mail-answers__link, .dw-mail-answers__more')],lines=[...answers.querySelectorAll('.dw-mail-answers__all, .dw-mail-answers__unchecked a')];
+   check(![...doc().querySelectorAll('.dw-mail-views__item')].some(visible)&&ways.length>=10&&ways.every(w=>visible(w)&&tall(w))&&lines.length>=1&&lines.every(w=>visible(w)&&w.getBoundingClientRect().height>=24)&&!overflow(),
+    'Answers as buttons in place of the tabs: '+ways.map(w=>Math.round(w.getBoundingClientRect().height))+' / '+lines.map(w=>Math.round(w.getBoundingClientRect().height)));
+   lines[0].focus();
+   check(doc().activeElement===lines[0],'Keyboard reaches the answers');
+   await tabsOpen();
+   const tabs=[...doc().querySelectorAll('.dw-mail-views__item')];
+   check(tabs.length>=6&&tabs.every(tall)&&!overflow(),'Numbers as buttons on the open view');
+   await load(()=>frame.src='/mail/index?mailbox=SALES&actor=4501&tenant=1&locale=LOCALE','start');
+  }
+  let chips=[...doc().querySelectorAll('.dw-mail-views__item')];
+  check(answers||chips.length>=6&&chips.every(tall)&&!overflow(),'Numbers as buttons');
   check(doc().querySelector('[data-mail-first] h3').textContent===T.first&&doc().querySelectorAll('[data-mail-first] [data-mail-row]').length===2,'First matters');
   const bar=doc().getElementById('mail-pick');
   check(bar&&!visible(bar),'No bar before a tick');
@@ -356,6 +371,7 @@ script = r'''
   check(visible(bar)&&bar.querySelector('[data-mail-move-count]').textContent==='1'&&[...bar.querySelectorAll('button[name=target]')].every(tall)&&!overflow(),'The bar appears with the tick');
   pick.click();
   check(!visible(bar),'And goes with the last one');
+  if(answers){await tabsOpen();chips=[...doc().querySelectorAll('.dw-mail-views__item')];}
   chips[0].focus();
   check(doc().activeElement===chips[0],'Keyboard reaches the numbers');
   const reply=chips.find(a=>a.dataset.mailView==='reply');const number=parseInt(reply.querySelector('strong').textContent,10);

@@ -4,6 +4,14 @@
 
 ### Verbesserungen
 
+- E-Mail › Startseite des Posteingangs: *Auf einen Blick* steht über den Bedienelementen und beantwortet über alle
+  sichtbaren Postfächer zehn Fragen mit Zahl und Link: *Heute erledigen*, *Dringend*, *Nächste Frist* (mit Tag),
+  *Antworten*, *Zurückrufen*, *Intern erledigen*, *Wir warten*, *Nur Information*, *Gefahrlos aufräumen* und *Erledigt*.
+  Auf dem Desktop stehen darunter die ersten Nachrichten, jede mit einem Klick geöffnet. Noch nicht mit KI geprüfte Arbeit
+  wird gesondert genannt („… noch nicht mit KI geprüft – bitte prüfen“). Der Titel führt zu allen offenen Aufgaben,
+  *Rückmeldung prüfen* und *Zu prüfen* stehen als eigener Link bei *Antworten* und *Dringend*, sobald es welche gibt. Die
+  Zahlen entsprechen den Reitern darunter.
+  Ohne KI-Aufruf und ohne Datenbank-Update. [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - E-Mail, intern: Werkzeug und Anleitung für die bezahlte Echtprüfung der Mail-Sortierung in einer Testinstallation
   ([docs/mail-quality-pruefung.md](docs/mail-quality-pruefung.md)); die Fristen im Posteingang lesen die Zeit über
   `Mail_Service_Deadline::now()`, ohne Verhaltensänderung. <!-- intern -->

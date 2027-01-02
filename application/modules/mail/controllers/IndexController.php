@@ -71,6 +71,7 @@ class Mail_IndexController extends Zend_Controller_Action
 				'notice' => $notice = $this->notice(), 'next' => $notice === 'work_done' ? $this->next($mailboxId, $folder, $onward = $this->onward($filter, $start), (string)$this->getRequest()->getQuery('pos', ''), null) : null, 'nextFirst' => !empty($onward['first']), 'nextUndecided' => !empty($onward['undecided']),
 				'undecided' => $inbox && $filter['view'] === 'open' ? $this->undecided($mailboxId, $folder, $listFilter, $list) : null, 'write' => $this->writer(), 'hints' => $hints = $this->inbox()->hints($rows), 'phones' => $this->phones($rows, $hints), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $ai = $this->inbox()->aiShown($mailboxes),
 				'preparable' => $ai && $inbox && $this->inbox()->preparable($mailboxId),
+				'answers' => $view['answers'] ?? null,
 				'triage' => $triage = $view['triage'] ?? ($inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null),
 				'elsewhere' => $this->elsewhere($mailboxes, $mailboxId, $folder, $filter, $triage),
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],

@@ -2662,6 +2662,25 @@ filtering and paging request no AI check and change nothing on the mail server.
   from the rows of its first page, with one query only when none of them qualifies (and on later pages); the message page
   costs as after *Was ist offen?* and the end of the first matters one query more (`tests/mail/undecided_http.py`: the
   message page at most three queries more, measured: one; the end of the first matters and the open view exactly one).
+- **At a glance.** Above the controls of the start view (the unfiltered first page of an INBOX, no search, no later
+  page), *Auf einen Blick* answers ten questions over every mailbox the user sees, also when one mailbox is open (the
+  title then says so; the rest of the page keeps its place): *Heute erledigen* (rank 1), *Dringend* (2), *Nächste Frist*
+  (the earliest later day the AI or a person named for an open message, with the entries of that day and the number of
+  later ones), *Antworten* (3 with a written reply or none named), *Zurückrufen* (3 when the AI named a call back and no
+  written reply), *Intern erledigen* (4), *Wir warten* (5), *Nur Information* (not open, no tidy-up kind, not done),
+  *Gefahrlos aufräumen* (tidy-up candidates without a doubt, `tidyDoubt()`) and *Erledigt*. Each shows its number, a
+  link to its list over all inboxes and, on the desktop, its first entries (up to three; one for the last three) linked
+  to their messages; on the phone the entries are one tap away in the list. Work the AI has not checked yet is never one
+  of the questions: it is named apart as „2 noch nicht mit KI geprüft – bitte prüfen“. The title leads to all open tasks
+  („Auf einen Blick · 5 offen“, the number of *Was ist offen?*); rank 6 and 7 are no questions but a second link in the
+  nearest cell, only when there is one: *Rückmeldung prüfen* beside *Antworten*, *Zu prüfen* (importance not known yet)
+  beside *Dringend*, each with the number and list of its tab over all inboxes. On the phone the start view shows the
+  block in place of the tabs, so these three stay one tap away; the other views and the desktop keep the tabs. The
+  numbers come from the same scope and ranks as the tabs (`scoped()`, `rank()`): `Mail_Model_Inbox::start()` adds the
+  entries to its grouped pass (`answerParts()`, a fixed limit per group) and `glance()` reads their names in one query.
+  A reader sees the mailboxes they read, another tenant and a user without a mailbox nothing. No AI call. Cost: no extra
+  scan of the messages; `tests/mail/start.php` checks the numbers against the ranks and `tests/mail/answers_flow.py` the
+  page over HTTP, German and English.
 - **Open in the team mailboxes.** The inbox opens with the personal mailbox. When nothing is open there, its start view
   and its open view (no search, filter, rank or *Seit meiner letzten Durchsicht*) name what is open in the team mailboxes
   of the user and the way there: „In Ihren Team-Postfächern: 3 offen. *Alle Posteingänge ›*“, linked to *Was ist offen?*

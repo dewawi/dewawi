@@ -307,6 +307,7 @@
   "tests/mail/ai_statistics.php": "tests/mail/run.py",
   "tests/mail/ai_statistics_flow.py": "tests/mail/run.py",
   "tests/mail/answer_next_http.py": "tests/mail/run.py",
+  "tests/mail/answers_flow.py": "tests/mail/run.py",
   "tests/mail/backfill.php": "tests/mail/run.py",
   "tests/mail/compose.php": "tests/mail/run.py",
   "tests/mail/compose_documents.py": "tests/mail/run.py",

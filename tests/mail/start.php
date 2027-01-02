@@ -177,6 +177,46 @@ $teamOnly = $inbox(4401)->triage($team, null, [], $berlin);
 check(array_sum($teamOnly['ranks']) === count(array_filter($open['rows'], static fn($row) => (int)$row['mailboxid'] === $team))
 	&& array_map('intval', array_column($inbox(4401)->first($team, null, [], $berlin), 'id')) === [$reminded, $dueToday, $urgent, $waited], 'One mailbox at a time: its first matters');
 
+// --- At a glance (Block 8): the ten questions over every mailbox the user sees, the same with one mailbox open ----------
+$whole = $inbox(4401)->start(null, null, [], $berlin);
+$glance = $whole['answers'];
+$answer = static fn(string $name) => $glance['questions'][$name];
+$entryIds = static fn(string $name, ?array $of = null) => array_column(($of ?? $glance)['questions'][$name]['entries'], 'id');
+$salesView = $inbox(4401)->start($sales, null, [], $berlin);
+check(array_keys($glance['questions']) === Mail_Model_Inbox::ANSWERS && $salesView['answers'] === $glance, 'With one mailbox open the same ten answers over all: ' . json_encode($salesView['answers']['questions']['today']));
+check($salesView['triage']['ranks'] === $inbox(4401)->triage($sales, null, [], $berlin)['ranks'] && $salesView['list']['total'] === $inbox(4401)->messages($sales, 1, Mail_Model_Inbox::rest([], null), $berlin)['total'],
+	'The rest of the start view still counts its place: ' . json_encode($salesView['triage']['ranks']));
+$rankIds = static fn(int $number) => array_values(array_filter($order, static fn(int $id) => $rank($id) === $number));
+check($answer('today')['count'] === $triage['ranks'][1] && $answer('important')['count'] === $triage['ranks'][2] && $answer('reply')['count'] + $answer('callback')['count'] === $triage['ranks'][3]
+	&& $answer('internal')['count'] + $glance['unchecked'] === $triage['ranks'][4] && $answer('waiting')['count'] === $triage['ranks'][5], 'Counted as the ranks: ' . json_encode(array_map(static fn(array $q) => $q['count'], $glance['questions'])));
+// The ways of the tabs the phone start view shows in the block: all open tasks, responses and those to check, as the tabs.
+check($glance['open'] === Mail_Model_Inbox::tasks($triage['ranks']) && $glance['open'] > 0 && $glance['response'] === ($triage['ranks'][6] ?? 0) && $glance['check'] === ($triage['ranks'][7] ?? 0) && $glance['response'] + $glance['check'] > 0,
+	'All open, responses and those to check as their tabs: ' . json_encode([$glance['open'], $glance['response'], $glance['check'], $triage['ranks']]));
+check($entryIds('today') === array_slice($rankIds(1), 0, 3) && $entryIds('important') === [$urgent] && $entryIds('reply') === $rankIds(3) && $entryIds('waiting') === $rankIds(5)
+	&& count($answer('internal')['entries']) === 3, 'The first entries of each question as the open view orders them: ' . json_encode(array_map(static fn(array $q) => array_column($q['entries'], 'id'), $glance['questions'])));
+check($answer('deadline')['day'] === $day(2) && $answer('deadline')['count'] === 2 && $entryIds('deadline') === [$laterSoon, $later], 'The next deadline after today and the open messages with a later one: ' . json_encode($answer('deadline')));
+check($answer('info')['count'] === $whole['triage']['information'] && $answer('done')['count'] === $whole['triage']['done'] && $entryIds('done') === [$done]
+	&& $answer('tidy')['count'] === $whole['tidy']['total'] - $whole['tidy']['single'] && count($answer('tidy')['entries']) === min(1, $answer('tidy')['count']), 'Information, done and what can go without a doubt: ' . json_encode([$answer('info'), $answer('tidy'), $answer('done')]));
+check($answer('today')['entries'][0] === ['id' => $overdue, 'mailboxid' => $sales, 'name' => 'Kunde Nord', 'subject' => 'Angebot Kühlzelle – bis gestern erbeten'], 'An entry names its sender and subject: ' . json_encode($answer('today')['entries'][0]));
+// A call back only, without a written reply: asked apart; a decision of people (reply) stays a reply.
+$db->query("UPDATE mailai SET replykind = 'rueckruf' WHERE mailmessageid = ?", [$replyToday]);
+$called = $inbox(4401)->start(null, null, [], $berlin)['answers'];
+$db->query("UPDATE mailai SET replykind = 'schriftlich,rueckruf' WHERE mailmessageid = ?", [$replyToday]);
+$both = $inbox(4401)->start(null, null, [], $berlin)['answers'];
+$db->query('UPDATE mailai SET replykind = NULL WHERE mailmessageid = ?', [$replyToday]);
+check($entryIds('callback', $called) === [$replyToday] && $entryIds('reply', $called) === [$waited] && $entryIds('callback', $both) === [] && $entryIds('reply', $both) === $rankIds(3),
+	'A call back only is asked apart, a written reply with it stays a reply: ' . json_encode([$called['questions']['callback'], $both['questions']['callback']]));
+// Rights: a reader of the team sees the team only, another tenant nothing, an administrator without membership nothing.
+$reader = $inbox(4403)->start(null, null, [], $berlin)['answers'];
+$readerIds = array_merge(...array_map(static fn(array $q) => array_column($q['entries'], 'mailboxid'), array_values($reader['questions'])));
+check($readerIds && !array_diff($readerIds, [$team]) && $reader['questions']['today']['count'] === (int)($inbox(4403)->triage(null, null, [], $berlin)['ranks'][1] ?? 0)
+	&& !in_array($reminded, array_column($reader['questions']['today']['entries'], 'id'), true) && $reader['open'] === Mail_Model_Inbox::tasks($inbox(4403)->triage(null, null, [], $berlin)['ranks']),
+	'A reader of the team sees the team only, without another user\'s private reminder: ' . json_encode($reader['questions']['today']));
+foreach ([[4404, 2], [4405, 1]] as [$user, $client]) {
+	$none = $inbox($user, $client)->start(null, null, [], $berlin)['answers'];
+	check(!array_filter($none['questions'], static fn(array $q) => $q['count'] > 0 || $q['entries'] || ($q['day'] ?? null) !== null) && $none['unchecked'] + $none['open'] + $none['response'] + $none['check'] === 0, "Nothing at a glance for $user");
+}
+
 // --- Situations of daily work, synthetic (a user and mailbox of their own, so the numbers above stay) --------------------
 $db->insert('user', ['id' => 4406, 'name' => 'Start 4406', 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
 $cases = $box('Fristen', 'personal', 4406, [4406 => 0]);
@@ -566,6 +606,8 @@ check($respRank('waits') === 6 && $respRank('month') === 6 && $respRank('year') 
 	&& !$respRank('auto') && !$respRank('reply'), 'Rückmeldung prüfen: a known contact without an AI result and without an answer after one working day, however old; not moved, done or excluded: ' . json_encode(array_map($respRank, array_combine(array_keys($respIds), array_keys($respIds)))));
 check(($inbox(4401)->triage($sales, null, [], $berlin)['ranks'][6] ?? 0) >= 1 && array_column($inbox(4401)->messages($sales, 1, Mail_Model_Inbox::filter(['view' => 'open', 'rank' => 'response']), $berlin)['rows'], 'id') == [$respIds['waits'], $respIds['month'], $respIds['year']],
 	'The rank has its own count and chip');
+$respGlance = $inbox(4401)->start(null, null, [], $berlin)['answers'];
+check($respGlance['response'] === ($inbox(4401)->triage(null, null, [], $berlin)['ranks'][6] ?? 0) && $respGlance['response'] >= 3, 'At a glance: "Rückmeldung prüfen" with the number of its tab: ' . $respGlance['response']);
 $listed = static fn(array $input) => array_values(array_intersect(array_map('intval', array_column($inbox(4401)->messages($sales, 1, Mail_Model_Inbox::filter($input + ['q' => 'Rückmeldung']), $berlin)['rows'], 'id')), $respIds));
 $sorted = static function (array $ids): array { sort($ids); return $ids; };
 check($sorted($listed(['unanswered' => '1'])) === $sorted([$respIds['young'], $respIds['stranger'], $respIds['checked'], $respIds['waits'], $respIds['month'], $respIds['year']]),
@@ -753,7 +795,8 @@ $separate = static function (Mail_Model_Inbox $model, ?int $mailbox) use ($berli
 	return ['list' => $model->messages($mailbox, 1, Mail_Model_Inbox::rest([], null), $berlin), 'first' => $model->first($mailbox, null, [], $berlin), 'tidyFirst' => $model->tidyFirst($mailbox, null, [], $berlin),
 		'triage' => $model->triage($mailbox, null, [], $berlin) + $model->settled($mailbox, null, [], $berlin), 'tidy' => $model->tidy($mailbox, null, [], $berlin, 0), 'state' => substr($model->state($mailbox, null, [], $berlin), 0, -14)];
 };
-$onePass = static fn(Mail_Model_Inbox $model, ?int $mailbox): array => ['state' => substr(($view = $model->start($mailbox, null, [], $berlin))['state'], 0, -14)] + $view;
+// The answers at a glance have no separate query; they are checked on their own ("At a glance").
+$onePass = static fn(Mail_Model_Inbox $model, ?int $mailbox): array => ['state' => substr(($view = $model->start($mailbox, null, [], $berlin))['state'], 0, -14)] + array_diff_key($view, ['answers' => true]);
 $start();
 $measure = ['stock' => 20000, 'new' => 400, 'stock_seconds' => $stocked, 'start_view' => $profile($start), 'open_view' => $profile(static fn() => $inbox(4401)->messages(null, 1, ['view' => 'open'], $berlin)),
 	'tidy_view' => $profile(static function () use ($inbox, $berlin): void { $model = $inbox(4401); $tidy = $model->tidy(null, null, ['view' => 'tidy'], $berlin); $model->groupMoves(null, null, $tidy['groups'], ['view' => 'tidy'], $berlin); }),

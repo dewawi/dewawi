@@ -1576,26 +1576,38 @@ class Mail_Model_Inbox
 	 * the parts and keeps per part the first open matters and the state of the list; the latest messages of the rest and
 	 * to tidy up are among the newest of the place. The rows shown are then read by their IDs. The same rows, order and
 	 * numbers as messages() of rest(), first(), tidyFirst(), triage(), tidy() without groups and state(), which read every
-	 * message of the place again each, and only the messages these read (scoped()).
-	 * @return array{list: array, first: list<array>, tidyFirst: list<array>, triage: array, tidy: array, state: string}
+	 * message of the place again each, and only the messages these read (scoped()). The same pass answers the ten
+	 * questions of the start view over every mailbox the user sees (glance(); with one mailbox open it reads all of them,
+	 * the other parts count the place).
+	 * @return array{list: array, first: list<array>, tidyFirst: list<array>, triage: array, tidy: array, state: string, answers: array}
 	 */
 	public function start(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): array
 	{
 		$filter = ['view' => '', 'rank' => '', 'group' => ''] + $filter + self::filter([]);
+		$wide = $folder === null && $mailboxId !== null;
 		$own = '(m.fromaddress <=> b.address)';
 		$possible = $this->tidyPossible();
 		$unchecked = Mail_Service_Ai::enabled($this->clientId) ? $this->aiExpected() . " AND (ait.id IS NULL OR ait.state = 'discarded' AND ait.checked IS NULL)" : '0';
 		// Each message once: own, the rank of an open one (computed only for what can be open, openable()), the kind of one
 		// to tidy up, its group and whether it is to check (only of a possible candidate), unchecked, its state and the
 		// order of the first matters (first()).
-		$messages = $this->viewJoins($this->scoped($mailboxId, $folder, ['rest' => false] + $filter, $zone))->columns(['m.id', 'm.mailboxid', 'received' => 'm.receivedutc',
+		$messages = $this->viewJoins($this->scoped($wide ? null : $mailboxId, $folder, ['rest' => false] + $filter, $zone))->columns(['m.id', 'm.mailboxid', 'received' => 'm.receivedutc',
 			'own' => new Zend_Db_Expr($own), 'openrank' => new Zend_Db_Expr('IF(COALESCE(' . $this->openable($zone) . ', 0), ' . $this->rank($zone) . ', 0)'), 'kind' => new Zend_Db_Expr($this->tidyKind()),
 			'gkey' => new Zend_Db_Expr("IF($possible, " . $this->tidyKey() . ', NULL)'), 'doubt' => new Zend_Db_Expr("IF($own OR NOT $possible, 0, " . $this->tidyDoubt() . ' IS NOT NULL)'),
 			'unchecked' => new Zend_Db_Expr($unchecked), 'digest' => new Zend_Db_Expr($this->digest()), 'openai' => new Zend_Db_Expr('NOT ' . $this->peopleDue($zone)),
-			'due' => new Zend_Db_Expr($this->due($zone)), 'past' => new Zend_Db_Expr($this->passed($zone)), 'urgent' => new Zend_Db_Expr($this->urgent()), 'done' => new Zend_Db_Expr($this->done())]);
-		$parts = $this->db->fetchAll('SELECT c.mailboxid, c.own, c.openrank, c.kind, c.done, COUNT(*) AS total, COUNT(DISTINCT c.gkey) AS `groups`, SUM(c.doubt) AS single, SUM(c.unchecked) AS unchecked,'
+			'due' => new Zend_Db_Expr($this->due($zone)), 'past' => new Zend_Db_Expr($this->passed($zone)), 'urgent' => new Zend_Db_Expr($this->urgent()), 'done' => new Zend_Db_Expr($this->done()),
+			// A call back the AI read and no written reply, where people decided nothing (as phones() lists the number).
+			'callback' => new Zend_Db_Expr("(mf.need IS NULL AND COALESCE(FIND_IN_SET('rueckruf', ait.replykind) > 0 AND NOT FIND_IN_SET('schriftlich', ait.replykind) > 0, 0))")]);
+		$today = $this->db->quote(Mail_Service_Deadline::now()->setTimezone($zone)->format('Y-m-d'));
+		// A call back (rank 3) and work the AI did not check yet (rank 4) are parts of their own for glance(); they split
+		// no other part, so a group to tidy up is counted once.
+		$callback = 'IF(c.openrank = 3, c.callback, 0)';
+		$fresh = 'IF(c.openrank = 4, c.unchecked > 0, 0)';
+		$parts = $this->db->fetchAll("SELECT c.mailboxid, c.own, c.openrank, c.kind, c.done, $callback AS callback, COUNT(*) AS total, COUNT(DISTINCT c.gkey) AS `groups`, SUM(c.doubt) AS single, SUM(c.unchecked) AS unchecked,"
 			. ' MAX(c.id) AS upto, BIT_XOR(c.digest) AS digest, GROUP_CONCAT(IF(c.openrank BETWEEN 1 AND 3 AND NOT c.own, c.id, NULL) ORDER BY c.openai, c.openai AND c.past, c.due IS NULL, c.due, c.due IS NOT NULL AND c.urgent DESC, c.received DESC, c.id DESC LIMIT '
-			. self::FIRST . ') AS first FROM (' . $messages->assemble() . ') c GROUP BY c.mailboxid, c.own, c.openrank, c.kind, c.done');
+			. self::FIRST . ') AS first, ' . self::answerParts($today) . ' FROM (' . $messages->limit(self::MATERIALIZE)->assemble() . ") c GROUP BY c.mailboxid, c.own, c.openrank, c.kind, c.done, $callback, $fresh");
+		$answers = $this->glance($parts);
+		if ($wide) $parts = array_filter($parts, static fn(array $part) => (int)$part['mailboxid'] === $mailboxId);
 		$ranks = $unread = $first = [];
 		$rest = $tidy = $groups = $single = $total = $upto = $digest = $information = $done = 0;
 		foreach ($parts as $part) {
@@ -1642,7 +1654,88 @@ class Mail_Model_Inbox
 		return ['list' => ['rows' => $rows, 'total' => $rest, 'page' => 1, 'pages' => $pages, 'next' => $pages > 1 ? $this->pageKey(end($rows) ?: null, false, $listFilter) : null, 'previous' => null],
 			'first' => $this->placed($read($firstFilter = ['view' => 'open', 'first' => true] + $filter, $first, true, self::FIRST, false), $firstFilter), 'tidyFirst' => $tidyRows,
 			'triage' => ['ranks' => $ranks, 'upto' => $since['upto'] ?? $upto, 'older' => $since['older'] ?? 0, 'reviewed' => $this->reviewed($mailboxId, $folder), 'unchecked' => $unread, 'information' => $information, 'done' => $done],
-			'tidy' => ['groups' => [], 'count' => $groups, 'total' => $tidy, 'more' => $groups, 'single' => $single], 'state' => $this->stateOf($total, $digest, $zone)];
+			'tidy' => ['groups' => [], 'count' => $groups, 'total' => $tidy, 'more' => $groups, 'single' => $single], 'state' => $this->stateOf($total, $digest, $zone), 'answers' => $answers];
+	}
+
+	// A limit no place reaches: it keeps the pass of start() a table of its own, so each column of a message (its rank
+	// above all) is computed once, however often the parts and glance() read it, instead of once per use.
+	private const MATERIALIZE = 1000000000;
+	// The questions the start view answers at a glance (glance()), in their order.
+	public const ANSWERS = ['today', 'important', 'deadline', 'reply', 'callback', 'internal', 'waiting', 'info', 'tidy', 'done'];
+	// The most entries a question names.
+	public const ANSWER_FIRST = 3;
+
+	/**
+	 * Per part of start() (c: one message each) the entries a question of glance() may name, each as a key that sorts as
+	 * the list does and the ID: the open ones (ranks 1 to 5) in the order of the first matters, those with a deadline after
+	 * today by that day, and the newest message of a part that is not open (information, to tidy up, done); and the
+	 * earliest of those deadlines with their number. Own messages never. Only the open parts, which are small, sort more
+	 * than one entry.
+	 */
+	private static function answerParts(string $today): string
+	{
+		$first = self::ANSWER_FIRST;
+		$newest = "LPAD(COALESCE(UNIX_TIMESTAMP(c.received), 0), 11, '0')";
+		$order = "CONCAT(COALESCE(c.openai, 0), COALESCE(c.openai AND c.past, 0), c.due IS NULL, COALESCE(c.due, '9999-12-31'), NOT COALESCE(c.due IS NOT NULL AND c.urgent, 0), LPAD(99999999999 - $newest, 11, '0'), LPAD(999999999999 - c.id, 12, '0'))";
+		$later = "NOT c.own AND c.openrank BETWEEN 1 AND 5 AND c.due > $today";
+		$top = "IF(c.openrank BETWEEN 1 AND 5 AND NOT c.own, CONCAT($order, '#', c.id), NULL)";
+		$soon = "IF($later, CONCAT(c.due, $order, '#', c.id), NULL)";
+		// To tidy up without a doubt: a message the server is not sure about is to check first (tidyDoubt()).
+		return "GROUP_CONCAT($top ORDER BY $top LIMIT $first) AS top, MAX(IF(c.openrank = 0 AND NOT c.own AND NOT c.doubt, CONCAT($newest, LPAD(c.id, 12, '0'), '#', c.id), NULL)) AS latest,"
+			. " GROUP_CONCAT($soon ORDER BY $soon LIMIT $first) AS soon, MIN(IF($later, c.due, NULL)) AS nextdue, SUM($later) AS later";
+	}
+
+	/**
+	 * The ten questions of the start view (ANSWERS) from the parts of start() over every mailbox the user sees, each with
+	 * its number and up to ANSWER_FIRST entries (ID, mailbox, sender, subject): due or overdue today (rank 1), urgent (2),
+	 * the earliest later deadline of an open message (its day, how many have a later deadline), a written reply (3), a call
+	 * back only (3, callback), other work (4, those checked by the AI or where it does not check; the ones it did not
+	 * check yet are counted apart as unchecked), waiting (5), pure information, what can be tidied up without a doubt and
+	 * what is done (the newest of each). Reads the names of the entries in one query.
+	 * @return array{questions: array<string, array{count: int, entries: list<array>, day?: ?string}>, unchecked: int}
+	 */
+	private function glance(array $parts): array
+	{
+		$count = array_fill_keys(self::ANSWERS, 0);
+		$keys = array_fill_keys(self::ANSWERS, []);
+		$unchecked = 0;
+		$day = null;
+		$ranks = [];
+		foreach ($parts as $part) {
+			if ((int)$part['own']) continue;
+			$rank = (int)$part['openrank'];
+			$total = (int)$part['total'];
+			if ($rank > 0) $ranks[$rank] = ($ranks[$rank] ?? 0) + $total;
+			$question = match (true) {
+				$rank === 1 => 'today', $rank === 2 => 'important', $rank === 3 => (int)$part['callback'] ? 'callback' : 'reply', $rank === 4 => 'internal', $rank === 5 => 'waiting',
+				$rank === 0 && $part['kind'] !== null => 'tidy', $rank === 0 => (int)$part['done'] ? 'done' : 'info', default => null,
+			};
+			if ($question === null) continue;
+			$count['deadline'] += (int)$part['later'];
+			if ($part['nextdue'] !== null && ($day === null || $part['nextdue'] < $day)) $day = $part['nextdue'];
+			foreach (array_filter(explode(',', (string)$part['soon'])) as $key) $keys['deadline'][] = $key;
+			// Work the AI did not check yet is named apart only, never as one of the questions.
+			if ($question === 'internal' && (int)$part['unchecked'] > 0) {
+				$unchecked += $total;
+				continue;
+			}
+			if ($question === 'tidy') $total -= (int)$part['single'];
+			$count[$question] += $total;
+			foreach (array_filter(explode(',', (string)($rank > 0 ? $part['top'] : $part['latest']))) as $key) $keys[$question][] = $key;
+		}
+		$chosen = [];
+		foreach ($keys as $question => $list) {
+			in_array($question, ['info', 'tidy', 'done'], true) ? rsort($list) : sort($list);
+			$chosen[$question] = array_map(static fn(string $key) => (int)substr($key, strrpos($key, '#') + 1), array_slice($list, 0, in_array($question, ['info', 'tidy', 'done'], true) ? 1 : self::ANSWER_FIRST));
+		}
+		$ids = array_values(array_unique(array_merge(...array_values($chosen))));
+		$names = $ids ? array_column($this->db->fetchAll('SELECT id, mailboxid, fromname, fromaddress, subject FROM mailmessage WHERE clientid = ? AND id IN (' . implode(',', $ids) . ')', [$this->clientId]), null, 'id') : [];
+		$questions = [];
+		foreach (self::ANSWERS as $question) $questions[$question] = ['count' => $count[$question], 'entries' => array_values(array_filter(array_map(static fn(int $id) => isset($names[$id])
+			? ['id' => $id, 'mailboxid' => (int)$names[$id]['mailboxid'], 'name' => (string)($names[$id]['fromname'] ?: $names[$id]['fromaddress']), 'subject' => (string)$names[$id]['subject']] : null, $chosen[$question])))]
+			+ ($question === 'deadline' ? ['day' => $day] : []);
+		// The ways of the tabs the phone does not show beside the block: all open tasks (tasks()), responses and those to check.
+		return ['questions' => $questions, 'unchecked' => $unchecked, 'open' => self::tasks($ranks), 'response' => $ranks[6] ?? 0, 'check' => $ranks[7] ?? 0];
 	}
 
 	/**

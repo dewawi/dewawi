@@ -353,10 +353,13 @@ script = r'''
  try {
   await load(()=>frame.src='/mail/index?actor=2201&tenant=1&locale=LOCALE','list');
   const tab=[...doc().querySelectorAll('.dw-mail-views__item')].find(a=>a.textContent.startsWith(T.open));
-  check(tab&&tall(tab)&&!overflow(),'Tabs');
+  // The phone start view shows the answers at a glance in place of the tabs: there the way to the open tasks is its title.
+  const answers=small&&doc().querySelector('[data-mail-answers]'),allOpen=answers&&answers.querySelector('.dw-mail-answers__all');
+  check(tab&&(answers?allOpen&&allOpen.getClientRects().length>0&&allOpen.getBoundingClientRect().height>=24&&new URL(allOpen.href).searchParams.get('view')==='open'&&!tab.getClientRects().length:tall(tab))&&!overflow(),'Tabs');
   const shown=[...doc().querySelectorAll('tr[data-mail-row]')].map(r=>r.getAttribute('data-mail-row'));
   check(doc().querySelectorAll('[data-mail-groups] tr[data-mail-row]').length===10&&new Set(shown).size===shown.length,'Start view: the latest ten to tidy up, every message once');
-  await load(()=>tab.click(),'open view');
+  // The open view of this place, as its tab names it (on the phone start view the tab is not shown; its list is the same).
+  await load(()=>answers?frame.src=tab.href:tab.click(),'open view');
   const rows=[...doc().querySelectorAll('.dw-mail-list tbody tr:not(.dw-mail-list__section)')];
   check(rows.length===9&&rows[0].textContent.includes('Lieferbestätigung')&&doc().querySelector('.dw-mail-list__section th').textContent===T.due&&!overflow(),'Ranked rows');
   const notes=[...doc().querySelectorAll('.dw-mail-reason__deadline .dw-mail-muted')];

@@ -442,6 +442,41 @@ if ($moved):
 	<?php endif; ?>
 </div>
 <?php endif; ?>
+<?php if ($this->answers): $answers = $this->answers;
+	// The ten questions at a glance over every mailbox the user sees (Mail_Model_Inbox::glance()), in three groups: what is
+	// due, who waits for us, and the rest. Each links to its list and names its first entries; a question without any is
+	// kept in its place, marked empty. Counted as the views count, without a further query of the list.
+	$allParam = ['all' => '1'];
+	$targets = ['today' => ['view' => 'open', 'rank' => 'due'], 'important' => ['view' => 'open', 'rank' => 'urgent'], 'deadline' => ['view' => 'open'], 'reply' => ['view' => 'open', 'rank' => 'reply'],
+		'callback' => ['view' => 'open', 'rank' => 'reply'], 'internal' => ['view' => 'open', 'rank' => 'work'], 'waiting' => ['view' => 'open', 'rank' => 'waiting'], 'info' => [], 'tidy' => ['view' => 'tidy'], 'done' => []];
+	// Responses and those to check are no questions of their own; each is a second way in the cell nearest to it (as its tab).
+	$glanceWays = ['reply' => 'response', 'important' => 'check'];
+	$message = fn(int $id) => $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => $id], 'default', true);
+?>
+<section class="dw-mail-answers" data-mail-answers aria-labelledby="mail-answers-title">
+	<h2 class="dw-mail-answers__title" id="mail-answers-title"><a class="dw-mail-answers__all" href="<?php echo $e($url($allParam + ['view' => 'open'])); ?>" data-mail-answers-open="<?php echo (int)$answers['open']; ?>"><?php echo $e($this->translate('MAIL_GLANCE')); ?> <span class="dw-mail-answers__open"><?php echo $e(sprintf($this->translate('MAIL_GLANCE_OPEN'), (int)$answers['open'])); ?></span></a><?php if ($this->mailboxId !== null): ?> <span class="dw-mail-answers__scope"><?php echo $e($this->translate('MAIL_GLANCE_WHOLE')); ?></span><?php endif; ?></h2>
+	<div class="dw-mail-answers__groups">
+	<?php foreach ([['today', 'important', 'deadline'], ['reply', 'callback', 'internal'], ['waiting', 'info', 'tidy', 'done']] as $names): ?>
+		<ul class="dw-mail-answers__group">
+		<?php foreach ($names as $name): $answer = $answers['questions'][$name]; $empty = $name === 'deadline' ? $answer['day'] === null : $answer['count'] === 0; ?>
+			<li class="dw-mail-answers__item" data-mail-answer="<?php echo $e($name); ?>" data-mail-answer-count="<?php echo (int)$answer['count']; ?>"<?php echo $empty ? ' data-mail-answer-empty' : ''; ?>>
+				<a class="dw-mail-answers__link" href="<?php echo $e($url($allParam + $targets[$name])); ?>"><span class="dw-mail-answers__label"><?php echo $e($this->translate('MAIL_GLANCE_' . strtoupper($name))); ?></span>
+				<?php if ($name === 'deadline'): ?><?php if ($answer['day'] !== null): ?><time class="dw-mail-answers__when" datetime="<?php echo $e($answer['day']); ?>"><?php echo $e($day($answer['day'])); ?></time><?php else: ?><span class="dw-mail-answers__when"><?php echo $e($this->translate('MAIL_GLANCE_NONE')); ?></span><?php endif; ?>
+				<?php else: ?><strong class="dw-mail-answers__count"><?php echo (int)$answer['count']; ?></strong><?php endif; ?></a>
+				<?php if (isset($glanceWays[$name]) && $answers[$glanceWays[$name]] > 0): $glanceRank = $glanceWays[$name]; ?><a class="dw-mail-answers__more" href="<?php echo $e($url($allParam + ['view' => 'open', 'rank' => $glanceRank])); ?>" data-mail-answers-more="<?php echo $e($glanceRank); ?>" data-mail-answers-more-count="<?php echo (int)$answers[$glanceRank]; ?>"><?php echo $e($this->translate('MAIL_OPEN_CHIP_' . strtoupper($glanceRank))); ?> <strong class="dw-mail-answers__count"><?php echo (int)$answers[$glanceRank]; ?></strong></a><?php endif; ?>
+				<?php if ($answer['entries']): ?>
+				<ul class="dw-mail-answers__entries">
+					<?php foreach ($answer['entries'] as $entry): ?><li><a class="dw-mail-answers__first" href="<?php echo $e($message($entry['id'])); ?>" data-mail-answer-entry="<?php echo (int)$entry['id']; ?>" title="<?php echo $e($entry['subject']); ?>"><?php echo $e($entry['name']); ?><span class="dw-mail-answers__subject"> – <?php echo $e($entry['subject']); ?></span></a></li><?php endforeach; ?>
+				</ul>
+				<?php endif; ?>
+			</li>
+		<?php endforeach; ?>
+		</ul>
+	<?php endforeach; ?>
+	</div>
+	<?php if ($answers['unchecked'] > 0): ?><p class="dw-mail-answers__unchecked" data-mail-answers-unchecked="<?php echo (int)$answers['unchecked']; ?>"><a href="<?php echo $e($url($allParam + ['view' => 'open', 'rank' => 'work'])); ?>"><?php echo $e(sprintf($this->translate('MAIL_GLANCE_UNCHECKED'), (int)$answers['unchecked'])); ?></a></p><?php endif; ?>
+</section>
+<?php endif; ?>
 <?php if ($triage):
 	// Overview of the INBOX list: all messages, the actual open tasks (Mail_Model_Inbox::tasks(); waiting and those to
 	// review count apart, per rank) and what can be tidied up, each counted with the place and filters of the list, so a
