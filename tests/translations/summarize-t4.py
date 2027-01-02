@@ -21,7 +21,7 @@ def main():
     before, after = read('t3-http-browser.json'), read(prefix + '-http-browser.json')
     pdf_before, pdf_after = read('t3-pdf.json'), read(prefix + '-pdf.json')
     mail_before, mail_after = read('t3-mail.json'), read(prefix + '-mail.json')
-    audit, old_audit = read(prefix + '-report.json'), read({'T4': 'report.json', 'T5': 't4-report.json', 'T6': 't5-report.json'}[args.stage])
+    audit, old_audit = read(prefix + '-report.json'), read({'T4': 't2-report.json', 'T5': 't4-report.json', 'T6': 't5-report.json'}[args.stage])
     assert Counter(r['scenario'] for r in before['results']) == Counter(r['scenario'] for r in after['results'])
     paths = {
         'login HTML language de_DE': ['application/modules/users/views/scripts/user/login.phtml'],

@@ -64,7 +64,7 @@ der statischen UI-Erkennung stehen ausdrücklich im T5-Bericht.
 mit [acceptance-contexts.json](acceptance-contexts.json), den Laufzeitkontexten aus
 `audit.py`. Die Datei wird nur erneuert, wenn jede Änderung der wirksamen Texte seit dem
 letzten Stand einem Commit mit Grund zugeordnet ist (zuletzt VM-216 gegenüber `88eef4c0`);
-`report.json` bleibt der T2-Stand.
+`t2-report.json` bleibt der T2-Stand.
 
 Die folgenden Abschnitte dokumentieren die historischen T2-/T3-/T4-Stände;
 deren damalige Kennzahlen und Artefakte bleiben nachvollziehbar erhalten.
@@ -94,7 +94,7 @@ php tests/translations/runtime.php
 python3 tests/translations/browser.py
 ```
 
-[report.json](report.json) enthält alle Katalogtexte einschließlich Dateipfaden, Zeilen,
+[t2-report.json](t2-report.json) enthält alle Katalogtexte einschließlich Dateipfaden, Zeilen,
 SHA-256, Datei-/Schlüsseldifferenzen, Verwendungen, dynamischen Aufrufen, Kollisionen und
 Laufzeitkontexten. [validation.json](validation.json) ist der tatsächliche, wiederholbar
 mit `validate.py` erzeugte Prüflauf einschließlich T1-/T2A-/T2B-Kennzahlen.
