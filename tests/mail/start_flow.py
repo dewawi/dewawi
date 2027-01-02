@@ -391,6 +391,40 @@ script = r'''
    widths='; subject '+Math.round(subject)+' px beside '+Math.round(need)+' px';
    await load(()=>frame.src='/mail/index?mailbox=SALES&actor=4501&tenant=1&locale=LOCALE','start');
   }
+  // Block 8 (b): the need leads with the next step and its day, side by side while they fit, the step in the colour and weight
+  // of the text, the source "KI" small and muted; why follows muted below. The summary keeps one line until it is opened, by
+  // keyboard too, a full line to tap on a phone; "Offen" in the work column is quiet text, a request taken on keeps its badge.
+  await load(()=>frame.src='/mail/index?view=open&actor=4501&tenant=1&locale=LOCALE','need');
+  const paint=value=>{const probe=doc().body.appendChild(doc().createElement('span'));probe.style.color=value;const color=getComputedStyle(probe).color;probe.remove();return color};
+  const ink=paint('var(--dw-color-text)'),muted=paint('var(--dw-color-text-muted)'),css=el=>getComputedStyle(el),box=el=>el.getBoundingClientRect();
+  const reasons=[...doc().querySelectorAll('td.dw-mail-list__need .dw-mail-reason')],part=(r,name)=>r.querySelector(':scope > .dw-mail-reason__'+name);
+  const leads=reasons.map(r=>part(r,'lead')).filter(Boolean),whys=reasons.map(r=>part(r,'why')).filter(Boolean),both=reasons.filter(r=>part(r,'lead')&&part(r,'why'));
+  check(leads.length>=4&&both.length>=1&&reasons.every(r=>[...r.children].every(c=>c.matches('.dw-mail-reason__lead, .dw-mail-reason__why'))),'The need in its two parts: '+leads.length+' leads, '+whys.length+' whys');
+  check(both.every(r=>box(part(r,'why')).top>=box(part(r,'lead')).bottom-1)&&whys.every(w=>css(w).display==='block'&&css(w).color===muted),'Why muted below the lead');
+  const wraps=leads.filter(lead=>{const parts=[...lead.children].map(box),gap=parseFloat(css(lead).columnGap)||0;return parts.some((b,i)=>i&&b.top>parts[i-1].top+1&&parts[i-1].right+gap+b.width<=box(lead).right+1)});
+  const pairs=leads.filter(lead=>lead.children.length>=2);
+  check(leads.every(l=>css(l).display==='flex')&&!wraps.length&&pairs.length,'The lead on one line while it fits: '+wraps.map(l=>l.textContent).join(' | ')
+   +' / '+pairs.map(l=>[...l.children].map(c=>Math.round(box(c).width)).join('+')+' of '+Math.round(box(l).width)).join(' | '));
+  const steps=[...doc().querySelectorAll('.dw-mail-reason__lead > .dw-mail-reason__step')],sources=[...doc().querySelectorAll('td.dw-mail-list__need .dw-mail-reason__src')];
+  check(steps.length>=2&&steps.every(s=>parseInt(css(s).fontWeight,10)>=600&&css(s).color===ink),'The step bold in the colour of the text: '+steps.map(s=>css(s).fontWeight+' '+css(s).color));
+  check(sources.length>=2&&sources.every(s=>parseFloat(css(s).fontSize)<parseFloat(css(s.parentNode).fontSize)&&css(s).color===muted),'"KI" small and muted where it stands');
+  const about=doc().querySelector('tr[data-mail-row="REPLY"] details.dw-mail-about'),line=about&&about.querySelector(':scope > summary.dw-mail-about__line');
+  check(line&&!about.open&&css(line).whiteSpace==='nowrap'&&css(line).textOverflow==='ellipsis'&&line.scrollWidth>line.clientWidth+1,'The summary closed to one cut line');
+  const closed=box(line).height;
+  check(!small||closed>=24,'The summary a line to tap: '+Math.round(closed)+' px');
+  line.focus();
+  check(doc().activeElement===line&&line.matches(':focus-visible')&&css(line).outlineStyle!=='none','Keyboard reaches the summary');
+  const here=frame.contentWindow.location.href;
+  line.click();
+  check(about.open&&box(line).height>closed*1.5&&!overflow()&&frame.contentWindow.location.href===here,'Opened it shows the whole summary: '+Math.round(closed)+' → '+Math.round(box(line).height)+' px');
+  line.click();
+  check(!about.open&&Math.abs(box(line).height-closed)<=1,'And closes to its line again');
+  const quiet=[...doc().querySelectorAll('td.dw-mail-list__work .dw-mail-state--open')];
+  check(quiet.length>=1&&quiet.every(s=>css(s).backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css(s).paddingLeft)===0&&css(s).color===muted&&parseInt(css(s).fontWeight,10)<600),'"Offen" as quiet text: '+quiet.length);
+  const taken=quiet[0].parentNode.appendChild(doc().createElement('span'));taken.className='dw-mail-state dw-mail-state--progress';taken.textContent='x';
+  const badge=css(taken).backgroundColor!=='rgba(0, 0, 0, 0)'&&parseInt(css(taken).fontWeight,10)>=600;taken.remove();
+  check(badge&&!overflow(),'A request taken on keeps its badge');
+  await load(()=>frame.src='/mail/index?mailbox=SALES&actor=4501&tenant=1&locale=LOCALE','start');
   // The longer preview: on focus without moving the list, Escape closes it; "Mehr" opens it in the row (touch).
   const peek=doc().getElementById('mail-peek-LONG'),row=peek.closest('tr'),link=row.querySelector('.dw-mail-list__subject > a'),next=row.nextElementSibling;
   const gap=()=>next.getBoundingClientRect().top-row.getBoundingClientRect().top,top=gap(),address=frame.contentWindow.location.href;
@@ -406,10 +440,12 @@ script = r'''
   check(!peek.hidden&&peek.classList.contains('is-inline')&&more.getAttribute('aria-expanded')==='true','Opened in the row');
   more.click();
   check(peek.hidden&&frame.contentWindow.location.href===address,'Closed again; the message was not opened');
-  result.textContent='PASS: numbers, first matters, bar on a tick, keyboard, one number and back, preview on focus and with "Mehr"; first message at '+start+' px (start), '+open+' px (open)'+(small?'; ticks and AI filters in "Weitere Filter", the chosen view in its row':widths);
+  result.textContent='PASS: numbers, first matters, bar on a tick, keyboard, one number and back, need led by step and day, summary on a line, quiet "Offen", preview on focus and with "Mehr"; first message at '+start+' px (start), '+open+' px (open)'+(small?'; ticks and AI filters in "Weitere Filter", the chosen view in its row':widths);
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
+# A summary longer than a line, to fold (Block 8 (b)); the column holds 300 characters.
+php(f"$db->update('mailai', ['summary' => '{'Technik West fragt, ob die Geräte nächste Woche abgeholt werden können, und bittet um einen Termin mit Uhrzeit und Ansprechpartner vor Ort. ' * 2}'], ['mailmessageid = ?' => {ids['reply']}]); echo 1;")
 texts = {'de_DE': {'first': 'Zuerst bearbeiten'}, 'en_US': {'first': 'Do first'}}
 shots = work/'screenshots'
 shots.mkdir(exist_ok=True)
@@ -441,7 +477,7 @@ for locale, text in texts.items():
         shoot(f'start-preview-code-{lang}', f'/mail/index?mailbox={sales}&q=Liefertermin&{q}', width)
         shoot(f'start-preview-html-{lang}', f'/mail/index?mailbox={sales}&q=Verdichter&{q}', width)
         (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
-                                         % (width, script.replace('LOCALE', locale).replace('SALES', str(sales)).replace('LONG', str(ids['long'])).replace('TEXT', json.dumps(text, ensure_ascii=False))))
+                                         % (width, script.replace('LOCALE', locale).replace('SALES', str(sales)).replace('LONG', str(ids['long'])).replace('REPLY', str(ids['reply'])).replace('TEXT', json.dumps(text, ensure_ascii=False))))
         browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-start-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=180)
         match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
         check(match and match.group(1).startswith('PASS:'), f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
