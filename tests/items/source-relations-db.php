@@ -543,6 +543,30 @@ check($notes === [[70, 74, 'Aus „synth-mod-klar.pdf“, Seite 1 · Menge 1 · 
 	[73, 76, 'Aus „synth-mod-klar.pdf“, Seite 1 · Menge 2 · leere Zelle bedeutet: gilt für alle Geräte der Liste · Die Regel nennt keinen Beleg in der Unterlage; die Bedeutung beruht auf Ihrer Bestätigung.'], [71, 77, 'Aus „synth-mod-klar.pdf“, Seite 1 · Menge 1 · aus der Liste „0147 - 0272“'], [73, 77, 'Aus „synth-mod-klar.pdf“, Seite 1 · Menge 1 · aus der Liste „0147 - 0272“']]
 	&& array_slice($relations(), 0, count($stored)) === $stored && $money() === $beforeMod && $service->preview($clearFile, $modRules['both'], '', $words)['summary']['new'] === 0, 'The relations read the other ways: ' . json_encode($notes));
 
+// --- Devices as columns with a second head in the same table: another series with its own devices below the first (DAT,
+// 43-page list). Its columns may name other devices, so the second head and the rows below it are held back, never given
+// to the devices of the first head; a table continued on the next page under the same head is read on ------------------
+// The devices RX-10 and RX-12 of the first series, RY-20 and RY-22 of the second, and the parts S-1 to S-4.
+foreach ([90 => 'S-1', 91 => 'S-2', 92 => 'S-3', 93 => 'S-4', 94 => 'RX-10', 95 => 'RX-12', 96 => 'RY-20', 97 => 'RY-22'] as $id => $number) $item($id, $number, 9);
+$seriesTable = static fn(array $rows): array => PdfTableFixtures::table([20, 60, 120, 150], 40, $rows);
+[$twoSeriesFile] = $capture(PdfTableFixtures::pdf([array_merge([[20, 20, 'Zubehör zwei Baureihen']], $seriesTable([['Teilenummer', 'Beschreibung', 'RX-10', 'RX-12'], ['S-1', 'Ventil', 'x', null], ['S-2', 'Dichtung', null, '2'],
+	['Teilenummer', 'Beschreibung', 'RY-20', 'RY-22'], ['S-3', 'Filter', 'x', null], ['S-4', 'Motor', null, 'x']]))]), 'synth-zwei-reihen.pdf', $modJob);
+[$pagesFile] = $capture(PdfTableFixtures::pdf([array_merge([[20, 20, 'Zubehör eine Baureihe']], $seriesTable([['Teilenummer', 'Beschreibung', 'RX-10', 'RX-12'], ['S-1', 'Ventil', 'x', null], ['S-2', 'Dichtung', null, '2']])),
+	$seriesTable([['Teilenummer', 'Beschreibung', 'RX-10', 'RX-12'], ['S-3', 'Filter', 'x', null], ['S-4', 'Motor', null, 'x']])]), 'synth-eine-reihe.pdf', $modJob);
+$run = (new Items_Service_SourceWorker($db))->run(60);
+check($run['done'] === 2, 'The worker read both lists of devices as columns: ' . json_encode($run));
+$seriesRule = $formats->save(9, 'Reihen', ['version' => 1, 'area' => 'relation', 'type' => 'sparepart', 'devices' => 'matrix', 'columns' => ['manufacturersku' => ['Teilenummer']]]);
+$formats->review($seriesRule);
+$stored = $relations();
+$twoSeries = $service->preview($twoSeriesFile, $seriesRule, '', $words);
+check($pairs($twoSeries) === [[1, 90, 94, '', 'new'], [2, 91, 95, '2', 'new']] && $heldRows($twoSeries) === [[3, 'Teilenummer', 'matrix_head', null, null], [4, 'S-3', 'matrix_head', null, null], [5, 'S-4', 'matrix_head', null, null]]
+	&& $twoSeries['summary']['held'] === 3, 'The second head: ' . json_encode([$pairs($twoSeries), $heldRows($twoSeries)]));
+$onePages = $service->preview($pagesFile, $seriesRule, '', $words);
+check($pairs($onePages) === [[1, 90, 94, '', 'new'], [2, 91, 95, '2', 'new'], [3, 92, 94, '', 'new'], [4, 93, 95, '', 'new']] && !$onePages['held'], 'A table continued under the same head: ' . json_encode([$pairs($onePages), $heldRows($onePages)]));
+$view->sourceRelations = $twoSeries;
+$page = $view->render('partials/source-relations.phtml');
+check(substr_count($page, 'unter einer zweiten Kopfzeile derselben Tabelle') === 3 && !preg_match('/ITEMS_[A-Z_]+/', $page) && $relations() === $stored, 'The page names the second head: ' . $page);
+
 // The file of a case of manufacturer 3 is not read by another manufacturer's rule.
 $foreign = $formats->save(4, 'Ersatzteile', $rule);
 $formats->review($foreign);

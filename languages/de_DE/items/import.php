@@ -696,6 +696,7 @@
 	'ITEMS_IMPORT_REASON_device_partial' => 'Die Beschreibung nennt Geräte nur als Teil einer Angabe, etwa in einem Bereich von–bis. Das Teil bitte auf der Artikelseite jedes Geräts oder mit dem Blatt „Beziehungen“ des Produktimports eintragen.',
 	'ITEMS_IMPORT_REASON_fits_several' => 'Die Zeile nennt mehrere Geräte in einer Angabe, etwa als Bereich von–bis; das Teil wird keinem davon zugeordnet. Das Teil bitte auf der Artikelseite jedes Geräts oder mit dem Blatt „Beziehungen“ des Produktimports eintragen.',
 	'ITEMS_IMPORT_REASON_list_unclear' => 'Die Zeile nennt kein Gerät, und die Liste nennt ihre Geräte nicht eindeutig, etwa mit einer Angabe ohne vorhandenes Gerät oder weil die Unterlage nur teilweise gelesen ist. Das Teil wird keinem Gerät zugeordnet.',
+	'ITEMS_IMPORT_REASON_matrix_head' => 'Die Zeile steht unter einer zweiten Kopfzeile derselben Tabelle, etwa einer weiteren Baureihe; ob ihre Spalten dieselben Geräte meinen wie die erste Kopfzeile, ist unsicher. Das Teil wird keinem Gerät zugeordnet.',
 	'ITEMS_SOURCE_ATTRIBUTES' => 'Technische Merkmale aus der Unterlage',
 	'ITEMS_SOURCE_ATTRIBUTE' => 'Merkmal',
 	'ITEMS_SOURCE_PLACE' => 'Stelle in der Unterlage',

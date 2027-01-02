@@ -200,6 +200,10 @@
 - E-Mail › Startseite des Posteingangs beim Blättern: Die Nachrichten unter *Zuerst bearbeiten* stehen auf keiner Seite der
   Liste darunter noch einmal; bisher kehrten die älteren unter ihnen auf einer späteren Seite zurück. *Weitere Nachrichten*
   und die Seitenzahl zählen die Liste ohne sie, die Gesamtzahl des Posteingangs bleibt. Ohne Datenbank-Update.
+- Artikel › Herstellerunterlagen › Zubehör und Ersatzteile: Steht in einer Liste mit *Jedes Gerät eine Spalte* mitten in
+  der Tabelle eine zweite Kopfzeile, etwa für eine weitere Baureihe mit anderen Baugrößen, werden diese Zeile und alle
+  Zeilen darunter mit Grund zurückgestellt; bisher konnten ihre Teile den Geräten der ersten Kopfzeile zugeordnet werden.
+  [Details](docs/documents.md#limits-of-the-take-over)
 - Artikel › Übernahme aus Unterlagen: Neue Artikel aus einer Artikelregel nennen eine Zeile mit Teilenummer, aber ohne
   Bezeichnung, mit unklarer Zelle oder nicht lesbarer Angabe unter „ohne Vorschlag“ mit ihrem Grund; bisher fiel sie
   ohne Hinweis weg. Angelegt wird eine solche Zeile weiterhin nicht.

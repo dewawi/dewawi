@@ -9,7 +9,8 @@
 //   also read, each switched on by itself (fitting, decision 14): devices joined by hyphens ("0140-0147", list) and an
 //   empty cell as all devices the list names (all); a relation read so names how (via);
 // - matrix: every device is a column whose head names it, a mark or a quantity in a cell lets the part fit it; other
-//   heads are named as not read;
+//   heads are named as not read; a row repeating a head of the rule starts a second head in the table, whose columns may
+//   name other devices (another series below the first), so it and the rows below it are held back (matrix_head);
 // - description: a column "devicetext", such as the description, names the device of each part among other words (P-D3);
 //   see described().
 // A device text naming no or several items of the manufacturer holds back its parts with the reason.
@@ -33,7 +34,7 @@ final class Items_Service_SourceRelations
 	private const PIECES = 8;
 	private const WORDS = 12;
 	// Why a row is held back; each has its text ITEMS_IMPORT_REASON_<reason>.
-	public const REASONS = ['unclear', 'identifier', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'part_twice', 'device', 'fits_empty', 'device_missing', 'device_ambiguous', 'device_none', 'device_several', 'device_partial', 'fits_several', 'list_unclear'];
+	public const REASONS = ['unclear', 'identifier', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'part_twice', 'device', 'fits_empty', 'device_missing', 'device_ambiguous', 'device_none', 'device_several', 'device_partial', 'fits_several', 'list_unclear', 'matrix_head'];
 	public const SHOWN = 200;
 	// The answers of a "recommended" column, compared without case (yes in Italian, English, German, French, Spanish, or a mark).
 	private const YES = ['si', 'sì', 'sí', 'yes', 'y', 'ja', 'j', 'oui', 'x', '1', '●', '•', '✓', '✔'];
@@ -137,6 +138,9 @@ final class Items_Service_SourceRelations
 		$held = []; $entries = []; $texts = [];
 		$fitting = $mode === 'column' ? ($rule['fitting'] ?? []) : [];
 		$all = in_array('all', $fitting, true);
+		// With devices as columns, the heads of the rule by field and the tables in which a row repeated one (second head).
+		$heads = $mode === 'matrix' ? array_map(static fn(array $texts): array => array_flip(array_map([Items_Service_SourceFormat::class, 'same'], $texts)), $rule['columns']) : [];
+		$second = [];
 		foreach($lines as $line) {
 			$values = array_map('trim', $line['values']);
 			// With an empty cell as all devices of the list, every device text of the list decides which those are, also of a row
@@ -144,6 +148,8 @@ final class Items_Service_SourceRelations
 			if($all) $texts += array_fill_keys(self::split($values['fits'] ?? ''), true);
 			$identifier = ($values['sku'] ?? '') !== '' ? $values['sku'] : ($values['manufacturersku'] ?? '');
 			$row = ['line' => $line['line'], 'page' => $line['page'], 'identifier' => mb_substr($identifier, 0, 255)];
+			$second[$line['table']] = ($second[$line['table']] ?? false) || (bool)array_filter($values, static fn(string $value, string $field): bool => $value !== '' && isset($heads[$field][Items_Service_SourceFormat::same($value)]), ARRAY_FILTER_USE_BOTH);
+			if($second[$line['table']]) { $held[] = $row + ['reason' => 'matrix_head']; continue; }
 			$reason = $line['unclear'] ? 'unclear' : ($identifier === '' ? 'identifier' : null);
 			if($reason !== null) { $held[] = $row + ['reason' => $reason]; continue; }
 			$quantity = self::quantity($values['quantity'] ?? '');

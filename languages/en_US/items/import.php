@@ -695,6 +695,7 @@
 	'ITEMS_IMPORT_REASON_device_partial' => 'The description names devices only as part of an entry, such as within a range from–to. Please enter the part on the item page of each device or with the sheet “Relations” of the product import.',
 	'ITEMS_IMPORT_REASON_fits_several' => 'The row names several devices in one entry, such as a range from–to; the part is assigned to none of them. Please enter the part on the item page of each device or with the sheet “Relations” of the product import.',
 	'ITEMS_IMPORT_REASON_list_unclear' => 'The row names no device, and the list does not name its devices clearly, for instance with an entry naming no existing device or because the document was read only in part. The part is assigned to no device.',
+	'ITEMS_IMPORT_REASON_matrix_head' => 'The row stands below a second head row of the same table, such as another series; whether its columns mean the same devices as the first head row is uncertain. The part is assigned to no device.',
 	'ITEMS_SOURCE_ATTRIBUTES' => 'Technical attributes from the document',
 	'ITEMS_SOURCE_ATTRIBUTE' => 'Attribute',
 	'ITEMS_SOURCE_PLACE' => 'Place in the document',

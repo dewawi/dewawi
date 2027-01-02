@@ -333,7 +333,12 @@ What the take-over of a manufacturer document does not do yet, and what to do by
   slash between spaces); a column with the meaning *Beschreibung, die das Gerät nennt*, such as the
   description of the part; or *Jedes Gerät eine Spalte*, where every column head that names exactly
   one item of the manufacturer is a device and a mark (*x*, *ja*, ✓) or a quantity in its cell lets
-  the part fit it; the other heads are named as not read. A device text naming no or several items,
+  the part fit it; the other heads are named as not read. A row inside the table that repeats a column
+  head of the rule in its column starts a second head, such as another series with its own sizes
+  below the first: its columns may name other devices, so that row and every row below it in the
+  table are held back (*unter einer zweiten Kopfzeile derselben Tabelle*), never given to the devices
+  of the first head; a table continued on the next page under the same head is read on.
+  A device text naming no or several items,
   and a cell that is neither empty, a mark, a *no* nor a number, hold back that part for that device;
   a text joining several devices by dashes, as a list or a range such as *0140-0147*, is held back as
   such and assigned to none of them, unless the rule reads it (below).
