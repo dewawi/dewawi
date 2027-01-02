@@ -1,8 +1,8 @@
 {
   "purpose": "Expected loaded domains and effective text hashes of every module and language context for acceptance.py; t2-report.json stays the T2 snapshot of 88eef4c0.",
-  "source_commit": "b3a48c207",
+  "source_commit": "daa184983",
   "generated_with": "python3 -B tests/translations/audit.py, field runtime.observations.request_contexts",
-  "reviewed": "VM-216: every change of the effective texts since 88eef4c0 assigned to its commit (TST, 31.12.2026); VM-230: every change since 96168a9d3 assigned to its commit (TST, 02.01.2027); every change since 2d20f118b assigned to its commit: c82f81f5b, df71ab98d, c481177f7, b3a48c207 (TST, 02.01.2027)",
+  "reviewed": "VM-216: every change of the effective texts since 88eef4c0 assigned to its commit (TST, 31.12.2026); VM-230: every change since 96168a9d3 assigned to its commit (TST, 02.01.2027); every change since 2d20f118b assigned to its commit: c82f81f5b, df71ab98d, c481177f7, b3a48c207, 5d77ca325, daa184983 (TST, 02.01.2027)",
   "runtime": {
     "observations": {
       "request_contexts": [
@@ -22,8 +22,8 @@
             "tasks_common",
             "users_common"
           ],
-          "effective_keys": 3831,
-          "effective_sha256": "605b32608fbf4251f1edb8a117420430130169d33d6698a85e847c60901045d8"
+          "effective_keys": 3833,
+          "effective_sha256": "9f2c065027b88c23388d2fafeaca850c2f78c7f17aa011f3fa91b9220e8c0218"
         },
         {
           "locale": "de_DE",
@@ -42,8 +42,8 @@
             "users_common",
             "admin"
           ],
-          "effective_keys": 5835,
-          "effective_sha256": "b4aa95d264bb07b6e879663547c9a73636505a184b16c4410678f8a9b7624d24"
+          "effective_keys": 5837,
+          "effective_sha256": "34807345c2c2b1a4f59db2fbcd1957ef128eb718572d56a9083abfeab2f83c69"
         },
         {
           "locale": "de_DE",
@@ -62,8 +62,8 @@
             "users_common",
             "calendar"
           ],
-          "effective_keys": 3831,
-          "effective_sha256": "605b32608fbf4251f1edb8a117420430130169d33d6698a85e847c60901045d8"
+          "effective_keys": 3833,
+          "effective_sha256": "9f2c065027b88c23388d2fafeaca850c2f78c7f17aa011f3fa91b9220e8c0218"
         },
         {
           "locale": "de_DE",
@@ -82,8 +82,8 @@
             "users_common",
             "campaigns"
           ],
-          "effective_keys": 3984,
-          "effective_sha256": "32031286439d895f022f9e55bde6bea93496adc2f170131a8adad782593af0f2"
+          "effective_keys": 3986,
+          "effective_sha256": "8e18f6693c6198ee46a346cc8a76b1af891a569225db8cbdfa10f8988e08a0fa"
         },
         {
           "locale": "de_DE",
@@ -102,8 +102,8 @@
             "users_common",
             "contacts"
           ],
-          "effective_keys": 4415,
-          "effective_sha256": "f301f9dca7fb3dfeabf312e312082cb83f85981c195ea154e857804861b26b10"
+          "effective_keys": 4417,
+          "effective_sha256": "5b28ef9f5610bbf4f95a961e029e09c473db1cad87e6b5bf0cd5d93f0b63776d"
         },
         {
           "locale": "de_DE",
@@ -122,8 +122,8 @@
             "users_common",
             "ebay"
           ],
-          "effective_keys": 4029,
-          "effective_sha256": "29f59247d7406bdb1bcbba6f764d51fbf7a5b5fd89924085212b8d8f04f93b67"
+          "effective_keys": 4031,
+          "effective_sha256": "ae70fe444b71c53b0de6d8188ca9c37375fab9511abb37c916bc3cd0903b07ef"
         },
         {
           "locale": "de_DE",
@@ -142,8 +142,8 @@
             "users_common",
             "items"
           ],
-          "effective_keys": 5870,
-          "effective_sha256": "1ea06ac138d7652705822bd8f6c31afc9fcd2bcf4a1b6f6473f81074e2d54360"
+          "effective_keys": 5873,
+          "effective_sha256": "10bfc833152e792809f161f8b183ee472f94e07c2614eefbbaed673039553862"
         },
         {
           "locale": "de_DE",
@@ -162,8 +162,8 @@
             "users_common",
             "mail"
           ],
-          "effective_keys": 3831,
-          "effective_sha256": "605b32608fbf4251f1edb8a117420430130169d33d6698a85e847c60901045d8"
+          "effective_keys": 3833,
+          "effective_sha256": "9f2c065027b88c23388d2fafeaca850c2f78c7f17aa011f3fa91b9220e8c0218"
         },
         {
           "locale": "de_DE",
@@ -182,8 +182,8 @@
             "users_common",
             "processes"
           ],
-          "effective_keys": 3940,
-          "effective_sha256": "d48e825419f8cbe4fdffaae23da66bff50489a3a1d5444031d56c210a1a6fca6"
+          "effective_keys": 3942,
+          "effective_sha256": "ad32ce9e288c0fb6e654e5cce662f355c5e904863205c0a13124754362822a7b"
         },
         {
           "locale": "de_DE",
@@ -202,8 +202,8 @@
             "users_common",
             "purchases"
           ],
-          "effective_keys": 3973,
-          "effective_sha256": "88014f9f6e5818fa327e4576afbad97f95e7ffcf142258f5c05754b8ff7e00d2"
+          "effective_keys": 3975,
+          "effective_sha256": "0317f83ce833d825a0ef54a609c3f5bec59646891f7bb88b6d33420ad44450e7"
         },
         {
           "locale": "de_DE",
@@ -222,8 +222,8 @@
             "users_common",
             "sales"
           ],
-          "effective_keys": 4333,
-          "effective_sha256": "5f4cac2568c12bf32b575c3fa8c56cf049bb55638b2952aa8a4415976fbdc11e"
+          "effective_keys": 4335,
+          "effective_sha256": "8ce5d4fbc9aff65ebf6c948624e20a5fcec351a1fd4a54d1bd19cbacee6845e2"
         },
         {
           "locale": "de_DE",
@@ -242,8 +242,8 @@
             "users_common",
             "shops"
           ],
-          "effective_keys": 4450,
-          "effective_sha256": "c5af83f63bca0cdcd65265b457c1353500f3b72b3cf4bc80c82c30261cbaa827"
+          "effective_keys": 4452,
+          "effective_sha256": "e933f530f75abf2823781cf885fab0d60f19dd8c55592e70ae89701c90a63a85"
         },
         {
           "locale": "de_DE",
@@ -262,8 +262,8 @@
             "users_common",
             "statistics"
           ],
-          "effective_keys": 3878,
-          "effective_sha256": "68f2fc600acc6cf04522c865db83120e7032aa70d69c50dbcca74dc085a67c4d"
+          "effective_keys": 3880,
+          "effective_sha256": "23d3b869471653db94dc9358cb783fb3ea5c641ef402c6dbe7a9d3678fe3a2ce"
         },
         {
           "locale": "de_DE",
@@ -282,8 +282,8 @@
             "users_common",
             "tasks"
           ],
-          "effective_keys": 3951,
-          "effective_sha256": "d9c10806942a41d2dbf3d4c61dbcebe73e3d74b0d86c3887fb96fef5c01e42c1"
+          "effective_keys": 3953,
+          "effective_sha256": "9f285ea1a8cf0487be2d74fa62fbe517c4542dce14bbfa334ff63370e3d947e8"
         },
         {
           "locale": "de_DE",
@@ -302,8 +302,8 @@
             "users_common",
             "users"
           ],
-          "effective_keys": 3862,
-          "effective_sha256": "4718c8269e70d03af1d1f52acf531c3bfd7bd81cc1c3bdd350c297d7d308b247"
+          "effective_keys": 3864,
+          "effective_sha256": "9c1a85bdd284b70aae0ffcefcb85165fd0ccb84b0a49c875fb680fe24716fb00"
         },
         {
           "locale": "en_US",
@@ -321,8 +321,8 @@
             "tasks_common",
             "users_common"
           ],
-          "effective_keys": 3831,
-          "effective_sha256": "243d96ae1556f0682737347df3818fd476b567dd625733459a2d2685d6a7321a"
+          "effective_keys": 3833,
+          "effective_sha256": "0e0f69744f0b9310eaf106a735b4d1c4498a7938215453a577be7c912f12a098"
         },
         {
           "locale": "en_US",
@@ -341,8 +341,8 @@
             "users_common",
             "admin"
           ],
-          "effective_keys": 5835,
-          "effective_sha256": "f14981b9ffcef78675b28e13d6a71a45c3cf5d8f5062afd1784914dc1651508f"
+          "effective_keys": 5837,
+          "effective_sha256": "60251be4364c2484aad04070147a051742a20c1e1bb655cbd20218813bb68ada"
         },
         {
           "locale": "en_US",
@@ -361,8 +361,8 @@
             "users_common",
             "calendar"
           ],
-          "effective_keys": 3831,
-          "effective_sha256": "243d96ae1556f0682737347df3818fd476b567dd625733459a2d2685d6a7321a"
+          "effective_keys": 3833,
+          "effective_sha256": "0e0f69744f0b9310eaf106a735b4d1c4498a7938215453a577be7c912f12a098"
         },
         {
           "locale": "en_US",
@@ -381,8 +381,8 @@
             "users_common",
             "campaigns"
           ],
-          "effective_keys": 3984,
-          "effective_sha256": "42a736a3f5344c51fb2e23c895ecfb0c447da6fb165445056e0b33f1d6a6c156"
+          "effective_keys": 3986,
+          "effective_sha256": "2af99d100fbc3611a86c808e0ad14d8884bbde1a75352d62b4a51b9f7291ad8e"
         },
         {
           "locale": "en_US",
@@ -401,8 +401,8 @@
             "users_common",
             "contacts"
           ],
-          "effective_keys": 4415,
-          "effective_sha256": "b2e9ed85347faa34ad2dd52d6ca14a38a2a0998eb3b8a5fce1af3b5fce52df33"
+          "effective_keys": 4417,
+          "effective_sha256": "aa6cc44164ab7dc8f59456eed73d140fce4b75040bba001d0f108b90ff166720"
         },
         {
           "locale": "en_US",
@@ -421,8 +421,8 @@
             "users_common",
             "ebay"
           ],
-          "effective_keys": 4029,
-          "effective_sha256": "fc9982207256416d2f236c77f05eacb2f7b50b63d6499828f72eb92e8dfce498"
+          "effective_keys": 4031,
+          "effective_sha256": "7d5644873836054bddd071d861690c9a439dcafcbee391b3fb7458440a3c750e"
         },
         {
           "locale": "en_US",
@@ -441,8 +441,8 @@
             "users_common",
             "items"
           ],
-          "effective_keys": 5870,
-          "effective_sha256": "4abbf1d2a658e458e00038a66d4d0ea1e0a37e3692e657507adeb8b935ed4889"
+          "effective_keys": 5873,
+          "effective_sha256": "b6ae3e06fdbd54e39234a699b61286d115f3e2cc4d4d648a945fbb7f76dfabbd"
         },
         {
           "locale": "en_US",
@@ -461,8 +461,8 @@
             "users_common",
             "mail"
           ],
-          "effective_keys": 3831,
-          "effective_sha256": "243d96ae1556f0682737347df3818fd476b567dd625733459a2d2685d6a7321a"
+          "effective_keys": 3833,
+          "effective_sha256": "0e0f69744f0b9310eaf106a735b4d1c4498a7938215453a577be7c912f12a098"
         },
         {
           "locale": "en_US",
@@ -481,8 +481,8 @@
             "users_common",
             "processes"
           ],
-          "effective_keys": 3940,
-          "effective_sha256": "fcf0823eaa57968d4198d165d40362b43b13e411a4e978b55764f6fab581fdcf"
+          "effective_keys": 3942,
+          "effective_sha256": "6402ac017970ec819ae2c7f55252845543d4ddc34f3c69dad3799fb37285a4a0"
         },
         {
           "locale": "en_US",
@@ -501,8 +501,8 @@
             "users_common",
             "purchases"
           ],
-          "effective_keys": 3973,
-          "effective_sha256": "ab7fdedf43397ea0970036d88ba0fa420ae30f6155e1aab975c48c5623e34dac"
+          "effective_keys": 3975,
+          "effective_sha256": "3f2b8a5eb730da66a9688c33f9f3fd31afb784ad4588496e9de9502fd6387290"
         },
         {
           "locale": "en_US",
@@ -521,8 +521,8 @@
             "users_common",
             "sales"
           ],
-          "effective_keys": 4333,
-          "effective_sha256": "00073fe0b12549222d6b67dfe24fcee0f91d003c142f3ec363e590cc511bf964"
+          "effective_keys": 4335,
+          "effective_sha256": "26ced6ec31e5caf307b8e2ac669bdf1c3a86d41294d99fc04ec6508f5dab3bc1"
         },
         {
           "locale": "en_US",
@@ -541,8 +541,8 @@
             "users_common",
             "shops"
           ],
-          "effective_keys": 4450,
-          "effective_sha256": "cfb41373c13ab97aa1b25b8dcdcc472c0d12d7757f6dca0e638ccc299ae77c04"
+          "effective_keys": 4452,
+          "effective_sha256": "5f8541adf2bb1149429f4dd27390726b4db36de48ef3bf2f2873565d9bca25de"
         },
         {
           "locale": "en_US",
@@ -561,8 +561,8 @@
             "users_common",
             "statistics"
           ],
-          "effective_keys": 3878,
-          "effective_sha256": "6cfe8988d3e38b27b70b6cc00c8e6fe20a426a2b04173314a6605fe43bd9c1af"
+          "effective_keys": 3880,
+          "effective_sha256": "0798d9c83f44e0901f233401cf3396f9e0d311670e0881c87a047ab50142d32c"
         },
         {
           "locale": "en_US",
@@ -581,8 +581,8 @@
             "users_common",
             "tasks"
           ],
-          "effective_keys": 3951,
-          "effective_sha256": "b64bf5cbe105d9f7d9b3fc0772da43db0f4472fe46956c2e2a74a048c5a4ff81"
+          "effective_keys": 3953,
+          "effective_sha256": "7ce04ab919d169dd6e9d41a7932ef93c9fc56db9f62b29578ffed7a4523fd52d"
         },
         {
           "locale": "en_US",
@@ -601,8 +601,8 @@
             "users_common",
             "users"
           ],
-          "effective_keys": 3862,
-          "effective_sha256": "86bd2abde2e3a50e3cee701d8dc12648116a3faa1eb646fa394583281bd0b42c"
+          "effective_keys": 3864,
+          "effective_sha256": "6e28b1be14409ce9eb3905f0259f352ecca6285950d027029844c353fca0ea34"
         }
       ]
     }
