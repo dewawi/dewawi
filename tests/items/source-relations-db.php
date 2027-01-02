@@ -566,6 +566,58 @@ check($pairs($onePages) === [[1, 90, 94, '', 'new'], [2, 91, 95, '2', 'new'], [3
 $view->sourceRelations = $twoSeries;
 $page = $view->render('partials/source-relations.phtml');
 check(substr_count($page, 'unter einer zweiten Kopfzeile derselben Tabelle') === 3 && !preg_match('/ITEMS_[A-Z_]+/', $page) && $relations() === $stored, 'The page names the second head: ' . $page);
+// --- Decision 14, form C: the numbered section title above the rows names their devices (devices: heading), read like a
+// description and with devices joined by hyphens; a row under no title or under one naming no device, and a title naming
+// its devices not clearly, hold the row back; without the choice a rule reads as before ------------------------------------
+$headRule = ['version' => 1, 'area' => 'relation', 'type' => 'sparepart', 'devices' => 'heading', 'columns' => ['manufacturersku' => ['Teilenummer'], 'quantity' => ['Menge']]];
+check(Items_Service_SourceFormat::check($headRule) === $headRule && Items_Service_SourceRelations::mode($headRule) === 'heading', 'Devices from the section titles');
+foreach ([['columns' => $headRule['columns'] + ['fits' => ['Mod.']]], ['columns' => $headRule['columns'] + ['devicetext' => ['Beschreibung']]], ['fitting' => ['list']], ['devices' => 'headings'], ['evidence' => 'Legende']] as $change)
+	check(fails(static fn() => Items_Service_SourceFormat::check(array_replace($headRule, $change))) === 'ITEMS_SOURCE_RULE', 'Refused with section titles: ' . json_encode($change));
+$headForm = Items_Service_SourceRuleForm::rule('relation', ['meaning' => [1 => 'manufacturersku', 3 => 'quantity'], 'type' => 'sparepart', 'devices' => 'heading'], ['Pos.', 'Teilenummer', 'Beschreibung', 'Menge']);
+check($headForm === $headRule && Items_Service_SourceRuleForm::start($headRule)['devices'] === 'heading'
+	&& !isset(Items_Service_SourceRuleForm::rule('relation', ['meaning' => [0 => 'manufacturersku'], 'type' => 'sparepart', 'devices' => 'heading'], ['Teilenummer'], $fitsRule)['columns']['fits']), 'Section titles from the form: ' . json_encode($headForm));
+// The parts H-1 to H-5 under numbered titles: none above the first row, one naming no device, a list joined by hyphens,
+// one device among signs to escape, a range with a dash, a text read two ways, and the part itself, over a page break;
+// the item 105 without manufacturer, named by its number in a title, is no device of this list.
+foreach ([100 => 'H-1', 101 => 'H-2', 102 => 'H-3', 103 => 'H-4', 104 => 'H-5'] as $id => $number) $item($id, $number, 9);
+$item(105, 'FR-1', 0);
+$beforeHead = $money();
+$sectionTable = static fn(float $y, array $rows): array => PdfTableFixtures::table([20, 45, 80, 150], $y, $rows);
+[$headFile] = $capture(PdfTableFixtures::pdf([array_merge([[20, 20, 'Ersatzteile nach Baugruppen']], $sectionTable(40, [['Pos.', 'Teilenummer', 'Beschreibung', 'Menge'], ['1', 'H-1', 'Lager', '1'], ['1.1', null, 'Lüftergruppe'],
+	['2', 'H-2', 'Lüfter', '1'], ['1.1.1', null, 'Lüfter 800 (Mod. 0140-0147-0260)'], ['3', 'H-3', 'Flügel', '2'], ['1.1.2', null, 'Lüfter 910 & "Halter" <Serie> (Mod. 0272)'], ['4', 'H-4', 'Motor', '1'],
+	['1.2', null, 'Pumpen (Mod. 0140–0147)'], ['5', 'H-5', 'Pumpe', '1'], ['1.3', null, 'Kit & "Satz" AB-1-2'], ['6', 'H-1', 'Lager', '1'], ['1.4', null, 'Ersatz für 0147'], ['7', '0147', 'Gerät', '1']])),
+	array_merge([[20, 20, 'Ersatzteile nach Baugruppen, Fortsetzung']], $sectionTable(40, [['8', 'H-2', 'Lüfter', '3'], ['9', 'H-4', 'Motor', '2'], ['1.5', null, 'Fremdgerät A-105'], ['10', 'H-5', 'Pumpe', '1']]))]), 'synth-abschnitte.pdf', $modJob);
+$run = (new Items_Service_SourceWorker($db))->run(60);
+check($run['done'] === 1, 'The worker read the list with section titles: ' . json_encode($run));
+$headId = $formats->save(9, 'Abschnitte', $headRule);
+$formats->review($headId);
+$fileId = $formats->save(9, 'Abschnitte je Datei', array_diff_key($headRule, ['devices' => true]));
+$formats->review($fileId);
+$stored = $relations();
+$headHeld = static fn(array $preview): array => array_map(static fn(array $row): array => [$row['line'], $row['identifier'], $row['reason'], $row['heading'] ?? null], $preview['held']);
+$fan = '1.1.1 Lüfter 800 (Mod. 0140-0147-0260)';
+$signs = '1.1.2 Lüfter 910 & "Halter" <Serie> (Mod. 0272)';
+$headed = $service->preview($headFile, $headId, '', $words);
+check($headed['mode'] === 'heading' && $headed['device'] === null && $pairs($headed) === [[3, 102, 70, '2', 'new'], [3, 102, 71, '2', 'new'], [3, 102, 72, '2', 'new'], [4, 103, 73, '1', 'new'], [8, 101, 71, '3', 'new'], [9, 103, 71, '2', 'new']]
+	&& $vias($headed) === [['heading', $fan], ['heading', $fan], ['heading', $fan], ['heading', $signs], ['heading', '1.4 Ersatz für 0147'], ['heading', '1.4 Ersatz für 0147']]
+	&& $headHeld($headed) === [[1, 'H-1', 'heading_none', null], [2, 'H-2', 'heading_none', '1.1 Lüftergruppe'], [5, 'H-5', 'heading_unclear', '1.2 Pumpen (Mod. 0140–0147)'], [6, 'H-1', 'heading_unclear', '1.3 Kit & "Satz" AB-1-2'],
+		[7, '0147', 'device', '1.4 Ersatz für 0147'], [10, 'H-5', 'heading_none', '1.5 Fremdgerät A-105']] && $headed['summary']['rows'] === 10, 'The section titles: ' . json_encode([$pairs($headed), $vias($headed), $headHeld($headed)], JSON_UNESCAPED_UNICODE));
+// Without the choice the same list has one device per file, entered on the page, and no title is read.
+$perFile = $service->preview($headFile, $fileId, '0260', $words);
+check($perFile['mode'] === 'file' && $perFile['relations'] && !array_filter($perFile['relations'], static fn(array $row): bool => isset($row['via']) || $row['device']['id'] !== 72)
+	&& !array_filter($perFile['held'], static fn(array $row): bool => isset($row['heading'])) && fails(static fn() => $service->preview($headFile, $fileId, '', $words)) === 'ITEMS_SOURCE_RELATION_DEVICE', 'One device per file as before');
+$view->sourceRelations = $headed;
+$page = $view->render('partials/source-relations.phtml');
+foreach (['aus Abschnittsüberschrift „' . $fan . '“', 'aus Abschnittsüberschrift „1.1.2 Lüfter 910 &amp; &quot;Halter&quot; &lt;Serie&gt; (Mod. 0272)“', 'Abschnitt „1.1 Lüftergruppe“', 'Abschnitt „1.3 Kit &amp; &quot;Satz&quot; AB-1-2“',
+	'unter keiner Abschnittsüberschrift, die ein vorhandenes Gerät nennt', 'Die Abschnittsüberschrift nennt ihre Geräte nicht eindeutig'] as $part) check(str_contains($page, $part), 'The page with section titles shows ' . $part . ': ' . $page);
+check(!preg_match('/ITEMS_[A-Z_]+/', $page) && !str_contains($page, '<Serie>') && !str_contains($page, '"Satz"') && $relations() === $stored, 'The page escapes the titles and the preview wrote nothing: ' . $page);
+$service->save($headFile, $headId, '', $words, $headed['fingerprint']);
+$headNotes = array_map(static fn(array $row): array => [(int)$row['itemid'], (int)$row['relateditemid'], $row['note']], array_slice($relations(), count($stored)));
+check($headNotes === [[70, 102, 'Aus „synth-abschnitte.pdf“, Seite 1 · Menge 2 · aus Abschnittsüberschrift „' . $fan . '“'], [71, 102, 'Aus „synth-abschnitte.pdf“, Seite 1 · Menge 2 · aus Abschnittsüberschrift „' . $fan . '“'],
+	[72, 102, 'Aus „synth-abschnitte.pdf“, Seite 1 · Menge 2 · aus Abschnittsüberschrift „' . $fan . '“'], [73, 103, 'Aus „synth-abschnitte.pdf“, Seite 1 · Menge 1 · aus Abschnittsüberschrift „' . $signs . '“'],
+	[71, 101, 'Aus „synth-abschnitte.pdf“, Seite 2 · Menge 3 · aus Abschnittsüberschrift „1.4 Ersatz für 0147“'],
+	[71, 103, 'Aus „synth-abschnitte.pdf“, Seite 2 · Menge 2 · aus Abschnittsüberschrift „1.4 Ersatz für 0147“']] && ($again = $service->preview($headFile, $headId, '', $words)['summary'])['new'] === 0 && $money() === $beforeHead,
+	'The relations from the section titles: ' . json_encode([$headNotes, $again, $money() === $beforeHead], JSON_UNESCAPED_UNICODE));
 
 // The file of a case of manufacturer 3 is not read by another manufacturer's rule.
 $foreign = $formats->save(4, 'Ersatzteile', $rule);

@@ -172,14 +172,14 @@ final class Items_Service_SourceRuleForm
 			if(!is_int($index) || !isset($heads[$index]) || $meaning === '') continue;
 			$entries[] = [$heads[$index], $meaning, $text($units[$index] ?? '') ?: null, $text($conditions[$index] ?? '') ?: null];
 		}
-		// Devices as columns (P-D2); otherwise one device per file, or the column of the meaning "fits", or a text naming them
-		// (devicetext, P-D3).
+		// Devices as columns (P-D2) or named by the section titles (decision 14, form C); otherwise one device per file, or the
+		// column of the meaning "fits", or a text naming them (devicetext, P-D3).
 		$devices = $text($data['devices'] ?? '');
 		if($base) {
 			$here = array_flip(array_map([Items_Service_SourceFormat::class, 'same'], $heads));
 			// A column of the revision before that reads the devices another way than this form is not kept (DAT on P-D2).
 			$chosen = array_column($entries, 1);
-			$other = static fn(string $field): bool => $field === 'fits' && ($devices === 'matrix' || in_array('devicetext', $chosen, true)) || $field === 'devicetext' && ($devices === 'matrix' || in_array('fits', $chosen, true));
+			$other = static fn(string $field): bool => $field === 'fits' && ($devices !== '' || in_array('devicetext', $chosen, true)) || $field === 'devicetext' && ($devices !== '' || in_array('fits', $chosen, true));
 			foreach($base['columns'] as $field => $texts) if(!$other($field)) foreach($texts as $head) if(!isset($here[Items_Service_SourceFormat::same($head)])) $entries[] = [$head, $field, null, null];
 			foreach($base['attributes'] ?? [] as $entry) foreach($entry['headers'] as $head) if(!isset($here[Items_Service_SourceFormat::same($head)])) $entries[] = [$head, 'attr:'.$entry['attrkey'], $entry['unit'] ?? null, $entry['condition'] ?? null];
 		}

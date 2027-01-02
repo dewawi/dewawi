@@ -301,6 +301,7 @@ final class Items_Service_SourceTakeoverPage
 				// The one choice of the page the rule check only refuses in general: say which (KO VM-136).
 				if(($rule['number'] ?? null) !== null && $rule['number']['decimal'] === $rule['number']['thousands']) throw new DomainException('ITEMS_SOURCE_RULE_SIGNS');
 				if(($rule['devices'] ?? null) === 'matrix' && isset($rule['columns']['fits'])) throw new DomainException('ITEMS_SOURCE_RULE_DEVICES_FITS');
+				if(($rule['devices'] ?? null) === 'heading' && (isset($rule['columns']['fits']) || isset($rule['columns']['devicetext']))) throw new DomainException('ITEMS_SOURCE_RULE_DEVICES_HEADING');
 				if(isset($rule['columns']['devicetext']) && (($rule['devices'] ?? null) === 'matrix' || isset($rule['columns']['fits']))) throw new DomainException('ITEMS_SOURCE_RULE_DEVICES_TEXT');
 				$id = $formats->save($file['manufacturerid'], $name, $rule);
 				$formats->review($id);

@@ -239,6 +239,12 @@ subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/au
 subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
                 + "file_put_contents($argv[1] . '/Teile Liste MX.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Teile Liste MX']], PdfTableFixtures::table([20, 60, 110], 40, [['Teilenummer', 'Beschreibung', 'Passend für'], ['MX-30', 'Dichtung', 'MX-10-MX-12'], ['MX-12', 'Halter', null]]))]));",
                 str(files)], check=True, cwd=repository)
+# Spare parts under numbered section titles naming their devices, without a column for them (decision 14, form C): MX-10
+# under a title naming MX-12 among signs to escape, MX-30 under a title naming a range with a dash, which is held.
+subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
+                + "file_put_contents($argv[1] . '/Teile Abschnitte MX.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Teile Abschnitte MX']], PdfTableFixtures::table([20, 45, 80, 150], 40, [['Pos.', 'Teilenummer', 'Beschreibung', 'Menge'],"
+                + " ['1.1', null, 'Halter & <Satz> (Mod. MX-12)'], ['1', 'MX-10', 'Kuehler', '1'], ['1.2', null, 'Dichtungen MX-10–MX-12'], ['2', 'MX-30', 'Dichtung', '1']]))]));",
+                str(files)], check=True, cwd=repository)
 (root / "cron/cli").mkdir(parents=True)
 shutil.copy(repository / "application/cli/source-worker.php", root / "cron/cli/source-worker.php")
 
@@ -1278,6 +1284,56 @@ try:
         notes = sql("SELECT GROUP_CONCAT(CONCAT(i.sku, '>', p.manufacturersku, ':', r.note) ORDER BY i.sku, p.manufacturersku SEPARATOR '|') FROM itemrelation r JOIN item i ON i.id = r.itemid JOIN item p ON p.id = r.relateditemid WHERE r.deleted = 0 AND r.type = 'sparepart' AND r.note LIKE '%Teile Liste MX%'")
         verify(not taken["alerts"] and not taken["raw"] and notes and all(" · aus der Liste „MX-10-MX-12“" in note or note.endswith(" · leere Zelle bedeutet: gilt für alle Geräte der Liste · Beleg in der Unterlage: „Legende S. 1: leer = <alle>“") for note in notes.split("|")), f"The parts taken over with how they were read: {taken['status']} {notes}")
         checks += 4
+        # Decision 14, form C: the section titles name the devices; the choice is the third way of "Geräte der Teile", the page
+        # asks for no device, the preview names the title each device comes from, and a title naming a range holds its part.
+        driver.emulate_viewport(390)
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&manufacturerid={manufacturer}")
+        loaded("!!document.querySelector('#source-files')")
+        driver.command("POST", f"/element/{driver.element('#source-files')}/value", {"text": str(files / "Teile Abschnitte MX.pdf")})
+        wait("return document.querySelectorAll('.dw-source-progress li[data-state=sent]').length === 1", 60)
+        worker()
+        wait("return [...document.querySelectorAll('[data-source-state=done] a')].some(a => a.innerText.indexOf('Teile Abschnitte') >= 0)", 30)
+        driver.execute("[...document.querySelectorAll('[data-source-state=done] a')].find(a => a.innerText.indexOf('Teile Abschnitte') >= 0).click();")
+        loaded("!!document.querySelector('[data-source-rules]')")
+        submit("[data-source-rules] a[href*='area=relation']")
+        loaded("!!document.querySelector('#source-rule-devices')")
+        ways = driver.execute("return [[...document.querySelectorAll('#source-rule-devices option')].map(o => [o.value, o.text]), document.querySelector('#source-rule-devices-hint').innerText];")
+        verify(ways[0] == [["", "Ein Gerät je Datei oder Zeile"], ["matrix", "Jedes Gerät eine Spalte"], ["heading", "Überschrift nennt die Geräte"]] and "nummerierte Abschnittsüberschrift über den Teilen" in ways[1], f"The ways of the devices: {ways}")
+        driver.execute("var m = {'Teilenummer': 'manufacturersku', 'Menge': 'quantity'}; document.querySelectorAll('.dw-source-rule-heads > li').forEach(li => { var head = li.querySelector('strong').innerText; var s = li.querySelector('select[name^=meaning]'); s.value = m[head] || ''; s.dispatchEvent(new Event('change', {bubbles: true})); });"
+                       + "document.querySelector('#source-rule-devices').value = 'heading'; document.querySelector('#source-rule-type').value = 'sparepart'; document.querySelector('#source-rule-name').value = 'Kaelte Nord – Teile nach Abschnitten';")
+        chosen = driver.execute(editor)
+        verify(not chosen["errors"] and not chosen["raw"] and driver.execute("var s = document.querySelector('#source-rule-devices'); return s.getBoundingClientRect().right <= innerWidth + 1 && s.options[s.selectedIndex].text === 'Überschrift nennt die Geräte';"), f"The choice at 390 px: {chosen}")
+        driver.execute("document.querySelector('#source-rule-devices').scrollIntoView();")
+        shot("rule-relation-heading-390")
+        driver.emulate_viewport(1280)
+        driver.execute("document.querySelector('#source-rule-devices').scrollIntoView();")
+        shot("rule-relation-heading-1280")
+        relations_before = sql("SELECT COUNT(*) FROM itemrelation")
+        submit("button[name=step][value=rule]")
+        loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('gespeichert und gewählt') >= 0) && !!document.querySelector('section[aria-labelledby=source-relations]')")
+        parts = driver.execute(page)
+        driver.execute("document.querySelector('section[aria-labelledby=source-relations] details').open = true;")
+        section = driver.execute("return document.querySelector('section[aria-labelledby=source-relations]').innerText;")
+        verify(json.loads(sql("SELECT mapping_json FROM sourceformat ORDER BY id DESC LIMIT 1")) == {"version": 1, "area": "relation", "type": "sparepart", "devices": "heading", "columns": {"manufacturersku": ["Teilenummer"], "quantity": ["Menge"]}}
+               and "für A-2 · aus Abschnittsüberschrift „1.1 Halter & <Satz> (Mod. MX-12)“" in section and "Abschnitt „1.2 Dichtungen MX-10–MX-12“" in section and "nennt ihre Geräte nicht eindeutig" in section
+               and driver.execute("return document.getElementsByTagName('satz').length === 0 && !document.querySelector('#source-relation-device');")
+               and sql("SELECT COUNT(*) FROM itemrelation") == relations_before and not parts["alerts"] and not parts["raw"] and not parts["errors"] and parts["overflow"] <= 1, f"The parts under section titles: {parts['alerts']} {section}")
+        driver.execute("document.querySelector('section[aria-labelledby=source-relations]').scrollIntoView();")
+        shot("takeover-relations-heading-1280")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(page)
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and driver.execute("return [...document.querySelectorAll('section[aria-labelledby=source-relations] tbody td > *, section[aria-labelledby=source-relations] tbody th > *')].every(n => n.getBoundingClientRect().right <= n.closest('td, th').getBoundingClientRect().right + 1);"),
+               f"The parts under section titles at 390 px: {narrow['overflow']}")
+        driver.execute("document.querySelector('section[aria-labelledby=source-relations]').scrollIntoView();")
+        shot("takeover-relations-heading-390")
+        driver.emulate_viewport(1280)
+        driver.execute("document.querySelectorAll('input[name^=take]').forEach(box => box.checked = box.name === 'take[relation]');")
+        submit("button[value=confirm]")
+        loaded("!!document.querySelector('ul[role=status]')")
+        taken = driver.execute(page)
+        notes = sql("SELECT GROUP_CONCAT(CONCAT(i.sku, '>', p.manufacturersku, ':', r.note) ORDER BY i.sku SEPARATOR '|') FROM itemrelation r JOIN item i ON i.id = r.itemid JOIN item p ON p.id = r.relateditemid WHERE r.deleted = 0 AND r.note LIKE '%Teile Abschnitte MX%'")
+        verify(not taken["alerts"] and not taken["raw"] and notes == "A-2>MX-10:Aus „Teile Abschnitte MX.pdf“, Seite 1 · Menge 1 · aus Abschnittsüberschrift „1.1 Halter & <Satz> (Mod. MX-12)“", f"The part taken over from its section title: {taken['status']} {notes}")
+        checks += 6
     finally:
         driver.close()
 finally:

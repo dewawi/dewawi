@@ -67,7 +67,7 @@ final class Items_Service_SourceFormat
 	 * - relation: the type of the parts (spare part or accessory); quantity and recommended are read as text only. The
 	 *   devices: one per file, or a column "fits" of the rows, or devices: matrix when every device is a column (P-D2), or a
 	 *   column "devicetext" whose text names the device among other words (P-D3), then optionally with the series of its
-	 *   model names. One rule reads the devices one way only. With a column "fits" the other ways it names devices
+	 *   model names, or devices: heading when the section title above the rows names them (decision 14, form C). One rule reads the devices one way only. With a column "fits" the other ways it names devices
 	 *   (Items_Service_SourceRelations::FITTING, decision 14) that are switched on, each once and in that order.
 	 */
 	public static function check(array $rule): array
@@ -87,7 +87,7 @@ final class Items_Service_SourceFormat
 				'pricelist' => ($rule['basis'] ?? null) === 'net' && in_array($rule['priceunit'] ?? null, Items_Service_PriceList::UNITS, true)
 					&& (($rule['currency'] ?? null) === null || is_string($rule['currency']) && preg_match('/^[A-Z]{3}$/D', $rule['currency'])) && isset($rule['columns']['listprice']),
 				'relation' => in_array($rule['type'] ?? null, Items_Service_SourceRelations::TYPES, true) && !(isset($rule['columns']['fits']) && isset($rule['columns']['devicetext']))
-					&& (!array_key_exists('devices', $rule) || $rule['devices'] === 'matrix' && !isset($rule['columns']['fits']) && !isset($rule['columns']['devicetext']))
+					&& (!array_key_exists('devices', $rule) || in_array($rule['devices'], ['matrix', 'heading'], true) && !isset($rule['columns']['fits']) && !isset($rule['columns']['devicetext']))
 					&& (!array_key_exists('series', $rule) || isset($rule['columns']['devicetext']) && is_int($rule['series']) && $rule['series'] > 0)
 					&& (!array_key_exists('fitting', $rule) || isset($rule['columns']['fits']) && is_array($rule['fitting']) && $rule['fitting'] && !array_filter($rule['fitting'], static fn($way): bool => !is_string($way))
 						&& $rule['fitting'] === array_values(array_intersect(Items_Service_SourceRelations::FITTING, $rule['fitting'])))
@@ -144,7 +144,7 @@ final class Items_Service_SourceFormat
 			return ['version' => self::VERSION, 'area' => $area, 'number' => $number, 'columns' => $columns, 'attributes' => $attributes, 'models' => $models] + ($series === null ? [] : ['series' => $series]);
 		}
 		// A rule without devices as columns, series or other ways of the column "fits" keeps the form of P-D.
-		if($area === 'relation') return ['version' => self::VERSION, 'area' => $area, 'type' => $rule['type']] + (isset($rule['devices']) ? ['devices' => 'matrix'] : []) + ['columns' => $columns]
+		if($area === 'relation') return ['version' => self::VERSION, 'area' => $area, 'type' => $rule['type']] + (isset($rule['devices']) ? ['devices' => $rule['devices']] : []) + ['columns' => $columns]
 			+ (isset($rule['series']) ? ['series' => $rule['series']] : []) + (isset($rule['fitting']) ? ['fitting' => $rule['fitting']] : []) + (isset($rule['evidence']) ? ['evidence' => $rule['evidence']] : []);
 		if($area === 'pricelist') return ['version' => self::VERSION, 'area' => $area, 'basis' => 'net', 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'], 'number' => $number, 'columns' => $columns];
 		// The units the read lengths and weights are given in: exactly those of the kinds read.
@@ -331,7 +331,9 @@ final class Items_Service_SourceFormat
 				}
 				foreach($row['cells'] as $cell) if($cell['column'] === null) foreach($columns as $column) if(min($cell['box'][2], $column['x1']) - max($cell['box'][0], $column['x0']) > 0) $unclear = true;
 				if(!array_filter($values, static fn($value) => trim($value) !== '')) continue;
-				$lines[] = ['line' => ++$line, 'page' => (int)$row['page'], 'table' => (int)$table['table'], 'row' => (int)$row['row'], 'values' => $values, 'unclear' => $unclear];
+				// The section title above the row (DEEC_Pdf_Tables), for a rule reading the devices from it.
+				$lines[] = ['line' => ++$line, 'page' => (int)$row['page'], 'table' => (int)$table['table'], 'row' => (int)$row['row'], 'values' => $values, 'unclear' => $unclear]
+					+ (isset($row['heading']['text']) ? ['heading' => (string)$row['heading']['text']] : []);
 			}
 		}
 		return [$lines, $used, $titles];

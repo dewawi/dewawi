@@ -53,6 +53,7 @@ $title = $this->translate('ITEMS_SOURCE_RELATIONS');
 			<tbody>
 			<?php foreach($preview['held'] as $row): // The place in the document under the number, so the reason keeps room on a phone. ?>
 			<tr><td><?php echo $e($row['identifier'] !== '' ? $row['identifier'] : '–'); ?><?php if(isset($row['fits'])): ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_RELATION_FITS').' '.$row['fits']); ?></small><?php endif; ?>
+				<?php if(isset($row['heading'])): // The section title that names no device clearly, as it stands (form C). ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_RELATION_HEADING', [$row['heading']])); ?></small><?php endif; ?>
 				<br><small><?php echo $e(implode(' · ', array_filter([$this->translate('ITEMS_PRICELIST_LINE').' '.(int)$row['line'], $row['page'] ? $this->translate('ITEMS_SOURCE_PAGE').' '.(int)$row['page'] : null]))); ?></small></td>
 				<td><?php echo $e($this->translate('ITEMS_IMPORT_REASON_'.$row['reason'])); ?>
 				<?php if(isset($row['described'])): // The text that names no single device, as it stands, beside the reason so it keeps room on a phone. ?><br><small><?php echo $e($this->translate('ITEMS_SOURCE_RELATION_DESCRIBED', [$row['described']])); ?></small><?php endif; ?>

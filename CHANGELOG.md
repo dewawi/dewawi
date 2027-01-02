@@ -183,6 +183,12 @@
 - E-Mail › Posteingang: KI-Hinweis und Zusammenfassung stehen in einer Zeile unter einem einzigen „KI ·“
   („KI · Angebotsanfrage: …“), höchstens zweizeilig in jeder Breite und vollständig beim Aufklappen der Zeile; die
   Hinweise beginnen bündig unter der Vorschau. Ohne Datenbank-Update.
+- Artikel › Herstellerunterlagen › Zubehör und Ersatzteile: Eine Formatregel kann die Geräte einer Liste ohne eigene
+  Spalte aus den nummerierten Abschnittsüberschriften über den Teilen lesen (*Überschrift nennt die Geräte*,
+  ohne Auswahl aus), etwa „1.1.1 Lüfter (Mod. 0140-0147-0260)“. Zugeordnet wird nur, was eindeutig vorhandene
+  Geräte des Herstellers nennt; Vorschau und Notiz nennen die Überschrift, Zeilen ohne solche Überschrift oder mit
+  unklarer bleiben mit Grund zurückgestellt, übernommen wird erst nach Bestätigung. Ohne Datenbank-Update.
+  [Details](docs/documents.md#limits-of-the-take-over)
 - Artikel › Herstellerunterlagen › Zubehör und Ersatzteile: Eine Formatregel mit der Spalte *Passend für* kann zwei
   weitere Schreibweisen lesen, jede einzeln einzuschalten und ohne Haken aus: *0140-0147* als die Geräte 0140 und 0147
   (nur wenn jedes Stück eindeutig ein vorhandenes Gerät nennt, nie als Bereich) und eine leere Zelle als alle Geräte, die

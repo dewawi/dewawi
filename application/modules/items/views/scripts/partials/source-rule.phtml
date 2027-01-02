@@ -118,7 +118,7 @@ $number = $start['number'];
 			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-type"><?php echo $this->translate('ITEMS_SOURCE_RULE_TYPE'); ?></label>
 				<select class="dw-select" id="source-rule-type" name="type"><?php foreach(Items_Service_SourceRelations::TYPES as $type) echo $option($type, $this->translate('ITEMS_RELATION_TYPE_'.strtoupper($type)), $start['type'] === $type); ?></select></div>
 			<div class="dw-field dw-field--col-6"><label class="dw-label" for="source-rule-devices"><?php echo $this->translate('ITEMS_SOURCE_RULE_DEVICES'); ?></label>
-				<select class="dw-select" id="source-rule-devices" name="devices" aria-describedby="source-rule-devices-hint"><?php foreach(['', 'matrix'] as $devices) echo $option($devices, $this->translate('ITEMS_SOURCE_RULE_DEVICES_'.($devices ?: 'rows')), $start['devices'] === $devices); ?></select>
+				<select class="dw-select" id="source-rule-devices" name="devices" aria-describedby="source-rule-devices-hint"><?php foreach(['', 'matrix', 'heading'] as $devices) echo $option($devices, $this->translate('ITEMS_SOURCE_RULE_DEVICES_'.($devices ?: 'rows')), $start['devices'] === $devices); ?></select>
 				<small id="source-rule-devices-hint"><?php echo $this->translate('ITEMS_SOURCE_RULE_DEVICES_HINT'); ?></small></div>
 			<?php if($editor['series']) { // Only a text naming the devices reads model names: the series is shown with a head of that meaning (VM-215,
 				// js/item-source-takeover.js), also with one the search hides ("kept").

@@ -366,6 +366,17 @@ What the take-over of a manufacturer document does not do yet, and what to do by
   A part fitting a device read one of these ways names it in the preview (*aus der Liste „0140-0147“*,
   *leere Zelle bedeutet: gilt für alle Geräte der Liste*) and in the note of the relation. Nothing is added before the
   confirmation of the take-over, and no device is invented.
+- **Devices named in section titles.** With *Überschrift nennt die Geräte* (a choice of
+  *Geräte der Teile*, off by default, for a list without a column naming the devices) each row takes
+  its devices from the numbered section title above it in its table (such as *1.1.1 Ventilatori D.800
+  (Mod. 0140-0147-0260)*), also across a page break, until the next title. The title is read like a
+  description (below, without series, only items of the rule's manufacturer), and a word joining
+  devices by hyphens names them as a list under the rules of *Bindestrich trennt Geräte*. The preview
+  and the note name the title each device comes from (*aus Abschnittsüberschrift „…“*). A row under
+  no title, or under one naming no existing device, is held back (*unter keiner
+  Abschnittsüberschrift, die ein vorhandenes Gerät nennt*); one whose title names an item only as a
+  range (*0140–0147*), as part of a word or with an entry meaning several items is held back as not
+  clear. Nothing is added before the confirmation of the take-over.
 - **Devices named in the description.** With *Beschreibung, die das Gerät nennt* each group of up to
   three words of the text (as in *Dichtung für i-HWAK 0121*) is looked up as an item number, a
   manufacturer number (also written otherwise) and a model name of the rule's manufacturer, and names

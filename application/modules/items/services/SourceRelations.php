@@ -12,7 +12,9 @@
 //   heads are named as not read; a row repeating a head of the rule starts a second head in the table, whose columns may
 //   name other devices (another series below the first), so it and the rows below it are held back (matrix_head);
 // - description: a column "devicetext", such as the description, names the device of each part among other words (P-D3);
-//   see described().
+//   see described();
+// - heading: the section title above the rows (DEEC_Pdf_Tables, "1.1.1 Ventilatori (Mod. 0140-0147)") names the devices of
+//   each row below it among other words (devices: heading, decision 14 form C); see headed().
 // A device text naming no or several items of the manufacturer holds back its parts with the reason.
 // - Parts are matched like a price list of the rule's manufacturer (Items_Service_ItemIdentity); a row without a unique
 //   item, with an unclear cell or naming the device itself is held back with its reason. Rows of one part of one device
@@ -27,14 +29,14 @@ final class Items_Service_SourceRelations
 	public const TYPES = ['sparepart', 'accessory'];
 	// The other ways a "fits" column may name the devices, each switched on by itself in a rule (decision 14), in this order.
 	public const FITTING = ['list', 'all'];
-	// The pieces between hyphens of a word of a "fits" text that are looked up in their runs, and the words of a text that
-	// are (listed(), VM-232); a longer text is not taken apart.
 	// The length of the text naming where the document says that an empty cell means all devices of the list.
 	public const EVIDENCE = 160;
+	// The pieces between hyphens of a word of a "fits" text that are looked up in their runs, and the words of a text that
+	// are (listed(), VM-232); a longer text is not taken apart.
 	private const PIECES = 8;
 	private const WORDS = 12;
 	// Why a row is held back; each has its text ITEMS_IMPORT_REASON_<reason>.
-	public const REASONS = ['unclear', 'identifier', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'part_twice', 'device', 'fits_empty', 'device_missing', 'device_ambiguous', 'device_none', 'device_several', 'device_partial', 'fits_several', 'list_unclear', 'matrix_head'];
+	public const REASONS = ['unclear', 'identifier', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'part_twice', 'device', 'fits_empty', 'device_missing', 'device_ambiguous', 'device_none', 'device_several', 'device_partial', 'fits_several', 'list_unclear', 'matrix_head', 'heading_none', 'heading_unclear'];
 	public const SHOWN = 200;
 	// The answers of a "recommended" column, compared without case (yes in Italian, English, German, French, Spanish, or a mark).
 	private const YES = ['si', 'sì', 'sí', 'yes', 'y', 'ja', 'j', 'oui', 'x', '1', '●', '•', '✓', '✔'];
@@ -159,19 +161,21 @@ final class Items_Service_SourceRelations
 				'column' => array_fill_keys(self::split($values['fits'] ?? ''), $quantity),
 				'matrix' => self::marks($document['tables'], $line, $matrix[$line['table']] ?? [], $quantity),
 				'description' => ($values['devicetext'] ?? '') === '' ? [] : [$values['devicetext'] => $quantity],
+				'heading' => ($line['heading'] ?? '') === '' ? [] : [$line['heading'] => $quantity],
 			};
 			foreach($fits as $name => $value) if($value === false) { $held[] = $row + ['reason' => 'unclear', 'fits' => (string)$name]; unset($fits[$name]); }
 			$empty = !$fits && !array_filter($held, static fn(array $done) => $done['line'] === $line['line']);
-			if(!$fits && !($empty && $all)) { if($mode !== 'file' && $empty) $held[] = $row + ['reason' => 'fits_empty']; continue; }
+			if(!$fits && !($empty && $all)) { if($mode !== 'file' && $empty) $held[] = $row + ['reason' => $mode === 'heading' ? 'heading_none' : 'fits_empty']; continue; }
 			$texts += array_fill_keys(array_map('strval', array_keys($fits)), true);
 			$entries[] = $row + ['sku' => $values['sku'] ?? '', 'manufacturersku' => $values['manufacturersku'] ?? '', 'gtin' => '', 'fits' => $fits, 'recommended' => self::recommended($values['recommended'] ?? '')]
 				+ ($fits ? [] : ['all' => $quantity]);
 		}
 		$devices = match($mode) { 'file' => [$chosen['text'] => $chosen], 'column' => $this->listed($identity, array_keys($texts), $format['manufacturerid'], in_array('list', $fitting, true), $lock), 'matrix' => array_column(array_merge(...array_values(array_map('array_values', $matrix))), null, 'text'),
-			'description' => $this->described($identity, array_keys($texts), $format['manufacturerid'], $rule['series'] ?? null, $lock) };
+			'description' => $this->described($identity, array_keys($texts), $format['manufacturerid'], $rule['series'] ?? null, $lock), 'heading' => $this->headed($identity, array_keys($texts), $format['manufacturerid'], $lock) };
 		$listed = $all ? self::all($devices, $document['partial']) : null;
-		// Where a held row shows the device text: as "fits" before it, a description as it stands, nothing with one per file.
-		$where = static fn(string $name): array => match($mode) { 'file' => [], 'description' => ['described' => mb_substr($name, 0, 255)], default => ['fits' => $name] };
+		// Where a held row shows the device text: as "fits" before it, a description or section title as it stands, nothing with
+		// one per file.
+		$where = static fn(string $name): array => match($mode) { 'file' => [], 'description' => ['described' => mb_substr($name, 0, 255)], 'heading' => ['heading' => mb_substr($name, 0, 255)], default => ['fits' => $name] };
 		['results' => $matches, 'items' => $found, 'keys' => $keys] = $identity->resolve($entries, $format['manufacturerid'], $lock);
 		$groups = [];
 		foreach($entries as $index => $entry) {
@@ -192,7 +196,7 @@ final class Items_Service_SourceRelations
 			foreach($entry['fits'] as $name => $quantity) {
 				$name = (string)$name;
 				$target = $mode === 'description' ? self::pick($devices[$name], $match['itemid'], $name) : $devices[$name];
-				foreach($target['list'] ?? [$target] as $one) $targets[] = [$name, $quantity, $one, isset($target['list']) ? ['list', $name] : null];
+				foreach($target['list'] ?? [$target] as $one) $targets[] = [$name, $quantity, $one, isset($target['list']) ? [$mode === 'heading' ? 'heading' : 'list', $name] : null];
 			}
 			foreach($targets as [$name, $quantity, $target, $via]) {
 				$reason = $target['reason'] ?? ($target['id'] === $match['itemid'] ? 'device' : null);
@@ -226,7 +230,7 @@ final class Items_Service_SourceRelations
 				'recommended' => $entry['recommended'], 'note' => mb_substr($note, 0, 255), 'state' => $state, 'duplicates' => array_column(array_slice($group, 1), 'line'),
 				'device' => array_intersect_key($entry['device'], array_flip(['id', 'sku', 'title']))] + ($entry['via'] ? ['via' => $entry['via']] : []);
 		}
-		usort($held, static fn(array $a, array $b) => [$a['line'], $a['fits'] ?? $a['described'] ?? ''] <=> [$b['line'], $b['fits'] ?? $b['described'] ?? '']);
+		usort($held, static fn(array $a, array $b) => [$a['line'], $a['fits'] ?? $a['described'] ?? $a['heading'] ?? ''] <=> [$b['line'], $b['fits'] ?? $b['described'] ?? $b['heading'] ?? '']);
 		$summary['held'] = count($held);
 		$summary['missing'] = count(array_filter($held, static fn(array $row) => $row['reason'] === 'missing'));
 		$summary['devices'] = count(array_unique(array_column(array_column($relations, 'device'), 'id')));
@@ -363,8 +367,7 @@ final class Items_Service_SourceRelations
 		$digits = static fn(string $name): bool => (bool)preg_match('/^[\d\s.,\/\-‐‑–—]+$/uD', $name);
 		$named = $runs = [];
 		foreach($texts as $text) {
-			$words = array_values(array_filter(array_map(static fn(string $word): string => (string)preg_replace(['/^[\p{Ps}\p{Pi}"\',;:!?]+/u', '/(?<!\d)["\']+$|[\p{Pe}\p{Pf},;:!?.]+$/u'], '', $word),
-				preg_split('/\s+/u', (string)$text) ?: []), 'strlen'));
+			$words = self::words((string)$text);
 			$measures = Items_Service_AttributeUnits::measures($words);
 			// Each name with whether it may be a model name here and whether it is part of a measure; the parts of a word only to
 			// find names within it.
@@ -403,6 +406,56 @@ final class Items_Service_SourceRelations
 			$named[$text] = $entry;
 		}
 		return $named;
+	}
+
+	// The words of a text between spaces, without the punctuation around them; an inch sign after a digit stays.
+	private static function words(string $text): array
+	{
+		return array_values(array_filter(array_map(static fn(string $word): string => (string)preg_replace(['/^[\p{Ps}\p{Pi}"\',;:!?]+/u', '/(?<!\d)["\']+$|[\p{Pe}\p{Pf},;:!?.]+$/u'], '', $word),
+			preg_split('/\s+/u', $text) ?: []), 'strlen'));
+	}
+
+	// The devices each section title names (form C), by title: the items of the manufacturer its words name as a description
+	// does (described(), without series), and the devices a word joins by hyphens as a list of them (chain(), as "Mod.
+	// 0140-0147-0260"), as ['list' => devices by id] with the title as their text. A title naming no item gives
+	// heading_none. One naming an item in a way not read as such (a range "0140–0147" or "FH-12–FH-15", a piece of a word)
+	// or with a run naming several items names its devices not clearly (heading_unclear): its rows are held back.
+	private function headed(Items_Service_ItemIdentity $identity, array $texts, int $manufacturer, string $lock): array
+	{
+		$texts = array_values(array_unique(array_map('strval', $texts)));
+		$plain = array_combine($texts, array_map([self::class, 'hyphens'], $texts));
+		$named = $this->described($identity, array_values(array_unique($plain)), $manufacturer, null, $lock);
+		// The runs of each word: its pieces between dashes and slashes, and the runs of their parts between hyphens.
+		$words = []; $lookup = [];
+		foreach($plain as $text => $clean) foreach(self::words($clean) as $word) {
+			$runs = [];
+			foreach(preg_split('/[\/‐‑–—]+/u', $word) ?: [] as $segment) {
+				$pieces = array_slice(explode('-', $segment), 0, self::PIECES);
+				for($start = 0; $start < count($pieces); $start++) for($end = $start; $end < count($pieces); $end++) $runs[] = implode('-', array_slice($pieces, $start, $end - $start + 1));
+			}
+			$words[$text][$word] = array_values(array_unique(array_filter($runs, 'strlen')));
+			$lookup = array_merge($lookup, $words[$text][$word]);
+		}
+		$found = $this->devices($identity, array_values(array_unique($lookup)), $manufacturer, $lock);
+		// Only items of the manufacturer name a device in a title, as in a description.
+		$ids = array_values(array_filter(array_map(static fn(array $device): int => (int)($device['id'] ?? 0), $found)));
+		$own = $ids ? array_flip(array_map('intval', $this->db->fetchCol('SELECT id FROM item WHERE clientid = ? AND manufacturerid = ? AND id IN ('.implode(', ', $ids).')'.$lock, [$this->clientId, $manufacturer]))) : [];
+		foreach($found as $run => $device) if(isset($device['id']) && !isset($own[$device['id']])) unset($found[$run]);
+		$headings = [];
+		foreach($plain as $text => $clean) {
+			$entry = $named[$clean];
+			$list = $mentioned = [];
+			$unclear = (bool)$entry['ambiguous'];
+			foreach(array_keys($entry['unique']) as $id) $list[$id] = ['id' => $id, 'sku' => (string)$entry['items'][$id]['sku'], 'title' => (string)$entry['items'][$id]['title']];
+			foreach($words[$text] ?? [] as $word => $runs) {
+				foreach(self::chain((string)$word, $found)['list'] ?? [] as $device) $list[$device['id']] = array_intersect_key($device, array_flip(['id', 'sku', 'title']));
+				foreach($runs as $run) if(isset($found[$run]['id'])) $mentioned[$found[$run]['id']] = true; elseif(($found[$run]['reason'] ?? '') === 'device_ambiguous') $unclear = true;
+			}
+			ksort($list);
+			$headings[$text] = $unclear || array_diff_key($entry['partial'], $list) || array_diff_key($mentioned, $list) ? ['reason' => 'heading_unclear']
+				: ($list ? ['list' => array_map(static fn(array $device): array => $device + ['text' => $text], array_values($list))] : ['reason' => 'heading_none']);
+		}
+		return $headings;
 	}
 
 	// The device of part $part that a text names (described()), or the reason it is held: the part itself is never its own
@@ -463,7 +516,7 @@ final class Items_Service_SourceRelations
 	 */
 	public static function mode(array $rule): string
 	{
-		return isset($rule['columns']['fits']) ? 'column' : (isset($rule['columns']['devicetext']) ? 'description' : (($rule['devices'] ?? null) === 'matrix' ? 'matrix' : 'file'));
+		return isset($rule['columns']['fits']) ? 'column' : (isset($rule['columns']['devicetext']) ? 'description' : ($rule['devices'] ?? 'file'));
 	}
 
 	// The relations of the type that exist between the devices and the parts ("device:part" => true).
