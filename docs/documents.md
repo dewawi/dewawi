@@ -334,7 +334,9 @@ What the take-over of a manufacturer document does not do yet, and what to do by
   description of the part; or *Jedes Gerät eine Spalte*, where every column head that names exactly
   one item of the manufacturer is a device and a mark (*x*, *ja*, ✓) or a quantity in its cell lets
   the part fit it; the other heads are named as not read. A device text naming no or several items,
-  and a cell that is neither empty, a mark, a *no* nor a number, hold back that part for that device.
+  and a cell that is neither empty, a mark, a *no* nor a number, hold back that part for that device;
+  a text joining several devices by dashes, as a list or a range such as *0140-0147*, is held back as
+  such and assigned to none of them.
   Parts are found by their numbers like the rows of a price list; a row without a unique item is held
   back. The take-over only adds relations, never changes or removes one, and they apply at once;
   quantity and *empfohlen* go into the note of the relation. Items created from a spare-part list

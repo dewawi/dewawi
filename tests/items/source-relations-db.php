@@ -263,7 +263,8 @@ $fits = $formats->save(3, 'Passend', ['columns' => ['manufacturersku' => ['Teile
 $formats->review($fits);
 $byColumn = PdfTableFixtures::pdf([array_merge([[20, 20, 'Ersatzteile Baureihe FH']], PdfTableFixtures::table([20, 40, 80, 120, 140], 40, [['Pos.', 'Teilenummer', 'Beschreibung', 'Menge', 'Passend für'],
 	['1', 'P-100', 'Ventil', '2', 'FH-09, FH-12'], ['2', 'P-200', 'Dichtung', '1', 'FH-12 / FH-15'], ['3', 'P-300', 'Filter', '1', 'FH-99'], ['4', 'P-400', 'Motor', '1', null], ['5', 'P-500', 'Lüfter', '1', 'DUP-1'],
-	['6', 'FH-12', 'Gerät', '1', 'FH-12'], ['7', 'P-100', 'Ventil', '3', 'FH-12']]))]);
+	['6', 'FH-12', 'Gerät', '1', 'FH-12'], ['7', 'P-100', 'Ventil', '3', 'FH-12'], ['8', 'P-600', 'Schraube', '1', 'FH-12-FH-15'], ['9', 'P-600', 'Schraube', '1', 'FH-09 – FH-15'],
+	['10', 'P-600', 'Schraube', '1', 'FH-99-FH-12']]))]);
 [$columnFile] = $capture($byColumn, 'synth-passend.pdf');
 $byMatrix = PdfTableFixtures::pdf([array_merge([[20, 20, 'Zubehör Baureihe FH']], PdfTableFixtures::table([20, 40, 80, 110, 130, 150, 170], 40, [['Pos.', 'Teilenummer', 'Beschreibung', 'FH-09', 'FH-12', 'FH-15', 'Bemerkung'],
 	['1', 'P-400', 'Motor', 'x', '2', null, 'a'], ['2', 'P-500', 'Lüfter', '-', 'ja', '?', null], ['3', 'P-600', 'Schraube', null, null, null, 'b']]))]);
@@ -273,12 +274,14 @@ check($run['done'] === 2, 'The worker read both lists: ' . json_encode($run));
 $stored = $relations();
 $pairs = static fn(array $preview): array => array_map(static fn(array $row): array => [$row['line'], $row['itemid'], $row['device']['id'], $row['quantity'], $row['state']], $preview['relations']);
 $heldRows = static fn(array $preview): array => array_map(static fn(array $row): array => [$row['line'], $row['identifier'], $row['reason'], $row['fits'] ?? null, $row['lines'] ?? null], $preview['held']);
-// A column "fits": the device entered is not used; each device text names one item of the manufacturer, else its parts wait.
+// A column "fits": the device entered is not used; each device text names one item of the manufacturer, else its parts wait:
+// a text joining several devices by dashes, as a list or a range, says so and is assigned to none (DAT, HP.04: "0140-0147").
 $column = $service->preview($columnFile, $fits, '', $words);
 check($column['mode'] === 'column' && $column['device'] === null && $pairs($column) === [[1, 2, 1, '2', 'existing'], [2, 3, 12, '1', 'new'], [2, 3, 13, '1', 'new']], 'Parts per device: ' . json_encode($pairs($column)));
 check($heldRows($column) === [[1, 'P-100', 'part_twice', 'FH-12', [7]], [3, 'P-300', 'device_missing', 'FH-99', null], [4, 'P-400', 'fits_empty', null, null], [5, 'P-500', 'device_ambiguous', 'DUP-1', null],
-	[6, 'FH-12', 'device', 'FH-12', null], [7, 'P-100', 'part_twice', 'FH-12', [1]]], 'Held per device: ' . json_encode($heldRows($column)));
-check($column['summary'] === ['rows' => 7, 'new' => 2, 'existing' => 1, 'duplicates' => 0, 'held' => 6, 'missing' => 0, 'devices' => 3] && $column === $service->preview($columnFile, $fits, 'FH-09', $words) && $relations() === $stored,
+	[6, 'FH-12', 'device', 'FH-12', null], [7, 'P-100', 'part_twice', 'FH-12', [1]], [8, 'P-600', 'fits_several', 'FH-12-FH-15', null], [9, 'P-600', 'fits_several', 'FH-09 – FH-15', null],
+	[10, 'P-600', 'device_missing', 'FH-99-FH-12', null]], 'Held per device: ' . json_encode($heldRows($column)));
+check($column['summary'] === ['rows' => 10, 'new' => 2, 'existing' => 1, 'duplicates' => 0, 'held' => 9, 'missing' => 0, 'devices' => 3] && $column === $service->preview($columnFile, $fits, 'FH-09', $words) && $relations() === $stored,
 	'The column summary, the device field unused, nothing written: ' . json_encode($column['summary']));
 // Devices as columns: a mark takes the quantity of the row, a number is the quantity, a dash or an empty cell names no device,
 // anything else waits; heads naming no device are named.
@@ -289,7 +292,7 @@ check($matrix['mode'] === 'matrix' && $pairs($matrix) === [[1, 5, 1, '', 'existi
 	&& $matrix['unread'] === ['Pos.', 'Beschreibung', 'Bemerkung'] && $matrix['summary'] === ['rows' => 3, 'new' => 2, 'existing' => 1, 'duplicates' => 0, 'held' => 2, 'missing' => 0, 'devices' => 2],
 	'The matrix: ' . json_encode([$pairs($matrix), $heldRows($matrix), $matrix['unread'], $matrix['summary']]));
 // The pages: each part names its device, the held rows the device they name.
-foreach ([[$column, ['Ersatzteile für die Geräte, die die Liste je Teil nennt.', 'Geräte: 3', 'für FH-99', 'für DUP-1', 'Die Zeile nennt kein Gerät', 'Zu diesem Gerät gibt es keinen Artikel', 'Mehrere Artikel passen zu diesem Gerät', '>vorhanden<', '>neu<']],
+foreach ([[$column, ['Ersatzteile für die Geräte, die die Liste je Teil nennt.', 'Geräte: 3', 'für FH-99', 'für DUP-1', 'Die Zeile nennt kein Gerät', 'Zu diesem Gerät gibt es keinen Artikel', 'Mehrere Artikel passen zu diesem Gerät', 'für FH-12-FH-15', 'Die Zeile nennt mehrere Geräte in einer Angabe', '>vorhanden<', '>neu<']],
 	[$matrix, ['Empfohlenes Zubehör für die Geräte', 'Geräte: 2', 'werden nicht gelesen: Pos., Beschreibung, Bemerkung', 'für FH-15']]] as [$shownPreview, $parts]) {
 	$view->sourceRelations = $shownPreview;
 	$page = $view->render('partials/source-relations.phtml');

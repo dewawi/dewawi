@@ -210,6 +210,10 @@
   schlägt keinen Artikel vor. Ohne Datenbank-Update.
 - Artikel › Artikellisten › PDF: In der Matrix der Ausstattungsoptionen stehen *auf Anfrage* und *STD* im englischen
   PDF jetzt auf Englisch (*on request*, *std.*) statt fest auf Deutsch. Ohne Datenbank-Update.
+- Artikel › Herstellerunterlagen › Zubehör und Ersatzteile: Nennt eine Zelle *Passend für* mehrere Geräte in einer
+  Angabe, als Liste oder Bereich (etwa *0140-0147*), nennt das zurückgehaltene Teil jetzt diesen Grund statt „Zu diesem
+  Gerät gibt es keinen Artikel“; zugeordnet wird es wie bisher keinem der Geräte. Ohne Datenbank-Update.
+  [Details](docs/documents.md#limits-of-the-take-over)
 
 ## 1.3.3 – 31.12.2026
 

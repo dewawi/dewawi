@@ -688,6 +688,7 @@
 	'ITEMS_IMPORT_REASON_device_none' => 'The description names no item of the manufacturer as the device. Please enter the part on the item page of its device.',
 	'ITEMS_IMPORT_REASON_device_several' => 'The description names several devices. Please enter the part on the item page of each device or with the sheet “Relations” of the product import.',
 	'ITEMS_IMPORT_REASON_device_partial' => 'The description names devices only as part of an entry, such as within a range from–to. Please enter the part on the item page of each device or with the sheet “Relations” of the product import.',
+	'ITEMS_IMPORT_REASON_fits_several' => 'The row names several devices in one entry, such as a range from–to; the part is assigned to none of them. Please enter the part on the item page of each device or with the sheet “Relations” of the product import.',
 	'ITEMS_SOURCE_ATTRIBUTES' => 'Technical attributes from the document',
 	'ITEMS_SOURCE_ATTRIBUTE' => 'Attribute',
 	'ITEMS_SOURCE_PLACE' => 'Place in the document',

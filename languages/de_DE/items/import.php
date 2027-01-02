@@ -689,6 +689,7 @@
 	'ITEMS_IMPORT_REASON_device_none' => 'Die Beschreibung nennt keinen Artikel des Herstellers als Gerät. Das Teil bitte auf der Artikelseite des Geräts eintragen.',
 	'ITEMS_IMPORT_REASON_device_several' => 'Die Beschreibung nennt mehrere Geräte. Das Teil bitte auf der Artikelseite jedes Geräts oder mit dem Blatt „Beziehungen“ des Produktimports eintragen.',
 	'ITEMS_IMPORT_REASON_device_partial' => 'Die Beschreibung nennt Geräte nur als Teil einer Angabe, etwa in einem Bereich von–bis. Das Teil bitte auf der Artikelseite jedes Geräts oder mit dem Blatt „Beziehungen“ des Produktimports eintragen.',
+	'ITEMS_IMPORT_REASON_fits_several' => 'Die Zeile nennt mehrere Geräte in einer Angabe, etwa als Bereich von–bis; das Teil wird keinem davon zugeordnet. Das Teil bitte auf der Artikelseite jedes Geräts oder mit dem Blatt „Beziehungen“ des Produktimports eintragen.',
 	'ITEMS_SOURCE_ATTRIBUTES' => 'Technische Merkmale aus der Unterlage',
 	'ITEMS_SOURCE_ATTRIBUTE' => 'Merkmal',
 	'ITEMS_SOURCE_PLACE' => 'Stelle in der Unterlage',

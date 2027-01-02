@@ -22,8 +22,10 @@ final class Items_Service_SourceRelations
 {
 	public const FIELDS = ['sku', 'manufacturersku', 'quantity', 'recommended', 'fits', 'devicetext'];
 	public const TYPES = ['sparepart', 'accessory'];
+	// The pieces between hyphens of a word of a "fits" text that are looked up in their runs (listed()).
+	private const PIECES = 8;
 	// Why a row is held back; each has its text ITEMS_IMPORT_REASON_<reason>.
-	public const REASONS = ['unclear', 'identifier', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'part_twice', 'device', 'fits_empty', 'device_missing', 'device_ambiguous', 'device_none', 'device_several', 'device_partial'];
+	public const REASONS = ['unclear', 'identifier', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'part_twice', 'device', 'fits_empty', 'device_missing', 'device_ambiguous', 'device_none', 'device_several', 'device_partial', 'fits_several'];
 	public const SHOWN = 200;
 	// The answers of a "recommended" column, compared without case (yes in Italian, English, German, French, Spanish, or a mark).
 	private const YES = ['si', 'sì', 'sí', 'yes', 'y', 'ja', 'j', 'oui', 'x', '1', '●', '•', '✓', '✔'];
@@ -144,7 +146,7 @@ final class Items_Service_SourceRelations
 			$texts += array_fill_keys(array_map('strval', array_keys($fits)), true);
 			$entries[] = $row + ['sku' => $values['sku'] ?? '', 'manufacturersku' => $values['manufacturersku'] ?? '', 'gtin' => '', 'fits' => $fits, 'recommended' => self::recommended($values['recommended'] ?? '')];
 		}
-		$devices = match($mode) { 'file' => [$chosen['text'] => $chosen], 'column' => $this->devices($identity, array_keys($texts), $format['manufacturerid'], $lock), 'matrix' => array_column(array_merge(...array_values(array_map('array_values', $matrix))), null, 'text'),
+		$devices = match($mode) { 'file' => [$chosen['text'] => $chosen], 'column' => $this->listed($identity, array_keys($texts), $format['manufacturerid'], $lock), 'matrix' => array_column(array_merge(...array_values(array_map('array_values', $matrix))), null, 'text'),
 			'description' => $this->described($identity, array_keys($texts), $format['manufacturerid'], $rule['series'] ?? null, $lock) };
 		// Where a held row shows the device text: as "fits" before it, a description as it stands, nothing with one per file.
 		$where = static fn(string $name): array => match($mode) { 'file' => [], 'description' => ['described' => mb_substr($name, 0, 255)], default => ['fits' => $name] };
@@ -221,6 +223,26 @@ final class Items_Service_SourceRelations
 				break;
 			}
 		}
+		return $devices;
+	}
+
+	// The devices of the texts of a column "fits" (devices()); a text naming no item whose parts name several items of the
+	// manufacturer joins several devices or a range, as "0140-0147" (DAT, HP.04), and holds back its part as such
+	// (fits_several): it is not read which devices it means. The parts are the words between spaces, slashes and dashes
+	// other than the hyphen, and each run of their pieces between hyphens, so that "FH-12-FH-15" names FH-12 and FH-15.
+	private function listed(Items_Service_ItemIdentity $identity, array $texts, int $manufacturer, string $lock): array
+	{
+		$devices = $this->devices($identity, $texts, $manufacturer, $lock);
+		$parts = [];
+		foreach($devices as $text => $device) if(($device['reason'] ?? '') === 'device_missing') {
+			foreach(array_filter(preg_split('/[\s\/‐‑–—]+/u', (string)$text) ?: [], 'strlen') as $word) {
+				$pieces = array_slice(explode('-', $word), 0, self::PIECES);
+				for($start = 0; $start < count($pieces); $start++) for($end = $start; $end < count($pieces); $end++) $parts[$text][] = implode('-', array_slice($pieces, $start, $end - $start + 1));
+			}
+			$parts[$text] = array_values(array_unique(array_filter($parts[$text] ?? [], 'strlen')));
+		}
+		$found = $this->devices($identity, $parts ? array_merge(...array_values($parts)) : [], $manufacturer, $lock);
+		foreach($parts as $text => $list) if(count(array_unique(array_filter(array_map(static fn(string $part) => $found[$part]['id'] ?? null, $list)))) > 1) $devices[$text] = ['reason' => 'fits_several'];
 		return $devices;
 	}
 
