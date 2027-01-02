@@ -124,7 +124,21 @@ $number = $start['number'];
 				// js/item-source-takeover.js), also with one the search hides ("kept").
 				$described = array_keys(array_filter($editor['heads'], static fn(array $head): bool => ($start['meanings'][Items_Service_SourceFormat::same($head['text'])][0] ?? '') === 'devicetext'));
 				echo $series('ITEMS_SOURCE_RULE_SERIES_DEVICES', 'ITEMS_SOURCE_RULE_SERIES_DEVICES_HINT', ' data-source-rule-described'.(array_diff($described, $editor['shown']) ? '="kept"' : '').($described ? '' : ' hidden'));
-			} ?>
+			}
+			// The other ways a column "fits" names the devices, each ticked by itself (decision 14): shown with a head of that
+			// meaning, as the series above.
+			$fits = array_keys(array_filter($editor['heads'], static fn(array $head): bool => ($start['meanings'][Items_Service_SourceFormat::same($head['text'])][0] ?? '') === 'fits')); ?>
+			<fieldset class="dw-field dw-field--col-12 dw-source-rule-fitting" data-source-rule-fits<?php echo (array_diff($fits, $editor['shown']) ? '="kept"' : '').($fits ? '' : ' hidden'); ?> aria-describedby="source-rule-fitting-hint">
+				<legend class="dw-label"><?php echo $this->translate('ITEMS_SOURCE_RULE_FITTING'); ?></legend>
+				<?php foreach(Items_Service_SourceRelations::FITTING as $way): ?>
+				<label><input type="checkbox" name="fitting[]" value="<?php echo $way; ?>"<?php echo in_array($way, $start['fitting'], true) ? ' checked' : ''; ?>> <?php echo $e($this->translate('ITEMS_SOURCE_RULE_FITTING_'.$way)); ?></label>
+				<?php endforeach; ?>
+				<?php // Where the document says what an empty cell means, only while that way is ticked. ?>
+				<div class="dw-source-rule-evidence" data-source-rule-evidence<?php echo in_array('all', $start['fitting'], true) ? '' : ' hidden'; ?>><label class="dw-label" for="source-rule-evidence"><?php echo $this->translate('ITEMS_SOURCE_RULE_EVIDENCE'); ?></label>
+					<input class="dw-input" id="source-rule-evidence" name="evidence" value="<?php echo $e($start['evidence']); ?>" maxlength="<?php echo Items_Service_SourceRelations::EVIDENCE; ?>" aria-describedby="source-rule-evidence-hint">
+					<small id="source-rule-evidence-hint"><?php echo $this->translate('ITEMS_SOURCE_RULE_EVIDENCE_HINT'); ?></small></div>
+				<small id="source-rule-fitting-hint"><?php echo $this->translate('ITEMS_SOURCE_RULE_FITTING_HINT'); ?></small>
+			</fieldset>
 			<?php else: ?>
 			<div class="dw-field dw-field--col-3"><label class="dw-label" for="source-rule-decimal"><?php echo $this->translate('ITEMS_SOURCE_RULE_DECIMAL'); ?></label>
 				<select class="dw-select" id="source-rule-decimal" name="decimal"><?php echo $option('', $this->translate('ITEMS_SOURCE_RULE_DECIMAL_PLAIN'), $number === null);

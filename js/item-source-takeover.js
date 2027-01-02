@@ -23,7 +23,16 @@ $(document).on('change', '[data-source-rule-meaning]', function() {
 	this.closest('li').querySelectorAll('[data-source-rule-attribute]').forEach(function(field) {
 		field.hidden = !named;
 	});
-	// The series of the devices only for a description naming the device (VM-215).
-	var series = document.querySelector('[data-source-rule-described]');
-	if(series) series.hidden = series.dataset.sourceRuleDescribed !== 'kept' && !Array.prototype.some.call(document.querySelectorAll('[data-source-rule-meaning]'), function(meaning) { return meaning.value === 'devicetext'; });
+	// The series of the devices only for a description naming the device (VM-215), the other ways of a column "fits" only
+	// with such a column (decision 14).
+	[['[data-source-rule-described]', 'sourceRuleDescribed', 'devicetext'], ['[data-source-rule-fits]', 'sourceRuleFits', 'fits']].forEach(function(shown) {
+		var field = document.querySelector(shown[0]);
+		if(field) field.hidden = field.dataset[shown[1]] !== 'kept' && !Array.prototype.some.call(document.querySelectorAll('[data-source-rule-meaning]'), function(meaning) { return meaning.value === shown[2]; });
+	});
+});
+
+// Where the document says what an empty cell "fits" means, only while that way is ticked (decision 14).
+$(document).on('change', '[data-source-rule-fits] input[name="fitting[]"][value="all"]', function() {
+	var field = document.querySelector('[data-source-rule-evidence]');
+	if(field) field.hidden = !this.checked;
 });

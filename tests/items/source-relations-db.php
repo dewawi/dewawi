@@ -135,7 +135,7 @@ $list = PdfTableFixtures::pdf([
 ]);
 $source = new Items_Service_Source();
 $job = $source->create('Ersatzteile FH 09', 3);
-$capture = static function (string $pdf, string $filename) use ($db, $source, $job): array {
+$capture = static function (string $pdf, string $filename, ?int $in = null) use ($db, $source, $job): array {
 	$db->query('INSERT IGNORE INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (7, ?, ?, ?, NOW())', [hash('sha256', $pdf), strlen($pdf), 'application/pdf']);
 	$path = DEEC_Storage::library(7, hash('sha256', $pdf));
 	if (!is_dir(dirname(BASE_PATH . '/' . $path))) mkdir(dirname(BASE_PATH . '/' . $path), 0770, true);
@@ -144,7 +144,7 @@ $capture = static function (string $pdf, string $filename) use ($db, $source, $j
 	$db->insert('libraryversion', ['clientid' => 7, 'knowledgeid' => (int)$db->lastInsertId(), 'filename' => $filename, 'contenttype' => 'application/pdf', 'size' => strlen($pdf), 'sha256' => hash('sha256', $pdf), 'status' => 'ok',
 		'created' => '2026-01-01 10:00:00', 'createdby' => 71, 'modified' => '2026-01-01 10:00:00', 'modifiedby' => 71]);
 	$version = (int)$db->lastInsertId();
-	return [$source->capture($job, $version), $version];
+	return [$source->capture($in ?? $job, $version), $version];
 };
 [$file, $version] = $capture($list, 'synth-ersatzteile-fh09.pdf');
 $service = new Items_Service_SourceRelations();
@@ -451,6 +451,97 @@ check(array_slice($relations(), count($stored)) === [
 	'The relations from the descriptions: ' . json_encode(array_slice($relations(), count($stored))));
 $again = $service->preview($describedFile, $plain, '', $words);
 check($again['summary']['new'] === 1 && $again['summary']['existing'] === 3 && fails(static fn() => $service->save($describedFile, $bySeries, '', $words, $service->preview($describedFile, $bySeries, '', $words)['fingerprint'])) === 'ITEMS_SOURCE_NOTHING', 'Taken over once');
+
+// --- Decision 14: the other ways a column "fits" names the devices, each switched on by itself in the rule (B: devices
+// joined by hyphens, D: an empty cell as all devices of the list); without them a rule reads as before --------------------
+$fitsRule = ['version' => 1, 'area' => 'relation', 'type' => 'sparepart', 'columns' => ['manufacturersku' => ['Teilenummer'], 'quantity' => ['Menge'], 'fits' => ['Mod.']]];
+foreach ([['list'], ['all'], ['list', 'all']] as $ways) check(Items_Service_SourceFormat::check($fitsRule + ['fitting' => $ways]) === $fitsRule + ['fitting' => $ways], 'The ways ' . json_encode($ways));
+check(Items_Service_SourceFormat::check($fitsRule) === $fitsRule && !array_key_exists('fitting', Items_Service_SourceFormat::check($rule)), 'A rule without other ways keeps its form');
+foreach ([[], ['all', 'list'], ['list', 'list'], ['range'], [1], [['list']], 'list'] as $ways) check(fails(static fn() => Items_Service_SourceFormat::check($fitsRule + ['fitting' => $ways])) === 'ITEMS_SOURCE_RULE', 'Refused ways: ' . json_encode($ways));
+foreach ([$rule, ['columns' => ['manufacturersku' => ['Teilenummer'], 'devicetext' => ['Beschreibung']]] + $rule, ['devices' => 'matrix'] + $rule] as $other)
+	check(fails(static fn() => Items_Service_SourceFormat::check($other + ['fitting' => ['list']])) === 'ITEMS_SOURCE_RULE', 'Other ways only with a column "fits": ' . json_encode($other));
+$ticked = Items_Service_SourceRuleForm::rule('relation', ['meaning' => [0 => 'manufacturersku', 1 => 'quantity', 2 => 'fits'], 'type' => 'sparepart', 'fitting' => ['all', 'x', ['list'], 'list']], ['Teilenummer', 'Menge', 'Mod.']);
+check($ticked === $fitsRule + ['fitting' => ['list', 'all']] && Items_Service_SourceRuleForm::start($ticked)['fitting'] === ['list', 'all'] && Items_Service_SourceRuleForm::start($fitsRule)['fitting'] === []
+	&& !array_key_exists('fitting', Items_Service_SourceRuleForm::rule('relation', ['meaning' => [0 => 'manufacturersku'], 'type' => 'sparepart', 'fitting' => ['list']], ['Teilenummer']))
+	&& !array_key_exists('fitting', Items_Service_SourceRuleForm::rule('relation', ['meaning' => [0 => 'manufacturersku', 2 => 'fits'], 'type' => 'sparepart'], ['Teilenummer', 'Menge', 'Mod.'])), 'The ways from the form: ' . json_encode($ticked));
+// Where the document says that an empty cell means all devices: one line of at most 160 characters, only with that way.
+foreach ([['all'], ['list', 'all']] as $ways) foreach (['Legende S. 2: leer = alle Baugrößen', str_repeat('ä', 160)] as $said)
+	check(Items_Service_SourceFormat::check($fitsRule + ['fitting' => $ways, 'evidence' => $said]) === $fitsRule + ['fitting' => $ways, 'evidence' => $said], 'The place the document says so: ' . json_encode([$ways, $said]));
+foreach ([[['list'], 'Legende'], [null, 'Legende'], [['all'], ''], [['all'], ' Legende'], [['all'], "Legende\nS. 2"], [['all'], 'Legende  S. 2'], [['all'], str_repeat('x', 161)], [['all'], 5], [['all'], ['Legende']], [['all'], "\xff"]] as [$ways, $said])
+	check(fails(static fn() => Items_Service_SourceFormat::check($fitsRule + ($ways ? ['fitting' => $ways] : []) + ['evidence' => $said])) === 'ITEMS_SOURCE_RULE', 'Refused place: ' . json_encode([$ways, mb_substr((string)json_encode($said), 0, 20)]));
+$form = static fn(array $ways, $said): array => Items_Service_SourceRuleForm::rule('relation', ['meaning' => [0 => 'manufacturersku', 1 => 'quantity', 2 => 'fits'], 'type' => 'sparepart', 'fitting' => $ways, 'evidence' => $said], ['Teilenummer', 'Menge', 'Mod.']);
+check($form(['all'], "  Legende \n S. 2 ") === $fitsRule + ['fitting' => ['all'], 'evidence' => 'Legende S. 2'] && $form(['list'], 'Legende') === $fitsRule + ['fitting' => ['list']] && $form(['all'], ' ') === $fitsRule + ['fitting' => ['all']]
+	&& $form(['all'], ['Legende']) === $fitsRule + ['fitting' => ['all']] && Items_Service_SourceRuleForm::start($form(['all'], 'Legende'))['evidence'] === 'Legende' && Items_Service_SourceRuleForm::start($fitsRule)['evidence'] === '',
+	'The place from the form, only with an empty cell read as all devices');
+// The devices 0140, 0147, 0260 and 0272 of manufacturer 9, the devices AB, AB-1, 1-2 and 2 that read "AB-1-2" two ways, the parts Q-1 to Q-4.
+$db->insert('manufacturer', ['id' => 9, 'name' => 'Hersteller 9', 'clientid' => 7, 'deleted' => 0] + $required('manufacturer'));
+foreach ([70 => '0140', 71 => '0147', 72 => '0260', 73 => '0272', 74 => 'Q-1', 75 => 'Q-2', 76 => 'Q-3', 77 => 'Q-4', 80 => 'AB-1', 81 => 'AB', 82 => '1-2', 83 => '2'] as $id => $number) $item($id, $number, 9);
+$beforeMod = $money();
+$modJob = $source->create('Ersatzteile Mod', 9);
+$modTable = static fn(array $rows): string => PdfTableFixtures::pdf([array_merge([[20, 20, 'Ersatzteile Baureihe Mod']], PdfTableFixtures::table([20, 60, 120, 150], 40, array_merge([['Teilenummer', 'Beschreibung', 'Menge', 'Mod.']], $rows)))]);
+// A list naming its devices clearly: joined by hyphens (with spaces too), one, an empty cell, and a part twice for the same device.
+[$clearFile] = $capture($modTable([['Q-1', 'Ventil', '1', '0140-0147'], ['Q-2', 'Dichtung', '1', '0260'], ['Q-3', 'Filter', '2', null], ['Q-4', 'Motor', '1', '0147 - 0272'], ['Q-1', 'Ventil', '1', '0140']]), 'synth-mod-klar.pdf', $modJob);
+// A list in doubt: a range with a dash, a piece naming no device, an empty cell, a text read two ways, a list with spaces.
+[$doubtFile] = $capture($modTable([['Q-1', 'Ventil', '1', '0140–0147'], ['Q-2', 'Dichtung', '1', '0140-0999'], ['Q-3', 'Filter', '1', null], ['Q-4', 'Motor', '1', 'AB-1-2'], ['Q-1', 'Ventil', '1', '0260 - 0272']]), 'synth-mod-zweifel.pdf', $modJob);
+$run = (new Items_Service_SourceWorker($db))->run(60);
+check($run['done'] === 2, 'The worker read both lists of manufacturer 9: ' . json_encode($run));
+$modRules = [];
+$said = '<b>Legende</b> S. 2: leer = "alle" & mehr';
+foreach (['' => [], 'list' => ['fitting' => ['list']], 'all' => ['fitting' => ['all']], 'both' => ['fitting' => ['list', 'all']], 'said' => ['fitting' => ['list', 'all'], 'evidence' => $said]] as $name => $ways) {
+	$modRules[$name] = $formats->save(9, 'Mod ' . $name, $fitsRule + $ways);
+	$formats->review($modRules[$name]);
+}
+$stored = $relations();
+$vias = static fn(array $preview): array => array_map(static fn(array $row): ?array => $row['via'] ?? null, $preview['relations']);
+// Without other ways the list reads as before: the joined devices and the empty cell are held back.
+$plainMod = $service->preview($clearFile, $modRules[''], '', $words);
+check($pairs($plainMod) === [[2, 75, 72, '1', 'new'], [5, 74, 70, '1', 'new']] && $heldRows($plainMod) === [[1, 'Q-1', 'fits_several', '0140-0147', null], [3, 'Q-3', 'fits_empty', null, null], [4, 'Q-4', 'fits_several', '0147 - 0272', null]]
+	&& $vias($plainMod) === [null, null] && !array_filter($plainMod['relations'], static fn(array $row): bool => array_key_exists('via', $row)), 'Without other ways: ' . json_encode([$pairs($plainMod), $heldRows($plainMod)]));
+// B alone: each device of a list joined by hyphens, named as read from the list; the empty cell is held back as before.
+$listMod = $service->preview($clearFile, $modRules['list'], '', $words);
+check($pairs($listMod) === [[1, 74, 70, '1', 'new'], [1, 74, 71, '1', 'new'], [2, 75, 72, '1', 'new'], [4, 77, 71, '1', 'new'], [4, 77, 73, '1', 'new']] && $heldRows($listMod) === [[3, 'Q-3', 'fits_empty', null, null]]
+	&& $vias($listMod) === [['list', '0140-0147'], ['list', '0140-0147'], null, ['list', '0147 - 0272'], ['list', '0147 - 0272']] && $listMod['relations'][0]['duplicates'] === [5], 'The list alone: ' . json_encode([$pairs($listMod), $heldRows($listMod), $vias($listMod)]));
+// D alone: with devices joined by hyphens held back, the list does not name its devices clearly, so the empty cell waits.
+$allMod = $service->preview($clearFile, $modRules['all'], '', $words);
+check($pairs($allMod) === [[2, 75, 72, '1', 'new'], [5, 74, 70, '1', 'new']] && $heldRows($allMod) === [[1, 'Q-1', 'fits_several', '0140-0147', null], [3, 'Q-3', 'list_unclear', null, null], [4, 'Q-4', 'fits_several', '0147 - 0272', null]],
+	'All devices alone: ' . json_encode([$pairs($allMod), $heldRows($allMod)]));
+// B and D: the empty cell fits every device the list names, each named as read so.
+$bothMod = $service->preview($clearFile, $modRules['both'], '', $words);
+check($pairs($bothMod) === [[1, 74, 70, '1', 'new'], [1, 74, 71, '1', 'new'], [2, 75, 72, '1', 'new'], [3, 76, 70, '2', 'new'], [3, 76, 71, '2', 'new'], [3, 76, 72, '2', 'new'], [3, 76, 73, '2', 'new'], [4, 77, 71, '1', 'new'], [4, 77, 73, '1', 'new']]
+	&& !$bothMod['held'] && $vias($bothMod) === [['list', '0140-0147'], ['list', '0140-0147'], null, ['all'], ['all'], ['all'], ['all'], ['list', '0147 - 0272'], ['list', '0147 - 0272']]
+	&& $bothMod['summary'] === ['rows' => 5, 'new' => 9, 'existing' => 0, 'duplicates' => 1, 'held' => 0, 'missing' => 0, 'devices' => 4], 'The list and all devices: ' . json_encode([$pairs($bothMod), $vias($bothMod), $bothMod['summary']]));
+// The meaning of the empty cell is the rule's assumption: the preview says so, with the place the document states it or
+// that it rests on the confirmation, and so does the note of each part read so; only then.
+$saidMod = $service->preview($clearFile, $modRules['said'], '', $words);
+$allNotes = static fn(array $preview): array => array_values(array_unique(array_column(array_filter($preview['relations'], static fn(array $row): bool => ($row['via'] ?? null) === ['all']), 'note')));
+check($bothMod['assumed'] === ['evidence' => null] && $saidMod['assumed'] === ['evidence' => $said] && $listMod['assumed'] === null && $plainMod['assumed'] === null && $allMod['assumed'] === null
+	&& $pairs($saidMod) === $pairs($bothMod) && $vias($saidMod) === $vias($bothMod)
+	&& $allNotes($bothMod) === ['Aus „synth-mod-klar.pdf“, Seite 1 · Menge 2 · leere Zelle bedeutet: gilt für alle Geräte der Liste · Die Regel nennt keinen Beleg in der Unterlage; die Bedeutung beruht auf Ihrer Bestätigung.']
+	&& $allNotes($saidMod) === ['Aus „synth-mod-klar.pdf“, Seite 1 · Menge 2 · leere Zelle bedeutet: gilt für alle Geräte der Liste · Beleg in der Unterlage: „' . $said . '“']
+	&& !array_filter(array_column($listMod['relations'], 'note'), static fn(string $note): bool => str_contains($note, 'Beleg')), 'The assumed meaning: ' . json_encode([$bothMod['assumed'], $saidMod['assumed'], $allNotes($bothMod), $allNotes($saidMod)]));
+// In doubt nothing is assigned: a dash is a range, a piece naming no device or two readings hold the part back, and so
+// does the empty cell of such a list; only the list with spaces around its hyphens is read.
+$doubtMod = $service->preview($doubtFile, $modRules['both'], '', $words);
+check($pairs($doubtMod) === [[5, 74, 72, '1', 'new'], [5, 74, 73, '1', 'new']] && $vias($doubtMod) === [['list', '0260 - 0272'], ['list', '0260 - 0272']]
+	&& $heldRows($doubtMod) === [[1, 'Q-1', 'fits_several', '0140–0147', null], [2, 'Q-2', 'device_missing', '0140-0999', null], [3, 'Q-3', 'list_unclear', null, null], [4, 'Q-4', 'fits_several', 'AB-1-2', null]], 'The list in doubt: ' . json_encode([$pairs($doubtMod), $heldRows($doubtMod)]));
+check($relations() === $stored, 'The previews wrote nothing');
+// The page names how each device was read, and the reason of a list in doubt.
+$assumedText = 'Leere Zelle bedeutet laut dieser Regel: gilt für alle Geräte der Liste.';
+foreach ([[$bothMod, ['für <a', 'aus der Liste „0140-0147“', 'aus der Liste „0147 - 0272“', 'leere Zelle bedeutet: gilt für alle Geräte der Liste', $assumedText . ' Die Regel nennt keinen Beleg in der Unterlage; die Bedeutung beruht auf Ihrer Bestätigung.']],
+	[$saidMod, [$assumedText . ' Beleg in der Unterlage: „&lt;b&gt;Legende&lt;/b&gt; S. 2: leer = &quot;alle&quot; &amp; mehr“']], [$doubtMod, ['aus der Liste „0260 - 0272“', 'die Liste nennt ihre Geräte nicht eindeutig']]] as [$shownPreview, $parts]) {
+	$view->sourceRelations = $shownPreview;
+	$page = $view->render('partials/source-relations.phtml');
+	foreach ($parts as $part) check(str_contains($page, $part), 'The page shows ' . $part . ': ' . $page);
+	check(!preg_match('/ITEMS_[A-Z_]+/', $page) && substr_count($page, 'leere Zelle') === count(array_filter($vias($shownPreview), static fn(?array $via): bool => $via === ['all'])) && !str_contains($page, '<b>')
+		&& substr_count($page, $assumedText) === ($shownPreview['assumed'] ? 1 : 0), 'The page names how each device was read: ' . $page);
+}
+// Taking over adds the relations with how their device was read in the note, once.
+$service->save($clearFile, $modRules['both'], '', $words, $bothMod['fingerprint']);
+$notes = array_map(static fn(array $row): array => [(int)$row['itemid'], (int)$row['relateditemid'], $row['note']], array_slice($relations(), count($stored)));
+check($notes === [[70, 74, 'Aus „synth-mod-klar.pdf“, Seite 1 · Menge 1 · aus der Liste „0140-0147“'], [71, 74, 'Aus „synth-mod-klar.pdf“, Seite 1 · Menge 1 · aus der Liste „0140-0147“'], [72, 75, 'Aus „synth-mod-klar.pdf“, Seite 1 · Menge 1'],
+	[70, 76, 'Aus „synth-mod-klar.pdf“, Seite 1 · Menge 2 · leere Zelle bedeutet: gilt für alle Geräte der Liste · Die Regel nennt keinen Beleg in der Unterlage; die Bedeutung beruht auf Ihrer Bestätigung.'], [71, 76, 'Aus „synth-mod-klar.pdf“, Seite 1 · Menge 2 · leere Zelle bedeutet: gilt für alle Geräte der Liste · Die Regel nennt keinen Beleg in der Unterlage; die Bedeutung beruht auf Ihrer Bestätigung.'], [72, 76, 'Aus „synth-mod-klar.pdf“, Seite 1 · Menge 2 · leere Zelle bedeutet: gilt für alle Geräte der Liste · Die Regel nennt keinen Beleg in der Unterlage; die Bedeutung beruht auf Ihrer Bestätigung.'],
+	[73, 76, 'Aus „synth-mod-klar.pdf“, Seite 1 · Menge 2 · leere Zelle bedeutet: gilt für alle Geräte der Liste · Die Regel nennt keinen Beleg in der Unterlage; die Bedeutung beruht auf Ihrer Bestätigung.'], [71, 77, 'Aus „synth-mod-klar.pdf“, Seite 1 · Menge 1 · aus der Liste „0147 - 0272“'], [73, 77, 'Aus „synth-mod-klar.pdf“, Seite 1 · Menge 1 · aus der Liste „0147 - 0272“']]
+	&& array_slice($relations(), 0, count($stored)) === $stored && $money() === $beforeMod && $service->preview($clearFile, $modRules['both'], '', $words)['summary']['new'] === 0, 'The relations read the other ways: ' . json_encode($notes));
 
 // The file of a case of manufacturer 3 is not read by another manufacturer's rule.
 $foreign = $formats->save(4, 'Ersatzteile', $rule);

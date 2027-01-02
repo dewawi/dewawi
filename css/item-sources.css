@@ -104,6 +104,31 @@
 	margin: 0 0 16px;
 }
 
+/* The other ways of a column "fits" (decision 14): one box per line, its text wrapping beside it. */
+.dw-source-rule-fitting {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.dw-source-rule-fitting label {
+	display: flex;
+	gap: 8px;
+	align-items: baseline;
+	margin: 4px 0;
+}
+
+/* Where the document says what an empty cell means: under the box, as wide as the editor allows. */
+.dw-source-rule-evidence {
+	margin: 4px 0 8px;
+}
+
+.dw-source-rule-evidence .dw-input {
+	width: 100%;
+	max-width: 40em;
+}
+
 /* Held rows: the number with its place, and the reason with the rest of the room, keeping whole words on a phone. */
 .dw-source-relations details thead th:first-child {
 	width: 38%;

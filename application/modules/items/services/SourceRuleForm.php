@@ -201,9 +201,13 @@ final class Items_Service_SourceRuleForm
 		$number = $decimal === '' ? null : ['decimal' => $decimal, 'thousands' => is_string($data['thousands'] ?? null) ? $data['thousands'] : ''];
 		$rule = ['version' => 1, 'area' => $area];
 		$series = is_string($data['series'] ?? null) && preg_match('/^[1-9]\d{0,9}$/D', $data['series']) ? (int)$data['series'] : null;
-		// The series of the model names only for a text naming the devices.
+		// The series of the model names only for a text naming the devices, the other ways of naming them only for a column
+		// "fits" (decision 14), each as ticked.
+		$fitting = array_values(array_intersect(Items_Service_SourceRelations::FITTING, array_filter($list('fitting'), 'is_string')));
+		// Where the document says so, only for an empty cell read as all devices; empty, the preview says it rests on the confirmation.
+		$evidence = in_array('all', $fitting, true) ? trim((string)preg_replace('/\s+/u', ' ', $text($data['evidence'] ?? ''))) : '';
 		if($area === 'relation') return $rule + ['type' => $text($data['type'] ?? '')] + ($devices === '' ? [] : ['devices' => $devices]) + ['columns' => $columns]
-			+ ($series === null || !isset($columns['devicetext']) ? [] : ['series' => $series]);
+			+ ($series === null || !isset($columns['devicetext']) ? [] : ['series' => $series]) + ($fitting && isset($columns['fits']) ? ['fitting' => $fitting] + ($evidence === '' ? [] : ['evidence' => $evidence]) : []);
 		if($area === 'pricelist') return $rule + ['basis' => 'net', 'currency' => $text($data['currency'] ?? '') ?: null, 'priceunit' => (int)($data['priceunit'] ?? 1), 'number' => $number, 'columns' => $columns];
 		if($area === 'item') {
 			$units = [];
@@ -255,6 +259,7 @@ final class Items_Service_SourceRuleForm
 			if(isset($layout['field'])) $meanings[''] = [$layout['field'], null, null];
 		}
 		return ['meanings' => $meanings, 'number' => $rule['number'] ?? null, 'units' => $rule['units'] ?? [], 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'] ?? 1,
-			'models' => self::stored($layout), 'series' => $rule['series'] ?? null, 'type' => $rule['type'] ?? 'sparepart', 'devices' => $rule['devices'] ?? ''];
+			'models' => self::stored($layout), 'series' => $rule['series'] ?? null, 'type' => $rule['type'] ?? 'sparepart', 'devices' => $rule['devices'] ?? '',
+			'fitting' => $rule['fitting'] ?? [], 'evidence' => $rule['evidence'] ?? ''];
 	}
 }

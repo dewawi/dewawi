@@ -17,7 +17,7 @@ final class Items_Service_SourceFormat
 	private const LENGTH = 255;
 	private const NAME = 128;
 	private const KEYS = ['pricelist' => ['version', 'area', 'basis', 'currency', 'priceunit', 'number', 'columns'], 'item' => ['version', 'area', 'units', 'number', 'columns'],
-		'attribute' => ['version', 'area', 'number', 'columns', 'attributes', 'models', 'series'], 'relation' => ['version', 'area', 'type', 'devices', 'columns', 'series']];
+		'attribute' => ['version', 'area', 'number', 'columns', 'attributes', 'models', 'series'], 'relation' => ['version', 'area', 'type', 'devices', 'columns', 'series', 'fitting', 'evidence']];
 	// The attributes an attribute rule names at most, and the fields of each.
 	public const ATTRIBUTES = 200;
 	// The most layouts (rows of the model numbers) one attribute rule may hold (KO P-B).
@@ -67,7 +67,8 @@ final class Items_Service_SourceFormat
 	 * - relation: the type of the parts (spare part or accessory); quantity and recommended are read as text only. The
 	 *   devices: one per file, or a column "fits" of the rows, or devices: matrix when every device is a column (P-D2), or a
 	 *   column "devicetext" whose text names the device among other words (P-D3), then optionally with the series of its
-	 *   model names. One rule reads the devices one way only.
+	 *   model names. One rule reads the devices one way only. With a column "fits" the other ways it names devices
+	 *   (Items_Service_SourceRelations::FITTING, decision 14) that are switched on, each once and in that order.
 	 */
 	public static function check(array $rule): array
 	{
@@ -87,7 +88,12 @@ final class Items_Service_SourceFormat
 					&& (($rule['currency'] ?? null) === null || is_string($rule['currency']) && preg_match('/^[A-Z]{3}$/D', $rule['currency'])) && isset($rule['columns']['listprice']),
 				'relation' => in_array($rule['type'] ?? null, Items_Service_SourceRelations::TYPES, true) && !(isset($rule['columns']['fits']) && isset($rule['columns']['devicetext']))
 					&& (!array_key_exists('devices', $rule) || $rule['devices'] === 'matrix' && !isset($rule['columns']['fits']) && !isset($rule['columns']['devicetext']))
-					&& (!array_key_exists('series', $rule) || isset($rule['columns']['devicetext']) && is_int($rule['series']) && $rule['series'] > 0),
+					&& (!array_key_exists('series', $rule) || isset($rule['columns']['devicetext']) && is_int($rule['series']) && $rule['series'] > 0)
+					&& (!array_key_exists('fitting', $rule) || isset($rule['columns']['fits']) && is_array($rule['fitting']) && $rule['fitting'] && !array_filter($rule['fitting'], static fn($way): bool => !is_string($way))
+						&& $rule['fitting'] === array_values(array_intersect(Items_Service_SourceRelations::FITTING, $rule['fitting'])))
+					// Where the document says that an empty cell means all devices of the list: one line of text, only with that way.
+					&& (!array_key_exists('evidence', $rule) || in_array('all', $rule['fitting'] ?? [], true) && is_string($rule['evidence']) && $rule['evidence'] !== ''
+						&& trim((string)preg_replace('/\s+/u', ' ', $rule['evidence'])) === $rule['evidence'] && mb_strlen($rule['evidence']) <= Items_Service_SourceRelations::EVIDENCE),
 			};
 		if(!$valid) throw new DomainException('ITEMS_SOURCE_RULE');
 		// 1 to HEADERS header texts, trimmed; one text names one field or attribute only.
@@ -137,9 +143,9 @@ final class Items_Service_SourceFormat
 			if($series !== null && (!is_int($series) || $series <= 0)) throw new DomainException('ITEMS_SOURCE_RULE');
 			return ['version' => self::VERSION, 'area' => $area, 'number' => $number, 'columns' => $columns, 'attributes' => $attributes, 'models' => $models] + ($series === null ? [] : ['series' => $series]);
 		}
-		// A rule without devices as columns or series keeps the form of P-D.
+		// A rule without devices as columns, series or other ways of the column "fits" keeps the form of P-D.
 		if($area === 'relation') return ['version' => self::VERSION, 'area' => $area, 'type' => $rule['type']] + (isset($rule['devices']) ? ['devices' => 'matrix'] : []) + ['columns' => $columns]
-			+ (isset($rule['series']) ? ['series' => $rule['series']] : []);
+			+ (isset($rule['series']) ? ['series' => $rule['series']] : []) + (isset($rule['fitting']) ? ['fitting' => $rule['fitting']] : []) + (isset($rule['evidence']) ? ['evidence' => $rule['evidence']] : []);
 		if($area === 'pricelist') return ['version' => self::VERSION, 'area' => $area, 'basis' => 'net', 'currency' => $rule['currency'] ?? null, 'priceunit' => $rule['priceunit'], 'number' => $number, 'columns' => $columns];
 		// The units the read lengths and weights are given in: exactly those of the kinds read.
 		$units = $rule['units'] ?? [];

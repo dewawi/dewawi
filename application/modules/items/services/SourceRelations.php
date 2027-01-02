@@ -5,7 +5,9 @@
 // quantity and "recommended", and whether the parts are spare parts or accessories. The devices (mode()):
 // - file: a spare-part list names its device only in its heading or file name, so the device is chosen once per file;
 //   it is proposed only when exactly one item of the rule's manufacturer fits a number in the file name;
-// - column: a column "fits" names one or more devices per part (separated by comma, semicolon or line break);
+// - column: a column "fits" names one or more devices per part (separated by comma, semicolon or line break); a rule may
+//   also read, each switched on by itself (fitting, decision 14): devices joined by hyphens ("0140-0147", list) and an
+//   empty cell as all devices the list names (all); a relation read so names how (via);
 // - matrix: every device is a column whose head names it, a mark or a quantity in a cell lets the part fit it; other
 //   heads are named as not read;
 // - description: a column "devicetext", such as the description, names the device of each part among other words (P-D3);
@@ -22,10 +24,16 @@ final class Items_Service_SourceRelations
 {
 	public const FIELDS = ['sku', 'manufacturersku', 'quantity', 'recommended', 'fits', 'devicetext'];
 	public const TYPES = ['sparepart', 'accessory'];
-	// The pieces between hyphens of a word of a "fits" text that are looked up in their runs (listed()).
+	// The other ways a "fits" column may name the devices, each switched on by itself in a rule (decision 14), in this order.
+	public const FITTING = ['list', 'all'];
+	// The pieces between hyphens of a word of a "fits" text that are looked up in their runs, and the words of a text that
+	// are (listed(), VM-232); a longer text is not taken apart.
+	// The length of the text naming where the document says that an empty cell means all devices of the list.
+	public const EVIDENCE = 160;
 	private const PIECES = 8;
+	private const WORDS = 12;
 	// Why a row is held back; each has its text ITEMS_IMPORT_REASON_<reason>.
-	public const REASONS = ['unclear', 'identifier', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'part_twice', 'device', 'fits_empty', 'device_missing', 'device_ambiguous', 'device_none', 'device_several', 'device_partial', 'fits_several'];
+	public const REASONS = ['unclear', 'identifier', 'missing', 'ambiguous', 'identity', 'manufacturer', 'gtin', 'part_twice', 'device', 'fits_empty', 'device_missing', 'device_ambiguous', 'device_none', 'device_several', 'device_partial', 'fits_several', 'list_unclear'];
 	public const SHOWN = 200;
 	// The answers of a "recommended" column, compared without case (yes in Italian, English, German, French, Spanish, or a mark).
 	private const YES = ['si', 'sì', 'sí', 'yes', 'y', 'ja', 'j', 'oui', 'x', '1', '●', '•', '✓', '✔'];
@@ -127,8 +135,13 @@ final class Items_Service_SourceRelations
 		// besides those of the rule are named as not read.
 		[$matrix, $unread] = $mode === 'matrix' ? $this->matrix($identity, $document['tables'], $tables, $rule, $format['manufacturerid'], $lock) : [[], []];
 		$held = []; $entries = []; $texts = [];
+		$fitting = $mode === 'column' ? ($rule['fitting'] ?? []) : [];
+		$all = in_array('all', $fitting, true);
 		foreach($lines as $line) {
 			$values = array_map('trim', $line['values']);
+			// With an empty cell as all devices of the list, every device text of the list decides which those are, also of a row
+			// held back (all()).
+			if($all) $texts += array_fill_keys(self::split($values['fits'] ?? ''), true);
 			$identifier = ($values['sku'] ?? '') !== '' ? $values['sku'] : ($values['manufacturersku'] ?? '');
 			$row = ['line' => $line['line'], 'page' => $line['page'], 'identifier' => mb_substr($identifier, 0, 255)];
 			$reason = $line['unclear'] ? 'unclear' : ($identifier === '' ? 'identifier' : null);
@@ -142,12 +155,15 @@ final class Items_Service_SourceRelations
 				'description' => ($values['devicetext'] ?? '') === '' ? [] : [$values['devicetext'] => $quantity],
 			};
 			foreach($fits as $name => $value) if($value === false) { $held[] = $row + ['reason' => 'unclear', 'fits' => (string)$name]; unset($fits[$name]); }
-			if(!$fits) { if($mode !== 'file' && !array_filter($held, static fn(array $done) => $done['line'] === $line['line'])) $held[] = $row + ['reason' => 'fits_empty']; continue; }
+			$empty = !$fits && !array_filter($held, static fn(array $done) => $done['line'] === $line['line']);
+			if(!$fits && !($empty && $all)) { if($mode !== 'file' && $empty) $held[] = $row + ['reason' => 'fits_empty']; continue; }
 			$texts += array_fill_keys(array_map('strval', array_keys($fits)), true);
-			$entries[] = $row + ['sku' => $values['sku'] ?? '', 'manufacturersku' => $values['manufacturersku'] ?? '', 'gtin' => '', 'fits' => $fits, 'recommended' => self::recommended($values['recommended'] ?? '')];
+			$entries[] = $row + ['sku' => $values['sku'] ?? '', 'manufacturersku' => $values['manufacturersku'] ?? '', 'gtin' => '', 'fits' => $fits, 'recommended' => self::recommended($values['recommended'] ?? '')]
+				+ ($fits ? [] : ['all' => $quantity]);
 		}
-		$devices = match($mode) { 'file' => [$chosen['text'] => $chosen], 'column' => $this->listed($identity, array_keys($texts), $format['manufacturerid'], $lock), 'matrix' => array_column(array_merge(...array_values(array_map('array_values', $matrix))), null, 'text'),
+		$devices = match($mode) { 'file' => [$chosen['text'] => $chosen], 'column' => $this->listed($identity, array_keys($texts), $format['manufacturerid'], in_array('list', $fitting, true), $lock), 'matrix' => array_column(array_merge(...array_values(array_map('array_values', $matrix))), null, 'text'),
 			'description' => $this->described($identity, array_keys($texts), $format['manufacturerid'], $rule['series'] ?? null, $lock) };
+		$listed = $all ? self::all($devices, $document['partial']) : null;
 		// Where a held row shows the device text: as "fits" before it, a description as it stands, nothing with one per file.
 		$where = static fn(string $name): array => match($mode) { 'file' => [], 'description' => ['described' => mb_substr($name, 0, 255)], default => ['fits' => $name] };
 		['results' => $matches, 'items' => $found, 'keys' => $keys] = $identity->resolve($entries, $format['manufacturerid'], $lock);
@@ -160,14 +176,27 @@ final class Items_Service_SourceRelations
 				$held[] = $base + ['reason' => $reason] + ($reason === 'ambiguous' ? ['items' => array_map(static fn($id) => ['id' => $id, 'sku' => (string)$found[$id]['sku']], $match['items'])] : []);
 				continue;
 			}
+			// Each device of the part with its quantity and how it was read: as named, from a list joined by hyphens or as all
+			// devices of the list for an empty cell (via).
+			$targets = [];
+			if(isset($entry['all'])) {
+				if($listed === null) { $held[] = $base + ['reason' => 'list_unclear']; continue; }
+				foreach($listed as $target) $targets[] = [$target['text'], $entry['all'], $target, ['all']];
+			}
 			foreach($entry['fits'] as $name => $quantity) {
 				$name = (string)$name;
 				$target = $mode === 'description' ? self::pick($devices[$name], $match['itemid'], $name) : $devices[$name];
+				foreach($target['list'] ?? [$target] as $one) $targets[] = [$name, $quantity, $one, isset($target['list']) ? ['list', $name] : null];
+			}
+			foreach($targets as [$name, $quantity, $target, $via]) {
 				$reason = $target['reason'] ?? ($target['id'] === $match['itemid'] ? 'device' : null);
-				if($reason !== null) { $held[] = $base + ['reason' => $reason] + $where($name); continue; }
-				$groups[$target['id'].':'.$match['itemid']][] = ['device' => $target, 'part' => $match['itemid'], 'quantity' => $quantity] + $entry;
+				if($reason !== null) { $held[] = $base + ['reason' => $reason] + $where($via === null ? $name : $target['text']); continue; }
+				$groups[$target['id'].':'.$match['itemid']][] = ['device' => $target, 'part' => $match['itemid'], 'quantity' => $quantity, 'via' => $via] + $entry;
 			}
 		}
+		// An empty cell read as all devices is a meaning the rule assumes: the preview and the notes say where the document
+		// states it, or that it rests on the confirmation.
+		$assumed = isset($rule['evidence']) ? $text('ITEMS_SOURCE_RELATION_EVIDENCE', [$rule['evidence']]) : $text('ITEMS_SOURCE_RELATION_EVIDENCE_NONE');
 		$existing = $this->existing(array_unique(array_map(static fn(array $group) => $group[0]['device']['id'], $groups)), $rule['type'], array_unique(array_map(static fn(array $group) => $group[0]['part'], $groups)), $lock);
 		$name = mb_substr((string)$document['filename'], 0, self::FILENAME);
 		$summary = ['rows' => count($lines), 'new' => 0, 'existing' => 0, 'duplicates' => 0, 'held' => 0, 'missing' => 0, 'devices' => 0];
@@ -182,13 +211,14 @@ final class Items_Service_SourceRelations
 			$entry = $group[0];
 			$id = $entry['part'];
 			$note = implode(' · ', array_filter([$text('ITEMS_SOURCE_RELATION_NOTE', [$name, (int)$entry['page']]), $entry['quantity'] !== '' ? $text('ITEMS_SOURCE_RELATION_NOTE_QUANTITY', [$entry['quantity']]) : '',
-				$entry['recommended'] ? $text('ITEMS_SOURCE_RELATION_NOTE_RECOMMENDED') : '']));
+				$entry['recommended'] ? $text('ITEMS_SOURCE_RELATION_NOTE_RECOMMENDED') : '', $entry['via'] ? $text('ITEMS_SOURCE_RELATION_VIA_'.$entry['via'][0], array_slice($entry['via'], 1)) : '',
+				$entry['via'] === ['all'] ? $assumed : '']));
 			$state = isset($existing[$key]) ? 'existing' : 'new';
 			$summary[$state]++;
 			$summary['duplicates'] += count($group) - 1;
 			$relations[] = ['line' => $entry['line'], 'page' => $entry['page'], 'itemid' => $id, 'sku' => (string)$found[$id]['sku'], 'title' => (string)$found[$id]['title'], 'quantity' => $entry['quantity'],
 				'recommended' => $entry['recommended'], 'note' => mb_substr($note, 0, 255), 'state' => $state, 'duplicates' => array_column(array_slice($group, 1), 'line'),
-				'device' => array_intersect_key($entry['device'], array_flip(['id', 'sku', 'title']))];
+				'device' => array_intersect_key($entry['device'], array_flip(['id', 'sku', 'title']))] + ($entry['via'] ? ['via' => $entry['via']] : []);
 		}
 		usort($held, static fn(array $a, array $b) => [$a['line'], $a['fits'] ?? $a['described'] ?? ''] <=> [$b['line'], $b['fits'] ?? $b['described'] ?? '']);
 		$summary['held'] = count($held);
@@ -199,6 +229,7 @@ final class Items_Service_SourceRelations
 		$fingerprint = hash('sha256', json_encode([$context, $relations, $held, $tables, $summary, $existing, ...$keys], JSON_THROW_ON_ERROR));
 		return ['summary' => $summary, 'mode' => $mode, 'device' => $chosen, 'type' => $rule['type'], 'unread' => $unread, 'relations' => array_slice($relations, 0, self::SHOWN), 'all' => $relations,
 			'held' => array_slice($held, 0, self::SHOWN), 'heldcount' => count($held), 'tables' => $tables, 'partial' => $document['partial'],
+			'assumed' => in_array(['all'], array_column($relations, 'via'), true) ? ['evidence' => $rule['evidence'] ?? null] : null,
 			'rule' => ['id' => $format['id'], 'name' => $format['name'], 'revision' => $format['revision']], 'fingerprint' => $fingerprint, 'document' => $document];
 	}
 
@@ -228,22 +259,67 @@ final class Items_Service_SourceRelations
 
 	// The devices of the texts of a column "fits" (devices()); a text naming no item whose parts name several items of the
 	// manufacturer joins several devices or a range, as "0140-0147" (DAT, HP.04), and holds back its part as such
-	// (fits_several): it is not read which devices it means. The parts are the words between spaces, slashes and dashes
-	// other than the hyphen, and each run of their pieces between hyphens, so that "FH-12-FH-15" names FH-12 and FH-15.
-	private function listed(Items_Service_ItemIdentity $identity, array $texts, int $manufacturer, string $lock): array
+	// (fits_several): it is not read which devices it means, unless $lists reads devices joined by hyphens (chain()). The
+	// parts are the words between spaces, slashes and dashes other than the hyphen (spaces around a hyphen do not count), and
+	// each run of their pieces between hyphens, so that "FH-12-FH-15" names FH-12 and FH-15; of at most WORDS words.
+	private function listed(Items_Service_ItemIdentity $identity, array $texts, int $manufacturer, bool $lists, string $lock): array
 	{
 		$devices = $this->devices($identity, $texts, $manufacturer, $lock);
 		$parts = [];
 		foreach($devices as $text => $device) if(($device['reason'] ?? '') === 'device_missing') {
-			foreach(array_filter(preg_split('/[\s\/‐‑–—]+/u', (string)$text) ?: [], 'strlen') as $word) {
+			$words = array_filter(preg_split('/[\s\/‐‑–—]+/u', self::hyphens((string)$text)) ?: [], 'strlen');
+			if(count($words) > self::WORDS) continue;
+			foreach($words as $word) {
 				$pieces = array_slice(explode('-', $word), 0, self::PIECES);
 				for($start = 0; $start < count($pieces); $start++) for($end = $start; $end < count($pieces); $end++) $parts[$text][] = implode('-', array_slice($pieces, $start, $end - $start + 1));
 			}
 			$parts[$text] = array_values(array_unique(array_filter($parts[$text] ?? [], 'strlen')));
 		}
 		$found = $this->devices($identity, $parts ? array_merge(...array_values($parts)) : [], $manufacturer, $lock);
-		foreach($parts as $text => $list) if(count(array_unique(array_filter(array_map(static fn(string $part) => $found[$part]['id'] ?? null, $list)))) > 1) $devices[$text] = ['reason' => 'fits_several'];
+		foreach($parts as $text => $list) if(count(array_unique(array_filter(array_map(static fn(string $part) => $found[$part]['id'] ?? null, $list)))) > 1)
+			$devices[$text] = ($lists ? self::chain((string)$text, $found) : null) ?? ['reason' => 'fits_several'];
 		return $devices;
+	}
+
+	// A text with the spaces around its hyphens removed, as "0140 - 0147" is written for "0140-0147".
+	private static function hyphens(string $text): string
+	{
+		return (string)preg_replace('/\s*-\s*/u', '-', trim($text));
+	}
+
+	// The devices a text names when it joins them by hyphens only ("0140-0147", "FH-12-FH-15"), each of its pieces part of
+	// exactly one name of a device of $found (the runs listed() looked up) and in only one way: ['list' => devices by id,
+	// 'text'], else null. Another sign between them (a dash for a range, a slash, a space), a piece naming no device or two
+	// ways of reading the pieces give null: the part is held back.
+	private static function chain(string $text, array $found): ?array
+	{
+		$text = self::hyphens($text);
+		$pieces = explode('-', $text);
+		if(preg_match('/[\s\/‐‑–—]/u', $text) || count($pieces) < 2 || count($pieces) > self::PIECES || in_array('', $pieces, true)) return null;
+		$covers = [];
+		$walk = static function(int $start, array $taken) use (&$walk, &$covers, $pieces, $found): void {
+			if($start === count($pieces)) { $covers[] = $taken; return; }
+			for($end = $start; $end < count($pieces); $end++) if(isset($found[$run = implode('-', array_slice($pieces, $start, $end - $start + 1))]['id'])) $walk($end + 1, [...$taken, $found[$run]]);
+		};
+		$walk(0, []);
+		$list = count($covers) === 1 ? array_column($covers[0], null, 'id') : [];
+		if(count($list) < 2) return null;
+		ksort($list);
+		return ['list' => array_values($list), 'text' => $text];
+	}
+
+	// All devices of the list for an empty cell (all): those its device texts name, by id, when each names one device or a
+	// list of them; a text naming none or several, or a file read only in part, leaves them unclear (null).
+	private static function all(array $devices, bool $partial): ?array
+	{
+		$all = [];
+		foreach($devices as $device) {
+			if(isset($device['reason'])) return null;
+			foreach($device['list'] ?? [$device] as $one) $all[$one['id']] = $one;
+		}
+		if($partial || !$all) return null;
+		ksort($all);
+		return array_values($all);
 	}
 
 	// The device columns of the tables read under a rule with devices as columns: [table => [column => device]], and the

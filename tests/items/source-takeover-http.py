@@ -234,6 +234,11 @@ subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/au
 subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
                 + "file_put_contents($argv[1] . '/Ersatzteile Serie Nord.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Ersatzteile Serie Nord']], PdfTableFixtures::table([20, 60, 150], 40, [['Teilenummer', 'Beschreibung', 'Menge'], ['MX-30', 'Dichtung für Baugröße 32', '1'], ['MX-40', 'Ventil für Baugrößen 25–32', '1'], ['MX-12', 'Halter für MX-10', '2'], ['MX-12', 'O-Ring 32 mm', '1'], ['MX-99', 'Fremd für 32', '1']]))]));",
                 str(files)], check=True, cwd=repository)
+# Spare parts naming their devices joined by hyphens or by an empty cell (decision 14): MX-30 fits MX-10 and MX-12, the
+# empty cell of MX-12 fits all devices the list names, among them MX-12 itself, which is held.
+subprocess.run(["php", "-r", "require " + json.dumps(str(repository / "vendor/autoload.php")) + "; require " + json.dumps(str(repository / "tests/items/pdf-table-fixtures.php")) + ";"
+                + "file_put_contents($argv[1] . '/Teile Liste MX.pdf', PdfTableFixtures::pdf([array_merge([[20, 20, 'Teile Liste MX']], PdfTableFixtures::table([20, 60, 110], 40, [['Teilenummer', 'Beschreibung', 'Passend für'], ['MX-30', 'Dichtung', 'MX-10-MX-12'], ['MX-12', 'Halter', null]]))]));",
+                str(files)], check=True, cwd=repository)
 (root / "cron/cli").mkdir(parents=True)
 shutil.copy(repository / "application/cli/source-worker.php", root / "cron/cli/source-worker.php")
 
@@ -884,8 +889,32 @@ try:
                and "Jedes Gerät eine Spalte" in opened["text"] and not opened["raw"] and not opened["errors"], f"The rule editor with the devices of the parts: {opened}")
         driver.execute("var m = {'Teilenummer': 'manufacturersku', 'Passend für': 'fits'}; document.querySelectorAll('.dw-source-rule-heads > li').forEach(li => { var head = li.querySelector('strong').innerText; if (head in m) li.querySelector('select[name^=meaning]').value = m[head]; });"
                        + "document.querySelector('#source-rule-type').value = 'accessory'; document.querySelector('#source-rule-name').value = 'Kaelte Nord – Zubehör je Gerät';")
+        # The other ways of the column "fits" (decision 14) show with a head of that meaning, none ticked, and go with it.
+        fitting = "var f = document.querySelector('[data-source-rule-fits]'); return [f.hidden, [...f.querySelectorAll('input[name^=fitting]')].map(i => [i.value, i.checked]), f.innerText, f.getBoundingClientRect().right <= innerWidth + 1];"
+        fits_select = "[...document.querySelectorAll('.dw-source-rule-heads > li')].find(li => li.querySelector('strong').innerText === 'Passend für').querySelector('select[name^=meaning]')"
+        shown_ways = []
+        for value in ("fits", "", "fits"):
+            driver.execute(f"var s = {fits_select}; s.value = '{value}'; s.dispatchEvent(new Event('change', {{bubbles: true}}));")
+            shown_ways.append(driver.execute(fitting))
+        verify([w[0] for w in shown_ways] == [False, True, False] and shown_ways[0][1] == [["list", False], ["all", False]] and "Bindestrich trennt Geräte" in shown_ways[0][2] and "Leere Zelle" in shown_ways[0][2]
+               and "Bestätigung" in shown_ways[0][2] and shown_ways[0][3], f"The other ways of the column fits: {shown_ways}")
+        # Where the document says what an empty cell means shows only while that way is ticked.
+        evidence = "var e = document.querySelector('[data-source-rule-evidence]'); return [e.hidden, e.innerText, e.querySelector('input').maxLength];"
+        said_shown = [driver.execute(evidence)]
+        for ticked in ("true", "false"):
+            driver.execute(f"var b = document.querySelector('[data-source-rule-fits] input[value=all]'); b.checked = {ticked}; b.dispatchEvent(new Event('change', {{bubbles: true}}));")
+            said_shown.append(driver.execute(evidence))
+        verify([w[0] for w in said_shown] == [True, False, True] and "Beleg in der Unterlage (freiwillig)" in said_shown[1][1] and "Legende Seite 2" in said_shown[1][1] and said_shown[1][2] == 160, f"The place the document says so: {said_shown}")
+        checks += 2
         driver.emulate_viewport(390)
         narrow = driver.execute(editor)
+        verify(driver.execute(fitting)[3] and driver.execute("return [...document.querySelectorAll('[data-source-rule-fits] > label')].every(l => l.getBoundingClientRect().right <= innerWidth + 1 && l.getBoundingClientRect().height >= 20);"), f"The other ways at 390 px: {driver.execute(fitting)}")
+        driver.execute("document.querySelector('[data-source-rule-fits]').scrollIntoView();")
+        shot("rule-relation-fitting-390")
+        driver.emulate_viewport(1280)
+        driver.execute("document.querySelector('[data-source-rule-fits]').scrollIntoView();")
+        shot("rule-relation-fitting-1280")
+        driver.emulate_viewport(390)
         # Every choice of the devices is readable in full in its field on a phone.
         cut = driver.execute("var s = document.querySelector('#source-rule-devices'), c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(s).font;"
                              + " return [...s.options].filter(o => c.measureText(o.text).width > s.clientWidth - 40).map(o => o.text);")
@@ -1208,6 +1237,47 @@ try:
                and sql("SELECT GROUP_CONCAT(CONCAT(i.sku, '>', p.manufacturersku, ':', r.note) ORDER BY i.sku SEPARATOR '|') FROM itemrelation r JOIN item i ON i.id = r.itemid JOIN item p ON p.id = r.relateditemid WHERE r.deleted = 0 AND r.type = 'sparepart' AND r.note LIKE '%Serie Nord%'")
                == "SN-2>MX-30:Aus „Ersatzteile Serie Nord.pdf“, Seite 1 · Menge 1", f"The part taken over: {taken['status']} " + sql("SELECT GROUP_CONCAT(note) FROM itemrelation"))
         checks += 7
+        # Devices joined by hyphens and an empty cell as all devices of the list (decision 14): ticked in the rule, each
+        # relation names how its device was read, and nothing is added before the confirmation.
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=source&manufacturerid={manufacturer}")
+        loaded("!!document.querySelector('#source-files')")
+        driver.command("POST", f"/element/{driver.element('#source-files')}/value", {"text": str(files / "Teile Liste MX.pdf")})
+        wait("return document.querySelectorAll('.dw-source-progress li[data-state=sent]').length === 1", 60)
+        worker()
+        wait("return [...document.querySelectorAll('[data-source-state=done] a')].some(a => a.innerText.indexOf('Teile Liste') >= 0)", 30)
+        driver.execute("[...document.querySelectorAll('[data-source-state=done] a')].find(a => a.innerText.indexOf('Teile Liste') >= 0).click();")
+        loaded("!!document.querySelector('[data-source-rules]')")
+        submit("[data-source-rules] a[href*='area=relation']")
+        loaded("!!document.querySelector('#source-rule-devices')")
+        driver.execute("var m = {'Teilenummer': 'manufacturersku', 'Passend für': 'fits'}; document.querySelectorAll('.dw-source-rule-heads > li').forEach(li => { var head = li.querySelector('strong').innerText; var s = li.querySelector('select[name^=meaning]'); s.value = m[head] || ''; s.dispatchEvent(new Event('change', {bubbles: true})); });"
+                       + "document.querySelectorAll('[data-source-rule-fits] input[name^=fitting]').forEach(i => { i.checked = true; i.dispatchEvent(new Event('change', {bubbles: true})); }); document.querySelector('#source-rule-type').value = 'sparepart'; document.querySelector('#source-rule-name').value = 'Kaelte Nord – Teile mit Listen';"
+                       + "document.querySelector('#source-rule-evidence').value = '  Legende S. 1:  leer = <alle> ';")
+        relations_before = sql("SELECT COUNT(*) FROM itemrelation")
+        submit("button[name=step][value=rule]")
+        loaded("[...document.querySelectorAll('[role=status]')].some(s => s.innerText.indexOf('gespeichert und gewählt') >= 0) && !!document.querySelector('section[aria-labelledby=source-relations]')")
+        parts = driver.execute(page)
+        driver.execute("document.querySelector('section[aria-labelledby=source-relations] details').open = true;")
+        section = driver.execute("return document.querySelector('section[aria-labelledby=source-relations]').innerText;")
+        verify(json.loads(sql("SELECT mapping_json FROM sourceformat ORDER BY id DESC LIMIT 1")) == {"version": 1, "area": "relation", "type": "sparepart", "columns": {"manufacturersku": ["Teilenummer"], "fits": ["Passend für"]}, "fitting": ["list", "all"], "evidence": "Legende S. 1: leer = <alle>"}
+               and "für A-1 · aus der Liste „MX-10-MX-12“" in section and "für A-2 · aus der Liste „MX-10-MX-12“" in section and "für A-1 · leere Zelle bedeutet: gilt für alle Geräte der Liste" in section and "Die Zeile nennt das Gerät selbst." in section
+               and "Leere Zelle bedeutet laut dieser Regel: gilt für alle Geräte der Liste. Beleg in der Unterlage: „Legende S. 1: leer = <alle>“" in section and driver.execute("return document.getElementsByTagName('alle').length;") == 0
+               and sql("SELECT COUNT(*) FROM itemrelation") == relations_before and not parts["alerts"] and not parts["raw"] and not parts["errors"] and parts["overflow"] <= 1, f"The parts read the other ways: {parts['alerts']} {section}")
+        driver.execute("document.querySelector('section[aria-labelledby=source-relations]').scrollIntoView();")
+        shot("takeover-relations-fitting-1280")
+        driver.emulate_viewport(390)
+        narrow = driver.execute(page)
+        verify(narrow["overflow"] <= 1 and not narrow["errors"] and driver.execute("return [...document.querySelectorAll('section[aria-labelledby=source-relations] tbody td > *, section[aria-labelledby=source-relations] tbody th > *')].every(n => n.getBoundingClientRect().right <= n.closest('td, th').getBoundingClientRect().right + 1);"),
+               f"The parts read the other ways at 390 px: {narrow['overflow']}")
+        driver.execute("document.querySelector('section[aria-labelledby=source-relations]').scrollIntoView();")
+        shot("takeover-relations-fitting-390")
+        driver.emulate_viewport(1280)
+        driver.execute("document.querySelectorAll('input[name^=take]').forEach(box => box.checked = box.name === 'take[relation]');")
+        submit("button[value=confirm]")
+        loaded("!!document.querySelector('ul[role=status]')")
+        taken = driver.execute(page)
+        notes = sql("SELECT GROUP_CONCAT(CONCAT(i.sku, '>', p.manufacturersku, ':', r.note) ORDER BY i.sku, p.manufacturersku SEPARATOR '|') FROM itemrelation r JOIN item i ON i.id = r.itemid JOIN item p ON p.id = r.relateditemid WHERE r.deleted = 0 AND r.type = 'sparepart' AND r.note LIKE '%Teile Liste MX%'")
+        verify(not taken["alerts"] and not taken["raw"] and notes and all(" · aus der Liste „MX-10-MX-12“" in note or note.endswith(" · leere Zelle bedeutet: gilt für alle Geräte der Liste · Beleg in der Unterlage: „Legende S. 1: leer = <alle>“") for note in notes.split("|")), f"The parts taken over with how they were read: {taken['status']} {notes}")
+        checks += 4
     finally:
         driver.close()
 finally:

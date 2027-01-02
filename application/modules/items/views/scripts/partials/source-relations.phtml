@@ -20,6 +20,9 @@ $title = $this->translate('ITEMS_SOURCE_RELATIONS');
 	<p><?php foreach(($device ? [] : ['devices' => 'default']) + ['new' => 'info', 'existing' => 'default', 'held' => 'warning'] as $key => $tone): if(!$summary[$key]) continue; ?><span class="dw-badge dw-badge--<?php echo $tone; ?>"><?php echo $this->translate('ITEMS_SOURCE_RELATION_COUNT_'.$key, [(int)$summary[$key]]); ?></span> <?php endforeach; ?></p>
 	<?php if($preview['partial']): ?><p role="note"><?php echo $this->translate('ITEMS_SOURCE_PARTIAL'); ?></p><?php endif; ?>
 	<p><?php echo $this->translate('ITEMS_SOURCE_RELATION_SCOPE'); ?></p>
+	<?php if($preview['assumed']): // The meaning of an empty cell that the rule assumes, with where the document states it (decision 14). ?>
+	<p role="note"><?php echo $this->translate('ITEMS_SOURCE_RELATION_ASSUMED'); ?> <?php echo $e($preview['assumed']['evidence'] !== null ? $this->translate('ITEMS_SOURCE_RELATION_EVIDENCE', [$preview['assumed']['evidence']]) : $this->translate('ITEMS_SOURCE_RELATION_EVIDENCE_NONE')); ?></p>
+	<?php endif; ?>
 	<?php if($preview['unread']): // Heads of a list with devices as columns that name no single device. ?><p role="note"><?php echo $e($this->translate('ITEMS_SOURCE_RELATION_UNREAD', [implode(', ', $preview['unread'])])); ?></p><?php endif; ?>
 	<?php if($preview['relations']): ?>
 	<?php if(count($preview['relations']) >= Items_Service_SourceRelations::SHOWN): ?><p><small><?php echo $this->translate('ITEMS_PRICELIST_BOUNDED', [Items_Service_SourceRelations::SHOWN]); ?></small></p><?php endif; ?>
@@ -30,7 +33,8 @@ $title = $this->translate('ITEMS_SOURCE_RELATIONS');
 		<tr>
 			<?php // The place in the document under the part, so the table keeps three columns on a phone. ?>
 			<th scope="row"><?php echo $link($relation['itemid'], $relation['sku']); ?><br><small><?php echo $e($relation['title']); ?></small>
-				<?php if(!$device): ?><br><small><?php echo $this->translate('ITEMS_SOURCE_RELATION_FITS'); ?> <?php echo $link($relation['device']['id'], $relation['device']['sku']); ?></small><?php endif; ?>
+				<?php if(!$device): // A device read another way than named says how (decision 14). ?><br><small><?php echo $this->translate('ITEMS_SOURCE_RELATION_FITS'); ?> <?php echo $link($relation['device']['id'], $relation['device']['sku']); ?>
+					<?php if(isset($relation['via'])): ?> · <?php echo $e($this->translate('ITEMS_SOURCE_RELATION_VIA_'.$relation['via'][0], array_slice($relation['via'], 1))); ?><?php endif; ?></small><?php endif; ?>
 				<br><small><?php echo $e(implode(' · ', array_filter([$this->translate('ITEMS_PRICELIST_LINE').' '.(int)$relation['line'], $relation['page'] ? $this->translate('ITEMS_SOURCE_PAGE').' '.(int)$relation['page'] : null]))); ?></small></th>
 			<td><?php echo $e($relation['quantity'] !== '' ? $relation['quantity'] : '–'); ?></td>
 			<td><span class="dw-badge dw-badge--<?php echo $relation['state'] === 'new' ? 'info' : 'default'; ?>"><?php echo $this->translate('ITEMS_SOURCE_RELATION_STATE_'.$relation['state']); ?></span>

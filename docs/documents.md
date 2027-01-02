@@ -336,11 +336,31 @@ What the take-over of a manufacturer document does not do yet, and what to do by
   the part fit it; the other heads are named as not read. A device text naming no or several items,
   and a cell that is neither empty, a mark, a *no* nor a number, hold back that part for that device;
   a text joining several devices by dashes, as a list or a range such as *0140-0147*, is held back as
-  such and assigned to none of them.
+  such and assigned to none of them, unless the rule reads it (below).
   Parts are found by their numbers like the rows of a price list; a row without a unique item is held
   back. The take-over only adds relations, never changes or removes one, and they apply at once;
   quantity and *empfohlen* go into the note of the relation. Items created from a spare-part list
   have no prices until a price list names them.
+- **Other ways of the column *Passend für*.** A rule with that column may read two more ways of
+  writing, each switched on by itself under *Weitere Schreibweisen in „Passend für (Geräte)“* and off
+  by default, so rules saved before read as they did:
+  - *Bindestrich trennt Geräte*: *0140-0147* are the devices 0140 and 0147, never a range. It is read
+    only when each piece between the hyphens (spaces around a hyphen do not count) is part of the
+    number of an existing device of the rule's manufacturer and the pieces read so in exactly one way;
+    *FH-12-FH-15* are FH-12 and FH-15. A dash (*0140–0147*), a piece naming no device or two readings
+    hold the part back. A text of more than twelve words is not taken apart.
+  - *Leere Zelle bedeutet: gilt für alle Geräte der Liste*: a part whose cell is empty fits every
+    device the list names in that column. This is a meaning the rule assumes, never one read from the
+    document: switch it on only where the document says so. This holds only when every entry of the
+    column in the whole file names existing devices and the file is read in full; otherwise the part
+    is held back (*die Liste nennt ihre Geräte nicht eindeutig*). While it is ticked, *Beleg in der
+    Unterlage* takes, optionally, where the document says so (one line of up to 160 characters, such
+    as *Legende Seite 2: leer = alle Baugrößen*). The preview states the assumed meaning above the
+    parts, with that place or, without one, that the meaning rests on the confirmation; the note of
+    each relation read so says the same.
+  A part fitting a device read one of these ways names it in the preview (*aus der Liste „0140-0147“*,
+  *leere Zelle bedeutet: gilt für alle Geräte der Liste*) and in the note of the relation. Nothing is added before the
+  confirmation of the take-over, and no device is invented.
 - **Devices named in the description.** With *Beschreibung, die das Gerät nennt* each group of up to
   three words of the text (as in *Dichtung für i-HWAK 0121*) is looked up as an item number, a
   manufacturer number (also written otherwise) and a model name of the rule's manufacturer, and names
