@@ -27,15 +27,29 @@ Insgesamt sind **höchstens 120 KI-Aufrufe** freigegeben, Wiederholungen eingesc
   **nicht erhöhen**: Runde 1 an einem Tag, Runde 2 an einem späteren Tag. Das Limit gilt je UTC-Tag und beginnt um 00:00
   UTC neu (im Winter 01:00 Uhr deutscher Zeit).
 
+**Was die Auswertung bewertet.** Jede Nachricht wird gegen ihre vorab festgelegte richtige Einordnung verglichen, getrennt
+nach Stufen: die Antwort der KI, wie sie ankam; was DEWAWI davon nach seiner Prüfung speichert (Kategorie, Dringlichkeit,
+Antwortbedarf, Art der Antwort, Frist, Eignung für eine vorbereitete Antwort); der Tag, den DEWAWI aus einer Frist liest;
+und was der Posteingang zeigt (Gruppe, *Zuerst bearbeiten*, Dringlichkeit, Frist, Aufräumgruppe, Platz). So ist zu sehen,
+ob ein Fehler von der KI kommt oder von DEWAWI. Bei den 30 Nachrichten der Kalibrierung werden außerdem Zusammenfassung
+und nächster Schritt an festen Merkmalen gemessen, die vor dem ersten Aufruf festgelegt wurden. Bei allen Nachrichten
+wird gezählt, ob die KI eine Zahl oder einen Tag nennt, der in der Nachricht nicht steht. Schwere Fehler (zum Beispiel
+eine übersehene Anfrage oder Frist, Geschäftspost als Werbung, eine falsche Aussage) werden gesondert ausgewiesen. Eine
+einzige Gesamtquote gibt es nicht.
+
 ## Vorbereitung (einmalig)
 
 Sie brauchen eine Konsole (SSH) auf dem Server der Testinstallation und den Browser. Alle Befehle werden im
 Installationsordner von DEWAWI ausgeführt (dem Ordner, in dem `index.php` liegt).
 
-1. Prüfen Sie, dass die Testinstallation den Stand hat, den KO Ihnen für die Prüfung nennt. Für diesen Stand ist **kein
-   Datenbank-Update** nötig. Die Befehle schreiben nur in den Ordner `logs` der Installation. Bei Apache sperrt die
-   mitgelieferte `.htaccess` ihn für den Browser. Läuft die Testinstallation mit einem anderen Webserver, muss dort der
-   Ordner `logs` ebenso gesperrt sein.
+1. Spielen Sie in die Testinstallation den integrierten Stand ein, der Ihnen mit dieser Anleitung für die Prüfung
+   bereitgestellt wurde (Commit und Prüfsumme stehen in der Mitteilung dazu). Er muss Commit `3dc08245` oder einen
+   späteren enthalten: Erst ab dort misst die Auswertung auch die Frist, die der Posteingang anzeigt, und bewertet
+   Zusammenfassung und nächsten Schritt. Die Auswertung in Schritt 7 nennt den Stand als „Stand: Version / Prüfsumme“.
+   Stimmt die Prüfsumme nicht mit der mitgeteilten überein, senden Sie die Ausgabe an KO, bevor Sie weitermachen. Für
+   diesen Stand ist **kein Datenbank-Update** nötig. Die Befehle schreiben nur in den Ordner `logs` der Installation.
+   Bei Apache sperrt die mitgelieferte `.htaccess` ihn für den Browser. Läuft die Testinstallation mit einem anderen
+   Webserver, muss dort der Ordner `logs` ebenso gesperrt sein.
 2. Legen Sie den künstlichen Mandanten mit seinen Nachrichten an:
 
    ```
@@ -112,9 +126,9 @@ Installationsordner von DEWAWI ausgeführt (dem Ordner, in dem `index.php` liegt
    Bezugszeit: 2027-01-02T09:15:00+00:00, Stand: 1.3.3 / 3f0c9a1b2d4e5f60
    ```
 8. Geben Sie die Datei an KO zurück: Laden Sie sie in der KO-Sitzung hoch oder fügen Sie ihren Inhalt dort ein. Sie
-   enthält nur die künstlichen Nachrichten und ihre Bewertungen, die Zahl der Aufrufe, die Tokens, die Bezugszeit und den
-   Stand des Programms. Sie enthält weder den Schlüssel noch andere Daten der Installation. Vom Rückhalt enthält sie nur
-   Summen.
+   enthält nur die künstlichen Nachrichten und ihre Bewertungen je Stufe, die Zahl der Aufrufe, die Tokens, die
+   Bezugszeit und den Stand des Programms. Sie enthält weder den Schlüssel noch andere Daten der Installation. Vom
+   Rückhalt enthält sie nur Summen.
 
 ## Aufrufe und Tokens selbst ansehen
 
