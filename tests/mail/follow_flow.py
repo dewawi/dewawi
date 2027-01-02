@@ -149,7 +149,7 @@ before = fingerprint()
 body = owner.get('/mail/index?view=open')[1]
 check(order(body) == [('reply', REQUEST), ('work', DELAY)], f'Open view: the reply, then the work with its later deadline ({order(body)})')
 day = php(f"echo json_encode(IntlDateFormatter::formatObject(new DateTimeImmutable('{seed['in2']}'), 'EEE, ' . (new IntlDateFormatter('de_DE', IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE))->getPattern(), 'de_DE'));")
-check(f'Frist: {day}' in body and '(„bis ' in body, 'The deadline as a day with its words and the date of its message')
+check(f'Frist: <time datetime="{seed["in2"]}">{day}</time>' in body and '(„bis ' in body, 'The deadline as a day (machine-readable) with its words and the date of its message')
 group = f"{own}.news.{hashlib.sha256(b'list:news.lieferant.test').hexdigest()}"
 tidy = owner.get('/mail/index?view=tidy')[1] + owner.get(f'/mail/index?view=tidy&group={urllib.parse.quote(group)}')[1]
 check('Alle 5 anzeigen' in tidy and 'Kälte-News KW 1' in tidy and 'Lieferverzug Verdichter' not in tidy, 'Aufräumen offers the newsletters, never the delivery delay with a deadline')
@@ -193,7 +193,10 @@ check(answer[0] == 302 and target.get('notice') == ['follow_need'] and target.ge
 html = owner.get(location(answer)[len(address):] if location(answer).startswith('http') else location(answer))[1]
 check('<details class="dw-mail-follow" id="mail-follow" open>' in html and 'Gespeichert: Was zu tun ist.' in html and 'Wir warten auf den Lieferanten</span>' in html
       and 'value="waiting.supplier" selected' in html, 'The page opens the matter with the notice and the new state')
-check(order(owner.get('/mail/index?view=open')[1])[-1] == ('waiting', REQUEST), 'Open view: we are waiting comes after the work')
+waiting = owner.get('/mail/index?view=open')[1]
+waited = (re.search(r'<tr [^>]*data-mail-row="%d">(.*?)</tr>' % REQUEST, waiting, re.S) or [None, ''])[1]
+check(order(waiting)[-1] == ('waiting', REQUEST) and '<span class="dw-mail-reason"><span class="dw-mail-reason__lead"><span class="dw-mail-reason__step" data-mail-step="people">Wir warten auf den Lieferanten</span>' in waited,
+      'Open view: we are waiting comes after the work, what people decided leads its need as the step')
 stale = editor.post('/mail/index/follow', dict(need, value='reply'))
 check(stale[0] == 302 and query(location(stale)).get('notice') == ['conflict'] and matter()['need'] == 'waiting', 'An old page changes nothing: conflict')
 answer = owner.post('/mail/index/follow', {'id': REQUEST, 'op': 'followup', 'value': 'week', 'revision': 1})

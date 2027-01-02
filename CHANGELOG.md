@@ -17,6 +17,11 @@
   Verlauf), zählt als Information statt als Aufgabe; die Liste nennt sie mit *KI: nichts zu tun*. Jede Entscheidung einer
   Person (übernommen, wieder geöffnet, Frist, *Wichtig*) hält sie unter *Bearbeiten*. Wirkt ab dem nächsten Seitenaufruf,
   ohne KI-Aufruf und ohne Datenbank-Update. [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
+- E-Mail › *Handlungsbedarf* in *Was ist offen?* und *Zuerst bearbeiten*: Vorn stehen der nächste Schritt (was Personen
+  entschieden haben, *Status prüfen*, warum zu prüfen ist, oder der nächste Schritt der KI wie *Techniker schicken*) und
+  seine Frist, danach gedämpft das Warum. Was die KI gelesen hat, ist an Ort und Stelle mit *KI* gekennzeichnet. Die
+  KI-Zusammenfassung neben dem Betreff nimmt eine Zeile ein und öffnet sich per Klick oder Tastatur ganz. Sortierung,
+  Zahlen und KI-Prüfung bleiben unverändert, ohne Datenbank-Update. [Details](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)
 - E-Mail, intern: Werkzeug und Anleitung für die bezahlte Echtprüfung der Mail-Sortierung in einer Testinstallation
   ([docs/mail-quality-pruefung.md](docs/mail-quality-pruefung.md)); die Fristen im Posteingang lesen die Zeit über
   `Mail_Service_Deadline::now()`, ohne Verhaltensänderung. <!-- intern -->

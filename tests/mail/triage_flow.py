@@ -164,21 +164,31 @@ before = fingerprint()
 status, body, _ = owner.get('/mail/index?view=open')
 order = [body.find(name) for name in ['Geänderte Lieferbestätigung', 'Störung Kühlraum', 'Reklamation Verdampfer', 'Anfrage Kühlzelle', 'Rückfrage Wartungsvertrag', 'Scan</a>']]
 check(status == 200 and -1 not in order and order == sorted(order), f'Open view ranked: overdue, urgent, reply/work, to check, newest first within a rank ({order})')
-check('(„morgen“, Mail vom' in body and 'Antwort erbeten – keine gesendete Antwort bekannt' in body and 'Nächster Schritt: Techniker schicken' in body and 'KI-Ergebnis unklar' in body
+check('(„morgen“, Mail vom' in body and 'Antwort erbeten – keine gesendete Antwort bekannt' in body and 'data-mail-step="ai"><span class="dw-mail-reason__src">KI</span> Techniker schicken</span>' in body and 'KI-Ergebnis unklar' in body
       and 'Noch nicht mit KI geprüft' in body, 'Reasons: deadline in its own words with the date of its message, uncertain reply, next step, to check')
 # Column "Handlungsbedarf": the reason and the actions of each ranked row in a column of their own, not in the subject;
-# what people set and the state first, then what the AI read after one "KI ·"; nothing of it in the other lists.
+# first the next step and its day, then why, muted (Block 8 (b)); what the AI read marked "KI" where it stands; nothing
+# of it in the other lists.
 rows = {m.group(1): m.group(2) for m in re.finditer(r'<tr class="[^"]*" data-mail-row="(\d+)">(.*?)</tr>', body, re.S)}
 cell = lambda row, name: (re.search(r'<td class="dw-mail-list__%s"[^>]*>(.*?)</td>' % name, row, re.S) or [None, None])[1]
 check('<th scope="col" class="dw-mail-list__need">Handlungsbedarf</th>' in body and rows and all(cell(row, 'need') is not None and 'dw-mail-reason' not in cell(row, 'subject') for row in rows.values()),
       'Open view: every ranked row has its column "Handlungsbedarf", the subject keeps no reason')
 check(all('dw-mail-row-action' not in cell(row, 'subject') for row in rows.values()) and any('dw-mail-row-action' in cell(row, 'need') for row in rows.values()), 'Its actions sit with the reason')
-check(all(cell(row, 'need').find('KI · ') == -1 or cell(row, 'need').count('class="dw-mail-reason__ai"') == 1 for row in rows.values())
-      and any(re.search(r'<span class="dw-mail-reason__ai">KI · .*Nächster Schritt: Techniker schicken', cell(row, 'need'), re.S) for row in rows.values()), 'What the AI read follows one "KI ·"')
+# The reason of a row: its lead (step, day, answer), then its why, each at most once; a step leads where there is one.
+parts = lambda row: re.findall(r'<span class="dw-mail-reason__(lead|why)">', cell(row, 'need'))
+check(all(cell(row, 'need').startswith('<span class="dw-mail-reason">') and parts(row) in (['lead'], ['why'], ['lead', 'why']) and 'dw-mail-reason__ai' not in cell(row, 'need')
+          and cell(row, 'need').count('data-mail-step=') <= 1 and ('dw-mail-reason__step' not in cell(row, 'need') or '<span class="dw-mail-reason__lead"><span class="dw-mail-reason__step"' in cell(row, 'need')) for row in rows.values())
+      and any(re.search(r'<span class="dw-mail-reason__lead"><span class="dw-mail-reason__step" data-mail-step="ai"><span class="dw-mail-reason__src">KI</span> Techniker schicken</span>', cell(row, 'need')) for row in rows.values())
+      and any('data-mail-step="status" data-mail-status-check><span class="dw-mail-reason__src">KI</span> Ergebnis unbekannt: Status prüfen</span>' in cell(row, 'need') for row in rows.values())
+      and any('data-mail-step="check">KI-Ergebnis unklar</span>' in cell(row, 'need') for row in rows.values()),
+      'Step and day first, then why; the next step the AI named marked "KI"; the state to check and why to check as steps')
+# What else the AI read follows in why after one "KI" (a reply asked for and whether an answer is known).
+check(any(re.search(r'<span class="dw-mail-reason__why">(?:(?!</span></span>).)*<span class="dw-mail-reason__src">KI</span> Antwort erbeten – keine gesendete Antwort bekannt', cell(row, 'need'), re.S) for row in rows.values()),
+      'The reply the AI read in why, after "KI"')
 check(all(re.search(r'\S', re.sub(r'<[^>]+>', '', cell(row, 'need').split('<form')[0])) for row in rows.values()), 'No ranked row without a stated need')
 # The fixture's deadline is one the AI read ("morgen", not confirmed by people): it follows "KI ·", still named as overdue.
-check(re.search(r'<span class="dw-mail-reason__ai">KI · <span class="dw-mail-reason__deadline">Frist: [^<]+<span class="dw-mail-muted">[^<]+</span> <strong class="dw-mail-reason__due">', body)
-      and not re.search(r'<span class="dw-mail-reason"><span class="dw-mail-reason__deadline">', body), 'A deadline only the AI read follows "KI ·", with its due state')
+check(re.search(r'<span class="dw-mail-reason__deadline"><span class="dw-mail-reason__src">KI</span> Frist: <time datetime="\d{4}-\d\d-\d\d">[^<]+</time> <span class="dw-mail-muted">[^<]+</span> <strong class="dw-mail-reason__due">', body)
+      and not re.search(r'<span class="dw-mail-reason__deadline">Frist:', body), 'A deadline only the AI read is marked "KI", its day machine-readable, with its due state')
 plain = owner.get('/mail/index?view=tidy')[1] + owner.get('/mail/index?q=' + urllib.parse.quote('Kühlzelle'))[1]
 check('dw-mail-list__need' not in plain and 'Handlungsbedarf' not in plain, 'No column in the tidy view and in searches')
 start = owner.get('/mail/index')[1]

@@ -2355,11 +2355,16 @@ filtering and paging request no AI check and change nothing on the mail server.
   sign changes no rank and no count, is never *Dringend* and never among the first matters
   (`Mail_Model_Inbox::outage()`). Its rows, like the first matters of the start view,
   have a column *Handlungsbedarf* (on small screens a line of the card) with why the message is open
-  and its actions (*Erledigt*): first what people set and the state of the message (confirmed
-  deadline, follow-ups, what we wait for, an answer that arrived, a mark, why it is to be checked),
-  then, after one *KI ·*, what the AI read (a deadline in its words, a requested reply, the next
-  step); a row without any of it names its rank. The column is built from the row data, without a
-  further query, and only for ranked lists:
+  and its actions (*Erledigt*), in two parts. First the next step and its day: what people decided
+  (*Antwort nötig*, *Wir warten …*), *Ergebnis unbekannt: Status prüfen* after the AI's day passed,
+  why it is to be checked, or the next step the AI named (*Techniker schicken*); beside it the
+  deadline (confirmed, or the AI's with its words) or else a follow-up due today or past, and an
+  answer that arrived while we wait. Then, muted, why: other follow-ups, a mark, the earlier
+  message, why it is to be checked when the step is another, and what else the AI read (a requested
+  reply and whether an answer is known, a call back, another action). What the AI read carries
+  *KI* where it stands; a row without any of it names its rank. The AI's summary beside the subject
+  takes one line and opens in full with a click or the keyboard (Block 8 (b)). The column is built
+  from the row data, without a further query, and only for ranked lists:
   1. *Überfällig oder heute fällig* – a deadline or follow-up (the team's, or the user's own
      reminder) on or before today in the tenant time zone; the row says *überfällig* or *heute fällig*.
      A deadline only the AI named counts only while people decided nothing about the matter: once a

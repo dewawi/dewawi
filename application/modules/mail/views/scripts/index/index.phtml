@@ -137,15 +137,18 @@ $hint = function (array $row, bool $reasoned = false) use ($e): string {
 		...($hint['replykind'] ?? '') !== '' ? ($reasoned && $row['need'] === null ? [] : array_map(fn(string $kind) => $this->translate('MAIL_AI_KIND_' . strtoupper($kind)), explode(',', $hint['replykind']))) : [$hint['reply'] === 'ja' ? $this->translate('MAIL_AI_REPLY_JA') : null]]);
 	$tag = '<span class="dw-mail-ai-tag' . ($urgent ? ' is-urgent' : '') . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . implode(' · ', $parts)) . '</span>';
 	$summary = (string)($hint['summary'] ?? '');
-	if ($summary !== '' && !($this->previews[(int)$row['id']]['secret'] ?? false)) $tag = '<p class="dw-mail-about" data-mail-summary>' . $tag . ' ' . $e($summary) . '</p>';
+	// One line, the whole summary on opening it (native disclosure, no script).
+	if ($summary !== '' && !($this->previews[(int)$row['id']]['secret'] ?? false)) $tag = '<details class="dw-mail-about" data-mail-summary><summary class="dw-mail-about__line">' . $tag . ' ' . $e($summary) . '</summary></details>';
 	return $tag . $state;
 };
-// Why a message is open and what to do next (column "Handlungsbedarf" of the open view and the first matters): first what
-// people set and the state of the message, then what the AI read, after one "KI ·": a deadline as a day (confirmed by
-// people; or named unambiguously by the AI relative to the message, with its words) or in its own words with the date of
-// the message when no day is certain, a follow-up, what people decided, an answer that arrived while we wait, a mark, why
-// it is to be checked, a reply the AI read as requested and whether an answer is known, the next step the AI named.
-// Overdue and due today are named; without any of it the rank.
+// Why a message is open and what to do next (column "Handlungsbedarf" of the open view and the first matters), in two parts
+// (Block 8 (b)). First the next step and its day (__lead): the step is what people decided, the state to check after the
+// AI's day passed, why it is to be checked, or the next step the AI named, else the rank; the day is a deadline (confirmed
+// by people, or named unambiguously by the AI relative to the message, with its words; or the AI's own words with the date
+// of the message when no day is certain), else a follow-up due today or past; an answer that arrived while we wait follows.
+// Then, muted, why (__why): other follow-ups, a mark, the earlier message, why it is to be checked when the step is another,
+// and what else the AI read (a reply asked for and whether an answer is known, the other kinds). Everything the AI read is
+// marked "KI" where it stands; overdue and due today are named.
 $dayFormat = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $this->zone->getName());
 $today = (new DateTimeImmutable('now', $this->zone))->format('Y-m-d');
 // Days with their weekday, as on the message page (index/follow.phtml).
@@ -156,25 +159,29 @@ $due = fn(string $value) => $value < $today ? ' <strong class="dw-mail-reason__d
 // null (none read: a result before it, a decision of people, or a row of a list without ranks, which has no need): a written
 // reply, a call back, another action, internal work.
 $kinds = fn(array $row): ?array => isset($row['openrank']) && $row['need'] === null && ($kind = (string)($this->hints[(int)$row['id']]['replykind'] ?? '')) !== '' ? explode(',', $kind) : null;
-$reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $url, $placeParam, $kinds): string {
+$reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $url, $placeParam, $kinds, $today): string {
 	$hint = $this->hints[(int)$row['id']] ?? null;
 	$kind = $kinds($row);
-	$parts = $ai = [];
+	$why = $ai = [];
+	// What the AI read is marked where it stands; a day is machine-readable.
+	$src = '<span class="dw-mail-reason__src">' . $e($this->translate('MAIL_AI_SHORT')) . '</span> ';
+	$time = fn(string $value) => '<time datetime="' . $e($value) . '">' . $e($day($value)) . '</time>';
 	// A period that ended names no deadline (Mail_Model_Inbox::expired()); the reason to check names it.
 	$words = $hint && $hint['deadline'] !== null && $hint['deadline'] !== '' && !(int)$row['deadlineset'] && !(int)$row['aiexpired'] ? $hint['deadline'] : null;
 	$mailDay = $dayFormat->format(new DateTimeImmutable($row['receivedutc'], new DateTimeZone('UTC')));
-	$deadline = $row['duedate'] !== null ? '<span class="dw-mail-reason__deadline">' . $e(sprintf($this->translate('MAIL_OPEN_DEADLINE_DAY'), $day($row['duedate'])))
-		. ($words !== null ? ' <span class="dw-mail-muted">' . $e(sprintf($this->translate('MAIL_OPEN_DEADLINE_SOURCE'), $words, $mailDay)) . '</span>' : '') . $due($row['duedate']) . '</span>' : null;
-	if ($deadline !== null && (int)$row['deadlineset']) $parts[] = $deadline;
-	elseif ($deadline !== null) $ai[] = $deadline;
-	elseif ($words !== null) $ai[] = '<span class="dw-mail-reason__deadline">' . $e(sprintf($this->translate('MAIL_OPEN_DEADLINE'), $words, $mailDay)) . ' <span class="dw-mail-muted">' . $e($this->translate('MAIL_OPEN_DEADLINE_CONFIRM')) . '</span></span>';
-	// The team's follow-up and this user's private reminder each with its own day, also when both fall on the same one.
-	foreach (['teamfollowup' => $row['mailboxtype'] === 'shared' ? 'MAIL_OPEN_FOLLOWUP_TEAM' : 'MAIL_OPEN_FOLLOWUP', 'privatefollowup' => 'MAIL_OPEN_REMINDER'] as $column => $label) if ($row[$column] !== null)
-		$parts[] = '<span class="dw-mail-reason__followup" data-mail-followup="' . ($column === 'teamfollowup' ? 'team' : 'private') . '">' . $e(sprintf($this->translate($label), $day($row[$column]))) . $due($row[$column]) . '</span>';
-	if ($row['need'] !== null) $parts[] = $e($this->translate('MAIL_FOLLOW_NEED_' . strtoupper($row['need'] === 'waiting' ? 'waiting_' . $row['waitingon'] : $row['need'])));
+	$deadline = $row['duedate'] !== null ? '<span class="dw-mail-reason__deadline">' . ((int)$row['deadlineset'] ? '' : $src) . sprintf($e($this->translate('MAIL_OPEN_DEADLINE_DAY')), $time($row['duedate']))
+		. ($words !== null ? ' <span class="dw-mail-muted">' . $e(sprintf($this->translate('MAIL_OPEN_DEADLINE_SOURCE'), $words, $mailDay)) . '</span>' : '') . $due($row['duedate']) . '</span>'
+		: ($words !== null ? '<span class="dw-mail-reason__deadline">' . $src . $e(sprintf($this->translate('MAIL_OPEN_DEADLINE'), $words, $mailDay)) . ' <span class="dw-mail-muted">' . $e($this->translate('MAIL_OPEN_DEADLINE_CONFIRM')) . '</span></span>' : null);
+	// The team's follow-up and this user's private reminder each with its own day, also when both fall on the same one;
+	// without a deadline the first one due today or past stands in its place.
+	foreach (['teamfollowup' => $row['mailboxtype'] === 'shared' ? 'MAIL_OPEN_FOLLOWUP_TEAM' : 'MAIL_OPEN_FOLLOWUP', 'privatefollowup' => 'MAIL_OPEN_REMINDER'] as $column => $label) if ($row[$column] !== null) {
+		$followup = '<span class="dw-mail-reason__followup" data-mail-followup="' . ($column === 'teamfollowup' ? 'team' : 'private') . '">' . sprintf($e($this->translate($label)), $time($row[$column])) . $due($row[$column]) . '</span>';
+		if ($deadline === null && $row[$column] <= $today) $deadline = $followup;
+		else $why[] = $followup;
+	}
 	// The answer that arrived while we wait, to open directly (Mail_Model_Inbox::answered()).
-	if ($row['answerid'] !== null) $parts[] = '<a class="dw-mail-reason__answer" href="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['answerid']], 'default', true)) . '"><strong>'
-		. $e($this->translate('MAIL_OPEN_ANSWERED')) . '</strong></a>';
+	$answer = $row['answerid'] !== null ? '<a class="dw-mail-reason__answer" href="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['answerid']], 'default', true)) . '"><strong>'
+		. $e($this->translate('MAIL_OPEN_ANSWERED')) . '</strong></a>' : null;
 	// What people decided replaces the reply the AI read.
 	// A written reply asked for (or a reply of a result without kinds), and what else the kinds name: a call back, an action
 	// that stays open after a reply was sent, internal work (Mail_Model_Inbox::rank()).
@@ -182,18 +189,18 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 		$ai[] = $e((string)$row['replied'] !== '' ? sprintf($this->translate('MAIL_OPEN_REPLIED'), $formatter->format(new DateTimeImmutable($row['replied'], new DateTimeZone('UTC'))))
 		: $this->translate('MAIL_OPEN_REPLY_UNKNOWN'));
 	foreach (array_diff($kind ?? [], ['schriftlich']) as $other) $ai[] = $e($this->translate('MAIL_OPEN_KIND_' . strtoupper($other)));
-	if ($row['mark'] === 'important') $parts[] = $e($this->translate('MAIL_OPEN_IMPORTANT'));
+	if ($row['mark'] === 'important') $why[] = $e($this->translate('MAIL_OPEN_IMPORTANT'));
 	// The earlier message of the other side this one replies to, listed here for its reply alone (Mail_Model_Inbox::earlier()).
-	if (($row['earlier'] ?? null) !== null) $parts[] = '<a class="dw-mail-reason__earlier" href="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['earlier']], 'default', true))
+	if (($row['earlier'] ?? null) !== null) $why[] = '<a class="dw-mail-reason__earlier" href="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['earlier']], 'default', true))
 		. '" data-mail-earlier="' . (int)$row['earlier'] . '">' . $e($this->translate('MAIL_OPEN_EARLIER')) . '</a>';
 	$rankName = Mail_Model_Inbox::OPEN_RANKS[(int)($row['openrank'] ?? 0)] ?? '';
 	// Open as it arrived in a shared mailbox, but the AI read nothing to do: no work, and why it is not (Mail_Model_Inbox::idle()).
-	if ($rankName === '' && !empty($row['aiidle'])) $parts[] = '<span class="dw-mail-muted dw-mail-inline-text" data-mail-idle>' . $e($this->translate('MAIL_OPEN_AI_IDLE')) . '</span>';
+	if ($rankName === '' && !empty($row['aiidle'])) $why[] = '<span class="dw-mail-muted dw-mail-inline-text" data-mail-idle>' . $e($this->translate('MAIL_OPEN_AI_IDLE')) . '</span>';
 	// A known contact waited one working day without an answer and without an AI result (Mail_Model_Inbox::responseSince()).
-	if ($rankName === 'response') $parts[] = $e($this->translate('MAIL_OPEN_RESPONSE'));
+	if ($rankName === 'response') $why[] = $e($this->translate('MAIL_OPEN_RESPONSE'));
 	// A failure in the words of a message without an AI result leads work with this reason (Mail_Model_Inbox::outage()).
-	if ($rankName === 'work' && (int)($row['opensign'] ?? 0)) $parts[] = $e($this->translate('MAIL_OPEN_CHECK_OUTAGE'));
-	if ($rankName === 'check') $parts[] = $e(sprintf($this->translate('MAIL_OPEN_CHECK_' . strtoupper($check = match (true) {
+	if ($rankName === 'work' && (int)($row['opensign'] ?? 0)) $why[] = $e($this->translate('MAIL_OPEN_CHECK_OUTAGE'));
+	$checked = $rankName === 'check' ? $e(sprintf($this->translate('MAIL_OPEN_CHECK_' . strtoupper($check = match (true) {
 		// The period the AI's deadline named ended; for a notice about an account or its security with the hint that another
 		// person may have asked for it (Mail_Model_Inbox::expired(), account()).
 		(int)$row['aiexpired'] > 0 => (int)$row['aiexpired'] === 2 ? 'expired_account' : 'expired',
@@ -219,15 +226,30 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 		// its series; the earlier ones are in its tidy group (Mail_Model_Inbox::representatives()).
 		$row['seriesgroup'] !== null => 'automatic',
 		(bool)(int)$row['aiexpected'] => 'unchecked',
-		default => 'unread' })), (string)($hint['deadline'] ?? ''), $mailDay));
-	if ($rankName === 'check' && $check === 'automatic') $parts[] = '<a href="' . $e($url($placeParam + ['view' => 'tidy', 'group' => $row['seriesgroup']])) . '">' . $e($this->translate('MAIL_OPEN_SERIES')) . '</a>';
+		default => 'unread' })), (string)($hint['deadline'] ?? ''), $mailDay)) : null;
 	// The AI's day of an action passed and no reply is owed (Mail_Model_Inbox::passed()): whether the pickup or appointment
 	// took place is unknown, so its state is to check instead of the step the AI named before it.
-	if ((int)($row['openpast'] ?? 0) && (int)($row['openai'] ?? 0)) $ai[] = '<strong data-mail-status-check>' . $e($this->translate('MAIL_OPEN_STATUS')) . '</strong>';
-	elseif ($hint && $hint['nextstep'] !== null && $hint['nextstep'] !== '') $ai[] = $e(sprintf($this->translate('MAIL_OPEN_NEXT'), $hint['nextstep']));
-	if ($ai) $parts[] = '<span class="dw-mail-reason__ai">' . $e($this->translate('MAIL_AI_SHORT')) . ' · ' . implode(' · ', $ai) . '</span>';
-	if (!$parts && $rankName !== '') $parts[] = '<span class="dw-mail-muted dw-mail-inline-text">' . $e($this->translate('MAIL_OPEN_CHIP_' . strtoupper($rankName))) . '</span>';
-	return $parts ? '<span class="dw-mail-reason">' . implode(' · ', $parts) . '</span>' : '';
+	$status = (int)($row['openpast'] ?? 0) && (int)($row['openai'] ?? 0);
+	$next = !$status && $hint && $hint['nextstep'] !== null && $hint['nextstep'] !== '' ? (string)$hint['nextstep'] : null;
+	// The next step: what people decided, the state to check, why it is to be checked, the step the AI named; the others
+	// follow in why.
+	$step = match (true) {
+		$row['need'] !== null => ['people', $e($this->translate('MAIL_FOLLOW_NEED_' . strtoupper($row['need'] === 'waiting' ? 'waiting_' . $row['waitingon'] : $row['need'])))],
+		$status => ['status', $src . $e($this->translate('MAIL_OPEN_STATUS'))],
+		$checked !== null => ['check', $checked],
+		$next !== null => ['ai', $src . $e($next)],
+		default => null,
+	};
+	if ($checked !== null && $step[0] !== 'check') $why[] = $checked;
+	if ($rankName === 'check' && $check === 'automatic') $why[] = '<a href="' . $e($url($placeParam + ['view' => 'tidy', 'group' => $row['seriesgroup']])) . '">' . $e($this->translate('MAIL_OPEN_SERIES')) . '</a>';
+	if ($status && $step[0] !== 'status') $ai[] = $e($this->translate('MAIL_OPEN_STATUS'));
+	elseif ($next !== null && $step[0] !== 'ai') $ai[] = $e(sprintf($this->translate('MAIL_OPEN_NEXT'), $next));
+	if ($ai) $why[] = $src . implode(' · ', $ai);
+	// Without any of it the rank.
+	if ($step === null && $deadline === null && $answer === null && !$why && $rankName !== '') $step = ['rank', $e($this->translate('MAIL_OPEN_CHIP_' . strtoupper($rankName)))];
+	$lead = array_filter([$step ? '<span class="dw-mail-reason__step" data-mail-step="' . $step[0] . '"' . ($step[0] === 'status' ? ' data-mail-status-check' : '') . '>' . $step[1] . '</span>' : null, $deadline, $answer]);
+	$parts = array_filter([$lead ? '<span class="dw-mail-reason__lead">' . implode(' ', $lead) . '</span>' : null, $why ? '<span class="dw-mail-reason__why">' . implode(' · ', $why) . '</span>' : null]);
+	return $parts ? '<span class="dw-mail-reason">' . implode(' ', $parts) . '</span>' : '';
 };
 // One-click forms of a row: done (owner of a personal mailbox; editors of a shared one through its processing state),
 // keep ("Behalten" of a message to tidy up: no longer suggested, without urgency), to tidy up ("Zum Aufräumen" of a message
