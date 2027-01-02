@@ -361,11 +361,13 @@ final class DEEC_Pdf_Tables
 	{
 		$counts = array_map(static fn($line) => count($line['cells']), $lines);
 		$most = max($counts);
-		$columns = self::grid($lines, $most) ?? self::ranges(array_slice($lines, 0, $last + 1));
-		if ($columns === null) return null;
 		$widths = array_count_values(array_filter($counts, static fn($count) => $count >= 2));
 		krsort($widths);
 		$frequent = array_search(max($widths), $widths, true);
+		// When neither lines up (a head and a row with a text split by a wide gap each hold one cell more than the rows, in
+		// other places), the columns of the lines of the most frequent width.
+		$columns = self::grid($lines, $most) ?? self::ranges(array_slice($lines, 0, $last + 1)) ?? ($frequent !== $most ? self::grid($lines, $frequent) : null);
+		if ($columns === null) return null;
 		if ($frequent !== $most && ($other = self::grid($lines, $frequent)) !== null && self::outside($lines, $other) < self::outside($lines, $columns)) $columns = $other;
 		$most = count($columns);
 		foreach ($lines as $index => $line) {
@@ -383,6 +385,43 @@ final class DEEC_Pdf_Tables
 				$cells[] = ['cell' => $cell, 'columns' => $hit];
 			}
 			$rows[] = ['y0' => $line['y0'], 'y1' => $line['y1'], 'cells' => $cells];
+		}
+		// A line that overlaps a line of more cells vertically and has cells only in columns that line leaves empty is a part
+		// of its row: a text over several lines centred on the row, or cells of one row set a little apart in height. It joins
+		// the neighbour it overlaps most, unless that one joins another; cells of one column join in the order of the lines.
+		$filled = static fn(array $row): array => array_merge([], ...array_column($row['cells'], 'columns'));
+		$overlap = static fn(array $a, array $b): float => min($a['y1'], $b['y1']) - max($a['y0'], $b['y0']);
+		$into = [];
+		foreach ($rows as $index => $row) {
+			$best = null;
+			foreach ([$index - 1, $index + 1] as $other) {
+				if (!isset($rows[$other]) || count($rows[$other]['cells']) <= count($row['cells']) || ($size = $overlap($row, $rows[$other])) <= 0
+					|| array_intersect($filled($row), $filled($rows[$other]))) continue;
+				if ($best === null || $size > $best[1]) $best = [$other, $size];
+			}
+			if ($best !== null) $into[$index] = $best[0];
+		}
+		$into = array_filter($into, static fn(int $target): bool => !isset($into[$target]));
+		if ($into) {
+			foreach ($into as $index => $target) foreach ($rows[$index]['cells'] as $part) {
+				$rows[$target]['y0'] = min($rows[$target]['y0'], $rows[$index]['y0']);
+				$rows[$target]['y1'] = max($rows[$target]['y1'], $rows[$index]['y1']);
+				// A cell in the same column can only be one of another line joined before (the row leaves the column empty).
+				foreach ($rows[$target]['cells'] as &$cell) if ($part['columns'] && $cell['columns'] === $part['columns']) {
+					$upper = $cell['cell']['y0'] <= $part['cell']['y0'];
+					$cell['cell'] = ['text' => $upper ? $cell['cell']['text'] . ' ' . $part['cell']['text'] : $part['cell']['text'] . ' ' . $cell['cell']['text'],
+						'x0' => min($cell['cell']['x0'], $part['cell']['x0']), 'y0' => min($cell['cell']['y0'], $part['cell']['y0']), 'x1' => max($cell['cell']['x1'], $part['cell']['x1']),
+						'y1' => max($cell['cell']['y1'], $part['cell']['y1']), 'stacked' => $cell['cell']['stacked'] || $part['cell']['stacked']];
+					continue 2;
+				}
+				unset($cell);
+				$rows[$target]['cells'][] = $part;
+			}
+			unset($cell);
+			foreach ($into as $index => $target) unset($rows[$index]);
+			$rows = array_values($rows);
+			foreach ($rows as &$row) usort($row['cells'], static fn(array $a, array $b): int => $a['cell']['x0'] <=> $b['cell']['x0']);
+			unset($row);
 		}
 		// Cells of one column in two lines that overlap vertically, one of them without a cell in the first column, stand
 		// above each other (values of variants beside one name); overlapping lines of a text both start in the first.

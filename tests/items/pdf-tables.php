@@ -88,8 +88,9 @@ $wrapped = $read(PdfTableFixtures::pdf([[
 check(count($wrapped['tables']) === 1 && $cells($wrapped['tables'][0]) === [[[0, 'FH-06-M', 'ok'], [1, 'Wärmepumpe F-H 06 Monoblock, Außenaufstellung', 'ok'], [2, '7.450,00', 'ok']],
 	[[0, 'FH-09-M', 'ok'], [1, 'Wärmepumpe F-H 09 Monoblock', 'ok'], [2, '8.990,00', 'ok']], [[2, 'ab 1.1.', 'ok']], [[0, 'FZ-210', 'ok'], [1, 'Raumbedienteil,', 'ok'], [2, '245,50', 'ok']], [[1, 'Fernbedienung', 'ok']]],
 	'A description over two lines is one cell, other lines stay rows: ' . json_encode($cells($wrapped['tables'][0] ?? ['rows' => []]), JSON_UNESCAPED_UNICODE));
-// A text centred on the row of its number starts above that row, nearer to it than to the row before, and a note below a
-// row starts with another sign, and a heading below starts beside the text above: none goes on the text of the row before.
+// A text centred on the row of its number starts above that row, nearer to it than to the row before: it is the cell of
+// that row. A note below a row starts with another sign, and a heading below starts beside the text above: they stay rows.
+// None goes on the text of the row before.
 $texts = static fn(array $table): array => array_map(static fn($row) => array_map(static fn($cell) => $cell['text'], $row['cells']), $table['rows']);
 $centred = $read(PdfTableFixtures::pdf([[
 	...PdfTableFixtures::table([20, 50, 150], 30, [['Pos.', 'Bezeichnung', 'Menge'], ['P-14', 'Lüfterhalter', '1']]),
@@ -97,8 +98,8 @@ $centred = $read(PdfTableFixtures::pdf([[
 	[20, 52, 'P-16'], [50, 52, 'Fühlerhalter'], [150, 52, '1'], [50, 55.6, '*=nur mit Kit'],
 	[20, 62, 'P-17'], [50, 62, 'Halter'], [150, 62, '1'], [44, 65.6, 'Weitere Teile'],
 ]]));
-check(count($centred['tables']) === 1 && $texts($centred['tables'][0]) === [['P-14', 'Lüfterhalter', '1'], ['Platte für'], ['P-15', '1'], ['Wasseranschlüsse'], ['P-16', 'Fühlerhalter', '1'], ['*=nur mit Kit'],
-	['P-17', 'Halter', '1'], ['Weitere Teile']], 'A centred text, a note and a heading that starts beside the column stay rows: ' . json_encode($texts($centred['tables'][0] ?? ['rows' => []]), JSON_UNESCAPED_UNICODE));
+check(count($centred['tables']) === 1 && $texts($centred['tables'][0]) === [['P-14', 'Lüfterhalter', '1'], ['P-15', 'Platte für Wasseranschlüsse', '1'], ['P-16', 'Fühlerhalter', '1'], ['*=nur mit Kit'],
+	['P-17', 'Halter', '1'], ['Weitere Teile']], 'A centred text is the cell of its row; a note and a heading that starts beside the column stay rows: ' . json_encode($texts($centred['tables'][0] ?? ['rows' => []]), JSON_UNESCAPED_UNICODE));
 $box = $wrapped['tables'][0]['rows'][0]['cells'][1]['box'];
 check($box[3] - $box[1] > 15 && $wrapped['tables'][0]['rows'][0]['y1'] === $box[3], 'The joined cell spans both lines: ' . json_encode($box));
 
@@ -173,6 +174,28 @@ check(count($matrix['tables']) === 1 && $titles($matrix['tables'][0]) === ['Code
 	'The last head line names the other columns and the sizes: ' . json_encode([array_map($titles, $matrix['tables']), array_map($texts, $matrix['tables'])], JSON_UNESCAPED_UNICODE));
 $named = $read(PdfTableFixtures::pdf([PdfTableFixtures::table([20, 70], 30, [['Modell', 'Leistung'], ['Basis', '10,2'], ['Komfort', '12,4']])]));
 check($titles($named['tables'][0]) === ['Modell', 'Leistung'] && $texts($named['tables'][0]) === [['Basis', '10,2'], ['Komfort', '12,4']], 'A name without a digit under a head is data: ' . json_encode(array_map($texts, $named['tables'])));
+
+// A head and one row each with a cell more than the rows, in other places (a description split by a wide gap), and a
+// section title across columns (HWA1 HP.04 page 4): the columns of the most frequent lines, not an unclear page.
+$split = $read(PdfTableFixtures::pdf([array_merge([[15, 20, 'Ersatzteile des Bausatzes für leise Lüfter der Baureihe.']],
+	PdfTableFixtures::table([15, 30, 70, 85, 160, 175], 40, [['Pos.', 'Code', 'Rev.', 'Beschreibung', 'Menge', 'Preis']]), [[15, 47, '1.5.1'], [28, 47, 'Bausatz Schalldämmung für den Lüfter 800 (leise Ausführung)']],
+	PdfTableFixtures::table([15, 30, 85, 160, 175], 54, [['1', 'AB-0024', 'Lüfter d=800 mm', '1', '750'], ['2', 'AB-0023', 'Träger Lüfter d=800 mm', '1', '178'], ['3', 'AB-0021', 'Lüfter 800 mm 1,85 kW', '1', '2.278']]),
+	[[15, 75, '4'], [30, 75, 'AB-0079'], [85, 75, 'Düse'], [100, 75, 'd.910mm'], [160, 75, '1'], [175, 75, '278']])]));
+check($split['status'] === 'ok' && count($split['tables']) === 1 && $titles($split['tables'][0]) === ['Pos.', 'Code', 'Beschreibung', 'Menge', 'Preis']
+	&& end($split['tables'][0]['rows'])['cells'][2]['text'] === 'Düse d.910mm' && count($split['tables'][0]['rows']) === 5,
+	'Columns of the most frequent lines when the widest do not line up: ' . json_encode([$split['status'], array_map($titles, $split['tables']), array_map($texts, $split['tables'])], JSON_UNESCAPED_UNICODE));
+// Texts over several lines centred on their row, in columns the row leaves empty, and a row whose cells stand a little
+// apart in height (HWA1 HP.04 pages 6, 11, 12): each is one row, the lines of a cell joined in their order.
+$apart = $read(PdfTableFixtures::pdf([array_merge([[15, 20, 'Ersatzteile des Kältekreises mit Angabe der Baugrößen.']],
+	PdfTableFixtures::table([15, 30, 70, 85, 160, 175], 40, [['Pos.', 'Code', 'Mod.', 'Beschreibung', 'Menge', 'Preis'], ['16', 'BE-0002', '0140', 'Spule 3.2', '1', '60']]),
+	[[70, 52.2, '0147,0260'], [15, 54, '16'], [30, 54, 'BE-0004'], [85, 54, 'Spule 4.0-6.5'], [160, 54, '1'], [175, 54, '131'], [72, 55.8, '0285']],
+	[[30, 62, 'CM-0042'], [70, 62, '0140;0147'], [160, 62, '1'], [175, 62, '60'], [15, 63.8, '3'], [85, 63.8, 'Trennschalter 4 polig 40A']],
+	[[85, 70.2, 'Batterie Lamellen'], [30, 72, 'SC-0358'], [70, 72, '0285'], [160, 72, '2'], [175, 72, '45'], [15, 73.8, '-'], [85, 73.8, 'Silberbeschichtung']],
+	PdfTableFixtures::table([15, 30, 70, 85, 160, 175], 82, [['17', 'EV-0044', '0140', 'Magnetventil', '1', '60']]))]));
+check(count($apart['tables']) === 1 && $texts($apart['tables'][0]) === [['16', 'BE-0002', '0140', 'Spule 3.2', '1', '60'], ['16', 'BE-0004', '0147,0260 0285', 'Spule 4.0-6.5', '1', '131'],
+	['3', 'CM-0042', '0140;0147', 'Trennschalter 4 polig 40A', '1', '60'], ['-', 'SC-0358', '0285', 'Batterie Lamellen Silberbeschichtung', '2', '45'], ['17', 'EV-0044', '0140', 'Magnetventil', '1', '60']]
+	&& !array_filter(array_merge(...array_column($apart['tables'][0]['rows'], 'cells')), static fn(array $cell): bool => $cell['state'] !== 'ok'),
+	'Lines of a row set apart in height are one row: ' . json_encode(array_map($texts, $apart['tables']), JSON_UNESCAPED_UNICODE));
 
 // --- Page breaks ------------------------------------------------------------------------------------------------------------
 $head = [['Modell', 'Leistung', 'Gewicht']];

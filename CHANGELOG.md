@@ -197,6 +197,10 @@
 - Artikel › Übernahme aus Unterlagen: Neue Artikel aus einer Artikelregel nennen eine Zeile mit Teilenummer, aber ohne
   Bezeichnung, mit unklarer Zelle oder nicht lesbarer Angabe unter „ohne Vorschlag“ mit ihrem Grund; bisher fiel sie
   ohne Hinweis weg. Angelegt wird eine solche Zeile weiterhin nicht.
+- Artikel › Import › Herstellerunterlagen: Zeilen einer Ersatzteilliste, deren Bezeichnung mittig über zwei Zeilen
+  steht oder deren Angaben leicht versetzt in der Höhe stehen, werden als eine Zeile gelesen statt in mehrere Teile
+  zerlegt; eine Tabelle, in der nur die Kopfzeile und eine einzelne Zeile eine Spalte mehr haben, wird mit den Spalten
+  der übrigen Zeilen gelesen, statt ihre Seite als nicht gelesen zu melden.
 - Artikel › Import › Herstellerunterlagen: Tabellen, deren Spaltenköpfe unter einer Abschnittsüberschrift (etwa
   „3.2 Verdichter“) oder über mehrere, leicht versetzte Zeilen stehen oder deren letzte Kopfzeile neben den Bezeichnungen
   die Baugrößen nennt, werden mit ihren Spaltenköpfen gelesen; bisher blieben sie ohne Köpfe, und keine Regel konnte
