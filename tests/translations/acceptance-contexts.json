@@ -1,8 +1,8 @@
 {
   "purpose": "Expected loaded domains and effective text hashes of every module and language context for acceptance.py; t2-report.json stays the T2 snapshot of 88eef4c0.",
-  "source_commit": "c481177f7",
+  "source_commit": "b3a48c207",
   "generated_with": "python3 -B tests/translations/audit.py, field runtime.observations.request_contexts",
-  "reviewed": "VM-216: every change of the effective texts since 88eef4c0 assigned to its commit (TST, 31.12.2026); VM-230: every change since 96168a9d3 assigned to its commit (TST, 02.01.2027); every change since 2d20f118b assigned to its commit: c82f81f5b, df71ab98d, c481177f7 (TST, 02.01.2027)",
+  "reviewed": "VM-216: every change of the effective texts since 88eef4c0 assigned to its commit (TST, 31.12.2026); VM-230: every change since 96168a9d3 assigned to its commit (TST, 02.01.2027); every change since 2d20f118b assigned to its commit: c82f81f5b, df71ab98d, c481177f7, b3a48c207 (TST, 02.01.2027)",
   "runtime": {
     "observations": {
       "request_contexts": [
@@ -142,8 +142,8 @@
             "users_common",
             "items"
           ],
-          "effective_keys": 5858,
-          "effective_sha256": "332a7a876b6a2fedee4f106b7317c2ef7ba3852689f4a8ce29f02d8369ff5844"
+          "effective_keys": 5870,
+          "effective_sha256": "1ea06ac138d7652705822bd8f6c31afc9fcd2bcf4a1b6f6473f81074e2d54360"
         },
         {
           "locale": "de_DE",
@@ -441,8 +441,8 @@
             "users_common",
             "items"
           ],
-          "effective_keys": 5858,
-          "effective_sha256": "223eeea7157155d09d8a777be7781c21aeaa29ba586cecde54cf0db76e1ee623"
+          "effective_keys": 5870,
+          "effective_sha256": "4abbf1d2a658e458e00038a66d4d0ea1e0a37e3692e657507adeb8b935ed4889"
         },
         {
           "locale": "en_US",
