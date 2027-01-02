@@ -28,7 +28,8 @@ class ResultParser(HTMLParser):
             self.result += data
 
 
-for name in ['notes-ui.html', 'calculation-ui.html']:
+names = ['notes-ui.html', 'calculation-ui.html']
+for name in names:
     fixture = Path(__file__).resolve().with_name(name)
     with tempfile.TemporaryDirectory(prefix='dewawi-calculation-ui-') as profile:
         result = subprocess.run([
@@ -42,3 +43,5 @@ for name in ['notes-ui.html', 'calculation-ui.html']:
     if result.returncode or not parser.result.startswith('PASS:'):
         print(result.stderr)
         raise SystemExit(1)
+# Each fixture above stops the script on a failure, so this closing line appears only when all of them passed.
+print('PASS: %d checks: browser fixtures %s' % (len(names), ', '.join(names)))

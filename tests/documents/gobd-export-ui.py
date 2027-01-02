@@ -84,6 +84,7 @@ spec = importlib.util.spec_from_file_location('dewawi_browser_fixture', root / '
 browser_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(browser_module)
 
+views = 0
 with tempfile.TemporaryDirectory(prefix='dewawi-gobd-ui-') as directory:
     directory = Path(directory)
     renderer = directory / 'render.php'
@@ -195,5 +196,8 @@ with tempfile.TemporaryDirectory(prefix='dewawi-gobd-ui-') as directory:
                     Storage.prototype.getItem = get; Storage.prototype.setItem = set; Storage.prototype.removeItem = remove;
                 """)
                 print(locale + '/' + str(width) + ': PASS: flash, submit/revisit, reset, scope/tab isolation, AJAX refresh and unavailable/corrupt storage')
+                views += 1
     finally:
         browser.close()
+# A failed check raises above, so this closing line appears only when every locale and width passed.
+print('PASS: %d checks: GoBD export view in de_DE and en_US at 375 and 1440 px' % views)

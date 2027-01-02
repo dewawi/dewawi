@@ -93,5 +93,6 @@ foreach (['de_DE', 'en_US'] as $uiLocale) foreach (['de_DE', 'en_US'] as $docume
     $results[] = ['module' => $module, 'type' => $type, 'ui_locale' => $uiLocale, 'document_locale' => $documentLocale, 'checks' => $checks, 'position_values' => $payload['positions']->toArray(), 'document_values' => $payload['document'], 'stderr' => $error];
 }
 $counts = ['passed' => 0, 'failed' => 0]; foreach ($results as $result) foreach ($result['checks'] as $ok) $counts[$ok ? 'passed' : 'failed']++;
-echo json_encode(['scope' => 'actual payload/positions/calculation/native PDF with synthetic data acquisition, no persistence', 'results' => $results, 'counts' => $counts], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n";
+echo json_encode(['scope' => 'actual payload/positions/calculation/native PDF with synthetic data acquisition, no persistence', 'results' => $results, 'counts' => $counts,
+	'checks' => $counts['passed'], 'status' => $counts['failed'] ? 'failed' : 'passed'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n";
 exit($counts['failed'] ? 1 : 0);

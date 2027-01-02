@@ -90,6 +90,8 @@ def main():
         if args.stage == 'T6':
             output.update(production_sources_unchanged_from_t5=audit['source_sha256'] == old_audit['source_sha256'], readiness_report='T6-release-readiness.md',
                           baseline_failure_note='Six former aborts investigated separately; see t6-readiness.json and before/after evidence. No baseline failures are accepted by the validator.')
+    # Every assertion above holds once this point is reached; the status closes the output in the runner's JSON format.
+    output['status'] = 'passed'
     print(json.dumps(output, ensure_ascii=False, indent=2))
 
 

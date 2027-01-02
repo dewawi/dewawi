@@ -144,5 +144,6 @@ foreach (['de_DE', 'en_US'] as $locale) {
     verifyCleanup(!str_contains(installerText('INSTALL_DATABASE_WARNING', ['<script>synthetic</script>']), '<script>'), $locale, 'installer interpolated database name escaped');
 }
 $counts = array_count_values(array_column($results, 'status')) + ['passed' => 0, 'failed' => 0];
-echo json_encode(['scope' => 'Actual helpers, dynamic form, public checkout error and all installer templates; synthetic data only', 'counts' => $counts, 'results' => $results], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
+echo json_encode(['scope' => 'Actual helpers, dynamic form, public checkout error and all installer templates; synthetic data only', 'counts' => $counts, 'results' => $results,
+	'checks' => $counts['passed'], 'status' => $counts['failed'] ? 'failed' : 'passed'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
 exit($counts['failed'] ? 1 : 0);

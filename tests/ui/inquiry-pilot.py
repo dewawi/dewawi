@@ -83,6 +83,7 @@ try {
     document.getElementById('result').textContent = 'PASS: basic/advanced layout, nested fluid and application dependencies, numeric bounds, scoped country controls, shipping and AJAX navigation';
 } catch (error) { document.getElementById('result').textContent = 'FAIL: ' + error.message; }
 '''
+views = 0
 with tempfile.TemporaryDirectory(prefix='dewawi-inquiry-pilot-ui-') as work:
     fixture = Path(work) / 'fixture.html'
     css = (root / 'css/ui.css').read_text() + (root / 'css/shop.css').read_text()
@@ -101,3 +102,6 @@ with tempfile.TemporaryDirectory(prefix='dewawi-inquiry-pilot-ui-') as work:
         if result.returncode or not marker.startswith('PASS:'):
             print(result.stderr)
             raise SystemExit(1)
+        views += 1
+# Each width above stops the script on a failure, so this closing line appears only when all of them passed.
+print('PASS: %d checks: inquiry pilot at 390 and 1280 px' % views)

@@ -104,7 +104,8 @@ def run(socket):
         unprotected = {'blocked_without_context': evidence['without_context'] == {'sent': False, 'blocked': True, 'error': 'MESSAGES_EMAIL_BLOCKED_CONTEXT'}}
         passed = sum(sum(row['checks'].values()) for row in results) + sum(unprotected.values())
         failed = sum(sum(not value for value in row['checks'].values()) for row in results) + sum(not value for value in unprotected.values()) + (len(server.messages) != 2)
-        print(json.dumps({'scope': evidence['scope'], 'messages_captured': len(server.messages), 'results': results, 'unprotected': unprotected, 'counts': {'passed': passed, 'failed': failed}, 'stderr': process.stderr}, ensure_ascii=False, indent=2))
+        print(json.dumps({'scope': evidence['scope'], 'messages_captured': len(server.messages), 'results': results, 'unprotected': unprotected, 'counts': {'passed': passed, 'failed': failed}, 'stderr': process.stderr,
+                          'checks': passed, 'status': 'failed' if failed else 'passed'}, ensure_ascii=False, indent=2))
         return int(failed != 0)
 
 

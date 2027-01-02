@@ -54,5 +54,6 @@ foreach (['de_DE', 'en_US'] as $uiLocale) {
 }
 $counts = ['passed' => 0, 'failed' => 0];
 foreach ($results as $result) foreach ($result['checks'] as $ok) $counts[$ok ? 'passed' : 'failed']++;
-echo json_encode(['scope' => 'Real compact-header/totals native PDF renderer; synthetic payload, no DB/template loading and no mail dispatch', 'archive_fixture' => $archiveResult, 'results' => $results, 'counts' => $counts], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
+echo json_encode(['scope' => 'Real compact-header/totals native PDF renderer; synthetic payload, no DB/template loading and no mail dispatch', 'archive_fixture' => $archiveResult, 'results' => $results, 'counts' => $counts,
+	'checks' => $counts['passed'], 'status' => $counts['failed'] ? 'failed' : 'passed'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
 exit($counts['failed'] ? 1 : 0);

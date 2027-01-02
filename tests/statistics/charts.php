@@ -144,4 +144,5 @@ foreach (['unicode' => 'Müller – Grüße €', 'ascii' => 'Muller - Grusse EU
 chartCheck($images['text/unicode'] !== $images['text/ascii'], 'Unicode and ASCII renderings unexpectedly match');
 chartCheck(ob_get_clean() === '', 'Rendering leaked output into the response');
 
-echo json_encode(['checks' => $checks, 'images' => $images, 'rows_sha256' => hash('sha256', serialize($results))], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR).PHP_EOL;
+// Every failed check has thrown before this point; the status closes the output in the runner's JSON format.
+echo json_encode(['checks' => $checks, 'images' => $images, 'rows_sha256' => hash('sha256', serialize($results)), 'status' => 'passed'], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR).PHP_EOL;

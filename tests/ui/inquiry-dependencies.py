@@ -68,6 +68,7 @@ try {
     document.getElementById('result').textContent = 'PASS: nested dependencies, zero temperature, serialization and restored AJAX values';
 } catch (error) { document.getElementById('result').textContent = 'FAIL: ' + error.message; }
 '''
+views = 0
 with tempfile.TemporaryDirectory(prefix='dewawi-inquiry-ui-') as work:
     fixture = Path(work) / 'fixture.html'
     for mode, script in [('render', checks), ('render-nested', nested_checks)]:
@@ -80,3 +81,6 @@ with tempfile.TemporaryDirectory(prefix='dewawi-inquiry-ui-') as work:
             if result.returncode or not marker.startswith('PASS:'):
                 print(result.stderr)
                 raise SystemExit(1)
+            views += 1
+# Each view above stops the script on a failure, so this closing line appears only when all of them passed.
+print('PASS: %d checks: inquiry dependencies, plain and nested, at 390 and 1280 px' % views)
