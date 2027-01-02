@@ -10,22 +10,6 @@
       "rationale": "Inline JavaScript function call misread as HTML text; no literal UI wording."
     },
     {
-      "file": "application/modules/admin/models/Service/ClientInitializer.php",
-      "kind": "form_label",
-      "text": "Hauptlager",
-      "context": "2aea66193633",
-      "classification": "business_unclear",
-      "rationale": "Persisted initial warehouse name. Tenant/business naming policy required; never rename existing records."
-    },
-    {
-      "file": "application/modules/admin/models/Service/ClientInitializer.php",
-      "kind": "form_label",
-      "text": "Vorlage",
-      "context": "4e25538f7c1c",
-      "classification": "business_unclear",
-      "rationale": "Persisted initial template name. Decide whether seed business names should follow tenant language; never rename existing records."
-    },
-    {
       "file": "application/modules/admin/views/scripts/updates/index.phtml",
       "kind": "html_text",
       "text": "baseline/1.1.8",
