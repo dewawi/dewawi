@@ -153,6 +153,27 @@ check(count($stacked['tables']) === 1 && $cells($stacked['tables'][0]) === [[[0,
 check(array_column($stacked['tables'][0]['rows'][1]['cells'], 'id') === ['t1.r2.c0', 't1.r2.c1', 't1.r2.c2'] && $stacked['tables'][0]['rows'][1]['cells'][1]['box'][3] - $stacked['tables'][0]['rows'][1]['cells'][1]['box'][1] > 15,
 	'An unclear value keeps its column and the box of both values');
 
+// A section title above the header, a dotted number and a text ("3.2 | Verdichter"), and a head over two lines that overlap
+// (HWA1): the title is the first row of the body, the head names the columns. A dotted number below the header stays a row.
+$titled = $read(PdfTableFixtures::pdf([array_merge([[20, 30, '3.2'], [45, 30, 'Verdichtergruppe']], [[82, 37, 'Mod. Serie-'], [160, 37, 'Kosten']],
+	PdfTableFixtures::table([20, 45, 82, 105, 145, 160], 38.6, [['Pos.', 'Code', 'A/B', 'Beschreibung', 'Menge', 'Ersatz'], ['1', 'AB-0013', '0140', 'Verdichter Scroll', '1', '3.173'],
+	['2', 'AB-0014', '0147', 'Verdichter Scroll', '1', '3.395']]))]));
+check($titled['status'] === 'ok' && count($titled['tables']) === 1 && $titles($titled['tables'][0]) === ['Pos.', 'Code', 'Mod. Serie- A/B', 'Beschreibung', 'Menge', 'Kosten Ersatz']
+	&& $texts($titled['tables'][0]) === [['3.2', 'Verdichtergruppe'], ['1', 'AB-0013', '0140', 'Verdichter Scroll', '1', '3.173'], ['2', 'AB-0014', '0147', 'Verdichter Scroll', '1', '3.395']],
+	'A section title above a head over two lines: ' . json_encode([$titled['status'], array_map($titles, $titled['tables']), array_map($texts, $titled['tables'])], JSON_UNESCAPED_UNICODE));
+$below = $read(PdfTableFixtures::pdf([PdfTableFixtures::table([20, 45, 105], 30, [['Pos.', 'Code', 'Beschreibung'], ['1.1', 'Verdichtergruppe'], ['1', 'AB-0013', 'Verdichter Scroll']])]));
+check($titles($below['tables'][0]) === ['Pos.', 'Code', 'Beschreibung'] && $texts($below['tables'][0])[0] === ['1.1', 'Verdichtergruppe'], 'A section title below the header stays the first row: ' . json_encode(array_map($texts, $below['tables'])));
+$numbered = $read(PdfTableFixtures::pdf([PdfTableFixtures::table([20, 45, 105], 30, [['1.1', 'Verdichter'], ['1.2', 'Lüfter'], ['1.3', 'Pumpe']])]));
+check($titles($numbered['tables'][0]) === ['', ''] && count($numbered['tables'][0]['rows']) === 3, 'Numbered rows without a head are no section titles: ' . json_encode(array_map($titles, $numbered['tables'])));
+// Sizes as columns (HWA1 matrix): the head over the sizes ("Größe / Menge") and a last head line with the labels of the other
+// columns and the sizes themselves; a first row of data whose name has no digit under a head stays data.
+$matrix = $read(PdfTableFixtures::pdf([array_merge([[20, 20, 'Ersatzteile der Baureihe nach Baugröße und Menge.']], PdfTableFixtures::table([20, 60, 110, 130, 150], 30, [[null, null, 'Größe', 'Größe', 'Größe'],
+	[null, null, 'Menge', 'Menge', 'Menge'], ['Code', 'Beschreibung', '1020', '1030', '1040'], ['AB-0001', 'Lüfter', '2', '2', '3'], ['AB-0002', 'Pumpe', '1', '1', '1']]))]));
+check(count($matrix['tables']) === 1 && $titles($matrix['tables'][0]) === ['Code', 'Beschreibung', 'Größe Menge 1020', 'Größe Menge 1030', 'Größe Menge 1040'] && count($matrix['tables'][0]['rows']) === 2,
+	'The last head line names the other columns and the sizes: ' . json_encode([array_map($titles, $matrix['tables']), array_map($texts, $matrix['tables'])], JSON_UNESCAPED_UNICODE));
+$named = $read(PdfTableFixtures::pdf([PdfTableFixtures::table([20, 70], 30, [['Modell', 'Leistung'], ['Basis', '10,2'], ['Komfort', '12,4']])]));
+check($titles($named['tables'][0]) === ['Modell', 'Leistung'] && $texts($named['tables'][0]) === [['Basis', '10,2'], ['Komfort', '12,4']], 'A name without a digit under a head is data: ' . json_encode(array_map($texts, $named['tables'])));
+
 // --- Page breaks ------------------------------------------------------------------------------------------------------------
 $head = [['Modell', 'Leistung', 'Gewicht']];
 $first = PdfTableFixtures::table([20, 70, 120], 30, array_merge($head, [['MX-10', '10,2', '95'], ['MX-12', '12,4', '98']]));

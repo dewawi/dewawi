@@ -396,18 +396,30 @@ final class DEEC_Pdf_Tables
 			unset($lower, $upper);
 		}
 		// The header: the lines above the first data line, one with a number in a column other than the first or with a
-		// digit in its first cell; else the first line.
-		$header = 1;
-		foreach ($rows as $index => $row) {
-			foreach ($row['cells'] as $cell) {
-				if (count($cell['columns']) !== 1) continue;
-				if ($cell['columns'][0] > 0 ? preg_match('/^[-+−]?\d/u', $cell['cell']['text']) : preg_match('/\d/u', $cell['cell']['text'])) { $header = $index; break 2; }
-			}
+		// digit in its first cell; else the first line. Section titles above it, a dotted number and a text (such as
+		// "3.2 | Verdichter") followed by no data line, are the first rows of the body, not part of the header.
+		$data = static fn(array $row): bool => (bool)array_filter($row['cells'], static fn(array $cell): bool => count($cell['columns']) === 1
+			&& (bool)preg_match($cell['columns'][0] > 0 ? '/^[-+−]?\d/u' : '/\d/u', $cell['cell']['text']));
+		$section = static fn(array $row): bool => count($row['cells']) === 2 && preg_match('/^\d+(?:\.\d+)+\.?$/u', $row['cells'][0]['cell']['text']) && preg_match('/^\p{L}/u', $row['cells'][1]['cell']['text']);
+		$lead = 0;
+		while (isset($rows[$lead + 1]) && $section($rows[$lead]) && !$data($rows[$lead + 1])) $lead++;
+		$header = $lead + 1;
+		for ($index = $lead; $index < count($rows); $index++) if ($data($rows[$index])) { $header = $index; break; }
+		// The last line of a head can hold the labels of the columns and the numbers that name the columns below a common
+		// head (sizes under "Size / Quantity"): a first data line with a text without a digit in the first column, which
+		// has no head so far, and numbers only under columns with a head, belongs to the head.
+		if ($header > $lead && isset($rows[$header + 1])) {
+			$titled = [];
+			foreach (array_slice($rows, $lead, $header - $lead) as $row) foreach ($row['cells'] as $cell) foreach ($cell['columns'] as $column) $titled[$column] = true;
+			$label = static fn(array $cell): bool => !preg_match('/\d/u', $cell['cell']['text']);
+			$cells = $rows[$header]['cells'];
+			if (!isset($titled[0]) && !array_filter($cells, static fn(array $cell): bool => count($cell['columns']) !== 1 || !$label($cell) && !isset($titled[$cell['columns'][0]]))
+				&& array_filter($cells, static fn(array $cell): bool => $cell['columns'] === [0] && $label($cell))) $header++;
 		}
 		// A line of the header with only a text in the first column, below a line of several cells and as far from it as
 		// from the line after it, is the title of a first section of rows (such as "Zubehör"), not a part of the header.
 		$gap = static fn(array $upper, array $lower): float => $lower['y0'] - $upper['y1'];
-		for ($index = 1; $index < $header; $index++) {
+		for ($index = $lead + 1; $index < $header; $index++) {
 			$cells = $rows[$index]['cells'];
 			if (count($cells) !== 1 || $cells[0]['columns'] !== [0] || count($rows[$index - 1]['cells']) < 2) continue;
 			$height = $rows[$index]['y1'] - $rows[$index]['y0'];
@@ -415,14 +427,14 @@ final class DEEC_Pdf_Tables
 				&& $height >= 0.9 * ($rows[$index - 1]['y1'] - $rows[$index - 1]['y0'])) { $header = $index; break; }
 		}
 		$levels = array_fill(0, $most, []);
-		foreach (array_slice($rows, 0, $header) as $row) foreach ($row['cells'] as $cell) {
+		foreach (array_slice($rows, $lead, $header - $lead) as $row) foreach ($row['cells'] as $cell) {
 			foreach ($cell['columns'] as $column) $levels[$column][] = $cell['cell']['text'];
 		}
 		$table = ['page' => $page, 'pages' => [$page], 'continued' => false, 'columns' => [], 'rows' => []];
 		foreach ($columns as $index => $column) {
 			$table['columns'][] = ['column' => $index, 'x0' => self::round($column['x0']), 'x1' => self::round($column['x1']), 'header' => $levels[$index], 'title' => implode(' ', $levels[$index])];
 		}
-		$body = array_slice($rows, $header);
+		$body = array_merge(array_slice($rows, 0, $lead), array_slice($rows, $header));
 		foreach ($body as $position => $row) {
 			$cells = [];
 			foreach ($row['cells'] as $cell) {

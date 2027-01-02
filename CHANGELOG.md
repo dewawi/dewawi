@@ -181,6 +181,10 @@
 
 ### Fehlerbehebungen
 
+- Artikel › Import › Herstellerunterlagen: Tabellen, deren Spaltenköpfe unter einer Abschnittsüberschrift (etwa
+  „3.2 Verdichter“) oder über mehrere, leicht versetzte Zeilen stehen oder deren letzte Kopfzeile neben den Bezeichnungen
+  die Baugrößen nennt, werden mit ihren Spaltenköpfen gelesen; bisher blieben sie ohne Köpfe, und keine Regel konnte
+  ihre Spalten zuordnen.
 - Artikel › Import › Herstellerunterlagen: Eine Seite, auf der sich die Spalten einer Tabelle nicht erkennen ließen, gilt
   nicht mehr als gelesen; die Unterlage heißt dann *teilweise gelesen* statt *gelesen*, zählt die Seite nicht mit („11 von
   12“) und nennt sie mit dem Grund. Bereits gelesene Unterlagen behalten ihren bisherigen Stand.
