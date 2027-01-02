@@ -31,7 +31,7 @@ final class Items_Service_Source
 	// max_allowed_packet in MariaDB is 16 MiB).
 	public const BLOCK_RESULT = 4194304;
 	public const FILE_RESULT = 16777216;
-	public const ERRORS = ['size', 'pages', 'scan', 'protected', 'defect', 'limit', 'failed', 'sha256', 'withdrawn', 'rights', 'unavailable', 'storage'];
+	public const ERRORS = ['size', 'pages', 'scan', 'unclear', 'protected', 'defect', 'limit', 'failed', 'sha256', 'withdrawn', 'rights', 'unavailable', 'storage'];
 	private const TITLE = 255;
 
 	private Zend_Db_Adapter_Abstract $db;
@@ -90,9 +90,10 @@ final class Items_Service_Source
 
 	/**
 	 * The files of an open case of the tenant for the page, newest first: state, error, pages, how far they are read and
-	 * how many of the pages read gave no text (scan); the file name only for a user who reads the source version
-	 * (otherwise the file shows without name and result).
-	 * @return list<array{id: int, name: ?string, state: string, error: ?string, pages: ?int, read: int, scan: int, complete: bool, visible: bool}>
+	 * how many of the pages read gave no text (scan); a page whose columns the reader could not make out (unclear) does
+	 * not count as read and is named. The file name only for a user who reads the source version (otherwise the file shows
+	 * without name and result).
+	 * @return list<array{id: int, name: ?string, state: string, error: ?string, pages: ?int, read: int, scan: int, unclear: list<int>, complete: bool, visible: bool}>
 	 */
 	public function files(int $jobId): array
 	{
@@ -106,12 +107,15 @@ final class Items_Service_Source
 			$visible = $documents && $documents->clientId() === (int)$file['sourceclientid'] && ($rights[(int)$file['versionid']]['read'] ?? false);
 			$blocks = $visible ? self::blocks($this->db, $this->clientId, $jobId, (int)$file['id'], false) : [];
 			$read = $scan = 0;
+			$unclear = [];
 			foreach ($blocks as $block) if ($block['state'] === 'ok') {
 				$read += (int)$block['lastpage'] - (int)$block['firstpage'] + 1;
-				$scan += count(array_keys((array)json_decode((string)$block['states'], true), 'ocr', true));
+				$states = array_values((array)json_decode((string)$block['states'], true));
+				$scan += count(array_keys($states, 'ocr', true));
+				foreach (array_keys($states, 'unclear', true) as $index) $unclear[] = (int)$block['firstpage'] + $index;
 			}
 			$files[] = ['id' => (int)$file['id'], 'name' => $visible ? $file['filename'] : null, 'state' => $file['state'], 'error' => $file['error'], 'pages' => $file['pages'] === null ? null : (int)$file['pages'],
-				'read' => $read, 'scan' => $scan, 'complete' => $visible && $file['state'] === 'done', 'visible' => $visible];
+				'read' => $read - count($unclear), 'scan' => $scan, 'unclear' => $unclear, 'complete' => $visible && $file['state'] === 'done', 'visible' => $visible];
 		}
 		return $files;
 	}

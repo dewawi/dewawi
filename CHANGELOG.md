@@ -181,6 +181,9 @@
 
 ### Fehlerbehebungen
 
+- Artikel › Import › Herstellerunterlagen: Eine Seite, auf der sich die Spalten einer Tabelle nicht erkennen ließen, gilt
+  nicht mehr als gelesen; die Unterlage heißt dann *teilweise gelesen* statt *gelesen*, zählt die Seite nicht mit („11 von
+  12“) und nennt sie mit dem Grund. Bereits gelesene Unterlagen behalten ihren bisherigen Stand.
 - E-Mail › Start: In sehr großen Postfächern (etwa 120.000 Nachrichten) baut sich die Startansicht wieder so schnell
   auf wie in 1.3.3; die Prüfung, ob eine spätere Antwort mit eigenem Termin den früheren ersetzt, brauchte seit den
   neuen Ansichten nach 1.3.3 dort mehrere Minuten. <!-- intern -->

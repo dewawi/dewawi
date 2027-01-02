@@ -265,12 +265,15 @@ final class Items_Service_SourceWorker
 		}
 	}
 
-	// The reader reached the end: done when every part is ok and every page has text, partial with scan otherwise.
+	// The reader reached the end: done when every part is ok and every page was read; partial with unclear when the columns
+	// of a page were not clear, else with scan when a page has no text.
 	private function end(array $file, array &$count): string
 	{
 		$blocks = Items_Service_Source::blocks($this->db, (int)$file['clientid'], (int)$file['jobid'], (int)$file['id'], true);
 		if (!Items_Service_Source::complete('done', $blocks)) return $this->finish($file, 'failed', 'defect', $count);
-		foreach ($blocks as $block) foreach ($block['result']['pages'] as $page) if (($page['state'] ?? '') === 'ocr') return $this->finish($file, 'partial', 'scan', $count);
+		$states = array_column(array_merge(...array_map(static fn(array $block): array => $block['result']['pages'], $blocks)), 'state');
+		if (in_array('unclear', $states, true)) return $this->finish($file, 'partial', 'unclear', $count);
+		if (in_array('ocr', $states, true)) return $this->finish($file, 'partial', 'scan', $count);
 		return $this->finish($file, 'done', null, $count);
 	}
 

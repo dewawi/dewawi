@@ -20,7 +20,7 @@ if(!$this->files): ?>
 		<td><span class="dw-badge dw-badge--<?php echo $tone; ?>"><?php echo $this->translate('ITEMS_SOURCE_FILE_'.strtoupper($state)); ?></span>
 			<?php if($file['visible'] && $file['error'] !== null && in_array($file['error'], Items_Service_Source::ERRORS, true)): ?><br><small><?php echo $this->translate('ITEMS_SOURCE_ERROR_'.strtoupper($file['error'])); ?></small><?php endif; ?></td>
 		<td><?php echo $file['visible'] ? ($file['pages'] !== null ? $this->translate('ITEMS_SOURCE_PAGES_OF', [min($file['read'], $file['pages']), $file['pages']]) : (int)$file['read'])
-			.($file['scan'] ? ', '.$this->translate('ITEMS_SOURCE_PAGES_SCAN', [$file['scan']]) : '') : '–'; ?></td>
+			.($file['scan'] ? ', '.$this->translate('ITEMS_SOURCE_PAGES_SCAN', [$file['scan']]) : '').$this->partial('partials/source-unread.phtml', ['unclear' => $file['unclear']]) : '–'; ?></td>
 	</tr>
 	<?php endforeach; ?>
 	</tbody>

@@ -1,0 +1,6 @@
+<?php
+// The pages of a file whose columns the reader could not make out (Items_Service_Source::files(), unclear), as a text after
+// the pages read; nothing when there are none. At most $limit pages are named.
+if(!$this->unclear) return;
+$limit = 20;
+echo $this->escape(', '.$this->translate('ITEMS_SOURCE_PAGES_UNCLEAR', [implode(', ', array_slice($this->unclear, 0, $limit)).(count($this->unclear) > $limit ? ', …' : '')]));
