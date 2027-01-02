@@ -12,7 +12,7 @@
     {"file": "application/modules/shops/controllers/InquiryController.php", "reason": "CMS inquiry field labels, descriptions, arbitrary request values and published product descriptions can come from tenant data. No customer data read or changed."},
     {"file": "application/modules/shops/views/scripts/inquiry/variants.phtml", "reason": "Existing number_format price formatting remains unchanged; T2 translates labels without changing price calculations or stored monetary values."}
   ],
-  "hardcoded_candidates": "See report.json: each remaining candidate has a file, line, text and manual_review certainty. Candidates include legacy UI, attributes, technical fixtures and false positives; they are not certified unused or all confirmed defects.",
-  "identical_values": "See report.json: branded names, country names, acronyms and common UI terms can legitimately match across locales.",
+  "hardcoded_candidates": "See t2-report.json: each remaining candidate has a file, line, text and manual_review certainty. Candidates include legacy UI, attributes, technical fixtures and false positives; they are not certified unused or all confirmed defects.",
+  "identical_values": "See t2-report.json: branded names, country names, acronyms and common UI terms can legitimately match across locales.",
   "deletions": "No catalogue key removed. Only overwritten duplicate definitions were removed, preserving their former effective value."
 }
