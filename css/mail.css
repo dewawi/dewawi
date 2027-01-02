@@ -188,6 +188,8 @@
 .dw-mail-state--progress { background: var(--dw-color-info); color: var(--dw-color-info-text); }
 .dw-mail-state--done { background: var(--dw-color-success); color: var(--dw-color-success-text); }
 .dw-mail-state--none { color: var(--dw-color-text-muted); font-weight: 400; padding-left: 0; }
+/* In a list, open is what every row is until someone takes it on: quiet text there, not a badge (block 8). */
+.dw-mail-list__work .dw-mail-state--open { padding-left: 0; background: none; color: var(--dw-color-text-muted); font-weight: 400; }
 .dw-mail-work-user { font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
 .dw-mail-work-user .dw-mail-muted { display: inline; }
 .dw-mail-list__work { width: 7rem; }
@@ -195,7 +197,12 @@
    shares the room left with the subject, which a fixed share would squeeze to a letter beside the folders. */
 .dw-mail-list__need { font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
 .dw-mail-list__need .dw-mail-reason { margin-top: 0; }
-.dw-mail-reason__ai { color: var(--dw-color-text-muted); }
+/* Block 8: the need of a ranked row leads with the next step and its deadline (or follow-up), side by side while they fit, the
+   source "KI" small before what the AI read; why it is open follows quieter below. */
+.dw-mail-reason__lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--dw-space-3); }
+.dw-mail-reason__step { font-weight: 600; color: var(--dw-color-text); }
+.dw-mail-reason__src { margin-right: var(--dw-space-1); font-size: 0.85em; font-weight: 600; letter-spacing: 0.04em; color: var(--dw-color-text-muted); }
+.dw-mail-reason__why { display: block; color: var(--dw-color-text-muted); }
 .dw-mail-list__work .dw-mail-work-user { display: block; }
 .dw-mail-list tr.is-open > td:first-child { box-shadow: inset 3px 0 0 var(--dw-color-warning-text); }
 .dw-mail-list tr.is-mine > td:first-child { box-shadow: inset 3px 0 0 var(--dw-color-info-text); }
@@ -610,6 +617,14 @@ span.dw-mail-views__item, span.dw-mail-views__item:hover { border-color: transpa
    once the message is unfolded (VM-194). A tag under the preview starts flush as well. */
 .dw-mail-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin: 2px 0 0; font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
 .dw-mail-list__subject:has(.dw-mail-expand-toggle[aria-expanded="true"]) .dw-mail-about { display: block; overflow: visible; }
+/* Block 8: the summary is a details of its own; closed it keeps one line behind a quiet arrow, open or unfolded it shows all. */
+details.dw-mail-about { display: block; overflow: visible; -webkit-line-clamp: none; line-clamp: none; }
+.dw-mail-about__line { display: block; cursor: pointer; list-style: none; }
+.dw-mail-about__line::-webkit-details-marker { display: none; }
+.dw-mail-about:not([open]) > .dw-mail-about__line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dw-mail-about__line::before { content: "\25B8"; display: inline-block; width: 1em; color: var(--dw-color-text-muted); }
+.dw-mail-about[open] > .dw-mail-about__line::before { content: "\25BE"; }
+.dw-mail-list__subject:has(.dw-mail-expand-toggle[aria-expanded="true"]) .dw-mail-about > .dw-mail-about__line { overflow: visible; white-space: normal; }
 .dw-mail-about .dw-mail-ai-tag { display: inline; margin-left: 0; font-size: inherit; }
 .dw-mail-about .dw-mail-ai-tag::after { content: ":"; }
 :is(.dw-mail-preview, .dw-mail-peek, .dw-mail-about) + .dw-mail-ai-tag { margin-left: 0; }
@@ -812,4 +827,6 @@ a.dw-mail-badge--link:hover, a.dw-mail-badge--link:focus-visible { text-decorati
 	.dw-mail-answers__entries { display: none; }
 	.dw-mail-answers__unchecked { margin: 0; }
 	.dw-mail-main:has(> [data-mail-answers]) > .dw-mail-views { display: none; }
+	/* The line of a closed summary is a 24 px tap area (block 8). */
+	.dw-mail-about__line { padding-block: 3px; }
 }
